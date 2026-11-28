@@ -3,21 +3,27 @@ compiler (ISCC.exe) must already be on this PC (a Ryan-approved download, kept o
 
     python tools/make_app_installer.py --bundle D:/Ryagram-bundles/app-N --iscc "D:/Ryagram-tools/InnoSetup/ISCC.exe" --out D:/Ryagram-installers/setup-N --version N
 
-THE SETUP EXE: per-user (no administrator prompt); installs into D:\\Ryagram when D: is a ready drive with room, else %LOCALAPPDATA%\\Ryagram (the person can choose another folder); a Start menu entry
-"Ryagram" that runs Open Ryagram.bat; an uninstaller in Windows' Apps list. No auto-start, no service, no file association, no registry entry beyond Inno's own uninstall record. The files are the bundle's,
-unchanged, so the start-time self-check (tools/verify_bundle.py) works in the installed folder exactly as in the zip. The uninstaller asks whether to keep the films, the work folder and the
-downloaded listening model; if the person keeps them, they stay and everything else goes.
+THE SETUP EXE: per-user (no administrator prompt); installs the program into D:\\Ryagram when D: is a ready drive with room, else %LOCALAPPDATA%\\Ryagram (the person can choose another folder); ONE EXTRA PAGE
+asks where the films and the work files go (CONNECT 11-28, RENDERER's item 1): a folder on a disk inside this computer, by default on the first other fixed disk with room, else a folder in the person's own
+user folder; a plain warning when the choice is on C:, and a Browse button to choose another folder or drive. The choice is written to RYAGRAM-SETTINGS.json inside the program folder, in plain ASCII (non-ASCII
+letters as \\uXXXX), and the APP reads it itself (tools/desktop_maker.py chosen_folders): no folder name ever goes through the start file or a command line. A Start menu entry "Ryagram" (it runs Open Ryagram.bat,
+minimized) and, on the last page, a ticked "Open Ryagram now" box for the first start; an uninstaller in Windows' Apps list. No auto-start, no service, no file association, no registry entry beyond Inno's own
+uninstall record. The program files are the bundle's, unchanged, so the start-time self-check (tools/verify_bundle.py) works in the installed folder exactly as in the zip. The uninstaller asks, in plain words,
+whether to keep the films, the work files and the downloaded listening model; if the person keeps them, they stay and everything else goes. A newer setup (same AppId) upgrades in place and keeps the films.
+Ryagram never updates itself and never fetches program code.
 
-IT REFUSES, and leaves nothing behind in --out, when: the bundle is missing its manifest or its own start-time self-check fails (a damaged bundle is never wrapped); the leak scan finds anything that
-must never travel; --out is not on D: (the storage rule) or is not empty; ISCC.exe is missing, is not named ISCC.exe, or is not signed by the expected publisher (Windows' own check, run through
-PowerShell); the version label has odd characters; there is too little free space; the compile fails. It prints the setup file's exact name, size and SHA-256 for Ryan to read to Sam, and writes
-SETUP-MANIFEST.json beside it (setup hash, the bundle's manifest hash, the app head, downloads_made 0). The setup exe is NOT code-signed (a money decision, later): Windows will say Unknown publisher.
+IT REFUSES, and leaves nothing behind in --out, when: the bundle is missing its manifest or its own start-time self-check fails (a damaged bundle is never wrapped); the bundle's start file does not read the
+folder settings (a bundle built before 11-28 would put the films where the person did not choose); the leak scan finds anything that must never travel; --out is not on D: (the storage rule) or is not empty;
+ISCC.exe is missing, is not named ISCC.exe, or is not signed by the expected publisher (Windows' own check, run through PowerShell); the version label has odd characters; there is too little free space; the
+compile fails. It prints the setup file's exact name, size and SHA-256 for Ryan to read to Sam, and writes SETUP-MANIFEST.json beside it (setup hash, the bundle's manifest hash, the app head, downloads_made 0).
+The setup exe is NOT code-signed (a money decision, later): Windows will say Unknown publisher.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -39,6 +45,11 @@ FOLDER_LIST = HERE / "inno-6.7.3-files.sha256"          # SHA-256 of every file 
 UNINS_RECORD = re.compile(r"^unins\d{3}\.(dat|exe|msg)$")       # only the real uninstall record may differ; 'uninst.dll' or 'unins_evil.dll' are NOT it (CC1 00:25)
 SAFE_PATH = re.compile(r"^[A-Za-z0-9 _.()\\/:-]+$")
 VERSION_OK = re.compile(r"^[A-Za-z0-9._-]{1,20}$")
+SETTINGS_NAME = "RYAGRAM-SETTINGS.json"                 # the file the setup writes and the app reads (tools/desktop_maker.py SETTINGS_NAME; check-app-folders.py proves the two agree)
+SETTINGS_SCHEMA = "ryagram.app-folders/0"
+POINTER_NAME = "RYAGRAM-FILES-FOLDER.txt"               # one line, UTF-8: the folder the uninstaller asks about (it never parses the settings file)
+FILES_FOLDER_MAX = 120                                  # letters in the films-and-work folder's full name; the app refuses more (desktop_maker.FOLDER_MAX_CHARS)
+PATH_LIMIT = 259                                        # Windows' longest ordinary path
 
 ISS = r'''; Written by tools/make_app_installer.py. Do not edit by hand: the next build overwrites it.
 [Setup]
@@ -64,15 +75,18 @@ SetupLogging=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+FinishedLabel=Ryagram is on this computer. Open it from the Start menu.%n%nThe first time it opens, it shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into Ryagram.%n%nRyagram never updates itself. To update it, run a newer Ryagram setup file: your films and work files are kept.
+
 [Dirs]
-Name: "{app}\films"
-Name: "{app}\work"
 Name: "{app}\models"
+Name: "{code:FilesFolder}\films"; Flags: uninsneveruninstall
+Name: "{code:FilesFolder}\work"; Flags: uninsneveruninstall
 
 [Files]
 Source: "__BUNDLE__\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{app}\films"; Flags: uninsneveruninstall
-Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{app}\work"; Flags: uninsneveruninstall
+Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{code:FilesFolder}\films"; Flags: uninsneveruninstall
+Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{code:FilesFolder}\work"; Flags: uninsneveruninstall
 Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{app}\models"; Flags: uninsneveruninstall
 
 [UninstallDelete]
@@ -82,13 +96,22 @@ Type: filesandordirs; Name: "{app}\ryagram"
 Type: filesandordirs; Name: "{app}\tools"
 Type: filesandordirs; Name: "{app}\recipes"
 Type: filesandordirs; Name: "{app}\docs"
+Type: files; Name: "{app}\__SETTINGS__"
+Type: files; Name: "{app}\__POINTER__"
 
 [Icons]
-Name: "{autoprograms}\Ryagram"; Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Comment: "Open Ryagram"
+Name: "{autoprograms}\Ryagram"; Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Comment: "Open Ryagram"; Flags: runminimized
+
+[Run]
+Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Description: "Open Ryagram now"; Flags: postinstall nowait skipifsilent shellexec runminimized
 
 [Code]
 function GetDriveType(RootPath: String): Cardinal;
   external 'GetDriveTypeW@kernel32.dll stdcall';
+
+var
+  FilesPage: TInputDirWizardPage;
+  FilesAtUninstall: String;
 
 function DefaultFolder(Param: String): String;
 var
@@ -99,6 +122,69 @@ begin
     Result := 'D:\Ryagram'
   else
     Result := ExpandConstant('{localappdata}\Ryagram');
+end;
+
+{ where the films and the work files go when the person has not chosen: the first fixed disk after C: with room, else a folder in the person's own user folder (on C:, with the warning on the page) }
+function DefaultFilesFolder: String;
+var
+  L: Integer;
+  Root: String;
+  Free, Total: Int64;
+begin
+  Result := '';
+  for L := Ord('D') to Ord('Z') do
+  begin
+    Root := Chr(L) + ':\';
+    if (Result = '') and (GetDriveType(Root) = 3) and GetSpaceOnDisk64(Root, Free, Total) and (Free > 10000000000) then
+      Result := Root + 'Ryagram files';
+  end;
+  if Result = '' then
+  begin
+    Result := ExpandConstant('{%USERPROFILE|}');
+    if Result = '' then
+      Result := ExpandConstant('{localappdata}');
+    Result := Result + '\Ryagram files';
+  end;
+end;
+
+{ the folder for the films and the work files: the page when there is one, else /FILESDIR=, else the default }
+function FilesDir: String;
+begin
+  if FilesPage <> nil then
+    Result := FilesPage.Values[0]
+  else if ExpandConstant('{param:FILESDIR|}') <> '' then
+    Result := ExpandConstant('{param:FILESDIR|}')
+  else
+    Result := DefaultFilesFolder;
+  Result := RemoveBackslashUnlessRoot(Trim(Result));
+end;
+
+function FilesFolder(Param: String): String;
+begin
+  Result := RemoveBackslash(FilesDir);                              { no closing backslash even for a drive root: the script adds \films and \work }
+end;
+
+procedure InitializeWizard;
+var
+  Start: String;
+begin
+  Start := ExpandConstant('{param:FILESDIR|}');
+  if Start = '' then
+    Start := GetPreviousData('FilesFolder', DefaultFilesFolder);
+  FilesPage := CreateInputDirPage(wpSelectDir, 'Where should your films go?', 'Your films and the files used to make them are kept in this folder.',
+    'Ryagram will make two folders inside the folder below: one called films and one called work. Films and work files can take a lot of room, so choose a drive with plenty of free space. To choose another folder or another drive, press Browse.', False, '');
+  FilesPage.Add('');
+  FilesPage.Values[0] := Start;
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  SetPreviousData(PreviousDataKey, 'FilesFolder', FilesDir);
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := MemoDirInfo + NewLine + NewLine + 'Your films and work files:' + NewLine + Space + FilesDir;
 end;
 
 function IsKeptFolder(Dir, Name: String): Boolean;
@@ -129,8 +215,58 @@ end;
 function FolderProblem(Dir: String): String;
 begin
   Result := '';
-  if DirExists(Dir) and (not FileExists(Dir + '\BUNDLE-MANIFEST.json')) and FolderHasFiles(Dir) then
+  if Length(Dir) > __MAX_APP_CHARS__ then
+    Result := 'That folder name is too long for the Ryagram program (the most is __MAX_APP_CHARS__ letters). Choose a shorter one, closer to the top of the drive.'
+  else if DirExists(Dir) and (not FileExists(Dir + '\BUNDLE-MANIFEST.json')) and FolderHasFiles(Dir) then
     Result := 'That folder already has files in it and is not a Ryagram folder. Choose a new or empty folder, so none of your files are touched.';
+end;
+
+function HasBadLetter(S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 4 to Length(S) do
+    if (Ord(S[I]) < 32) or (Pos(Copy(S, I, 1), '<>"|?*:') > 0) then
+      Result := True;
+end;
+
+function IsInside(Dir, Parent: String): Boolean;
+begin
+  Result := SameText(Dir, Parent) or SameText(Copy(Dir, 1, Length(Parent) + 1), Parent + '\');
+end;
+
+function OwnSubfolderProblem(Dir, Name: String): String;
+begin
+  Result := '';
+  if DirExists(AddBackslash(Dir) + Name) and (not FileExists(AddBackslash(Dir) + Name + '\RYAGRAM-FOLDER.txt')) and FolderHasFiles(AddBackslash(Dir) + Name) then
+    Result := 'The folder ' + Name + ' inside that folder already has files in it that are not Ryagram''s. Choose a new or empty folder, so none of your files are touched.';
+end;
+
+{ the folder for the films and work files: one test, used by the page and by the install step (so /FILESDIR= is checked too) }
+function FilesFolderProblem(Dir: String): String;
+begin
+  Result := '';
+  if Dir = '' then
+    Result := 'Choose a folder for your films and work files.'
+  else if not ((Length(Dir) >= 3) and (Dir[2] = ':') and (Dir[3] = '\') and (((Dir[1] >= 'A') and (Dir[1] <= 'Z')) or ((Dir[1] >= 'a') and (Dir[1] <= 'z')))) then
+    Result := 'Choose a folder on a drive inside this computer, for example D:\Ryagram files.'
+  else if GetDriveType(Copy(Dir, 1, 3)) <> 3 then
+    Result := 'That drive is not a disk inside this computer (it may be a USB stick, a card or a network drive). Choose a folder on a disk inside this computer.'
+  else if HasBadLetter(Dir) then
+    Result := 'A folder name cannot hold any of these letters: < > " | ? * :'
+  else if Pos('\..\', Dir + '\') > 0 then
+    Result := 'A folder name cannot use .. in it. Choose a plain folder.'
+  else if Length(Dir) > __MAX_FILES_CHARS__ then
+    Result := 'That folder name is too long (' + IntToStr(Length(Dir)) + ' letters; the most is __MAX_FILES_CHARS__). Choose a shorter one, closer to the top of the drive.'
+  else if IsInside(Dir, RemoveBackslashUnlessRoot(WizardDirValue)) then
+    Result := 'Choose a folder that is not inside the Ryagram program folder: that folder is removed when Ryagram is uninstalled.'
+  else
+  begin
+    Result := OwnSubfolderProblem(Dir, 'films');
+    if Result = '' then
+      Result := OwnSubfolderProblem(Dir, 'work');
+  end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -147,11 +283,28 @@ begin
       Result := False;
     end;
   end;
+  if (CurPageID = FilesPage.ID) and (not WizardSilent) then
+  begin
+    Problem := FilesFolderProblem(FilesDir);
+    if Problem <> '' then
+    begin
+      MsgBox(Problem, mbError, MB_OK);
+      Result := False;
+    end
+    else if SameText(ExtractFileDrive(FilesDir), ExpandConstant('{sd}')) then
+    begin
+      { allowed, with a plain warning and a way out }
+      if MsgBox('This folder is on the ' + ExtractFileDrive(FilesDir) + ' drive, the drive Windows runs from. Films and work files can take a lot of room, and a full ' + ExtractFileDrive(FilesDir) + ' drive can make Windows slow or stop it working well.' + #13#10 + #13#10 + 'Keep this folder? Choose No to pick a folder on another drive.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDNO then
+        Result := False;
+    end;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := FolderProblem(RemoveBackslashUnlessRoot(WizardDirValue));
+  if Result = '' then
+    Result := FilesFolderProblem(FilesDir);
   if (Result <> '') and WizardSilent then
   begin
     Log(Result);                      { an unattended install has nobody to read a message box: it writes the reason to the log and stops, touching nothing }
@@ -159,26 +312,92 @@ begin
   end;
 end;
 
-{ a folder is deleted only when Ryagram's own marker is inside it, never just because of its name }
-procedure DeleteIfOurs(App, Name: String);
+function HexLetter(N: Integer): String;
 begin
-  if FileExists(App + '\' + Name + '\RYAGRAM-FOLDER.txt') then
-    DelTree(App + '\' + Name, True, True, True);
+  Result := Copy('0123456789abcdef', N + 1, 1);
+end;
+
+{ a folder name as JSON text, in plain ASCII: a backslash and a quote are escaped, every other letter outside the plain range is written as \uXXXX (so any name survives, whatever this computer's code page is) }
+function JsonQuote(S: String): String;
+var
+  I, C: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    C := Ord(S[I]);
+    if C = 92 then
+      Result := Result + '\\'
+    else if C = 34 then
+      Result := Result + '\"'
+    else if (C < 32) or (C > 126) then
+      Result := Result + '\u' + HexLetter((C shr 12) and 15) + HexLetter((C shr 8) and 15) + HexLetter((C shr 4) and 15) + HexLetter(C and 15)
+    else
+      Result := Result + S[I];
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Dir, Json: String;
+  Lines: TArrayOfString;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Dir := FilesDir;
+    Json := '{"schema":"__SCHEMA__","films":"' + JsonQuote(AddBackslash(Dir) + 'films') + '","work":"' + JsonQuote(AddBackslash(Dir) + 'work') + '"}' + #13#10;
+    if not SaveStringToFile(ExpandConstant('{app}\__SETTINGS__'), Json, False) then
+      RaiseException('Setup could not save where your films should go.');
+    SetArrayLength(Lines, 1);
+    Lines[0] := Dir;
+    if not SaveStringsToUTF8File(ExpandConstant('{app}\__POINTER__'), Lines, False) then
+      RaiseException('Setup could not save where your films should go.');
+  end;
+end;
+
+{ a folder is deleted only when Ryagram's own marker is inside it, never just because of its name }
+procedure DeleteIfOurs(Base, Name: String);
+begin
+  if FileExists(AddBackslash(Base) + Name + '\RYAGRAM-FOLDER.txt') then
+    DelTree(AddBackslash(Base) + Name, True, True, True);
+end;
+
+{ the folder the setup recorded for the films and work files; believed only when it is a plain full folder name on a drive }
+function RecordedFilesFolder(App: String): String;
+var
+  Lines: TArrayOfString;
+begin
+  Result := '';
+  if LoadStringsFromFile(App + '\__POINTER__', Lines) and (GetArrayLength(Lines) > 0) then
+    Result := Trim(Lines[0]);
+  if not ((Length(Result) >= 3) and (Result[2] = ':') and (Result[3] = '\')) then
+    Result := '';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  App: String;
+  App, Question: String;
 begin
+  App := ExpandConstant('{app}');
+  if CurUninstallStep = usUninstall then
+    FilesAtUninstall := RecordedFilesFolder(App);                   { read before anything is removed }
   if CurUninstallStep = usPostUninstall then
   begin
-    App := ExpandConstant('{app}');
+    Question := 'Also delete your films, your work files and the downloaded listening model?' + #13#10 + #13#10;
+    if FilesAtUninstall <> '' then
+      Question := Question + 'Your films and work files are in: ' + FilesAtUninstall + #13#10 + #13#10;
+    Question := Question + 'Choose No to keep them.';
     { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no; otherwise the person is asked, and the default answer is No }
     if (ExpandConstant('{param:DELETEFILES|ask}') = 'yes') or ((ExpandConstant('{param:DELETEFILES|ask}') <> 'no') and
-       (MsgBox('Also delete your films, the work folder and the downloaded listening model? Choose No to keep them.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
+       (MsgBox(Question, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
     begin
-      DeleteIfOurs(App, 'films');
-      DeleteIfOurs(App, 'work');
+      if FilesAtUninstall <> '' then
+      begin
+        DeleteIfOurs(FilesAtUninstall, 'films');
+        DeleteIfOurs(FilesAtUninstall, 'work');
+        if SameText(ExtractFileName(FilesAtUninstall), 'Ryagram files') then
+          RemoveDir(FilesAtUninstall);                              { only if nothing is left in it }
+      end;
       DeleteIfOurs(App, 'models');
     end;
     RemoveDir(App);                                                  { removes the folder only if nothing is left in it }
@@ -195,12 +414,31 @@ class Refused(Exception):
     pass
 
 
+def longest_relative_path(bundle: Path) -> int:
+    best = 0
+    root = Path(bundle)
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            best = max(best, len((Path(dirpath) / f).relative_to(root).as_posix()))
+    return best
+
+
+def max_app_chars(bundle: Path) -> int:
+    """The longest folder name the program may be put in: the bundle's longest file path must stay under Windows' 259 with 10 letters to spare."""
+    return PATH_LIMIT - 10 - (longest_relative_path(bundle) + 1)
+
+
 def render_iss(bundle: Path, out: Path, version: str) -> str:
     s = (ISS.replace("{{__APP_ID__}", "{{" + APP_ID + "}")
          .replace("__VERSION__", version)
          .replace("__OUT_DIR__", str(out).replace("/", "\\"))
          .replace("__BASENAME__", f"Ryagram-Setup-{version}")
-         .replace("__BUNDLE__", str(bundle).replace("/", "\\")))
+         .replace("__BUNDLE__", str(bundle).replace("/", "\\"))
+         .replace("__MAX_APP_CHARS__", str(max_app_chars(bundle)))
+         .replace("__MAX_FILES_CHARS__", str(FILES_FOLDER_MAX))
+         .replace("__SETTINGS__", SETTINGS_NAME)
+         .replace("__POINTER__", POINTER_NAME)
+         .replace("__SCHEMA__", SETTINGS_SCHEMA))
     return s
 
 
@@ -254,8 +492,20 @@ def need_free(bundle: Path) -> int:
     return int(sum(p.stat().st_size for p in bundle.rglob("*") if p.is_file()) * 1.2) + (200 << 20)
 
 
+def check_reads_settings(bundle: Path) -> None:
+    """The setup asks where the films go and writes the answer to RYAGRAM-SETTINGS.json; a bundle whose start file or app does not read that file would put them somewhere else."""
+    bat = bundle / "Open Ryagram.bat"
+    dm = bundle / "tools" / "desktop_maker.py"
+    ok = bat.is_file() and dm.is_file()
+    if ok:
+        b = bat.read_text(encoding="ascii", errors="replace")
+        ok = f'--settings "%~dp0{SETTINGS_NAME}"' in b and "chosen_folders" in dm.read_text(encoding="utf-8", errors="replace")
+    if not ok:
+        raise Refused("This bundle does not read the folder settings the setup writes (its start file or app is older than 11-28), so the films would go where the person did not choose. Build the bundle again with the current tools.")
+
+
 def build(bundle: Path, iscc: Path, out: Path, version: str, *, allow_any_drive: bool = False, signature_runner=run_signature_check, compiler_pins: dict = None,
-          check_name: bool = True, check_folder: bool = True, folder_pins: dict = None) -> dict:
+          check_name: bool = True, check_folder: bool = True, folder_pins: dict = None, require_settings: bool = True) -> dict:
     if not VERSION_OK.match(version or ""):
         raise Refused("The version label may only hold letters, digits, dot, dash and underscore (up to 20).")
     bundle, out = Path(bundle).resolve(), Path(out).resolve()
@@ -267,6 +517,8 @@ def build(bundle: Path, iscc: Path, out: Path, version: str, *, allow_any_drive:
     problems = verify_bundle.check(bundle)
     if problems:
         raise Refused("The bundle fails its own start-time check, so it is not wrapped: " + "; ".join(problems[:5]))
+    if require_settings:
+        check_reads_settings(bundle)
     leaks = leak_scan(bundle)
     if leaks:
         raise Refused("The bundle holds something that must never travel: " + "; ".join(str(x) for x in leaks[:5]))

@@ -15,6 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import make_app_installer as mai              # noqa: E402
+import make_app_bundle as mab                 # noqa: E402
 import verify_bundle as vb                    # noqa: E402
 
 BASE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix="app-installer-check-"))
@@ -46,16 +47,17 @@ def make_bundle(root):
     (b / "ryagram").mkdir()
     (b / "python").mkdir()
     shutil.copy2(HERE / "verify_bundle.py", b / "tools" / "verify_bundle.py")
-    (b / "tools" / "desktop_maker.py").write_text("print('app')\n")
+    (b / "tools" / "desktop_maker.py").write_text("# stand-in; the real one has chosen_folders\nprint('app')\n")
     (b / "ryagram" / "engine.py").write_text("print('engine')\n")
     (b / "python" / "python.exe").write_bytes(b"MZ" + b"0" * 5000)
-    (b / "Open Ryagram.bat").write_bytes(b"@echo off\r\n")
-    (b / "START-HERE.txt").write_bytes(b"hello\r\n")
+    mab.write_start_files(b, has_model=True, for_setup=True, support_text="PLACEHOLDER support words")             # the REAL start files, as the builder writes them (the setup is only allowed to wrap a bundle that reads the folder settings)
     (b / "models").mkdir()
+    (b / "films").mkdir()
+    (b / "work").mkdir()
     sums = {}
     for p in sorted(b.rglob("*")):
         rel = p.relative_to(b).as_posix()
-        if p.is_file() and rel.split("/")[0] in ("ryagram", "tools", "recipes", "docs") or rel in ("Open Ryagram.bat", "START-HERE.txt"):
+        if p.is_file() and rel.split("/")[0] in ("ryagram", "tools", "recipes", "docs") or rel in ("Open Ryagram.bat", "START-HERE.txt", mab.FINDER_BAT):
             sums[rel] = sha(p)
     large = {"python/python.exe": {"bytes": 5002, "sha256": sha(b / "python" / "python.exe")}}
     (b / "BUNDLE-MANIFEST.json").write_text(json.dumps({"schema": "ryagram.app-bundle/0", "app_head": "a" * 40, "large_files": large, "downloads_made": 0}, indent=1), encoding="utf-8")
@@ -121,9 +123,16 @@ def main():
           "the script: fixed AppId (upgrades in place), no administrator prompt, folder D:\\Ryagram when D: is ready else the user's own folder")
     check(f"Source: \"{str(b)}\\*\"" in iss and f"OutputDir={out}" in iss and "OutputBaseFilename=Ryagram-Setup-7" in iss, "the script wraps exactly this bundle and writes into exactly this folder")
     check("{autoprograms}\\Ryagram" in iss and 'Filename: "{app}\\Open Ryagram.bat"' in iss, "one Start menu entry that runs Open Ryagram.bat")
-    check(not re.search(r"^\[(Run|Registry|UninstallRun|Tasks|InstallDelete)\]", iss, re.M) and not re.search(r"(?i)startup|runonce|autostart|service|fileassoc|ChangesAssociations|DownloadTemporaryFile|wininet|http", iss),
-          "MUST-FAIL: no [Run], no [Registry], no auto-start, no service, no file association, no download code in the script")
-    check("MB_DEFBUTTON2" in iss and "films, the work folder and the downloaded listening model" in iss, "the uninstaller asks before deleting films, work and the model, and defaults to keeping them")
+    run_lines = re.findall(r"^\[Run\]\r?\n((?:(?!\[).+\r?\n)+)", iss, re.M)
+    run_entries = [l for l in (run_lines[0].splitlines() if run_lines else []) if l.strip()]
+    check(not re.search(r"^\[(Registry|UninstallRun|Tasks|InstallDelete)\]", iss, re.M) and not re.search(r"(?i)startup|runonce|autostart|service|fileassoc|ChangesAssociations|DownloadTemporaryFile|wininet|http", iss),
+          "MUST-FAIL: no [Registry], no [UninstallRun], no tasks, no auto-start, no service, no file association, no download code in the script")
+    check(len(run_entries) == 1 and run_entries[0].startswith('Filename: "{app}\\Open Ryagram.bat"') and "Flags: postinstall nowait skipifsilent shellexec runminimized" in run_entries[0] and 'Description: "Open Ryagram now"' in run_entries[0],
+          "the ONLY [Run] line is the first start: a ticked 'Open Ryagram now' box on the last page, minimized, never in an unattended install, and it runs only Open Ryagram.bat in the install folder")
+    check("MB_DEFBUTTON2" in iss and "Also delete your films, your work files and the downloaded listening model?" in iss and "Choose No to keep them." in iss, "the uninstaller asks, in plain words, before deleting films, work files and the model, and defaults to keeping them")
+    check('Flags: runminimized' in iss.split("[Icons]")[1].split("[Run]")[0] and "{autoprograms}\\Ryagram" in iss, "the Start menu entry opens Ryagram minimized (a black window stays open while it runs)")
+    check("FinishedLabel=" in iss and "never updates itself" in iss and "uselai.com" in iss and "No password is typed into Ryagram" in iss and "signature" not in iss.lower(),
+          "the last page says the first start shows a code to approve on uselai.com, that no password is typed, and that Ryagram never updates itself (RENDERER 8)")
     check(out.joinpath("app.iss").read_bytes().isascii(), "the script is plain ASCII")
     # an unattended install (or a folder given by /DIR=) is checked too, and stops quietly instead of waiting for a person at a message box
     check("function PrepareToInstall" in iss and iss.count("FolderProblem(RemoveBackslashUnlessRoot(WizardDirValue))") == 2 and "(Result <> '') and WizardSilent" in iss and "Abort;" in iss
@@ -133,15 +142,48 @@ def main():
           "MUST-FAIL (HIGH-1a): the folder page refuses a folder that already has files unless it is an earlier Ryagram folder, in one plain sentence")
     check(not re.search(r"DelTree\(\s*App\s*,", iss) and "RemoveBackslash" in iss and "RemoveDir(App)" in iss,
           "MUST-FAIL (HIGH-1b): the uninstaller never deletes the whole install folder; it removes films, work and models by name, then the folder only if it is empty")
-    check("function IsKeptFolder" in iss and "RYAGRAM-FOLDER.txt" in iss and "not IsKeptFolder(Dir, FindRec.Name)" in iss and iss.count("uninsneveruninstall") == 3,
-          "CC1 LOW (23:44): films, work and models are accepted for a reinstall ONLY when Ryagram's marker is inside (the setup writes it, flagged to survive an uninstall that keeps the files)")
+    check("function IsKeptFolder" in iss and "RYAGRAM-FOLDER.txt" in iss and "not IsKeptFolder(Dir, FindRec.Name)" in iss and iss.count("uninsneveruninstall") == 5,
+          "CC1 LOW (23:44): films, work and models are accepted for a reinstall ONLY when Ryagram's marker is inside (the setup writes it, flagged to survive an uninstall that keeps the files); the two films and work folders are made with the same flag")
     body_ = iss[iss.index("function IsKeptFolder"):iss.index("function FolderHasFiles")]
     check("FileExists(Dir + '" + chr(92) + "' + Name + '" + chr(92) + "RYAGRAM-FOLDER.txt')" in body_ and "SameText(Name, 'films')" in body_,
           "MUST-FAIL (CC1 23:44): a folder named films, work or models counts as Ryagram's only if the marker file is inside it (its name alone is not enough)")
     check((out / "RYAGRAM-FOLDER.txt").is_file() and "Ryagram" in (out / "RYAGRAM-FOLDER.txt").read_text(encoding="ascii"), "the builder writes the marker file next to the script")
-    check("procedure DeleteIfOurs" in iss and "FileExists(App + '\\' + Name + '\\RYAGRAM-FOLDER.txt')" in iss and iss.count("DelTree(") == 1 and all(f"DeleteIfOurs(App, '{x}')" in iss for x in ("films", "work", "models")),
-          "MUST-FAIL (CC1 23:44): the uninstaller deletes a folder only when the marker is inside it; the single DelTree is behind that test")
+    check("procedure DeleteIfOurs" in iss and "FileExists(AddBackslash(Base) + Name + '\\RYAGRAM-FOLDER.txt')" in iss and iss.count("DelTree(") == 1 and iss.index("DelTree(") > iss.index("FileExists(AddBackslash(Base) + Name + '\\RYAGRAM-FOLDER.txt')")
+          and iss.count("DeleteIfOurs(") == 4 and "DeleteIfOurs(FilesAtUninstall, 'films')" in iss and "DeleteIfOurs(FilesAtUninstall, 'work')" in iss and "DeleteIfOurs(App, 'models')" in iss,
+          "MUST-FAIL (CC1 23:44): the uninstaller deletes a folder only when the marker is inside it; the single DelTree is behind that test, and every folder it names (films and work where the person chose, models) goes through it")
     check("GetDriveType('D:\\') = 3" in iss, "LOW-4: D: is chosen only when it is a fixed disk (not a USB stick or a card)")
+
+    print("\nthe films-and-work folder page (RENDERER item 1, CONNECT 11-28)")
+    import desktop_maker as dm
+    check("CreateInputDirPage(wpSelectDir, 'Where should your films go?'" in iss and "FilesPage.Add('')" in iss and "{param:FILESDIR|}" in iss and "GetPreviousData('FilesFolder'" in iss and "SetPreviousData(PreviousDataKey, 'FilesFolder'" in iss,
+          "the wizard has one extra page, after the program folder, with a Browse control (an input-folder page); /FILESDIR= fills it for an unattended install, and an upgrade starts from the earlier choice")
+    check("function DefaultFilesFolder" in iss and "for L := Ord('D') to Ord('Z')" in iss and "GetDriveType(Root) = 3" in iss and "{%USERPROFILE|}" in iss and "'\\Ryagram files'" in iss,
+          "the default is the first FIXED disk after C: with room, else a folder in the person's own user folder (never a USB stick, never forced onto C: when another disk exists)")
+    check("function FilesFolderProblem" in iss and iss.count("FilesFolderProblem(FilesDir)") == 2 and "(CurPageID = FilesPage.ID) and (not WizardSilent)" in iss,
+          "MUST-FAIL: ONE test of the chosen folder, used by the page AND by the install step (so /FILESDIR= is checked too)")
+    for words in ("Choose a folder for your films and work files.", "Choose a folder on a drive inside this computer", "That drive is not a disk inside this computer", "A folder name cannot hold any of these letters",
+                  "A folder name cannot use .. in it", "That folder name is too long", "Choose a folder that is not inside the Ryagram program folder", "already has files in it that are not Ryagram"):
+        check(words in iss, f"a refusal in plain words: {words!r}")
+    check("the drive Windows runs from" in iss and "MB_YESNO or MB_DEFBUTTON2) = IDNO" in iss and "SameText(ExtractFileDrive(FilesDir), ExpandConstant('{sd}'))" in iss,
+          "a folder on C: is allowed with a plain warning and a way out (No goes back to choose another drive; the default answer is No)")
+    check("function JsonQuote" in iss and "(C < 32) or (C > 126)" in iss and "'\\u' + HexLetter" in iss and "Result := Result + '\\\\'" in iss and "'\\\"'" in iss,
+          "the folder name is written to the settings file as plain ASCII JSON: a backslash and a quote escaped, every other letter outside the plain range as \\uXXXX (any name survives, on any code page)")
+    check(f'"schema":"{dm.SETTINGS_SCHEMA}"' in iss and mai.SETTINGS_SCHEMA == dm.SETTINGS_SCHEMA and mai.SETTINGS_NAME == dm.SETTINGS_NAME == mab.SETTINGS_NAME and f"{{app}}\\{dm.SETTINGS_NAME}" in iss,
+          "the setup and the app agree on the settings file's name and schema (one string each side, checked equal)")
+    check(mai.FILES_FOLDER_MAX == dm.FOLDER_MAX_CHARS and f"Length(Dir) > {mai.FILES_FOLDER_MAX}" in iss, "the setup's longest films-folder name is the same number the app refuses above")
+    longest = mai.longest_relative_path(b)
+    check(f"Length(Dir) > {mai.max_app_chars(b)}" in iss and mai.max_app_chars(b) == mai.PATH_LIMIT - 10 - (longest + 1) and mai.max_app_chars(b) > 40,
+          f"the program folder's longest name is worked out from THIS bundle's longest file path ({longest} letters), so no program file can pass Windows' 259")
+    check("FilesPage" in iss and ('films":"' in iss) and "RaiseException('Setup could not save where your films should go.')" in iss, "if the answer cannot be saved the setup stops with a sentence, not half done")
+    check(iss.count("RYAGRAM-FILES-FOLDER.txt") >= 2 and "SaveStringsToUTF8File" in iss and "LoadStringsFromFile(App + '\\" + mai.POINTER_NAME in iss and "FilesAtUninstall := RecordedFilesFolder(App)" in iss and "CurUninstallStep = usUninstall" in iss,
+          "the uninstaller finds the films folder from a one-line UTF-8 note the setup wrote (read before anything is removed), not by parsing the settings file")
+    check(f"Name: \"{{app}}\\{dm.SETTINGS_NAME}\"" in iss and f"Name: \"{{app}}\\{mai.POINTER_NAME}\"" in iss, "the uninstaller removes both small files it added")
+    check("UpdateReadyMemo" in iss and "Your films and work files:" in iss, "the 'Ready to install' page lists the films folder")
+    bat_text = (b / "Open Ryagram.bat").read_text(encoding="ascii")
+    check(f'--settings "%~dp0{dm.SETTINGS_NAME}"' in bat_text and "films" not in bat_text.replace('"%~dp0films"', "") and "setlocal DisableDelayedExpansion" in bat_text,
+          "the start file passes only the NAME of the settings file inside the program folder, never the person's folder, and turns delayed expansion off")
+    check("INTERNAL" not in (b / "START-HERE.txt").read_text(encoding="ascii") and "unzip" not in (b / "START-HERE.txt").read_text(encoding="ascii").lower() and "signature" not in (b / "START-HERE.txt").read_text(encoding="ascii").lower()
+          and "we know of" not in (b / "START-HERE.txt").read_text(encoding="ascii"), "the START-HERE for a setup says nothing about unzipping, a signature or what 'we know of'")
 
     print("\nrefusals (each must leave --out absent or untouched)")
     cases = []
@@ -160,7 +202,7 @@ def main():
     refuse("a folder that is not a bundle", "not a bundle", bundle=b3, iscc=stub)
     b4 = make_bundle(fresh("w4"))
     tok = "rgn_" + "A" * 43
-    (b4 / "tools" / "desktop_maker.py").write_text("t = '" + tok + "'\n")
+    (b4 / "tools" / "desktop_maker.py").write_text("# chosen_folders\nt = '" + tok + "'\n")
     sums = (b4 / "SHA256SUMS.txt").read_text()
     lines = []
     for l in sums.splitlines():
@@ -168,6 +210,16 @@ def main():
         lines.append(f"{sha(b4 / rel)}  {rel}" if rel != "BUNDLE-MANIFEST.json" else l)
     (b4 / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     refuse("a bundle that holds a node token (its checksums are fine, so only the leak scan can see it)", "must never travel", bundle=b4, iscc=stub)
+    b5 = make_bundle(fresh("w5"))
+    old_bat = (b5 / "Open Ryagram.bat").read_bytes().replace(b' --settings "%~dp0RYAGRAM-SETTINGS.json"', b"")           # a start file built before 11-28: it would send the films to {app}\films, not where the person chose
+    (b5 / "Open Ryagram.bat").write_bytes(old_bat)
+    lines = []
+    for l in (b5 / "SHA256SUMS.txt").read_text().splitlines():
+        h, rel = l[:64], l[66:]
+        lines.append(f"{sha(b5 / rel)}  {rel}" if rel not in ("BUNDLE-MANIFEST.json",) else l)
+    (b5 / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    assert vb.check(b5) == [], vb.check(b5)
+    refuse("MUST-FAIL (11-28): a bundle whose start file does not read the folder settings (the films would go where the person did not choose)", "does not read the folder settings", bundle=b5, iscc=stub)
     refuse("a version label with odd characters", "version label", bundle=b, iscc=stub, version="7 && del")
     refuse("an empty version label", "version label", bundle=b, iscc=stub, version="")
     refuse("a missing compiler", "was not found", bundle=b, iscc=root / "nope.exe")

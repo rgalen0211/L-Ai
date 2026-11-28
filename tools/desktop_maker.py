@@ -22,6 +22,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2884,6 +2885,90 @@ def bind_free_port(engine, recipes, work, out, first: int, questions=None, searc
     raise SystemExit(f"Could not open a local port ({last}). Close any other Desktop maker window and try again.")
 
 
+# ---------------------------------------------------------------------------------------------------- where the films and work files go (CONNECT 11-28, RENDERER's item 1)
+#: The Windows setup lets the person choose a folder for their films and work files. The choice is written by the setup into RYAGRAM-SETTINGS.json (plain ASCII, non-ASCII letters as \uXXXX) and read HERE,
+#: by the app itself: it never goes through the start file or a command line, so no folder name (an & or a ^ or a % or a ! in it, a quote, an accented letter) can split or reinterpret a line.
+SETTINGS_SCHEMA = "ryagram.app-folders/0"
+SETTINGS_NAME = "RYAGRAM-SETTINGS.json"
+FOLDER_MAX_CHARS = 120          # the setup uses the same number: below the folder Ryagram keeps its own deep paths (plans, cut clips) and a film name, so a path never nears Windows' 260
+FOLDER_BAD_CHARS = set('<>"|?*') | {chr(i) for i in range(32)}
+PROGRAM_DIRS = ("python", "ffmpeg", "ryagram", "tools", "recipes", "docs", "models")      # the uninstaller removes these: a films folder must never sit inside one
+FOLDER_FIX = " Run the Ryagram setup again and choose another folder for your films and work files."
+
+
+def _utf16_len(s: str) -> int:
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def folder_problem(p, app_root: Path) -> str:
+    """'' when p is a folder name Ryagram may use for its files, else the plain sentence saying why not. Looks at the name only; nothing is created."""
+    if not isinstance(p, str) or not p.strip():
+        return "No folder is named for your films and work files."
+    body = p[2:] if re.match(r"^[A-Za-z]:", p) else p
+    if any(c in FOLDER_BAD_CHARS for c in body) or (os.name == "nt" and ":" in body):
+        return "The folder chosen for your films and work files has a character that Windows does not allow in a folder name."
+    if _utf16_len(p) > FOLDER_MAX_CHARS + len("\\films"):          # FOLDER_MAX_CHARS is the folder the person picks; the films and work folders are one step below it
+        return f"The folder chosen for your films and work files has too long a name (the most is {FOLDER_MAX_CHARS} letters in the folder you choose)."
+    if os.name == "nt":
+        if not re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith(("\\\\", "//")):
+            return "The folder chosen for your films and work files is not a full folder name on a drive inside this computer."
+    elif not os.path.isabs(p):
+        return "The folder chosen for your films and work files is not a full folder name."
+    parts = re.split(r"[\\/]", p)
+    if ".." in parts:
+        return "The folder chosen for your films and work files may not use .. in its name."
+    if os.name == "nt" and any(x and (x.endswith(".") or x.endswith(" ")) for x in parts):
+        return "A folder name cannot end in a dot or a space, so Windows would make a different folder from the one chosen."
+    try:
+        here = Path(os.path.normpath(p))
+        root = Path(os.path.normpath(str(app_root)))
+        for d in PROGRAM_DIRS:
+            prog = root / d
+            if here == prog or prog in here.parents:
+                return "The folder chosen for your films and work files is inside one of Ryagram's own program folders, which are removed when Ryagram is uninstalled."
+    except (OSError, ValueError):
+        return "The folder chosen for your films and work files cannot be used."
+    return ""
+
+
+def chosen_folders(settings: Path, work: Path, out: Path, app_root: Path) -> tuple:
+    """(work, out): the folders the setup recorded, or the two given when there is no settings file (a portable folder). An unusable record STOPS the app with a plain sentence; it never falls back to some
+    other folder (the person's films must not turn up somewhere they did not choose) and nothing is started."""
+    settings = Path(settings)
+    if not settings.is_file():
+        return Path(work), Path(out)
+    try:
+        rec = json.loads(settings.read_text(encoding="utf-8"))
+        ok = isinstance(rec, dict) and rec.get("schema") == SETTINGS_SCHEMA and isinstance(rec.get("films"), str) and isinstance(rec.get("work"), str)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise SystemExit("Ryagram cannot read where your films and work files should go (the file " + SETTINGS_NAME + " is damaged)." + FOLDER_FIX)
+    for p in (rec["films"], rec["work"]):                           # every name is judged BEFORE any folder is made, so a refusal leaves nothing behind
+        why = folder_problem(p, app_root)
+        if why:
+            raise SystemExit(why + FOLDER_FIX)
+    f_, w_ = Path(os.path.normpath(rec["films"])), Path(os.path.normpath(rec["work"]))
+    if f_ == w_ or f_ in w_.parents or w_ in f_.parents:
+        raise SystemExit("The films folder and the work folder must be two different folders, neither inside the other." + FOLDER_FIX)
+    got = []
+    for what, d in (("films", f_), ("work", w_)):
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=d):
+                pass
+        except OSError as e:
+            raise SystemExit(f"Ryagram cannot save into the {what} folder you chose ({d}): {e.strerror or type(e).__name__}." + FOLDER_FIX) from None
+        got.append(d)
+    return got[1], got[0]
+
+
+def _say(text: str) -> None:
+    """print() that never fails on a letter the console cannot show (a folder name may hold any letter)"""
+    enc = getattr(sys.stdout, "encoding", None) or "ascii"
+    print(text.encode(enc, "replace").decode(enc), flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Desktop maker (internal prototype): ENGINE's local film build behind a one-page screen. Local only.")
     ap.add_argument("--engine", help="the Ryagram folder that has ryagram/local (default: the one this script sits in)")
@@ -2907,6 +2992,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --site: write the settings for making this person's own site films into the app's own folder at start (tools/node_settings.py) and use them as --node-config would; make() still decides, in words, whether this computer is ready")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto: let the app's OWN folder be on C: (a tester who has only C:); OFF unless a build made with Ryan's word passes it. Anything else on C: is still refused")
     ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example uselai.com")
+    ap.add_argument("--settings", default="", help="the file the Windows setup wrote (RYAGRAM-SETTINGS.json): where the films and the work files go, as the person chose. When it exists it replaces --work-dir and --out-dir; the folder names are read here, never passed on a command line")
     a = ap.parse_args(argv)
     if a.support and not SUPPORT_OK.match(a.support):
         sys.exit("--support: use letters, digits, spaces and . , @ : / _ - only (it is shown on the page).")
@@ -2917,11 +3003,14 @@ def main(argv=None) -> int:
     recipes = Path(a.recipes) if a.recipes else engine / "recipes"
     if not recipes.is_dir() or not list(recipes.glob("*.json")):
         raise SystemExit(f"There are no recipe files (.json) in {recipes}. Put a recipe there, or start with --recipes <a folder that has one>.")
+    work_dir, out_dir = Path(a.work_dir), Path(a.out_dir)
+    if a.settings:
+        work_dir, out_dir = chosen_folders(Path(a.settings), work_dir, out_dir, engine)          # an unusable record stops here, in plain words, before anything is started
     try:
         if a.node_auto and a.site and not a.node_config:
             a.node_config = _node_auto_settings(a.node_allow_c)
-        node_kw = node_render_kwargs(a.node_config, Path(a.work_dir)) if (a.node_config and a.site) else {}
-        srv = bind_free_port(engine, recipes, Path(a.work_dir), Path(a.out_dir), a.port, Path(a.questions) if a.questions else None, a.search or None, activity=not a.no_activity_log, site=a.site or None, approval_hosts=a.approval_host, **node_kw, v2=a.v2 or os.environ.get("RYAGRAM_MAKER_V2") == "1")
+        node_kw = node_render_kwargs(a.node_config, work_dir) if (a.node_config and a.site) else {}
+        srv = bind_free_port(engine, recipes, work_dir, out_dir, a.port, Path(a.questions) if a.questions else None, a.search or None, activity=not a.no_activity_log, site=a.site or None, approval_hosts=a.approval_host, **node_kw, v2=a.v2 or os.environ.get("RYAGRAM_MAKER_V2") == "1")
     except ModuleNotFoundError as e:
         raise SystemExit(f"A part of Python that the maker needs is missing ({e.name}). Most likely the speech add-on is not installed. "
                          + ADDON_STEP)
@@ -2948,10 +3037,12 @@ def main(argv=None) -> int:
     url = f"http://127.0.0.1:{STATE['port']}/?t={STATE['token']}"
     print("Desktop maker is running on this computer only.", flush=True)
     print(f"Open  {url}", flush=True)
+    _say(f"Your films are saved in: {STATE['out']}")
+    _say(f"Work files (kept so the next film is quicker) are in: {STATE['work']}")
     mroot = os.environ.get("RYAGRAM_MODEL_DIR")
     if mroot:
         have = models_present(mroot)
-        print(f"Listening model folder: {mroot} ({'found: ' + ', '.join(model_label(m) for m in have) if have else 'no model there yet: use the Download button on the page'})", flush=True)
+        _say(f"Listening model folder: {mroot} ({'found: ' + ', '.join(model_label(m) for m in have) if have else 'no model there yet: use the Download button on the page'})")
     print("Leave this window open while you use it. Close it, or press Ctrl+C, to stop.", flush=True)
     print("If the page does not look right or a button does nothing, copy the address above into Microsoft Edge or Google Chrome.", flush=True)
     if a.open:

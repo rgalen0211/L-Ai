@@ -43,6 +43,82 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("gpu_room.py",)                            # NE
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # NEXT-CONNECT 171: the app writes its own site-film settings at first start
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
+GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that makes site films (--node-auto / --node-job-kit) carries the GPU lock tool; the compilations app never calls it (nothing imports it) and its file names the house's folders
+
+
+def shipped(maker_extra: str, node: bool) -> tuple:
+    """(tools, page folders) a build carries. RUNTIME_TOOLS and RUNTIME_PAGE_DIRS are the most it can ever hold (what every tester build carried). CONNECT 11-28 (RENDERER 13:2x, CC1 13:08): a build whose start file
+    does not switch a page on does not carry that page's folder or its modules (the app imports them only when their switch is on): song = maker_song; edit = maker_edit (which imports maker_song); live = maker_live and
+    maker_live_sync (which import the editor). The GPU lock tool travels only with a site-film node."""
+    sw = set((maker_extra or "").split())
+    song, edit, live = bool(sw & {"--song", "--song-forge"}), "--edit" in sw, "--live" in sw
+    drop = set()
+    if not (song or edit or live):
+        drop |= {"maker_song.py"}
+    if not (edit or live):
+        drop |= {"maker_edit.py"}
+    if not live:
+        drop |= {"maker_live.py", "maker_live_sync.py"}
+    if not node:
+        drop |= set(GPU_LOCK_TOOLS)
+    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song)) if on)
+    return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages
+
+
+# CONNECT 11-28: what a stranger's copy must not carry from the house. Folder names of this PC's own work areas are neutralised in the copied text files (python, json, markdown, text) of the app, the engine and the engine's
+# manifest; the files themselves are the branches' and are never edited. Anything of the kind left after that stops the build.
+INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2})?(?:Users[\\/]{1,2}Ryan|Ryagram-scratch|Ryagram-logs|Ryagram-tools)(?:[\\/]{1,2}[^\s\"'<>|,;)\]}]*)*")
+INTERNAL_PLACEHOLDER = "(internal folder)"
+FILTER_SUFFIX = {".py", ".json", ".md", ".txt", ".js", ".html", ".css", ".bat", ".yaml", ".yml", ".isl"}
+CUSTOMER_WORDS = (("Ryan", re.compile(rb"\bRyan\b")), ("INTERNAL", re.compile(rb"\bINTERNAL\b")), ("DRAFT FOR RYAN", re.compile(rb"DRAFT FOR RYAN")), ("tell Ryan", re.compile(rb"tell Ryan", re.I)))
+
+
+def neutralise_internal_paths(out: Path) -> dict:
+    """Rewrites the internal folder names in OUR copied text files; returns {relative file: how many}. A python file is compiled afterwards, so a rewrite can never break it. The engine manifest keeps the kit's own
+    hash for each changed engine file next to the new one ("bundle_filter"), so nothing is claimed that is not true."""
+    changed = {}
+    for p in list_files(out):
+        rel = p.relative_to(out).as_posix()
+        if Path(rel).parts[0] not in ("tools", "ryagram", "recipes", "docs") and rel != "ENGINE-MANIFEST.json":
+            continue
+        if p.suffix.lower() not in FILTER_SUFFIX:
+            continue
+        raw = p.read_bytes()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        new, n = INTERNAL_PATH.subn(INTERNAL_PLACEHOLDER, text)
+        if n:
+            if p.suffix.lower() == ".py":
+                compile(new, rel, "exec")
+            elif p.suffix.lower() == ".json":
+                json.loads(new)
+            p.write_bytes(new.encode("utf-8"))
+            changed[rel] = (n, hashlib.sha256(raw).hexdigest())
+    em = out / "ENGINE-MANIFEST.json"
+    if em.is_file() and any(r.startswith("ryagram/") for r in changed):
+        rec = json.loads(em.read_text(encoding="utf-8"))
+        rec["bundle_filter"] = {"what": "internal folder names of the builder's computer were replaced in these engine files; kit_sha256 is the kit's own hash of each, sha256 is what this folder holds",
+                                "files": {r: {"kit_sha256": h, "sha256": sha256_file(out / r)} for r, (n, h) in sorted(changed.items()) if r.startswith("ryagram/")}}
+        em.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return {r: n for r, (n, _h) in changed.items()}
+
+
+def customer_words(out: Path) -> dict:
+    """{word: {file: count}} over every text file of ours (python and json included, not only html and js): a REPORT, not a refusal (developer comments in the engine name Ryan); the one thing that is
+    refused is an internal folder name left over after the rewrite (see leak_scan)."""
+    found = {w: {} for w, _p in CUSTOMER_WORDS}
+    for p in list_files(out):
+        rel = p.relative_to(out).as_posix()
+        if Path(rel).parts[0] not in ("tools", "ryagram", "recipes", "docs") and rel not in ("START-HERE.txt", "Open Ryagram.bat") or p.suffix.lower() not in FILTER_SUFFIX:
+            continue
+        data = p.read_bytes()
+        for w, pat in CUSTOMER_WORDS:
+            k = len(pat.findall(data))
+            if k:
+                found[w][rel] = k
+    return found
 FORBIDDEN_NAMES ={"ryagram-account.json", "ryagram-node.json", "maker-activity-log.jsonl", "maker-activity-log.off", "library.db", "words-cache"}
 FORBIDDEN_DIRS = {".git", "node_modules", "RYAN-ONLY", "faces", "my-answers"}
 FORBIDDEN_SUFFIX = {".dump", ".log", ".env", ".pem", ".key", ".pfx", ".sqlite", ".db"}
@@ -53,6 +129,7 @@ SECRET_PATTERNS = [
     (re.compile(rb"RYAN-ONLY"), "the name of Ryan's private folder"),
     (re.compile(rb"galenryan"), "Ryan's personal address"),
 ]
+HOUSE_PATTERN = (re.compile(rb"Ryagram-scratch|Ryagram-logs|Ryagram-tools|Users[\\/]{1,2}Ryan"), "a folder name of the house's own computer")      # refused too, but only AFTER the rewrite had its turn (so a secret is never hidden by it)
 # python install pieces the app never needs (the docs, the tests, the build tools); tcl and tkinter STAY (the file picker is a tkinter dialog)
 PY_DROP_DIRS = {"Doc", "Tools", "include", "libs", "Scripts", "test", "tests", "idlelib", "turtledemo", "lib2to3", "ensurepip", "__pycache__", "site-packages"}
 LIB_DROP_DIRS = {"test", "idlelib", "turtledemo", "lib2to3", "ensurepip", "__pycache__", "site-packages"}
@@ -146,8 +223,10 @@ def list_files(root: Path):
             yield Path(dirpath) / fn
 
 
-def leak_scan(root: Path) -> list:
-    """Names everywhere; contents of the app's own text files (small, ours). The libraries and ffmpeg are scanned by name only."""
+def leak_scan(root: Path, house: bool = True) -> list:
+    """Names everywhere; contents of the app's own text files (small, ours). The libraries and ffmpeg are scanned by name only. house=False leaves out the folder names of the house's own computer (the build runs
+    that scan once BEFORE the rewrite of those names, so the rewrite can never hide a secret that sits in the same text)."""
+    patterns = SECRET_PATTERNS + ([HOUSE_PATTERN] if house else [])
     found = []
     for p in list_files(root):
         rel = p.relative_to(root).as_posix()
@@ -155,14 +234,14 @@ def leak_scan(root: Path) -> list:
         if parts & FORBIDDEN_DIRS:
             found.append(f"{rel}: a folder that must never travel ({sorted(parts & FORBIDDEN_DIRS)[0]})")
             continue
-        ours = Path(rel).parts[0] in APP_DIRS or rel in ("START-HERE.txt", "Open Ryagram.bat", FORGE_BAT, FINDER_BAT)
+        ours = Path(rel).parts[0] in APP_DIRS or rel in ("START-HERE.txt", "Open Ryagram.bat", FORGE_BAT, FINDER_BAT, "ENGINE-MANIFEST.json")
         # the file-type rule is for OUR folders; a library may legitimately ship a .pem (certifi's public CA list) or a .db, so libraries are held to the NAME rule only
         if p.name in FORBIDDEN_NAMES or (ours and p.suffix.lower() in FORBIDDEN_SUFFIX):
             found.append(f"{rel}: a file that must never travel")
             continue
         if ours:
             data = p.read_bytes()
-            for pat, what in SECRET_PATTERNS:
+            for pat, what in patterns:
                 if pat.search(data):
                     found.append(f"{rel}: contains {what}")
     return found
@@ -295,13 +374,40 @@ def finder_bat_text(app_bat: str) -> str:
                                "if errorlevel 1 pause", ""])
 
 
-def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_bat: bool = False, word_builder: bool = False, face_model: bool = False, signin: str = "") -> None:
+SETTINGS_NAME = "RYAGRAM-SETTINGS.json"       # written next to the start file by the Windows setup (tools/make_app_installer.py); the app itself reads it (desktop_maker.chosen_folders). Not a listed file: the self-check never sees it.
+
+
+def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, support_text: str) -> str:
+    """DRAFT WORDS FOR RYAN'S YES (CONNECT 11-28): the START-HERE.txt of a folder the Windows SETUP put on the person's computer. Nothing about unpacking a zip, no promise about what is or is not known of the file,
+    nothing about Windows' warning (that is read BEFORE the setup runs, on the download page). Plain ASCII."""
+    t = ("RYAGRAM\r\n\r\nThis folder holds Ryagram's program, put here by the Ryagram setup. Please leave the files in it as they are: Ryagram checks them every time it starts.\r\n\r\n"
+         "1. To open Ryagram, choose  Ryagram  in the Windows Start menu (or double-click  Open Ryagram.bat  in this folder). It checks that every program file is as it was built, then opens the app in your browser. A black window stays open while Ryagram runs; close it to stop Ryagram.\r\n"
+         "2. The first time, the page shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into the app.\r\n")
+    n = 3
+    if not has_model:
+        t += f"{n}. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is the only other step that uses the internet, and every file is checked before it is kept.\r\n"
+        n += 1
+    if face_model:
+        t += "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models\\yunet.onnx, that only finds where faces are. It never says who anyone is. The Start check makes sure it is the exact file this folder was built with.\r\n"
+    t += (f"{n}. Your films and your work files are in the folder you chose in the setup. Each time Ryagram starts, the black window says where. Ryagram changes nothing outside that folder, this folder and the sign-in Windows keeps for you.\r\n"
+          f"{n + 1}. Ryagram never updates itself and never fetches new program code. To update, run a newer Ryagram setup file from the page you got this one from: it replaces the program files in this folder and keeps your films and work files.\r\n"
+          f"{n + 2}. To remove Ryagram, use Windows' list of installed apps (Settings, then Apps) and choose Ryagram. It asks, in words, whether to keep your films and work files.\r\n"
+          "   The licences of the software written by others that this folder contains are in docs\\THIRD-PARTY-NOTICES.txt.\r\n"
+          f"{n + 3}. If something goes wrong, write to: " + (support_text or "the person or company that gave you this app") + ".\r\n")
+    if word_builder:
+        t += "   Optional, to let Ryagram build a word nobody said from your own sounds: open  Get word builder.bat  once. It says the size (about 378 MB), and downloads only after you type YES; every file is checked before it is kept.\r\n"
+    t += ("To find a phrase in your own videos: double-click  Open phrase finder.bat  in this folder. It checks the folder the same way, then "
+          "opens the phrase finder in your browser. It uses the same listening model as the app.\r\n")
+    return t
+
+
+def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_bat: bool = False, word_builder: bool = False, face_model: bool = False, signin: str = "", for_setup: bool = False, support_text: str = "") -> None:
     # The file is called "Open Ryagram.bat" and not "Start ...": from a command line, cmd /c "Start X.bat" runs cmd's own START command instead of the file.
     def bat_text(extra: str) -> str:
       return "\r\n".join([
         "@echo off",
         "rem Starts the Ryagram desktop app from THIS folder, with this folder's own Python. Nothing is installed; nothing outside this folder is changed except the sign-in kept in Windows.",
-        "setlocal",
+        "setlocal DisableDelayedExpansion",                # a ! in a folder name is then only a letter, whatever this computer's settings say (CONNECT 11-28)
         "title Ryagram",
         'cd /d "%~dp0"',
         'set "PATH=%~dp0python;%~dp0ffmpeg;%PATH%"',
@@ -320,7 +426,7 @@ def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_b
         *(['if not defined MAKER_EXTRA set "MAKER_EXTRA=' + extra + '"'] if extra else []),
         'set "OPEN=--open"',
         'if defined MAKER_NO_OPEN set "OPEN="',
-        '"%~dp0python\\python.exe" -I "%~dp0tools\\desktop_maker.py" --work-dir "%~dp0work" --out-dir "%~dp0films" ' + (signin + " " if signin else "") + '%OPEN% %MAKER_EXTRA%',
+        '"%~dp0python\\python.exe" -I "%~dp0tools\\desktop_maker.py" --work-dir "%~dp0work" --out-dir "%~dp0films" --settings "%~dp0' + SETTINGS_NAME + '" ' + (signin + " " if signin else "") + '%OPEN% %MAKER_EXTRA%',
         "if errorlevel 1 pause",
         "",
       ])
@@ -338,6 +444,8 @@ def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_b
            + ("" if not word_builder else "   Optional, to let Ryagram build a word nobody said from your own sounds: open  Get word builder.bat  once. It says the size (about 378 MB), and downloads only after you type YES; every file is checked before it is kept. Then use  " + FORGE_BAT + "  (if this folder has it).\r\n"))
     txt += ("To find a phrase in your own videos: double-click  Open phrase finder.bat  in this folder. It checks the folder the same way, then "
             "opens the phrase finder in your browser. It uses the same listening model as the app.\r\n")
+    if for_setup:
+        txt = start_here_for_setup(has_model, face_model, word_builder, support_text)
     (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
 
 
@@ -432,10 +540,11 @@ def build(a) -> dict:
             raise Refused(f"{ffd} has no {exe}. (Ryan row: ffmpeg would have to be downloaded; this script downloads nothing.)")
     if model and not model.is_dir():
         raise Refused(f"--model-dir {model} does not exist.")
-    for t in RUNTIME_TOOLS:
+    tools_, pages_ = shipped(maker_extra, bool(node_kit or getattr(a, "node_auto", False)))
+    for t in tools_:
         if not (app_repo / "tools" / t).is_file():
             raise Refused(f"The app repo has no tools/{t}.")
-    for d in RUNTIME_PAGE_DIRS:
+    for d in pages_:
         if not (app_repo / "tools" / d).is_dir():
             raise Refused(f"The app repo has no tools/{d} folder (the page the app serves).")
     closure = requirement_closure(a.libraries)
@@ -465,9 +574,9 @@ def build(a) -> dict:
             shutil.copytree(kit / "docs", out / "docs")
         shutil.copy2(kit / "KIT-MANIFEST.json", out / "ENGINE-MANIFEST.json")
         (out / "tools").mkdir()
-        for t in RUNTIME_TOOLS:
+        for t in tools_:
             shutil.copy2(app_repo / "tools" / t, out / "tools" / t)
-        for d in RUNTIME_PAGE_DIRS:
+        for d in pages_:
             shutil.copytree(app_repo / "tools" / d, out / "tools" / d, ignore=shutil.ignore_patterns("fixture.js"))
         (out / "models").mkdir()
         if model:
@@ -478,11 +587,17 @@ def build(a) -> dict:
         (out / "films").mkdir()
         word_builder = bool(getattr(a, "word_builder", False))
         signin = " ".join(x for x in (signin, support) if x)        # the support words ride in the same slot of the start file
-        write_start_files(out, has_model=bool(model), maker_extra=maker_extra, forge_bat=bool(getattr(a, "forge_bat", False)), word_builder=word_builder, face_model=bool(face_model), signin=signin)
+        write_start_files(out, has_model=bool(model), maker_extra=maker_extra, forge_bat=bool(getattr(a, "forge_bat", False)), word_builder=word_builder, face_model=bool(face_model), signin=signin,
+                          for_setup=bool(getattr(a, "for_setup", False)), support_text=getattr(a, "support_contact", "") or "")
         if word_builder:
             write_word_builder(out, app_repo)
+        early = leak_scan(out, house=False)
+        if early:
+            raise Refused("The leak scan stopped the build:\n  " + "\n  ".join(early[:20]))
+        neutralised = neutralise_internal_paths(out)
         notices = write_notices(a, out, ffd)
         leaks = leak_scan(out)
+        words = customer_words(out)
         if leaks:
             raise Refused("The leak scan stopped the build:\n  " + "\n  ".join(leaks[:20]))
         # the manifest: small files by hash (SHA256SUMS.txt), big files by size AND hash (the start check uses the size; --deep the hash)
@@ -513,7 +628,9 @@ def build(a) -> dict:
     except Exception:
         shutil.rmtree(out, ignore_errors=True)                      # a half-built folder is never left lying about
         raise
-    result = {"out": str(out), "seconds": round(time.time() - t0, 1), "files_copied_from_libraries": n_files, "large_files": len(large), "bytes": sum(f.stat().st_size for f in list_files(out)), "notices": notices}
+    result = {"out": str(out), "seconds": round(time.time() - t0, 1), "files_copied_from_libraries": n_files, "large_files": len(large), "bytes": sum(f.stat().st_size for f in list_files(out)), "notices": notices,
+              "internal_paths_neutralised": neutralised, "customer_words": {w: {"files": len(f), "hits": sum(f.values()), "where": sorted(f, key=lambda r: -f[r])[:8]} for w, f in words.items()},
+              "tools_shipped": len(tools_), "page_folders_shipped": list(pages_)}
     if a.zip:
         zp = out.with_name(out.name + ".zip")
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -550,6 +667,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --signin-site: the start file passes --node-auto, so the app writes its own site-film settings at first start (tools/node_settings.py) and a signed-in PC that is ready can make its own films; off unless given")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto, ONLY with Ryan's word: a tester who has just a C: drive may run the app from there (the app's own folder only; everything else on C: stays refused); off unless given")
     ap.add_argument("--node-job-kit", default="", help="the engine's node-job closure folder (python tools/export_render_kit.py --node-job --out <folder>): its ryagram/worker modules are merged into the bundle; anything else in it is refused")
+    ap.add_argument("--for-setup", action="store_true", help="the folder will be wrapped by the Windows setup (tools/make_app_installer.py): START-HERE.txt is then written for an installed copy (no zip, films where the person chose in the setup); every other file is the same")
     ap.add_argument("--allow-any-drive", action="store_true", help="tests only")
     a = ap.parse_args(argv)
     try:
