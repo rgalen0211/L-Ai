@@ -673,7 +673,7 @@ test('the real engine refuses a paired story that has no keyframes_per_year (the
     'try:', '    compose.build_session(clip, seq)', '    print("BUILT")', 'except sq.SequenceError as e:', '    print("REFUSED", str(e)[:120])'].join(String.fromCharCode(10));
   const r = run(python, ['-I', '-c', code, ENGINE, sf]);
   fs.rmSync(tmp, { recursive: true, force: true });
-  assert.match(r.stdout, /REFUSED The paired race in clip 'main' was not started: its smoothness has to be measured first/, r.stdout + r.stderr);
+  assert.match(r.stdout, /REFUSED clip 'main' is a paired race and its story does not say how many keyframes/, r.stdout + r.stderr);
 });
 
 const TODAY = '2026-10-17';
