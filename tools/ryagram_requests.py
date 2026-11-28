@@ -1337,6 +1337,20 @@ class RequestRunner:
                 raise RunRefused("There is no finished film for this request on this computer yet. Build it first.")
             return Path(j["film"])
 
+    def calibration_source(self, project_id: str):
+        """What the Check-your-matches card needs from this request's draft, or None when this computer holds no draft for it: {sha, phrase, clips, have}. `clips` are the draft's clips as written
+        (file name inside its folder, start and end in seconds); `have` is {folder name: directory} the person chose. This stays on this computer: nothing here is reported."""
+        with self._lock:
+            j = self.job
+            if not j or j["project_id"] != project_id or j["state"] not in ("drafted", "building", "built") or not j.get("draft"):
+                return None
+            try:
+                edit = json.loads(Path(j["draft"]).read_text(encoding="utf-8"))["edit"]
+            except Exception:  # noqa: BLE001
+                return None
+            clips = [c for c in (edit.get("clips") or []) if isinstance(c, dict)] if isinstance(edit, dict) else []
+            return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": self.folders.get(project_id)}
+
     def _reap(self, job):
         """A plan waiting for Build stays open on the site only while the page is open (and for less than DRAFT_MAX_S); then it is closed as `cancelled`, in words, off the page's thread."""
         while True:

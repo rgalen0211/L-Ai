@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder")
+ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1073,6 +1073,7 @@ ACTIVITY_EVENTS = {
     "model_download_started": ("model",), "model_download_done": ("model",), "model_download_failed": ("model",), "model_download_cancelled": ("model",),
     "node_on": (), "node_off": (), "node_job_done": (), "node_job_failed": (), "node_job_refused": (),
     "links_upload_started": (), "links_upload_done": (), "links_upload_failed": (),
+    "calibrate_answer": (), "calibrate_sent": (), "calibrate_send_failed": (),
     "image_added": ("count",), "image_refused": (), "image_rights": ("ok",), "image_removed": (), "rule_saved": ("count",), "occurrences_listed": ("count",),
 }
 CLIENT_EVENTS = {"recipe_changed": "ui_recipe_changed", "model_changed": "ui_model_changed", "words_edited": "ui_words_edited", "slot_cleared": "ui_slot_cleared"}
@@ -1369,6 +1370,18 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 #airq-model{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid rgba(255,138,61,.35);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 #airq-model .row{margin:var(--s2) 0}
 .advanced>:not(summary){max-width:100%}
+/* ---- FACES v11: the two progress bars in order, and Check your matches */
+.progress-card{display:flex;flex-direction:column}
+.progress-card>.row{order:0}.progress-card>.progress-all{order:1}.progress-card>.progress-video{order:2}.progress-card>.note{order:3}
+.calibrate-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.calibrate-card h3{margin:0 0 var(--s2)}
+.calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
+.calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
+#airq-list .calibrate-list{padding:0}
+.calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.calibrate-n{overflow-wrap:anywhere}
+.calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
+.calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
 
 JS = r"""(function () {
@@ -1496,28 +1509,70 @@ JS = r"""(function () {
   function progressView() {
     const spin = el('span', { class: 'spinner', 'aria-hidden': 'true' });
     const head = el('strong', { class: 'progress-head' });
-    const bar = el('progress', { max: '100', value: '0', 'aria-label': 'Overall progress' });
+    const bar = el('progress', { class: 'progress-all', max: '100', value: '0', 'aria-label': 'Overall progress' });
     const detail = el('p', { class: 'note' });
-    const node = el('div', { class: 'progress-card', role: 'group', 'aria-label': 'How far it has got' }, el('div', { class: 'row' }, spin, head), bar, detail);
-    node.hidden = true;
+    const vbar = el('progress', { class: 'progress-video', max: '100', value: '0', 'aria-label': 'This video' });      // v11: the video being listened to, as its own bar (the detail line says its percent too)
+    const node = el('div', { class: 'progress-card', role: 'group', 'aria-label': 'How far it has got' }, el('div', { class: 'row' }, spin, head), bar, detail, vbar);
+    node.hidden = true; vbar.hidden = true;
     return {
       node,
       show(p, fallback) {
-        const has = !!(p && p.headline), known = has && typeof p.overall === 'number';
+        const has = !!(p && p.headline), known = has && typeof p.overall === 'number', vknown = has && typeof p.file_pct === 'number';
         head.textContent = has ? p.headline : fallback;
         detail.textContent = has ? (p.detail || '') : '';
         bar.hidden = !known; if (known) bar.value = p.overall;
+        vbar.hidden = !vknown; if (vknown) vbar.value = p.file_pct;
         node.hidden = false;
       },
       hide() { node.hidden = true; },
     };
   }
+  // CHECK YOUR MATCHES (v11): after a Plan, the person's own matches, one row each: Play, Confirm, Reject. The clips are played from this computer. The buttons act only on a press the browser says a person made
+  // (isTrusted); the app refuses an answer for a clip that was not played here. The rows carry a phrase and an answer, never a file name. Nothing is sent until the person ticks the box and presses Send.
+  function calibrateView(x) {
+    const node = el('div', { class: 'calibrate-card', role: 'group', 'aria-label': 'Check your matches' });
+    node.hidden = true;
+    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'The clip you are checking' });
+    const heard = new Set();
+    let loaded = false, last = null, msg = '', playingId = '';
+    const url = p => p + '?project=' + encodeURIComponent(x.project_id);
+    async function call(path, body) { try { const r = await api(path, { project_id: x.project_id, ...body }); msg = ''; return r; } catch (e) { msg = e.message; return null; } }
+    function playClip(it) {
+      playingId = it.id;
+      player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
+      if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    }
+    player.addEventListener('ended', () => { if (playingId) { heard.add(playingId); if (last) paint(last); } });
+    player.addEventListener('error', () => { if (playingId) { msg = 'This clip could not be played here.'; load(true); } });
+    async function answer(it, a) { const r = await call('/api/calibrate-answer', { item: it.id, answer: a }); if (r) paint(r); else if (last) paint(last); }
+    async function optin(on) { const r = await call('/api/calibrate-optin', { on }); if (r) paint(r); else if (last) paint(last); }
+    async function send() { const r = await call('/api/calibrate-send', {}); if (r) { msg = r.words || ''; paint(r.view || last); } else if (last) paint(last); }
+    function row(it, v) {
+      const ok = heard.has(it.id) && !v.sent && !it.unplayable;
+      const mk = (label, a) => el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label);
+      const state = it.answer === 'confirm' ? 'Confirmed' : it.answer === 'reject' ? 'Rejected' : (it.unplayable ? 'Could not be played here' : '');
+      return el('li', { class: 'calibrate-row' }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
+        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small', 'data-play': it.id, disabled: v.sent || it.unplayable, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, 'Play'), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
+    }
+    function paint(v) {
+      last = v;
+      if (!v || !v.available) { node.hidden = true; return; }
+      const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
+      const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
+      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
+        el('p', {}, el('strong', { class: 'calibrate-progress' }, v.progress_words)),
+        el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words)));
+      node.hidden = false;
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); } };
+  }
   // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
   function runBlock(x) {
     const box = el('div', { class: 'runreq' });
     const msg = el('p', { class: 'note', role: 'status' });
-    const top = el('div', {}), pv = progressView();
-    box.replaceChildren(top, pv.node);
+    const top = el('div', {}), pv = progressView(), cal = calibrateView(x);
+    box.replaceChildren(top, pv.node, cal.node);
     let timer = null, drawn = false, fails = 0;
     async function draw() {
       clearTimeout(timer);
@@ -1527,8 +1582,8 @@ JS = r"""(function () {
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
-      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => { try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Plan');
-      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
+      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => { plan.disabled = true; pv.show(null, 'Looking through your videos on this computer...'); try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Plan');
+      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
       const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
       const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';
       const said = mine ? (run.site_words || run.app_words || '') : '';      // the site's refusal of an update, as one of our own fixed sentences
@@ -1540,6 +1595,7 @@ JS = r"""(function () {
       const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn)) : null;
       top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
+      if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (busy) timer = setTimeout(draw, 2000);
       else if (waiting) timer = setTimeout(draw, 10000);      // a plan waiting for Build is held open on Ryagram only while this page keeps asking
     }
@@ -1847,9 +1903,10 @@ JS = r"""(function () {
     const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
     if (running && j.kind === 'plan' && j.progress && j.progress.of) {
       const g = j.progress;
-      parts.push(el('p', {}, `Listening to file ${Math.min(g.done + 1, g.of)} of ${g.of}${g.current ? ': ' + g.current : ''}\u2026 ${clock(j.seconds || 0)} so far` + (g.expect_s ? `, expected about ${Math.max(1, Math.round(g.expect_s / 60))} minute${Math.round(g.expect_s / 60) <= 1 ? '' : 's'} in all` : '') + '.'));
+      parts.push(el('p', {}, el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` Listening to file ${Math.min(g.done + 1, g.of)} of ${g.of}${g.current ? ': ' + g.current : ''}\u2026 ${clock(j.seconds || 0)} so far` + (g.expect_s ? `, expected about ${Math.max(1, Math.round(g.expect_s / 60))} minute${Math.round(g.expect_s / 60) <= 1 ? '' : 's'} in all` : '') + '.'),
+        el('progress', { max: '100', value: String(Math.round(100 * Math.min(g.done, g.of) / g.of)), 'aria-label': 'Files heard so far' }));
     }
-    else if (running) parts.push(el('p', {}, `${what}\u2026 ${j.seconds || 0} s`));
+    else if (running) parts.push(el('p', {}, el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` ${what}\u2026 ${j.seconds || 0} s`));
     else if (j.words) parts.push(el('p', { class: ['built', 'planned'].includes(j.state) ? 'ok' : 'problems', role: ['built', 'planned'].includes(j.state) ? null : 'alert' }, j.words));
     if (j.state === 'planned' || j.state === 'gaps') {
       const a = j.plan;
@@ -2047,6 +2104,21 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, request_run_status((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
                 except Problem as e:
                     self._json(400, {"error": str(e)})
+        elif path == "/api/calibrate":
+            if self._auth():
+                try:
+                    self._json(200, calibrate_view((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/calibrate-clip":
+            if self._auth(query_ok=True):
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    f = calibrate_clip((q.get("project") or [""])[0], (q.get("item") or [""])[0])
+                except Problem as e:
+                    self._json(404, {"error": str(e)})
+                else:
+                    self._send_ranged(f)
         elif path == "/api/downloads":
             if self._auth():
                 self._json(200, downloads_get())
@@ -2236,6 +2308,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, _runner().cancel())
             elif path == "/api/request-open-folder":
                 self._json(200, request_open_folder(body))
+            elif path == "/api/calibrate-answer":
+                self._json(200, calibrate_answer(body))
+            elif path == "/api/calibrate-optin":
+                self._json(200, calibrate_optin(body))
+            elif path == "/api/calibrate-send":
+                self._json(200, calibrate_send(body))
             elif path == "/api/event":
                 name = CLIENT_EVENTS.get(str(body.get("name")))
                 if not name:
@@ -2436,6 +2514,76 @@ def request_open_folder(body: dict) -> dict:
     return {"opened": True}
 
 
+def _calib():
+    c = STATE.get("calib")
+    if c is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return c
+
+
+def _calib_src(pid: str) -> dict:
+    src = _runner().calibration_source(pid)
+    if not src:
+        raise Problem("Press Plan on this request first, so the matches are listed.")
+    return src
+
+
+def _calib_call(fn, *a):
+    """The matches list's plain refusals are shown as Problems."""
+    try:
+        return fn(*a)
+    except _calibrate_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def calibrate_view(project_id: str) -> dict:
+    """The person's own matches for this request: a row number, the phrase, their answer. No file name, no path, nothing about which row is a repeat or a pack clip."""
+    pid = _run_project({"project_id": project_id})
+    src = _runner().calibration_source(pid)
+    if not src:
+        return {"available": False}
+    c = _calib()
+    c.ensure(pid, src, src["have"])
+    return c.view(pid, src["sha"])
+
+
+def calibrate_clip(project_id: str, item: str) -> Path:
+    pid = _run_project({"project_id": project_id})
+    src = _calib_src(pid)
+    return _calib_call(_calib().clip, pid, src["sha"], item, src["have"])
+
+
+def calibrate_answer(body: dict) -> dict:
+    """ONE answer for ONE row, from a press on the page. Only these three keys; the answer is 'confirm' or 'reject'; refused unless the clip was fetched here and has had time to play."""
+    if set(body) != {"project_id", "item", "answer"} or not isinstance(body.get("item"), str):
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    _calib_call(_calib().answer, pid, src["sha"], body["item"], body["answer"])
+    act("calibrate_answer")
+    return calibrate_view(pid)
+
+
+def calibrate_optin(body: dict) -> dict:
+    if set(body) != {"project_id", "on"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    _calib_call(_calib().set_opt_in, pid, src["sha"], body["on"])
+    return calibrate_view(pid)
+
+
+def calibrate_send(body: dict) -> dict:
+    """The one send, on the person's press: closed counts only (ryagram_calibrate.check_report), and only with the opt-in ticked and every clip answered."""
+    if set(body) != {"project_id"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    res = _calib_call(_calib().send, pid, src["sha"])
+    act("calibrate_sent" if res.get("sent") else "calibrate_send_failed")
+    return {**res, "view": calibrate_view(pid)}
+
+
 def save_answers(answers) -> str:
     """The answers go in a plain text file NEXT TO THE FILM, on this computer; nothing is sent anywhere. An earlier file is never overwritten."""
     film = last_film()
@@ -2534,6 +2682,12 @@ def _requests_mod():
     _tools_on_path()
     import ryagram_requests
     return ryagram_requests
+
+
+def _calibrate_mod():
+    _tools_on_path()
+    import ryagram_calibrate
+    return ryagram_calibrate
 
 
 def _checklist_roots() -> list:
@@ -2794,6 +2948,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["node"] = None
     STATE["airq"] = None
     STATE["runner"] = None
+    STATE["calib"] = None
     if STATE.get("signin") is not None:              # r9 M4: "this computer renders my site films". OFF until the person switches it on; no renderer yet = it takes no jobs.
         STATE["node"] = _node_mod().NodeLoop(STATE["signin"], STATE["work"], renderer=node_renderer, datasets=node_datasets, validate=node_validate, engine_commit=node_engine_commit,
                                                 cannot_render_reason=node_cannot_render, log=lambda ev: act(ev))
@@ -2804,6 +2959,8 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
                                             kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME)
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
+        _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
+        STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())

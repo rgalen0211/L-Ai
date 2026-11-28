@@ -1132,11 +1132,19 @@ while _pv0 >= 0 and _i < len(page_src):
     if _d == 0 and _i > _pv0 + 30:
         break
 func = (page_src[_pv0:_i] + chr(10) if _pv0 >= 0 else "") + func           # v9: runBlock builds its progress block with progressView
+_cv0, _d, _i = page_src.find("function calibrateView(x) {"), 0, 0
+_i = _cv0
+while _cv0 >= 0 and _i < len(page_src):
+    _d += (page_src[_i] == "{") - (page_src[_i] == "}")
+    _i += 1
+    if _d == 0 and _i > _cv0 + 30:
+        break
+func = (page_src[_cv0:_i] + chr(10) if _cv0 >= 0 else "") + func           # v11: and with calibrateView, the matches card
 JS_TEST = r"""
 const pending = []; const delays = [];
 global.setTimeout = (fn, ms) => { delays.push(ms); pending.push(fn); return pending.length; };
 global.clearTimeout = () => {};
-const el = (tag, attrs, ...kids) => ({ tag, attrs, kids, textContent: '', isConnected: true, replaceChildren(...k) { this.kids = k; } });
+const el = (tag, attrs, ...kids) => ({ tag, attrs, kids, textContent: '', isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k; } });
 let attempt = 0; const FAILS = %d;
 async function api(path, body) { attempt += 1; if (attempt <= FAILS) throw new Error('The server did not answer.'); return { run: {}, folders: [] }; }
 %s
@@ -2193,10 +2201,10 @@ if D is not None:
             if depth == 0 and i > s0 + 30:
                 break
         return src[s0:i] if s0 >= 0 else ""
-    pv_src, rb_src = grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")
+    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too
     JS_PROG = r"""
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
-const el = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, replaceChildren(...k) { this.kids = k.flat(); } });
+const el = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat(); } });
 const RUN = %s;
 async function api(path, body) { return { run: RUN, folders: [] }; }
 %s
@@ -2516,7 +2524,7 @@ if D10 is not None:
     check("v10 5 there is no 'Copy file name' button (not asked for)", "Copy file name" not in js10, None)
     JS_FILM = r"""
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
-const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, replaceChildren(...k) { this.kids = k.flat().map(x => x === null ? 'null' : x); } });       // like the real DOM: a null given to replaceChildren is written as the word null
+const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat().map(x => x === null ? 'null' : x); } });       // like the real DOM: a null given to replaceChildren is written as the word null
 const RUN = %s; const CALLS = [];
 async function api(path, body) { CALLS.push([path, body || null]); return { run: RUN, folders: [], opened: true }; }
 %s
