@@ -1,7 +1,7 @@
 // The real database layer: every call is a node_* function, run as the role node_runner, which can execute NOTHING else (WORKER's r9_node_draft.sql).
 // No function takes an owner id; the person is resolved inside the database from the token's SHA-256 hash, on every call. The query function is injected
 // (index.ts wires npm:postgres), so this mapping is plain TypeScript and unit-testable. The function names marked REQUESTED are not in the 49033a5 draft yet.
-import type { CompilationProgress, CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
+import type { CompilationLabelsResult, CompilationProgress, CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
 
 export type Query = (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -54,6 +54,10 @@ export class NodeSql implements NodeDb {
   editPending(accessHash: string) { return this.scalar<EditPendingRow[]>("node_edit_pending", ["text"], [accessHash]); }
   editPostSummary(accessHash: string, projectId: string, mirror: boolean, aiVisible: boolean, summary: Record<string, unknown> | null, applied: { op_id: number; ok: boolean }[]) {
     return this.scalar<EditSummaryResult>("node_edit_post_summary", ["text", "uuid", "boolean", "boolean", "jsonb", "jsonb"], [accessHash, projectId, mirror, aiVisible, summary, applied]);
+  }
+  // migrations/20261128000400_compilation_match_labels.sql (NOT APPLIED until Ryan applies it, live step 88)
+  compilationLabels(accessHash: string, runId: number, wordsId: string, labels: string) {
+    return this.scalar<CompilationLabelsResult>("node_compilation_labels", ["text", "bigint", "text", "text"], [accessHash, runId, wordsId, labels]);
   }
   compilationStatus(accessHash: string) { return this.scalar<CompilationStatus>("node_compilation_status", ["text"], [accessHash]); }
   compilationBegin(accessHash: string, title: string, bytes: number, sha256: string, rights: boolean, durationS: number | null, width: number | null, height: number | null) {

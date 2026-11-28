@@ -15,6 +15,8 @@
 //   POST /node/compilation-report    Bearer {project_id, request_sha256, state, matches?, clips?, film_seconds?, error_code?} -> {run_id}   how a build on this computer goes, counts only; always on
 //   POST /node/download-plans Bearer {}                                -> {plans: [{id, request, state}]}   READ ONLY: the download plans the person's AI wrote (NEXT-CONNECT 152); the app shows them for the person to approve
 //   POST /node/download-update Bearer {id, state, receipt?}            -> {state}   the app tells the state of one plan (a receipt of host, size and SHA-256 only with 'done')
+//   POST /node/compilation-labels    Bearer {run_id, words_id, labels} -> {saved, confirmed, rejected, unsure, credits_held, credits_added, release_at, not_earned}   one line of c/r/u
+//                                    letters for a FINISHED build's matches (labels and counts only; a capped free render, held first); the database's own switch is off until Ryan's yes
 //   POST /node/edit-pending  Bearer {}                                  -> {changes: [{id, project_id, revision, client, op}]}   READ ONLY: the live editor's waiting changes for this person's open compilation (NEXT-CONNECT 142); always on
 //   POST /node/edit-summary  Bearer {project_id, mirror, ai_visible?, summary?, applied?} -> {revision, mirrored, ai_visible}   the app mirrors its track summary (names and times) and says which waiting changes it applied
 //   PRIVATE LINKS for a film made on the person's own computer (NEXT-CONNECT 120; the routes EXIST only when the function is switched on, else 404):
@@ -59,6 +61,29 @@ function reportRefusal(e: unknown): Response | null {
   if (code === "22023" && /no build running/i.test(m)) return fail(409, "not_running", "There is no build running for this request: a new build starts with planning, even after one ended.");
   if (code === "22023" && /already moved past/i.test(m)) return fail(409, "moved_past", "That build has already moved past that step.");
   if (code === "22023") return fail(400, "invalid_request", "That compilation report was not valid.");
+  return null;
+}
+// POST /node/compilation-labels (BUILDER 11-28, migrations/20261128000400): the person's yes / no / can't-tell for each match of a finished build. Labels and counts only.
+const LABELS_ROUTE = "/node/compilation-labels";
+const LABELS_KEYS = ["run_id", "words_id", "labels"];
+const NOT_EARNED = ["too_few", "account_new", "day", "week", "lifetime", "budget"];
+/** The database's refusals for labels, matched to FIXED sentences (the database's text itself is never sent). The first match wins. */
+const LABELS_REFUSALS: [string, RegExp, number, string, string][] = [
+  ["42501", /free renders is not open/i, 403, "labels_not_open", "Labelling matches for free renders is not open yet. Nothing was saved."],
+  ["42501", /not open/i, 403, "not_open", "Compilations are not open for this account yet."],
+  ["PT404", /./, 404, "not_yours", "That build is not one of yours."],
+  ["PT429", /./, 429, "too_many_tries", "Too many tries. Wait a few minutes and try again."],
+  ["22023", /not the current ones/i, 400, "words_old", "The app showed words that are not the current ones about how labels are used. Update the app; nothing was saved."],
+  ["22023", /one label for each/i, 400, "wrong_count", "There must be one label for each match this build reported. Nothing was saved."],
+  ["22023", /only a finished build/i, 409, "not_finished", "Only a finished build can be labelled."],
+  ["22023", /can no longer be labelled/i, 409, "too_old", "That build ended too long ago to be labelled."],
+  ["22023", /already labelled/i, 409, "already_labelled", "That build was already labelled."],
+  ["22023", /faster than a person/i, 429, "too_fast", "Those labels came faster than a person can watch the matches. Watch each one, then send them again; nothing was saved."],
+  ["22023", /./, 400, "invalid_request", "The labels are one letter per match: c (yes), r (no) or u (can't tell), at most 1000. Nothing was saved."],
+];
+function labelsRefusal(e: unknown): Response | null {
+  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
+  for (const [c, re, status, error, text] of LABELS_REFUSALS) if (code === c && re.test(m)) return fail(status, error, text);
   return null;
 }
 const intIn = (v: unknown, max: number) => v === undefined || v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max);
@@ -200,7 +225,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     // ---------------------------------------------------------------- signed in: a rgn_ bearer in the Authorization header, nowhere else
     const isCompilation = COMPILATION_ROUTES.includes(route);
     if (isCompilation && !d.compilationLinksOn) return fail(404, "not_found", "Not found.");              // the routes do not exist unless the function is switched on
-    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
+    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, LABELS_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
     if (!isCall) return fail(404, "not_found", "Not found.");
     const wantGet = route === "/account";
     if ((wantGet && method !== "GET") || (!wantGet && method !== "POST")) return fail(405, "method_not_allowed", "That is not allowed here.");
@@ -266,6 +291,22 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
       const id = await d.db.compilationReport(h, b.project_id, b.request_sha256, b.state, n(b.matches), n(b.clips), n(b.film_seconds), typeof b.error_code === "string" ? b.error_code : null,
                                               progress ? { stepDone: n(b.step_done), stepTotal: n(b.step_total), percent: n(b.percent) } : null);
       return reply(200, { run_id: Number(id) });
+    }
+    if (route === LABELS_ROUTE) {                                                          // labels and counts only; refused here, before the database, if it names a file or has any other key
+      const bad = () => fail(400, "invalid_request", "The labels are one letter per match: c (yes), r (no) or u (can't tell), at most 1000. Nothing was saved.");
+      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "Labels hold letters only, never a file, a path or a link.");
+      if (Object.keys(b).some((k) => !LABELS_KEYS.includes(k))) return bad();
+      if (typeof b.run_id !== "number" || !Number.isSafeInteger(b.run_id) || b.run_id < 1) return bad();
+      if (typeof b.words_id !== "string" || !/^match-labels-[0-9]{1,4}$/.test(b.words_id)) return bad();
+      if (typeof b.labels !== "string" || !/^[cru]{1,1000}$/.test(b.labels)) return bad();
+      const who = await caller(req, d.salt);
+      if (!(await d.db.hit(who, "compilation_labels_ip", 60, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
+      const r = await d.db.compilationLabels(h, b.run_id, b.words_id, b.labels);
+      const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
+      return reply(200, { saved: r?.saved === true, confirmed: num(r?.confirmed), rejected: num(r?.rejected), unsure: num(r?.unsure),
+                          credits_held: num(r?.credits_held), credits_added: num(r?.credits_added),
+                          release_at: typeof r?.release_at === "string" ? r.release_at : null,
+                          not_earned: typeof r?.not_earned === "string" && NOT_EARNED.includes(r.not_earned) ? r.not_earned : null });
     }
     if (route === "/node/download-update") {                                               // the app tells the STATE of one plan; a receipt only with 'done'
       const who = await caller(req, d.salt);
@@ -342,6 +383,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
   } catch (e) {
     if (COMPILATION_ROUTES.includes(route)) { const r = compilationRefusal(e); if (r) return r; }
     if (route === REPORT_ROUTE) { const r = reportRefusal(e); if (r) return r; }
+    if (route === LABELS_ROUTE) { const r = labelsRefusal(e); if (r) return r; }
     if (DOWNLOAD_ROUTES.includes(route)) {
       if ((e as { code?: string })?.code === "22023") return fail(400, "invalid_request", "That download update was not accepted.");
     }

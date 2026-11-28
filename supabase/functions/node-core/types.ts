@@ -42,6 +42,9 @@ export interface NodeDb {
    *  never a path, a transcript or a video). For the project's CURRENT request only; one active build per person; returns the run id. Touches no credit. */
   compilationReport(accessHash: string, projectId: string, requestSha256: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
                     progress?: CompilationProgress | null): Promise<number>;
+  /** node_compilation_labels (BUILDER 11-28, migrations/20261128000400, NOT APPLIED): the person's yes / no / can't-tell for each match of a FINISHED build, as one line of c, r, u letters.
+   * LABELS AND COUNTS ONLY: never a path, a phrase, a time or a clip. Enough decided labels earn a capped free render, held first; the database checks everything. */
+  compilationLabels(accessHash: string, runId: number, wordsId: string, labels: string): Promise<CompilationLabelsResult>;
   /** node_compilation_cancel: an upload that failed or was given up. */
   compilationCancel(accessHash: string, id: string): Promise<boolean>;
   /** node_download_plans (NEXT-CONNECT 152): the download plans the person's AI wrote that still wait or run, for THIS computer's person (at most 5, newest first). Data only: reading starts nothing. */
@@ -56,6 +59,7 @@ export interface NodeDb {
 
 /** One saved request, as the database returns it. The router passes on only these five fields. */
 /** Counts-only progress of a running build (migrations/20261128000100): which video or clip of how many, and the overall percent. Never a name, a folder or a path. */
+export interface CompilationLabelsResult { saved: boolean; confirmed: number; rejected: number; unsure: number; credits_held: number; credits_added: number; release_at: string | null; not_earned: string | null }
 export interface CompilationProgress { stepDone: number | null; stepTotal: number | null; percent: number | null }
 export interface CompilationRequestRow { project_id: string; title: string; request: Record<string, unknown>; sha256: string; updated_at: string }
 
