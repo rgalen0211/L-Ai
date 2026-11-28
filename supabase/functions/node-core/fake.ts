@@ -1,7 +1,7 @@
 // An in-memory stand-in for WORKER's r9_node_draft.sql (never applied), with the same rules, so the HTTP face can be proven end to end without a database.
 // The SQL is the authority and has its own tests (supabase/tests/test_r9_node.py); the places where this goes beyond that draft are marked REQUESTED
 // (node_hit) and are also listed in docs/node-function-contract.md for WORKER. Aligned with r9-node-draft rev3 (3ce2c65).
-import type { CompilationLabelsResult, CompilationRequestRow, CompilationStatus, DownloadPlanRow, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "./types.ts";
+import type { CalibrateAnswersResult, CalibrateReport, CompilationRequestRow, CompilationStatus, DownloadPlanRow, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "./types.ts";
 
 const mask = (e: string) => e.split("@")[0].slice(0, 1) + "***@" + e.split("@")[1];
 const err = (code: string, m: string) => Object.assign(new Error(m), { code });
@@ -198,25 +198,23 @@ export class FakeNodeWorld implements NodeDb {
     active.error_code = state === "failed" ? errorCode : null;
     return active.id;
   }
-  /** free-render labels (migrations/20261128000400; the SQL is the authority and has its own suite): the switch, and the labelled runs */
-  labelsOn = false;
-  labelled = new Map<number, string>();
-  async compilationLabels(accessHash: string, runId: number, wordsId: string, labels: string): Promise<CompilationLabelsResult> {
-    this.calls.push("node_compilation_labels");
+  /** checked-match reports (migrations/20261128000400; the SQL is the authority and has its own suite): the switch, and the reported requests by owner */
+  calibrateOn = false;
+  calibrated = new Map<string, CalibrateReport>();
+  async calibrateAnswers(accessHash: string, r: CalibrateReport): Promise<CalibrateAnswersResult> {
+    this.calls.push("node_calibrate_answers");
     const { owner } = this.actor(accessHash);
-    if (!this.labelsOn) throw err("42501", "Labelling matches for free renders is not open yet. Nothing was saved.");
+    if (!this.calibrateOn) throw err("42501", "Checking matches for free renders is not open yet. Nothing was saved.");
     if (!this.compilationsOn.has(owner)) throw err("42501", "Compilations are not open for this account yet.");
-    if (wordsId !== "match-labels-1") throw err("22023", "The app showed words that are not the current ones about how labels are used. Update the app; nothing was saved.");
-    const run = this.runs.find((r) => r.id === runId && r.owner === owner);
-    if (!run) throw err("PT404", "That build is not one of yours.");
-    if (run.state !== "done") throw err("22023", "Only a finished build can be labelled.");
-    if (run.matches === null || labels.length !== run.matches) throw err("22023", `There must be one label for each of the ${run.matches ?? 0} matches this build reported. Nothing was saved.`);
-    if (this.labelled.has(runId)) throw err("22023", "That build was already labelled.");
-    this.labelled.set(runId, labels);
-    const count = (ch: string) => [...labels].filter((x) => x === ch).length;
-    const decided = count("c") + count("r");
-    return { saved: true, confirmed: count("c"), rejected: count("r"), unsure: count("u"), credits_held: decided >= 20 ? 1 : 0, credits_added: 0,
-             release_at: decided >= 20 ? new Date(this.now() + 86400_000).toISOString() : null, not_earned: decided >= 20 ? null : "too_few" };
+    if (this.calibrated.has(owner + "|" + r.requestSha256)) return { ok: true, already: true, credits_held: 0, credits_added: 0, release_at: null, not_earned: "already_sent" };
+    const runs = this.runs.filter((x) => x.owner === owner && x.project_id === r.projectId && x.sha === r.requestSha256);
+    if (!runs.length) throw err("PT404", "This computer has not reported a build of that request, so its answers cannot be taken.");
+    const most = Math.max(...runs.map((x) => x.matches ?? -1));
+    if (most >= 0 && r.total > most) throw err("22023", "There are more answers than the matches this request found. Nothing was saved.");
+    this.calibrated.set(owner + "|" + r.requestSha256, r);
+    const earn = r.confirmed >= 10 && r.repeatAgree === r.repeatTotal;
+    return { ok: true, already: false, credits_held: earn ? 1 : 0, credits_added: 0, release_at: earn ? new Date(this.now() + 86400_000).toISOString() : null,
+             not_earned: earn ? null : r.confirmed < 10 ? "too_few" : "repeats" };
   }
   /** the progress the route passed on with the last report (null = none: the 8-argument call) */
   lastProgress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null;

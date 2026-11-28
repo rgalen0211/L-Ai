@@ -1,14 +1,19 @@
 -- CALIBRATE FOR CREDITS, THE SERVER HALF OF RYAN'S 11-28 13:05 SHAPE: LABELS AND COUNTS ONLY, A CAPPED FREE-RENDER GRANT (BUILDER 2026-11-28, NOT APPLIED).
--- After a compilation is built on the person's own PC, the desktop app shows its matches and the person says, for each one, yes (the right words), no, or can't tell.
--- The app sends ONE line of letters for that build, c (yes), r (no) or u (can't tell), one letter per match in the order the build reported them, and the id of the consent words it showed.
--- The server keeps the letters and their counts, nothing else: never a path, a file name, a phrase, a transcript, a time in a video, a clip or the film.
--- Enough decided labels on one build (yes AND no both count, so saying yes to everything never earns more) earn a free render: credits held for hold_hours, then added
--- through grant_credits. Every number in ryagram_private.match_label_rules is a PROPOSAL FOR RYAN'S YES; the whole thing is OFF until Ryan switches it on (enabled).
--- CAPS: at most one earn per build, per_day per 24 hours, per_week per 7 days, lifetime per account ever, and weekly_budget credits for everyone together per week (Monday, UTC).
--- CHECKS the server can make itself: only the computer signed in as the person (node_actor), only a FINISHED build of theirs (state done), the number of letters equals the matches that
---   build reported, once per build, within 7 days of it ending, and not faster than min_seconds_per_label per letter after it ended (the server clock). Account at least min_account_days old to earn.
--- WHAT THE SERVER CANNOT CHECK, said plainly: whether a label is TRUE (the server never sees the footage). That is why the caps are small and the credits wait the hold first.
--- Calls: public.node_compilation_labels(p_access_hash, p_run, p_words_id, p_labels) for the app (node_runner only), public.my_match_labels_get() for the site (the person, in the app session).
+-- FACES' desktop app v11 (proposals/FACES-APP-V11-1128.md) lists the person's own matches after Plan; the person plays each one and presses Confirm or Reject. Their answers stay on the PC.
+-- Only if they tick the (unticked) opt-in and press Send, the app sends ONE closed report per request through the computer's sign-in, ryagram.calibrate-report/0:
+--   project_id, request_sha256, confirmed, rejected, total (their own clips), repeat_total and repeat_agree (clips shown twice: how many answers agreed), gold (up to 6 known-answer
+--   pack clips: their pack id and the answer), opt_in (must be true). The server keeps those NUMBERS only, plus how many known-answer clips were answered right:
+--   never a path, a file name, the phrase, a transcript, a time in a video, a clip, the film, or the pack answers themselves.
+-- Enough confirmed clips in one report earn a free render: credits held for hold_hours, then added through grant_credits. Every number in ryagram_private.match_label_rules is a
+--   PROPOSAL FOR RYAN'S YES; the whole thing is OFF until Ryan switches it on (enabled).
+-- ONCE PER REQUEST: one report per account per request fingerprint, ever (a second build, a second project with the same request, a resend: never a second report or a second earn).
+-- CAPS: per_day earns in 24 hours, per_week in 7 days, lifetime credits per account ever, weekly_budget credits for everyone together per week (Monday, UTC).
+-- CHECKS the server makes itself: only the computer signed in as the person (node_actor), only a request this person's computer reported a build for, the counts add up and are no more than
+--   the matches that request's builds reported, not faster than min_seconds_per_answer per answer since its first build started (the server clock), every repeat agreed, every known-answer
+--   clip right (the key is server-side, ryagram_private.calibrate_pack_answers, EMPTY until the pack exists), and the account at least min_account_days old to earn.
+-- WHAT THE SERVER CANNOT CHECK, said plainly: whether an answer about the person's OWN footage is TRUE (the server never sees it); a program driving a real browser looks like a person.
+--   That is why the caps are small and the credits wait the hold first.
+-- Calls: public.node_calibrate_answers(...) for the app (node_runner only), public.my_match_labels_get() for the site (the person, in the app session; a read).
 --   Ryan's: ryagram_private.match_labels_release_due() (the tick that adds held credits once due) and ryagram_private.match_label_award_cancel(award, note) (stops a held award).
 -- Apply AFTER 20261127000300_compilations_for_everyone.sql (compilation_runs, compilations_on) and phase-2b/credits_ledger.sql (grant_credits). No other table or function is changed.
 -- Undo: rollbacks/20261128000400_compilation_match_labels_rollback.sql (refuses while any award is held). Check: live-steps/88_match_labels_check.sql.
@@ -18,8 +23,7 @@ begin;
 create table ryagram_private.match_label_rules (
   id boolean primary key default true check (id),
   enabled boolean not null default false,                                                          -- Ryan's switch: off = nothing saved, nothing earned, nothing released
-  words_id text not null default 'match-labels-1' check (words_id ~ '^match-labels-[0-9]{1,4}$'),  -- the consent words the app must have shown (FACES/WEB word them, FOR RYAN'S YES)
-  labels_per_earn int not null default 20 check (labels_per_earn between 1 and 1000),              -- decided labels (yes or no) on ONE build to earn
+  confirms_per_earn int not null default 10 check (confirms_per_earn between 1 and 200),           -- confirmed own clips in ONE report to earn (FACES' CONFIRMS_NEEDED)
   credits_per_earn int not null default 1 check (credits_per_earn between 1 and 10),               -- one free render
   per_day int not null default 1 check (per_day between 0 and 50),                                 -- earns in any 24 hours
   per_week int not null default 3 check (per_week between 0 and 100),                              -- earns in any 7 days
@@ -27,30 +31,44 @@ create table ryagram_private.match_label_rules (
   weekly_budget_credits int not null default 30 check (weekly_budget_credits between 0 and 500),   -- everyone together, per week
   hold_hours int not null default 24 check (hold_hours between 0 and 720),
   min_account_days int not null default 7 check (min_account_days between 0 and 365),
-  min_seconds_per_label numeric(4,1) not null default 2.0 check (min_seconds_per_label between 0 and 60),
-  label_days int not null default 7 check (label_days between 1 and 60)                            -- a build can be labelled up to this many days after it ended
+  min_seconds_per_answer numeric(4,1) not null default 2.0 check (min_seconds_per_answer between 0 and 60),
+  report_days int not null default 7 check (report_days between 1 and 60)                          -- a request can be reported up to this many days after its first build started
 );
 insert into ryagram_private.match_label_rules default values;
 revoke all on ryagram_private.match_label_rules from public, anon, authenticated, service_role;
 
--- ---------------------------------------------------------------------------------------------------- the labels: letters and counts, nothing else
-create table public.compilation_match_labels (
-  run_id bigint primary key references public.compilation_runs (id) on delete cascade,              -- once per build
-  owner_id uuid not null references auth.users (id) on delete cascade,
-  words_id text not null check (words_id ~ '^match-labels-[0-9]{1,4}$'),
-  labels text not null check (labels ~ '^[cru]+$' and char_length(labels) <= 1000),                                        -- c yes, r no, u can't tell; one per match, in the build's order
-  confirmed int generated always as (char_length(labels) - char_length(replace(labels, 'c', ''))) stored,
-  rejected int generated always as (char_length(labels) - char_length(replace(labels, 'r', ''))) stored,
-  unsure int generated always as (char_length(labels) - char_length(replace(labels, 'u', ''))) stored,
-  labelled_at timestamptz not null default now()
+-- The known-answer key for the public-domain pack (FACES' calibrate-pack; the pack does not exist yet, so this starts EMPTY). Never sent to anyone.
+create table ryagram_private.calibrate_pack_answers (
+  gold_id text primary key check (gold_id ~ '^pd-[0-9]{3}$'),
+  answer text not null check (answer in ('confirm', 'reject')),
+  retired boolean not null default false
 );
-create index compilation_match_labels_owner_idx on public.compilation_match_labels (owner_id, labelled_at);
+revoke all on ryagram_private.calibrate_pack_answers from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------------- the reports: numbers only
+create table public.compilation_match_labels (
+  id bigint generated always as identity primary key,
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  project_id uuid not null references public.projects (id) on delete cascade,
+  request_sha256 text not null check (request_sha256 ~ '^[0-9a-f]{64}$'),
+  confirmed int not null check (confirmed between 0 and 200),
+  rejected int not null check (rejected between 0 and 200),
+  total int not null check (total between 0 and 200),
+  repeat_total int not null check (repeat_total between 0 and 200),
+  repeat_agree int not null check (repeat_agree between 0 and 200),
+  gold_total int not null check (gold_total between 0 and 6),                   -- known-answer clips answered
+  gold_known int not null check (gold_known between 0 and 6),                   -- of them, in the server's key (not retired)
+  gold_right int not null check (gold_right between 0 and 6),                   -- of those, answered right
+  reported_at timestamptz not null default now(),
+  unique (owner_id, request_sha256),                                            -- ONCE per account per request, ever
+  check (confirmed + rejected <= total and repeat_agree <= repeat_total and gold_right <= gold_known and gold_known <= gold_total)
+);
 
 -- The earn ledger, APPEND-ONLY: an award (held until release_at), at most one release (with the credits ledger row) or one cancel.
 create table public.match_label_awards (
   id bigint generated always as identity primary key,
   owner_id uuid not null references auth.users (id) on delete cascade,
-  run_id bigint not null unique references public.compilation_match_labels (run_id) on delete cascade,   -- at most one earn per build
+  report_id bigint not null unique references public.compilation_match_labels (id) on delete cascade,   -- at most one earn per report
   credits int not null check (credits between 1 and 10),
   budget_week date not null,
   release_at timestamptz not null,
@@ -78,9 +96,9 @@ create function ryagram_private.match_labels_append_only() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'DELETE' and pg_trigger_depth() > 1 then
-    return old;                                                                   -- an account or build deleted: its rows go with it (the foreign keys cascade)
+    return old;                                                                   -- an account or project deleted: its rows go with it (the foreign keys cascade)
   end if;
-  raise exception 'Free-render labels and awards are append-only: cancel an award instead.' using errcode = '55000';
+  raise exception 'Free-render reports and awards are append-only: cancel an award instead.' using errcode = '55000';
 end $$;
 create trigger compilation_match_labels_append_only before update or delete on public.compilation_match_labels for each row execute function ryagram_private.match_labels_append_only();
 create trigger match_label_awards_append_only before update or delete on public.match_label_awards for each row execute function ryagram_private.match_labels_append_only();
@@ -100,10 +118,10 @@ language sql stable security definer set search_path = '' as $$
   select coalesce((select r.enabled from ryagram_private.match_label_rules r where r.id), false)
 $$;
 
--- credits that count toward the caps: every award not cancelled (held or added), inside p_since
-create function ryagram_private.match_label_counted(p_owner uuid, p_since timestamptz) returns int
+-- awards that count toward the caps: every award not cancelled (held or added) created after p_since; p_credits true: their credits, false: how many
+create function ryagram_private.match_label_counted(p_owner uuid, p_since timestamptz, p_credits boolean) returns int
 language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(a.credits), 0)::int from public.match_label_awards a
+  select coalesce(case when p_credits then sum(a.credits) else count(*) end, 0)::int from public.match_label_awards a
    where a.owner_id = p_owner and a.created_at > p_since
      and not exists (select 1 from public.match_label_cancels c where c.award_id = a.id)
 $$;
@@ -122,7 +140,7 @@ begin
               and not exists (select 1 from public.match_label_releases x where x.award_id = w.id)
               and not exists (select 1 from public.match_label_cancels c where c.award_id = w.id)
             order by w.id loop
-    lid := public.grant_credits(p_owner, 'grant', a.credits, 'Free render: labelled the matches of a compilation', 'match-labels');
+    lid := public.grant_credits(p_owner, 'grant', a.credits, 'Free render: checked the matches of a compilation', 'match-labels');
     if lid is null then
       raise exception 'The credits ledger did not take the free render, so nothing was given.' using errcode = '55000';
     end if;
@@ -174,60 +192,73 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------- the app's one call (through the node function, the computer's token)
--- Returns {saved, confirmed, rejected, unsure, credits_held, release_at, not_earned}. not_earned says in one word why nothing was earned
--- (too_few, account_new, day, week, lifetime, budget) or is null. Every refusal is in words and saves nothing.
-create function public.node_compilation_labels(p_access_hash text, p_run bigint, p_words_id text, p_labels text) returns jsonb
+-- Returns {ok, already, credits_held, credits_added, release_at, not_earned}. not_earned says in one word why nothing was earned
+-- (too_few, repeats, known_answer, account_new, day, week, lifetime, budget, already_sent) or is null. A report of the SAME request again is ok (already, nothing new):
+-- the app may resend after a lost answer. Every refusal is in words and saves nothing.
+create function public.node_calibrate_answers(p_access_hash text, p_project uuid, p_request_sha256 text, p_confirmed int, p_rejected int, p_total int,
+                                              p_repeat_total int, p_repeat_agree int, p_gold jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := ryagram_private.node_actor(p_access_hash); r ryagram_private.match_label_rules; run public.compilation_runs; l public.compilation_match_labels;
-        decided int; why text; wk date := (date_trunc('week', now() at time zone 'utc'))::date; used int; aid bigint; rel timestamptz;
+declare me uuid := ryagram_private.node_actor(p_access_hash); r ryagram_private.match_label_rules; first_start timestamptz; most int; g_total int; g_known int; g_right int;
+        lid bigint; why text; wk date := (date_trunc('week', now() at time zone 'utc'))::date; used int; aid bigint; rel timestamptz; answers int;
 begin
   select * into r from ryagram_private.match_label_rules where id;
   if not r.enabled then
-    raise exception 'Labelling matches for free renders is not open yet. Nothing was saved.' using errcode = '42501';
+    raise exception 'Checking matches for free renders is not open yet. Nothing was saved.' using errcode = '42501';
   end if;
   if not ryagram_private.compilations_on(me) then
     raise exception 'Compilations are not open for this account yet.' using errcode = '42501';
   end if;
-  perform ryagram_private.node_user_hit(me, 'compilation_labels', 60, 3600);
-  if p_words_id is null or p_words_id <> r.words_id then
-    raise exception 'The app showed words that are not the current ones about how labels are used. Update the app; nothing was saved.' using errcode = '22023';
+  perform ryagram_private.node_user_hit(me, 'calibrate_answers', 30, 3600);
+  if p_project is null or p_request_sha256 is null or p_request_sha256 !~ '^[0-9a-f]{64}$'
+     or p_confirmed is null or p_rejected is null or p_total is null or p_repeat_total is null or p_repeat_agree is null
+     or least(p_confirmed, p_rejected, p_total, p_repeat_total, p_repeat_agree) < 0 or greatest(p_confirmed, p_rejected, p_total, p_repeat_total, p_repeat_agree) > 200
+     or p_confirmed + p_rejected > p_total or p_repeat_agree > p_repeat_total then
+    raise exception 'The answers are whole numbers from 0 to 200 that add up. Nothing was saved.' using errcode = '22023';
   end if;
-  if p_labels is null or p_labels !~ '^[cru]+$' or char_length(p_labels) > 1000 then
-    raise exception 'The labels are one letter per match: c (yes), r (no) or u (can''t tell), at most 1000. Nothing was saved.' using errcode = '22023';
+  if p_gold is null or jsonb_typeof(p_gold) <> 'array' or jsonb_array_length(p_gold) > 6
+     or exists (select 1 from jsonb_array_elements(p_gold) e
+                 where jsonb_typeof(e) <> 'object' or (select array_agg(k order by k) from jsonb_object_keys(e) k) is distinct from array['answer', 'gold_id']
+                    or coalesce(e ->> 'gold_id', '') !~ '^pd-[0-9]{3}$' or coalesce(e ->> 'answer', '') not in ('confirm', 'reject'))
+     or (select count(distinct e ->> 'gold_id') from jsonb_array_elements(p_gold) e) <> jsonb_array_length(p_gold) then
+    raise exception 'The known-answer list holds at most 6 pack clips, each once, each confirm or reject. Nothing was saved.' using errcode = '22023';
   end if;
   perform ryagram_private.lock_owner(me);
-  select * into run from public.compilation_runs where id = p_run and owner_id = me;
-  if run.id is null then
-    raise exception 'That build is not one of yours.' using errcode = 'PT404';
+  if exists (select 1 from public.compilation_match_labels x where x.owner_id = me and x.request_sha256 = p_request_sha256) then
+    return jsonb_build_object('ok', true, 'already', true, 'credits_held', 0, 'credits_added', 0, 'release_at', null, 'not_earned', 'already_sent');
   end if;
-  if run.state <> 'done' or run.ended_at is null then
-    raise exception 'Only a finished build can be labelled.' using errcode = '22023';
+  select min(c.started_at), max(c.matches) into first_start, most from public.compilation_runs c
+   where c.owner_id = me and c.project_id = p_project and c.request_sha256 = p_request_sha256;
+  if first_start is null then
+    raise exception 'This computer has not reported a build of that request, so its answers cannot be taken.' using errcode = 'PT404';
   end if;
-  if run.matches is null or char_length(p_labels) <> run.matches then
-    raise exception 'There must be one label for each of the % matches this build reported. Nothing was saved.', coalesce(run.matches, 0) using errcode = '22023';
+  if most is not null and p_total > most then
+    raise exception 'There are more answers than the matches this request found. Nothing was saved.' using errcode = '22023';
   end if;
-  if run.ended_at < now() - make_interval(days => r.label_days) then
-    raise exception 'That build ended more than % days ago, so it can no longer be labelled.', r.label_days using errcode = '22023';
+  if first_start < now() - make_interval(days => r.report_days) then
+    raise exception 'That request was built more than % days ago, so its answers can no longer be taken.', r.report_days using errcode = '22023';
   end if;
-  if exists (select 1 from public.compilation_match_labels x where x.run_id = p_run) then
-    raise exception 'That build was already labelled.' using errcode = '22023';
+  answers := p_confirmed + p_rejected + p_repeat_total + jsonb_array_length(p_gold);
+  if extract(epoch from now() - first_start) < answers * r.min_seconds_per_answer then
+    raise exception 'Those answers came faster than a person can play the clips. Nothing was saved.' using errcode = '22023';
   end if;
-  if extract(epoch from now() - run.ended_at) < char_length(p_labels) * r.min_seconds_per_label then
-    raise exception 'Those labels came faster than a person can watch the matches. Watch each one, then send them again; nothing was saved.' using errcode = '22023';
-  end if;
-  insert into public.compilation_match_labels (run_id, owner_id, words_id, labels) values (p_run, me, p_words_id, p_labels) returning * into l;
-  decided := l.confirmed + l.rejected;
-  if decided < r.labels_per_earn then
+  select count(*), count(k.gold_id), count(k.gold_id) filter (where k.answer = e ->> 'answer')
+    into g_total, g_known, g_right
+    from jsonb_array_elements(p_gold) e left join ryagram_private.calibrate_pack_answers k on k.gold_id = e ->> 'gold_id' and not k.retired;
+  insert into public.compilation_match_labels (owner_id, project_id, request_sha256, confirmed, rejected, total, repeat_total, repeat_agree, gold_total, gold_known, gold_right)
+    values (me, p_project, p_request_sha256, p_confirmed, p_rejected, p_total, p_repeat_total, p_repeat_agree, g_total, g_known, g_right) returning id into lid;
+  if p_confirmed < r.confirms_per_earn then
     why := 'too_few';
+  elsif p_repeat_agree < p_repeat_total then
+    why := 'repeats';
+  elsif g_right < g_known then
+    why := 'known_answer';
   elsif exists (select 1 from auth.users u where u.id = me and u.created_at > now() - make_interval(days => r.min_account_days)) then
     why := 'account_new';
-  elsif ryagram_private.match_label_counted(me, '-infinity') + r.credits_per_earn > r.lifetime_credits then
+  elsif ryagram_private.match_label_counted(me, '-infinity', true) + r.credits_per_earn > r.lifetime_credits then
     why := 'lifetime';
-  elsif (select count(*) from public.match_label_awards a where a.owner_id = me and a.created_at > now() - interval '7 days'
-            and not exists (select 1 from public.match_label_cancels c where c.award_id = a.id)) >= r.per_week then
+  elsif ryagram_private.match_label_counted(me, now() - interval '7 days', false) >= r.per_week then
     why := 'week';
-  elsif (select count(*) from public.match_label_awards a where a.owner_id = me and a.created_at > now() - interval '24 hours'
-            and not exists (select 1 from public.match_label_cancels c where c.award_id = a.id)) >= r.per_day then
+  elsif ryagram_private.match_label_counted(me, now() - interval '24 hours', false) >= r.per_day then
     why := 'day';
   else
     insert into ryagram_private.match_label_budget (week_start) values (wk) on conflict (week_start) do nothing;
@@ -237,29 +268,28 @@ begin
     else
       update ryagram_private.match_label_budget set used_credits = used + r.credits_per_earn where week_start = wk;
       rel := now() + make_interval(hours => r.hold_hours);
-      insert into public.match_label_awards (owner_id, run_id, credits, budget_week, release_at)
-        values (me, p_run, r.credits_per_earn, wk, rel) returning id into aid;
+      insert into public.match_label_awards (owner_id, report_id, credits, budget_week, release_at)
+        values (me, lid, r.credits_per_earn, wk, rel) returning id into aid;
     end if;
   end if;
   perform ryagram_private.match_labels_release_owner(me);                       -- anything of theirs already due (a zero hold adds this one at once)
-  return jsonb_build_object('saved', true, 'confirmed', l.confirmed, 'rejected', l.rejected, 'unsure', l.unsure,
+  return jsonb_build_object('ok', true, 'already', false,
                             'credits_held', case when aid is not null and not exists (select 1 from public.match_label_releases x where x.award_id = aid) then r.credits_per_earn else 0 end,
                             'credits_added', case when aid is not null and exists (select 1 from public.match_label_releases x where x.award_id = aid) then r.credits_per_earn else 0 end,
-                            'release_at', case when aid is not null then rel end, 'not_earned', why);
+                            'release_at', rel, 'not_earned', why);
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------- the site's read (the person, in the app session; a read only, it changes nothing)
 create function public.my_match_labels_get() returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := ryagram_private.require_app_session(); r ryagram_private.match_label_rules; life int;
+declare me uuid := ryagram_private.require_app_session(); r ryagram_private.match_label_rules;
 begin
   select * into r from ryagram_private.match_label_rules where id;
-  life := ryagram_private.match_label_counted(me, '-infinity');
   return jsonb_build_object(
     'open', r.enabled and ryagram_private.compilations_on(me),
-    'words_id', r.words_id, 'labels_per_earn', r.labels_per_earn, 'credits_per_earn', r.credits_per_earn,
-    'builds_labelled', (select count(*) from public.compilation_match_labels x where x.owner_id = me),
-    'labels', coalesce((select sum(char_length(x.labels)) from public.compilation_match_labels x where x.owner_id = me), 0),
+    'confirms_per_earn', r.confirms_per_earn, 'credits_per_earn', r.credits_per_earn,
+    'reports', (select count(*) from public.compilation_match_labels x where x.owner_id = me),
+    'confirmed', coalesce((select sum(x.confirmed) from public.compilation_match_labels x where x.owner_id = me), 0),
     'credits_held', coalesce((select sum(a.credits) from public.match_label_awards a where a.owner_id = me
                                 and not exists (select 1 from public.match_label_releases x where x.award_id = a.id)
                                 and not exists (select 1 from public.match_label_cancels c where c.award_id = a.id)), 0),
@@ -267,15 +297,15 @@ begin
     'next_release_at', (select min(a.release_at) from public.match_label_awards a where a.owner_id = me
                           and not exists (select 1 from public.match_label_releases x where x.award_id = a.id)
                           and not exists (select 1 from public.match_label_cancels c where c.award_id = a.id)),
-    'lifetime_left', greatest(r.lifetime_credits - life, 0));
+    'lifetime_left', greatest(r.lifetime_credits - ryagram_private.match_label_counted(me, '-infinity', true), 0));
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------- grants
-revoke execute on function ryagram_private.match_labels_append_only(), ryagram_private.match_labels_on(), ryagram_private.match_label_counted(uuid, timestamptz),
+revoke execute on function ryagram_private.match_labels_append_only(), ryagram_private.match_labels_on(), ryagram_private.match_label_counted(uuid, timestamptz, boolean),
   ryagram_private.match_labels_release_owner(uuid), ryagram_private.match_labels_release_due(), ryagram_private.match_label_award_cancel(bigint, text)
   from public, anon, authenticated, service_role;
-revoke execute on function public.node_compilation_labels(text, bigint, text, text), public.my_match_labels_get() from public, anon, authenticated, service_role;
-grant execute on function public.node_compilation_labels(text, bigint, text, text) to node_runner;
+revoke execute on function public.node_calibrate_answers(text, uuid, text, int, int, int, int, int, jsonb), public.my_match_labels_get() from public, anon, authenticated, service_role;
+grant execute on function public.node_calibrate_answers(text, uuid, text, int, int, int, int, int, jsonb) to node_runner;
 grant execute on function public.my_match_labels_get() to authenticated;
 
 select ryagram_private.gate_apply();                       -- every migration after the gate ends with this line (a test fails otherwise)
