@@ -5,6 +5,8 @@
 --   characters: hidden characters are removed, and a note that names a file, a path, a link or an email address is refused in words (nothing is saved).
 -- TWO DOORS, ONE CORE (ryagram_private.beta_feedback_add): the site (my_beta_feedback_add, the app session) and the desktop app's own Beta button (node_beta_feedback, the computer's
 --   sign-in, node_runner only, POST /node/beta-feedback). The same checks, the same 30 a day, the same rows.
+-- THE WORDS (RENDERER 14:30 a): the note is refused for a path, a link or an email, but not for a phone number or a name, so the page says, FOR RYAN'S YES,
+--   "Ryan reads these notes. Leave out phone numbers, names and anything private."
 -- WHO READS IT: the person, their own rows only (my_beta_feedback_list); Ryan, every row through admin_beta_feedback_list (require_admin: an admin in the app). Nobody else; no grant on the table.
 -- LIMITS: 30 a day per account. No credits, nothing paid: calibrate may later read these rows as one more signal, never paid on their own.
 -- Every word, the four choices, the 300 and the 30 are PROPOSALS FOR RYAN'S YES (the numbers and the part list are rows in ryagram_private tables, no code change).
@@ -27,7 +29,7 @@ create table ryagram_private.beta_parts (
 );
 insert into ryagram_private.beta_parts (id, label) values
   ('compilations', 'Compilations'), ('compilations_app', 'The desktop app'), ('games', 'Games'), ('geo_intelligence', 'Geographic Intelligence'),
-  ('editor', 'The live editor'), ('amv_maker', 'The AMV maker'), ('calibrate', 'Help tune Ryagram'), ('data_films', 'Data films');
+  ('editor', 'The live editor'), ('amv_maker', 'The AMV maker'), ('calibrate', 'Help tune Ryagram'), ('data_films', 'Data films'), ('zoom_map', 'The zoom map');   -- zoom_map: GEO 14:34
 revoke all on ryagram_private.beta_feedback_rules, ryagram_private.beta_parts from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------------- the rows
@@ -35,7 +37,7 @@ create table public.beta_feedback (
   id bigint generated always as identity primary key,
   owner_id uuid not null references auth.users (id) on delete cascade,
   part text not null references ryagram_private.beta_parts (id),
-  subject_kind text not null check (subject_kind in ('none', 'compilation_run', 'project', 'game_room')),
+  subject_kind text not null check (subject_kind in ('none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view')),
   subject_id text check (subject_id is null or subject_id ~ '^[A-Za-z0-9-]{1,64}$'),   -- an id only: never a path, a name or a link
   choice text not null check (choice in ('worked', 'wrong_result', 'broke', 'too_slow')),
   note text check (note is null or char_length(note) between 1 and 2000),
@@ -56,7 +58,7 @@ begin
   if p_note is null then
     return;
   end if;
-  p_clean := regexp_replace(p_note, '[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f\u0080-\u009f­​-‏ -‮⁠-⁯︀-️﻿￹-￻\U000e0000-\U000e007f\U000e0100-\U000e01ef]', '', 'g');
+  p_clean := regexp_replace(p_note, '[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f\u0080-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f\U000e0100-\U000e01ef]', '', 'g');
   p_clean := btrim(p_clean, E' \t\r\n');
   if p_clean = '' then
     p_clean := null;
@@ -64,7 +66,7 @@ begin
   end if;
   if char_length(p_clean) > p_max then
     p_problem := 'The note is at most ' || p_max || ' characters.';
-  elsif p_clean ~* '([a-z]:[\\/]|\\\\[a-z0-9]|(^|[^a-z0-9._-])/(users|home|mnt|volumes|private|tmp|var|media|etc|srv|opt|root)/|[a-z][a-z0-9+.-]*://|www\.|%2f|%5c|%3a|(^|\s)~[a-z0-9_]*[/\\]|%[a-z_]+%|\$home\y|[／＼∕：])' then
+  elsif p_clean ~* '([a-z]:[\\/]|\\\\[a-z0-9]|(^|[^a-z0-9._-])/(users|home|mnt|volumes|private|tmp|var|media|etc|srv|opt|root)/|[a-z][a-z0-9+.-]*://|www\.|%2f|%5c|%3a|(^|\s)~[a-z0-9_]*[/\\]|%[a-z_]+%|\$home\y|[\uff0f\uff3c\u2215\uff1a])' then
     p_problem := 'Leave out file names, folders and links: say what happened in your own words.';
   elsif p_clean ~* '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' then
     p_problem := 'Leave out email addresses: we know who sent it.';
@@ -86,7 +88,7 @@ begin
   if p_choice is null or p_choice not in ('worked', 'wrong_result', 'broke', 'too_slow') then
     raise exception 'Pick one: it worked, the result is wrong, it broke, or it was too slow.' using errcode = '22023';
   end if;
-  if p_subject_kind is null or p_subject_kind not in ('none', 'compilation_run', 'project', 'game_room') or ((p_subject_kind = 'none') <> (p_subject_id is null)) then
+  if p_subject_kind is null or p_subject_kind not in ('none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view') or ((p_subject_kind = 'none') <> (p_subject_id is null)) then
     raise exception 'That is not something feedback can be about.' using errcode = '22023';
   end if;
   if p_subject_kind = 'compilation_run' and (p_subject_id !~ '^[0-9]{1,18}$'
@@ -99,6 +101,14 @@ begin
   end if;
   if p_subject_kind = 'game_room' and p_subject_id !~ '^[A-Z0-9]{4,8}$' then
     raise exception 'That is not a game room code.' using errcode = '22023';
+  end if;
+  -- GEO 14:34: a place on the Perfect City map, an id the PAGE builds (county-kind-lat-lon at 3 decimals, about 110 m: where, never a home address), e.g. montgomery_oh-chicken-39759-n84192
+  if p_subject_kind = 'geo_spot' and p_subject_id !~ '^[a-z0-9_]{1,40}-[a-z_]{1,30}-n?[0-9]{1,6}-n?[0-9]{1,6}$' then
+    raise exception 'That is not a place on the map.' using errcode = '22023';
+  end if;
+  -- and a view of the zoom map: state fips-county fips-year, e.g. 39-39113-2024
+  if p_subject_kind = 'map_view' and p_subject_id !~ '^[0-9]{2}-[0-9]{5}-[0-9]{4}$' then
+    raise exception 'That is not a map view.' using errcode = '22023';
   end if;
   select c.p_clean, c.p_problem into note, why from ryagram_private.beta_note_problem(p_note, r.note_chars) c;
   if why is not null then

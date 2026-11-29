@@ -199,7 +199,7 @@ export class FakeNodeWorld implements NodeDb {
     return active.id;
   }
   /** Beta feedback (migrations/20261129000100; the SQL is the authority and has its own suite): the open parts, and the rows */
-  betaParts = new Set(["compilations", "compilations_app", "games", "geo_intelligence", "editor", "amv_maker", "calibrate", "data_films"]);
+  betaParts = new Set(["compilations", "compilations_app", "games", "geo_intelligence", "editor", "amv_maker", "calibrate", "data_films", "zoom_map"]);
   feedback: { owner: string; part: string; subjectKind: string; subjectId: string | null; choice: string; note: string | null }[] = [];
   async betaFeedback(accessHash: string, f: BetaFeedback) {
     this.calls.push("node_beta_feedback");

@@ -56,7 +56,9 @@ class BetaFeedback(comp.Compilations):
         self.assertTrue(self.add(kind="compilation_run", sid=str(run), choice="wrong_result")["saved"])
         self.assertTrue(self.add(part="editor", kind="project", sid=str(pid), choice="worked")["saved"])
         self.assertTrue(self.add(part="games", kind="game_room", sid="AB12", choice="too_slow")["saved"])
-        self.assertEqual(self.rows(), 4)
+        self.assertTrue(self.add(part="geo_intelligence", kind="geo_spot", sid="montgomery_oh-chicken-39759-n84192", choice="wrong_result")["saved"], "GEO 14:34")
+        self.assertTrue(self.add(part="zoom_map", kind="map_view", sid="39-39113-2024", choice="broke")["saved"])
+        self.assertEqual(self.rows(), 6)
         self.assertEqual(self.ledger_rows(), ledger, "no credits, nothing paid")
         cols = {r[0] for r in self.d().execute("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'beta_feedback'").fetchall()}
         self.assertEqual(cols, {"id", "owner_id", "part", "subject_kind", "subject_id", "choice", "note", "created_at"})
@@ -83,6 +85,10 @@ class BetaFeedback(comp.Compilations):
             (dict(kind="project", sid=str(pid3)), "PT404", "That project is not one of yours."),
             (dict(kind="project", sid="not-a-uuid"), "PT404", "That project is not one of yours."),
             (dict(kind="game_room", sid="ab12"), "22023", "That is not a game room code."),
+            (dict(kind="geo_spot", sid="Montgomery-chicken-39759-n84192"), "22023", "That is not a place on the map."),
+            (dict(kind="geo_spot", sid="montgomery_oh-39759-n84192"), "22023", "That is not a place on the map."),
+            (dict(kind="map_view", sid="39-391-2024"), "22023", "That is not a map view."),
+            (dict(kind="map_view", sid="39-39113-24"), "22023", "That is not a map view."),
             (dict(note="x" * 301), "22023", "The note is at most 300 characters."),
         ]
         for note in ("It broke on C:\\Clips\\holiday.mp4", "see /home/sam/videos", "it is at https://example.test/x", "www.example.test has it",

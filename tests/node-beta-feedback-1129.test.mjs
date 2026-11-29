@@ -54,6 +54,8 @@ test('happy path: the choice and the note go to the database once, the answer is
   const run = (await call('POST', '/node/compilation-report', { bearer: a, body: { project_id: P(1), request_sha256: SHA, state: 'planning' } })).json.run_id;
   const r2 = await send(a, fb({ subject_kind: 'compilation_run', subject_id: String(run), choice: 'wrong_result', note: null }));
   assert.deepEqual([r2.status, r2.json.saved], [200, true]);
+  const r3 = await send(a, fb({ part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024', note: null }));
+  assert.deepEqual([r3.status, r3.json.saved], [200, true], 'GEO 14:34: the zoom map and a map view');
   const { note: _n, ...noNote } = fb({ choice: 'worked' });
   assert.equal((await send(a, noNote)).status, 200, 'the note may be left out');
 });

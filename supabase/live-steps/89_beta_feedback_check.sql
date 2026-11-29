@@ -3,7 +3,8 @@
 -- ONE read-only SELECT (this file): changes nothing, never errors, prints no address. Its FIRST row says PASS or STOP.
 -- ORDER: (1) THIS file: before the change it says STOP, as expected. (2) ONCE: paste ALL of supabase/migrations/20261129000100_beta_feedback.sql and Run (one transaction).
 --   (3) THIS file again: the FIRST row must say PASS. Then WEB's button can go live on Ryan's yes.
--- UNDO (only if CC1 asks): supabase/rollbacks/20261129000100_beta_feedback_rollback.sql (it refuses while any feedback row exists).
+-- UNDO (only if CC1 asks): supabase/rollbacks/20261129000100_beta_feedback_rollback.sql. It refuses while any feedback row exists (RENDERER 14:30 b): the undo is exact only
+--   until the first person sends feedback; after that Ryan decides first what happens to the rows (read them with admin_beta_feedback_list; delete them only on his word).
 with c as (
 select 2 as n, 'the feedback table holds a part, a subject id, one choice, a note and the time (no path, file, link or address column)' as check_name,
        coalesce((select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'beta_feedback')

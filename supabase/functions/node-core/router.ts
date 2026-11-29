@@ -66,7 +66,7 @@ function reportRefusal(e: unknown): Response | null {
 const FEEDBACK_ROUTE = "/node/beta-feedback";
 const FEEDBACK_KEYS = ["part", "subject_kind", "subject_id", "choice", "note"];
 const FEEDBACK_CHOICES = ["worked", "wrong_result", "broke", "too_slow"];
-const FEEDBACK_KINDS = ["none", "compilation_run", "project", "game_room"];
+const FEEDBACK_KINDS = ["none", "compilation_run", "project", "game_room", "geo_spot", "map_view"];
 /** The database's refusals for feedback. Its sentences are already the person's words (the SQL is the one list): each is matched to a FIXED copy here, never passed through. */
 const FEEDBACK_REFUSALS: [string, RegExp, number, string, string][] = [
   ["PT404", /build is not one of yours/i, 404, "not_yours", "That build is not one of yours."],
