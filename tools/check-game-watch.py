@@ -52,6 +52,8 @@ try:
     rport = int(re.search(r'RELAY (\d+)', line).group(1))
     tmp = Path(tempfile.mkdtemp(prefix='ryagram-watch-check-'))
     srt = tmp / 'Made Up S03E07.srt'
+    FIND_LINE = 'On day 30 the purple volcano juggled my squeaky teapot again'          # made up and said once: the episode repeats every 20 days otherwise
+    EP = re.sub(r'On day 30 [^\r\n]+', FIND_LINE, EP, count=1)
     srt.write_text(EP, encoding='utf-8')
     with sync_playwright() as pw:
         chrome = os.environ.get('RYAGRAM_TEST_CHROME')
@@ -89,6 +91,14 @@ try:
             tv = p.locator('#gw-tv').inner_text()
             check(bool(re.match(r'^1:3[23] \(playing\)$', tv)), f'{width}px: Playing: the clock runs on by itself ({tv})')
             check(p.locator('#gw-say').inner_text().startswith('Next pause at '), f'{width}px: and counts down to the next pause')
+            line = FIND_LINE
+            p.fill('#gw-heard', line); p.click('#gw-find')
+            p.wait_for_timeout(500)
+            note = p.locator('#gw-note').inner_text()
+            check(note.startswith('Found it: the TV is at ') and p.locator('#gw-tv').inner_text().endswith('(paused)'), f'{width}px: Find with a line just heard sets the clock there, paused: {note[:60]}')
+            p.fill('#gw-heard', 'purple elephants dance slowly tomorrow'); p.click('#gw-find')
+            p.wait_for_timeout(300)
+            check('not in this episode' in p.locator('#gw-note').inner_text(), f'{width}px: Find with words not in the episode says so in words')
             sw = p.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
             check(sw, f'{width}px: no sideways scroll')
             if SHOTS:

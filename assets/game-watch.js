@@ -236,12 +236,69 @@
     if (tv >= pauseAt - DEAL_EARLY_MS) return null;
     return `Not yet: the next pause is at ${showTime(pauseAt)}, in ${showTime(pauseAt - tv)}. Deal the round when this screen says Pause the TV NOW.`;
   }
+  // ---------------------------------------------------------------- Find by words (Ryagram ryagram/games/watch_sync.py): the host pauses the TV and types the last
+  // words they heard; the spot is found in the episode's subtitle words. Nothing is sent: the words are matched in this page.
+  const SYNC = { MIN_WORDS: 4, MAX_WORDS: 40, MIN_SCORE: 0.6, MIN_MARGIN: 0.2, SEPARATE_MS: 20000, REACTION_MS: 1000 };
+  const S_MATCH = 2.0, S_NEAR = 1.4, S_CLOSE = 1.0, S_MISS = -1.0, S_GAP = -1.0;
+  function oneLetter(a, b) {
+    if (a === b || Math.abs(len(a) - len(b)) > 1) return false;
+    const x = [...a], y = [...b];
+    if (x.length === y.length) { let d = 0; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) d++; return d === 1; }
+    const [s, t] = x.length < y.length ? [x, y] : [y, x];
+    for (let i = 0; i < t.length; i++) if (t.slice(0, i).concat(t.slice(i + 1)).join('') === s.join('')) return true;
+    return false;
+  }
+  function simWord(h, t, keys) {
+    if (h === t) return S_MATCH;
+    const kh = keys(h), kt = keys(t);
+    if (kh.some(k => kt.includes(k))) return S_NEAR;
+    if (Math.min(len(h), len(t)) >= 4 && oneLetter(h, t)) return S_CLOSE;
+    return S_MISS;
+  }
+  function timeline(cues) { return [].concat(...cues.map(cueWords)); }
+  function typedWords(text) { const norm = Score().normalizeWord; return words(String(text == null ? '' : text)).map(norm).filter(Boolean); }
+  function match(text, cues, opts) {
+    opts = opts || {};
+    let heard = typedWords(text);
+    if (heard.length < SYNC.MIN_WORDS) return { ok: false, why: `Type at least ${SYNC.MIN_WORDS} words you just heard (you typed ${heard.length}).` };
+    heard = heard.slice(-SYNC.MAX_WORDS);
+    const T = opts.words || timeline(cues);
+    if (!T.length) return { ok: false, why: "This episode has no subtitle words to match." };
+    const kc = new Map(), keys = w => { if (!kc.has(w)) kc.set(w, Score().looseKeys(w)); return kc.get(w); };
+    const n = heard.length, m = T.length, norms = T.map(w => w.norm), memo = new Map();
+    let prev = new Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      const cur = new Array(m + 1).fill(0); cur[0] = prev[0] + S_GAP;
+      const h = heard[i - 1];
+      let row = memo.get(h);
+      if (!row) { const sims = new Map(); row = norms.map(t => { if (!sims.has(t)) sims.set(t, simWord(h, t, keys)); return sims.get(t); }); memo.set(h, row); }
+      for (let j = 1; j <= m; j++) {
+        const a = prev[j - 1] + row[j - 1], b = prev[j] + S_GAP, c = cur[j - 1] + S_GAP;
+        cur[j] = a >= b && a >= c ? a : (b >= c ? b : c);
+      }
+      prev = cur;
+    }
+    let top = -Infinity; for (let j = 1; j <= m; j++) if (prev[j] > top) top = prev[j];
+    const ties = []; for (let j = 1; j <= m; j++) if (prev[j] >= top - 1e-9) ties.push(j);
+    const hint = opts.hint_ms;
+    let best = ties[ties.length - 1];
+    if (hint != null) { best = ties[0]; for (const j of ties) if (Math.abs(T[j - 1].end_ms - hint) < Math.abs(T[best - 1].end_ms - hint)) best = j; }
+    const most = S_MATCH * n, score = prev[best] / most, at = T[best - 1].end_ms;
+    let other = null; for (let j = 1; j <= m; j++) if (Math.abs(T[j - 1].end_ms - at) >= SYNC.SEPARATE_MS && (other === null || prev[j] > other)) other = prev[j];
+    other = (other === null ? 0 : other) / most;          // as the engine: the best spot elsewhere, even when it scores below zero
+    if (score < SYNC.MIN_SCORE) return { ok: false, why: "Those words are not in this episode's subtitles (or not close enough). Type the last words you heard, as they were said." };
+    if (score - other < SYNC.MIN_MARGIN) return { ok: false, why: 'Those words are said more than once in this episode. Type a few more words, or type the time the TV shows.' };
+    const nxt = best < m ? T[best].start_ms : null;
+    const tv = nxt == null ? at + SYNC.REACTION_MS : Math.max(at, Math.min(at + SYNC.REACTION_MS, nxt));
+    return { ok: true, tv_ms: Math.trunc(tv), words_end_ms: Math.trunc(at), score: Math.round(score * 1000) / 1000, margin: Math.round((score - other) * 1000) / 1000 };
+  }
+
   function fromFile(text, opts) {
     const cues = cuesFromSubtitles(text, opts && opts.shift_ms);
     if (cues.length < MIN_CUES) throw new WatchError(`This subtitle file has only ${cues.length} spoken line(s). Pick another subtitle file (.srt or .vtt).`);
     return plan(cues, opts);
   }
 
-  window.ryagramGameWatch = Object.freeze({ parseSubtitles, cleanText, cuesFromSubtitles, cueWords, candidates, plan, tie, parseTime, showTime, WatchClock, WatchError, view, fromFile, tooEarly,
+  window.ryagramGameWatch = Object.freeze({ parseSubtitles, cleanText, cuesFromSubtitles, cueWords, candidates, plan, tie, parseTime, showTime, WatchClock, WatchError, view, fromFile, tooEarly, match, timeline, typedWords, SYNC,
     PAUSE_WINDOW_MS, EDGE_MS, SPACING_MS });
 })();

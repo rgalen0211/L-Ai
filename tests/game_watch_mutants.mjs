@@ -22,6 +22,8 @@ const PORT = [
   ['the host view carries the answer\'s time', 'Object.assign(out, { pause_at: showTime(p), pause_at_ms: p });', 'Object.assign(out, { pause_at: showTime(p), pause_at_ms: p, answer_at_ms: nxt[1] });'],
   ['the tie order is not the engine\'s', 'h = Math.imul(h ^ b, 0x01000193) >>> 0', 'h = Math.imul(h ^ b, 0x01000194) >>> 0'],
   ['speaker labels are kept as words', "      s = s.replace(/^[A-Z][A-Z0-9 .'\\-]{0,24}:\\s*/, '');\n", ''],
+  ['Find guesses a phrase said more than once (no margin)', '    if (score - other < SYNC.MIN_MARGIN) return', '    if (false) return'],
+  ['Find puts the TV at the end of the words (no reaction time)', '    const tv = nxt == null ? at + SYNC.REACTION_MS : Math.max(at, Math.min(at + SYNC.REACTION_MS, nxt));', '    const tv = at;'],
   ['the time paused counts as playing', 'if (!this.running) { this._wall = this.now(); this.running = true; }', 'if (!this.running) { this.running = true; }'],
   ['a time typed while playing is ignored (GEO 11-29)', '      this._tv = tvMs; this._wall = this.now(); this.known = true;', '      if (!this.running) { this._tv = tvMs; this._wall = this.now(); } this.known = true;'],
   ['a speed is guessed (the old correction, GEO 11-29)', 'return Math.trunc(this._tv + (this.now() - this._wall) * 1000); }', 'return Math.trunc(this._tv + (this.now() - this._wall) * 1000 * (this.note ? 1.01 : 1)); }'],
@@ -33,6 +35,8 @@ const HOST = [
   ['a round is dealt before the TV\'s time is set', '      if (!w.clock.known) {', '      if (false) {'],
   ['rounds the TV already played are still dealt', '      while (i < rounds.length && w.plan[i].answer_at_ms <= tv) i++;\n', ''],
   ['the clock keeps running after Deal', '      w.clock.paused();                          // the host has paused the TV for this round\n', ''],
+  ['a refused Find still moves the clock', '          if (!got.ok) throw new Watch.WatchError(got.why);\n', ''],
+  ['Find leaves the clock running', '          c.paused(); c.setTime(got.tv_ms);', '          c.setTime(got.tv_ms);'],
   ['the watch tick outlives the room', ' s.warnT = s.idleT = null; watchTicking(false);', ' s.warnT = s.idleT = null;'],
 ];
 const run = (test, env = {}, pattern) => spawnSync(process.execPath, ['--test', ...(pattern ? ['--test-name-pattern', pattern] : []), test],

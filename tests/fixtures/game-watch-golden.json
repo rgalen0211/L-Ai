@@ -10575,6 +10575,194 @@
   ]
  },
  "note": "Made by the real engine (Ryagram one_video.py, watch_along.py) over MADE-UP subtitle files, written by tools/make-game-watch-golden.py; nothing here is real.",
+ "sync": {
+  "cases": [
+   {
+    "got": {
+     "margin": 0.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 24500,
+     "words_end_ms": 23500
+    },
+    "hint_ms": null,
+    "text": "The clumsy penguin painted the curious lantern at noon."
+   },
+   {
+    "got": {
+     "margin": 0.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 108500,
+     "words_end_ms": 107500
+    },
+    "hint_ms": null,
+    "text": "The clumsy volcano borrowed the brave umbrella at noon."
+   },
+   {
+    "got": {
+     "margin": 0.333,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 270500,
+     "words_end_ms": 269500
+    },
+    "hint_ms": null,
+    "text": "The brave giraffe carried the shiny pretzel at noon."
+   },
+   {
+    "got": {
+     "margin": 0.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 534500,
+     "words_end_ms": 533500
+    },
+    "hint_ms": null,
+    "text": "The clumsy goat found the shiny lantern at noon."
+   },
+   {
+    "got": {
+     "margin": 0.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 720500,
+     "words_end_ms": 719500
+    },
+    "hint_ms": null,
+    "text": "The clumsy librarian forgot the wobbly pretzel at noon."
+   },
+   {
+    "got": {
+     "ok": false,
+     "why": "Those words are said more than once in this episode. Type a few more words, or type the time the TV shows."
+    },
+    "hint_ms": null,
+    "text": "pretzel at noon. The famous parrot juggled the"
+   },
+   {
+    "got": {
+     "margin": 0.333,
+     "ok": true,
+     "score": 0.833,
+     "tv_ms": 366500,
+     "words_end_ms": 365500
+    },
+    "hint_ms": null,
+    "text": "The grumpy mayor found teh nervous toaster at noon."
+   },
+   {
+    "got": {
+     "margin": 0.3,
+     "ok": true,
+     "score": 0.85,
+     "tv_ms": 378500,
+     "words_end_ms": 377500
+    },
+    "hint_ms": null,
+    "text": "um The curious giraffe painted the nervous teapot at noon."
+   },
+   {
+    "got": {
+     "margin": 0.375,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 390500,
+     "words_end_ms": 389500
+    },
+    "hint_ms": null,
+    "text": "sleepy librarian found the curious teapot at noon."
+   },
+   {
+    "got": {
+     "ok": false,
+     "why": "Those words are said more than once in this episode. Type a few more words, or type the time the TV shows."
+    },
+    "hint_ms": null,
+    "text": "Nobody tells the walrus what to do."
+   },
+   {
+    "got": {
+     "margin": 0.273,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 426500,
+     "words_end_ms": 425500
+    },
+    "hint_ms": null,
+    "text": "shiny ladder at noon. Nobody tells the walrus what to do."
+   },
+   {
+    "got": {
+     "ok": false,
+     "why": "Those words are not in this episode's subtitles (or not close enough). Type the last words you heard, as they were said."
+    },
+    "hint_ms": null,
+    "text": "purple elephants dance slowly tomorrow"
+   },
+   {
+    "got": {
+     "ok": false,
+     "why": "Type at least 4 words you just heard (you typed 3)."
+    },
+    "hint_ms": null,
+    "text": "the walrus borrowed"
+   },
+   {
+    "got": {
+     "ok": false,
+     "why": "Type at least 4 words you just heard (you typed 0)."
+    },
+    "hint_ms": null,
+    "text": ""
+   },
+   {
+    "got": {
+     "margin": 1.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 312500,
+     "words_end_ms": 311500
+    },
+    "hint_ms": null,
+    "text": "no no no no no"
+   },
+   {
+    "got": {
+     "margin": 0.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 34141,
+     "words_end_ms": 34141
+    },
+    "hint_ms": null,
+    "text": "The clumsy parrot painted the sleepy"
+   },
+   {
+    "got": {
+     "margin": 1.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 306500,
+     "words_end_ms": 305500
+    },
+    "hint_ms": 305800,
+    "text": "no no no no no"
+   },
+   {
+    "got": {
+     "margin": 1.5,
+     "ok": true,
+     "score": 1.0,
+     "tv_ms": 312500,
+     "words_end_ms": 311500
+    },
+    "hint_ms": 311800,
+    "text": "no no no no no"
+   }
+  ],
+  "text": "1\n00:00:01,000 --> 00:00:05,500\nThe curious giraffe dropped the wobbly teapot at noon.\n\n2\n00:00:07,000 --> 00:00:11,500\nThe grumpy goat hid the shiny umbrella at noon.\n\n3\n00:00:13,000 --> 00:00:17,500\nThe sleepy baker dropped the brave lantern at noon.\n\n4\n00:00:19,000 --> 00:00:23,500\nThe clumsy penguin painted the curious lantern at noon.\n\n5\n00:00:25,000 --> 00:00:29,500\nThe grumpy cousin found the nervous cactus at noon.\n\n6\n00:00:31,000 --> 00:00:35,500\nThe clumsy parrot painted the sleepy ladder at noon.\n\n7\n00:00:37,000 --> 00:00:41,500\nThe curious goat forgot the sleepy umbrella at noon.\n\n8\n00:00:43,000 --> 00:00:47,500\nThe grumpy cousin hid the sleepy cactus at noon.\n\n9\n00:00:49,000 --> 00:00:53,500\nThe nervous mayor hid the noisy lantern at noon.\n\n10\n00:00:55,000 --> 00:00:59,500\nThe sleepy cousin found the nervous umbrella at noon.\n\n11\n00:01:01,000 --> 00:01:05,500\nThe polite librarian forgot the sleepy pancake at noon.\n\n12\n00:01:07,000 --> 00:01:11,500\nThe tiny mayor polished the curious ladder at noon.\n\n13\n00:01:13,000 --> 00:01:17,500\nThe grumpy volcano dropped the tiny pancake at noon.\n\n14\n00:01:19,000 --> 00:01:23,500\nThe polite giraffe sold the wobbly pretzel at noon.\n\n15\n00:01:25,000 --> 00:01:29,500\nThe sleepy goat sold the wobbly cactus at noon.\n\n16\n00:01:31,000 --> 00:01:35,500\nThe grumpy giraffe borrowed the wobbly pretzel at noon.\n\n17\n00:01:37,000 --> 00:01:41,500\nThe clumsy walrus carried the clumsy pretzel at noon.\n\n18\n00:01:43,000 --> 00:01:47,500\nThe clumsy volcano borrowed the brave umbrella at noon.\n\n19\n00:01:49,000 --> 00:01:53,500\nThe wobbly parrot juggled the famous submarine at noon.\n\n20\n00:01:55,000 --> 00:01:59,500\nThe famous goat dropped the noisy pretzel at noon.\n\n21\n00:02:01,000 --> 00:02:05,500\nNobody tells the walrus what to do.\n\n22\n00:02:07,000 --> 00:02:11,500\nThe noisy giraffe sold the tiny ladder at noon.\n\n23\n00:02:13,000 --> 00:02:17,500\nThe wobbly mayor polished the grumpy toaster at noon.\n\n24\n00:02:19,000 --> 00:02:23,500\nThe tiny cousin dropped the noisy ladder at noon.\n\n25\n00:02:25,000 --> 00:02:29,500\nThe polite parrot dropped the nervous teapot at noon.\n\n26\n00:02:31,000 --> 00:02:35,500\nThe tiny giraffe dropped the nervous cactus at noon.\n\n27\n00:02:37,000 --> 00:02:41,500\nThe tiny parrot polished the brave cactus at noon.\n\n28\n00:02:43,000 --> 00:02:47,500\nThe wobbly walrus painted the curious teapot at noon.\n\n29\n00:02:49,000 --> 00:02:53,500\nThe clumsy walrus hid the wobbly ladder at noon.\n\n30\n00:02:55,000 --> 00:02:59,500\nThe polite giraffe sold the shiny toaster at noon.\n\n31\n00:03:01,000 --> 00:03:05,500\nThe sleepy walrus borrowed the brave pretzel at noon.\n\n32\n00:03:07,000 --> 00:03:11,500\nThe famous parrot juggled the sleepy toaster at noon.\n\n33\n00:03:13,000 --> 00:03:17,500\nThe tiny parrot found the polite cactus at noon.\n\n34\n00:03:19,000 --> 00:03:23,500\nThe grumpy librarian polished the sleepy kite at noon.\n\n35\n00:03:25,000 --> 00:03:29,500\nThe curious parrot carried the brave kite at noon.\n\n36\n00:03:31,000 --> 00:03:35,500\nThe wobbly mayor sold the nervous pancake at noon.\n\n37\n00:03:37,000 --> 00:03:41,500\nThe brave librarian forgot the tiny toaster at noon.\n\n38\n00:03:43,000 --> 00:03:47,500\nThe noisy parrot sold the polite cactus at noon.\n\n39\n00:03:49,000 --> 00:03:53,500\nThe tiny goat polished the noisy teapot at noon.\n\n40\n00:03:55,000 --> 00:03:59,500\nThe noisy mayor painted the polite ladder at noon.\n\n41\n00:04:01,000 --> 00:04:05,500\nThe shiny walrus polished the polite teapot at noon.\n\n42\n00:04:07,000 --> 00:04:11,500\nThe wobbly giraffe sold the nervous pancake at noon.\n\n43\n00:04:13,000 --> 00:04:17,500\nThe polite parrot juggled the grumpy kite at noon.\n\n44\n00:04:19,000 --> 00:04:23,500\nThe noisy giraffe dropped the shiny pancake at noon.\n\n45\n00:04:25,000 --> 00:04:29,500\nThe brave giraffe carried the shiny pretzel at noon.\n\n46\n00:04:31,000 --> 00:04:35,500\nThe polite giraffe dropped the wobbly toaster at noon.\n\n47\n00:04:37,000 --> 00:04:41,500\nThe polite parrot sold the polite pretzel at noon.\n\n48\n00:04:43,000 --> 00:04:47,500\nThe noisy parrot carried the sleepy lantern at noon.\n\n49\n00:04:49,000 --> 00:04:53,500\nThe polite goat polished the wobbly submarine at noon.\n\n50\n00:04:55,000 --> 00:04:59,500\nThe wobbly librarian forgot the curious ladder at noon.\n\n51\n00:05:01,000 --> 00:05:05,500\nNo no no no no.\n\n52\n00:05:07,000 --> 00:05:11,500\nNo no no no no.\n\n53\n00:05:13,000 --> 00:05:17,500\nThe noisy librarian polished the curious teapot at noon.\n\n54\n00:05:19,000 --> 00:05:23,500\nThe shiny giraffe borrowed the famous cactus at noon.\n\n55\n00:05:25,000 --> 00:05:29,500\nThe curious goat juggled the shiny cactus at noon.\n\n56\n00:05:31,000 --> 00:05:35,500\nThe famous parrot borrowed the brave lantern at noon.\n\n57\n00:05:37,000 --> 00:05:41,500\nThe sleepy walrus forgot the tiny pretzel at noon.\n\n58\n00:05:43,000 --> 00:05:47,500\nThe sleepy goat hid the noisy umbrella at noon.\n\n59\n00:05:49,000 --> 00:05:53,500\nThe clumsy goat dropped the clumsy ladder at noon.\n\n60\n00:05:55,000 --> 00:05:59,500\nThe tiny volcano hid the famous pretzel at noon.\n\n61\n00:06:01,000 --> 00:06:05,500\nThe grumpy mayor found the nervous toaster at noon.\n\n62\n00:06:07,000 --> 00:06:11,500\nThe tiny penguin dropped the grumpy teapot at noon.\n\n63\n00:06:13,000 --> 00:06:17,500\nThe curious giraffe painted the nervous teapot at noon.\n\n64\n00:06:19,000 --> 00:06:23,500\nThe noisy mayor juggled the nervous pretzel at noon.\n\n65\n00:06:25,000 --> 00:06:29,500\nThe sleepy librarian found the curious teapot at noon.\n\n66\n00:06:31,000 --> 00:06:35,500\nThe polite goat forgot the sleepy ladder at noon.\n\n67\n00:06:37,000 --> 00:06:41,500\nThe clumsy volcano sold the famous cactus at noon.\n\n68\n00:06:43,000 --> 00:06:47,500\nThe curious baker dropped the shiny umbrella at noon.\n\n69\n00:06:49,000 --> 00:06:53,500\nThe clumsy baker dropped the curious ladder at noon.\n\n70\n00:06:55,000 --> 00:06:59,500\nThe noisy parrot dropped the shiny ladder at noon.\n\n71\n00:07:01,000 --> 00:07:05,500\nNobody tells the walrus what to do.\n\n72\n00:07:07,000 --> 00:07:11,500\nThe clumsy librarian found the famous kite at noon.\n\n73\n00:07:13,000 --> 00:07:17,500\nThe nervous goat found the clumsy cactus at noon.\n\n74\n00:07:19,000 --> 00:07:23,500\nThe curious volcano polished the wobbly pancake at noon.\n\n75\n00:07:25,000 --> 00:07:29,500\nThe brave giraffe found the grumpy pretzel at noon.\n\n76\n00:07:31,000 --> 00:07:35,500\nThe nervous goat polished the sleepy kite at noon.\n\n77\n00:07:37,000 --> 00:07:41,500\nThe grumpy baker juggled the brave lantern at noon.\n\n78\n00:07:43,000 --> 00:07:47,500\nThe nervous walrus forgot the clumsy umbrella at noon.\n\n79\n00:07:49,000 --> 00:07:53,500\nThe brave penguin carried the nervous lantern at noon.\n\n80\n00:07:55,000 --> 00:07:59,500\nThe brave walrus hid the brave pancake at noon.\n\n81\n00:08:01,000 --> 00:08:05,500\nThe sleepy giraffe polished the brave ladder at noon.\n\n82\n00:08:07,000 --> 00:08:11,500\nThe brave penguin juggled the wobbly submarine at noon.\n\n83\n00:08:13,000 --> 00:08:17,500\nThe grumpy parrot polished the nervous teapot at noon.\n\n84\n00:08:19,000 --> 00:08:23,500\nThe wobbly mayor juggled the nervous teapot at noon.\n\n85\n00:08:25,000 --> 00:08:29,500\nThe grumpy goat dropped the polite ladder at noon.\n\n86\n00:08:31,000 --> 00:08:35,500\nThe sleepy walrus borrowed the nervous teapot at noon.\n\n87\n00:08:37,000 --> 00:08:41,500\nThe brave baker carried the famous umbrella at noon.\n\n88\n00:08:43,000 --> 00:08:47,500\nThe clumsy librarian juggled the curious kite at noon.\n\n89\n00:08:49,000 --> 00:08:53,500\nThe clumsy goat found the shiny lantern at noon.\n\n90\n00:08:55,000 --> 00:08:59,500\nThe nervous goat painted the nervous umbrella at noon.\n\n91\n00:09:01,000 --> 00:09:05,500\nThe wobbly librarian juggled the nervous kite at noon.\n\n92\n00:09:07,000 --> 00:09:11,500\nThe nervous parrot forgot the brave teapot at noon.\n\n93\n00:09:13,000 --> 00:09:17,500\nThe brave mayor carried the sleepy toaster at noon.\n\n94\n00:09:19,000 --> 00:09:23,500\nThe curious penguin borrowed the tiny lantern at noon.\n\n95\n00:09:25,000 --> 00:09:29,500\nThe nervous baker painted the shiny umbrella at noon.\n\n96\n00:09:31,000 --> 00:09:35,500\nThe polite librarian painted the clumsy kite at noon.\n\n97\n00:09:37,000 --> 00:09:41,500\nThe grumpy baker painted the famous ladder at noon.\n\n98\n00:09:43,000 --> 00:09:47,500\nThe shiny baker forgot the nervous kite at noon.\n\n99\n00:09:49,000 --> 00:09:53,500\nThe sleepy parrot juggled the sleepy toaster at noon.\n\n100\n00:09:55,000 --> 00:09:59,500\nThe sleepy baker juggled the famous umbrella at noon.\n\n101\n00:10:01,000 --> 00:10:05,500\nNobody tells the walrus what to do.\n\n102\n00:10:07,000 --> 00:10:11,500\nThe noisy baker found the wobbly submarine at noon.\n\n103\n00:10:13,000 --> 00:10:17,500\nThe nervous walrus juggled the curious submarine at noon.\n\n104\n00:10:19,000 --> 00:10:23,500\nThe wobbly librarian juggled the sleepy umbrella at noon.\n\n105\n00:10:25,000 --> 00:10:29,500\nThe clumsy baker dropped the shiny ladder at noon.\n\n106\n00:10:31,000 --> 00:10:35,500\nThe brave goat dropped the shiny pretzel at noon.\n\n107\n00:10:37,000 --> 00:10:41,500\nThe grumpy parrot polished the sleepy ladder at noon.\n\n108\n00:10:43,000 --> 00:10:47,500\nThe shiny penguin polished the noisy teapot at noon.\n\n109\n00:10:49,000 --> 00:10:53,500\nThe curious cousin polished the tiny teapot at noon.\n\n110\n00:10:55,000 --> 00:10:59,500\nThe famous giraffe polished the noisy cactus at noon.\n\n111\n00:11:01,000 --> 00:11:05,500\nThe famous mayor sold the wobbly toaster at noon.\n\n112\n00:11:07,000 --> 00:11:11,500\nThe sleepy parrot borrowed the shiny pretzel at noon.\n\n113\n00:11:13,000 --> 00:11:17,500\nThe tiny volcano borrowed the tiny submarine at noon.\n\n114\n00:11:19,000 --> 00:11:23,500\nThe noisy volcano sold the famous toaster at noon.\n\n115\n00:11:25,000 --> 00:11:29,500\nThe brave goat dropped the tiny teapot at noon.\n\n116\n00:11:31,000 --> 00:11:35,500\nThe grumpy penguin found the grumpy cactus at noon.\n\n117\n00:11:37,000 --> 00:11:41,500\nThe clumsy cousin painted the tiny kite at noon.\n\n118\n00:11:43,000 --> 00:11:47,500\nThe famous parrot juggled the clumsy pretzel at noon.\n\n119\n00:11:49,000 --> 00:11:53,500\nThe famous giraffe dropped the curious pretzel at noon.\n\n120\n00:11:55,000 --> 00:11:59,500\nThe clumsy librarian forgot the wobbly pretzel at noon.\n"
+ },
  "ties": [
   {
    "at": 163900,

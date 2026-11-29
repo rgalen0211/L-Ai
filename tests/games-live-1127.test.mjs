@@ -828,3 +828,30 @@ test('WATCH-ALONG (S1 P0 on the web): offered with game-watch.js; Set before Dea
     assert.equal(b.host.state().watch.tick, null, 'the watch tick stops with the room');
   } finally { b.host.close(); }
 });
+
+// GAMES 11-29: Find by words on the host screen (the engine's watch_sync, ported in game-watch.js): it sets and pauses the clock; a refused Find leaves it alone.
+test('WATCH-ALONG FIND: the last words heard set the paused clock a second after them; a phrase that cannot be placed is refused and the clock stays', async () => {
+  const b = await bench({ watch: true });
+  const t = sel => (b.root.querySelector(sel) || { textContent: '' }).textContent;
+  const G = JSON.parse(read('tests/fixtures/game-watch-golden.json'));
+  try {
+    b.host.mode('watch');
+    assert.ok(b.root.querySelector('#gw-heard') && b.root.querySelector('#gw-find'), 'the Find box is on the watch panel');
+    assert.equal(b.host.watchFind('the walrus borrowed my umbrella'), false);
+    assert.match(t('#gw-note'), /Pick the episode's subtitle file first/);
+    assert.equal(b.host.watchFile(G.sync.text, 'Made Up S06E01.srt'), true);
+    const ok = G.sync.cases.find(c => c.got.ok && c.hint_ms === null && c.text.split(' ').length >= 8);
+    b.host.watchSet('0:10'); b.host.watchPlaying();
+    const before = b.sent('state').length;
+    assert.equal(b.host.watchFind(ok.text), true);
+    const v = b.host.watchView();
+    assert.equal(v.running, false, 'Find pauses the clock (the host paused the TV)');
+    assert.equal(v.tv_ms, ok.got.tv_ms, 'the clock is where the engine puts it: a second after the words');
+    assert.match(t('#gw-note'), /^Found it: the TV is at \d+:\d\d \(a second after the words you typed\)/);
+    const bad = G.sync.cases.find(c => !c.got.ok && /said more than once/.test(c.got.why));
+    assert.equal(b.host.watchFind(bad.text), false);
+    assert.equal(t('#gw-note'), bad.got.why);
+    assert.equal(b.host.watchView().tv_ms, ok.got.tv_ms, 'MUST-FAIL: a refused Find does not move the clock');
+    for (const m of b.sent('state').slice(before)) assert.ok(!JSON.stringify(m).includes(ok.text.split(' ').slice(2, 6).join(' ')), 'the typed words never go to the room');
+  } finally { b.host.close(); }
+});

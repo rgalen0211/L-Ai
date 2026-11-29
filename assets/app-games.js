@@ -380,6 +380,15 @@
     function watchDo(what, text) {
       const c = s.watch.clock;
       try {
+        if (what === 'heard') {                  // Find by words (the engine's watch_sync): the host paused the TV and typed the last words heard
+          if (!s.watch.cues) throw new Watch.WatchError('Pick the episode\'s subtitle file first.');
+          const got = Watch.match(text, s.watch.cues, { words: s.watch.words, hint_ms: c.known ? c.tvMs() : null });
+          if (!got.ok) throw new Watch.WatchError(got.why);
+          c.paused(); c.setTime(got.tv_ms);
+          watchNote(`Found it: the TV is at ${Watch.showTime(got.tv_ms)} (a second after the words you typed). Press Playing as you press play. If the next Pause NOW comes late, pause and type the time the TV shows.`);
+          watchUpdate();
+          return true;
+        }
         if (what === 'set') c.setTime(Watch.parseTime(text)); else if (what === 'playing') c.playing(); else c.paused();
         watchNote(c.note || (what === 'set' ? `The TV is at ${Watch.showTime(c.tvMs())}.` : what === 'playing' ? 'Playing.' : 'Paused.'));
         watchUpdate();
@@ -391,6 +400,7 @@
       if (!w || s.phase !== 'lobby') return false;
       try {
         w.plan = Watch.fromFile(text, { rounds: 12, seed: String(name || 'episode'), file: String(name || '') });
+        w.cues = Watch.cuesFromSubtitles(text); w.words = Watch.timeline(w.cues);          // for Find by words; held in this page only
       } catch (e) { w.plan = []; MODE_ROUNDS.watch.rounds = []; if (s.mode === 'watch') rounds = []; draw(); watchNote(e.message); return false; }
       w.file = String(name || '');
       MODE_ROUNDS.watch.rounds = w.plan.map(p => p.round);
@@ -408,6 +418,7 @@
           const f = e && e.target && e.target.files && e.target.files[0]; if (!f || !f.text) return;
           f.text().then(t => { loadSubs(t, f.name); touch(); }, () => watchNote('That file could not be read. Pick a .srt or .vtt subtitle file.'));
         } });
+        const heard = h('input', { id: 'gw-heard', type: 'text', autocomplete: 'off', size: '40', placeholder: 'the last few words, as they were said', 'aria-label': 'The last words you heard' });
         const time = h('input', { id: 'gw-time', type: 'text', inputmode: 'decimal', autocomplete: 'off', size: '8', placeholder: '12:30', 'aria-label': 'The time your TV shows' });
         w.box = h('section', { class: 'gw-box', id: 'gw-box', 'aria-label': 'Watch-along' },
           h('label', { for: 'gw-file' }, 'The episode\'s subtitle file (.srt or .vtt) from this device: '), pick,
@@ -418,6 +429,8 @@
             h('button', { class: 'button secondary', type: 'button', id: 'gw-set', onclick: act(() => watchDo('set', time.value)) }, 'Set'), ' ',
             h('button', { class: 'button secondary', type: 'button', id: 'gw-play', onclick: act(() => watchDo('playing')) }, 'Playing'), ' ',
             h('button', { class: 'button secondary', type: 'button', id: 'gw-pause', onclick: act(() => watchDo('paused')) }, 'Paused')),
+          h('p', {}, h('label', { for: 'gw-heard' }, 'Or pause the TV and type the last words you heard '), heard, ' ',
+            h('button', { class: 'button secondary', type: 'button', id: 'gw-find', onclick: act(() => watchDo('heard', heard.value)) }, 'Find')),
           h('p', { class: 'meta', id: 'gw-note', role: 'status' }, ''),
           h('p', { class: 'meta', id: 'gw-privacy' }, "The subtitle file is read on this device and never uploaded or saved. Each round's heard line and its answer go to the phones in this room over the room's live channel, for this game only, as in every game; Ryagram does not store them."));
       }
@@ -681,7 +694,7 @@
       next: act(() => dealNext()),
       watchFile: (text, name) => { const r = loadSubs(text, name); touch(); return r; }, watchSet: t => { const r = watchDo('set', t); touch(); return r; },
       watchPlaying: () => { const r = watchDo('playing'); touch(); return r; }, watchPaused: () => { const r = watchDo('paused'); touch(); return r; },
-      watchView: () => (s.watch ? watchView() : null), mode: m => setMode(m) };
+      watchView: () => (s.watch ? watchView() : null), watchFind: text => { const r = watchDo('heard', text); touch(); return r; }, mode: m => setMode(m) };
   }
 
   window.ryagramGamesHost = Object.freeze({ on, roomOptions, nameProblem, ranks, scoreRound, mount, MAX_PLAYERS, ROUND_SECONDS, IDLE_MS, WARN_MS });

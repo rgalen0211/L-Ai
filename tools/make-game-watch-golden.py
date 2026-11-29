@@ -125,11 +125,44 @@ def clock_steps():
     return {'upcoming': up, 'steps': out}
 
 
+def sync_cases():
+    """Find by words (watch_sync.match) on a made-up episode: whole lines, typos, a dropped or extra word, across a subtitle break, a catchphrase alone and
+    with context, words not in it, too few words, and a chant with and without the clock's estimate."""
+    import random
+    from ryagram.games import watch_sync as WS
+    rng = random.Random(5)
+    who = ['walrus', 'baker', 'parrot', 'cousin', 'giraffe', 'mayor', 'librarian', 'goat', 'penguin', 'volcano']
+    did = ['borrowed', 'painted', 'forgot', 'hid', 'polished', 'dropped', 'found', 'sold', 'carried', 'juggled']
+    what = ['umbrella', 'submarine', 'cactus', 'lantern', 'pancake', 'pretzel', 'toaster', 'kite', 'teapot', 'ladder']
+    adj = ['grumpy', 'tiny', 'sleepy', 'famous', 'nervous', 'polite', 'clumsy', 'brave', 'noisy', 'curious', 'shiny', 'wobbly']
+    lines = []
+    for i in range(120):
+        if i in (20, 70, 100):
+            lines.append('Nobody tells the walrus what to do.')
+        elif i in (50, 51):
+            lines.append('No no no no no.')
+        else:
+            lines.append(f'The {rng.choice(adj)} {rng.choice(who)} {rng.choice(did)} the {rng.choice(adj)} {rng.choice(what)} at noon.')
+    text = '\n'.join(f'{i + 1}\n{t(1000 + i * 6000)} --> {t(1000 + i * 6000 + 4500)}\n{x}\n' for i, x in enumerate(lines))
+    cues = OV.cues_from_subtitles(text)
+    words = WS.timeline(cues)
+    typed = [lines[k] for k in (3, 17, 44, 88, 119)]
+    typed += [' '.join(lines[30].split()[-3:] + lines[31].split()[:5]), lines[60].replace('the', 'teh', 1), 'um ' + lines[62], ' '.join(lines[64].split()[1:])]
+    typed += ['Nobody tells the walrus what to do.', ' '.join(lines[69].split()[-4:]) + ' Nobody tells the walrus what to do.', 'purple elephants dance slowly tomorrow',
+              'the walrus borrowed', '', 'no no no no no', ' '.join(lines[5].split()[:6])]
+    out = []
+    for tx in typed:
+        out.append({'text': tx, 'hint_ms': None, 'got': WS.match(tx, cues, words=words)})
+    for hint in (cues[50]['end_ms'] + 300, cues[51]['end_ms'] + 300):
+        out.append({'text': 'no no no no no', 'hint_ms': hint, 'got': WS.match('no no no no no', cues, words=words, hint_ms=hint)})
+    return {'text': text, 'cases': out}
+
+
 def golden():
     return {'note': 'Made by the real engine (Ryagram one_video.py, watch_along.py) over MADE-UP subtitle files, written by tools/make-game-watch-golden.py; nothing here is real.',
             'cases': [dict(name=c['name'], seed=c['seed'], rounds=c['rounds'], shift_ms=c.get('shift_ms', 0), text=c['text'],
                            **plan_json(c['text'], c['seed'], c['rounds'], c.get('shift_ms', 0))) for c in CASES],
-            'clean': clean_cases(), 'times': time_cases(), 'clock': clock_steps(),
+            'clean': clean_cases(), 'times': time_cases(), 'clock': clock_steps(), 'sync': sync_cases(),
             'ties': [{'seed': s, 'at': a, 'tie': WA.tie(s, a)} for s, a in (('w', 163900), ('', 0), ('night-1', 1234567), ('\u00e9t\u00e9', 42))]}
 
 

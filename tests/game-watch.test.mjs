@@ -92,6 +92,26 @@ test('MUST-FAIL: the plan keeps the watch rules on its own (quiet before each an
   }
 });
 
+test('Find by words: exactly the engine answer for every typed line (the spot, the TV time a second after, the refusals in its words, the chant and the clock hint)', () => {
+  const cues = W.cuesFromSubtitles(golden.sync.text), words = W.timeline(cues);
+  assert.ok(golden.sync.cases.length >= 18);
+  for (const c of golden.sync.cases) {
+    const got = W.match(c.text, cues, { words, hint_ms: c.hint_ms });
+    const at = JSON.stringify(c.text) + ' hint ' + c.hint_ms, e = c.got;
+    assert.equal(got.ok, e.ok, at);
+    if (e.ok) {
+      assert.equal(got.tv_ms, e.tv_ms, at); assert.equal(got.words_end_ms, e.words_end_ms, at);
+      assert.ok(near(got.score, e.score, 1.01e-3) && near(got.margin, e.margin, 1.01e-3), at);
+    } else assert.equal(got.why, e.why, at);
+  }
+});
+
+test('MUST-FAIL: Find is refused for a phrase said more than once and for words not in the episode (never a guess), and needs 4 words', () => {
+  const kinds = golden.sync.cases.filter(c => !c.got.ok).map(c => c.got.why.split(' ')[0] + ' ' + c.got.why.split(' ')[1]);
+  for (const k of ['Those words', 'Type at']) assert.ok(kinds.includes(k), k);
+  assert.ok(golden.sync.cases.some(c => /said more than once/.test(c.got.why || '')) && golden.sync.cases.some(c => /not in this episode/.test(c.got.why || '')));
+});
+
 test('a file with too few lines is refused in words', () => {
   assert.throws(() => W.fromFile('1\n00:00:01,000 --> 00:00:02,000\nOne line.\n', { rounds: 5, seed: 's' }), /only 1 spoken line/);
 });
