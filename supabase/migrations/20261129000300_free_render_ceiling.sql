@@ -85,11 +85,9 @@ begin
   if ryagram_private.calibrate_gate(me) is not null then
     return jsonb_build_object('state', 'gate', 'round', null, 'gate', ryagram_private.calibrate_gate(me), 'cap', no_cap);
   end if;
-  perform ryagram_private.calibrate_release_owner(me);
+  -- 20261129000200: reads stay reads: no release here (Ryan's tick does it)
   perform pg_advisory_xact_lock(hashtextextended('calibrate:' || me::text, 0));          -- two calls at once never both open a round
-  for o in select id from public.calibrate_rounds where owner_id = me and finished_at is null and expires_at <= now() loop
-    perform ryagram_private.calibrate_round_close(o.id, true);                           -- ran out of time: earns nothing, its reservation goes back
-  end loop;
+  -- 20261129000200: a timed-out round is closed by Ryan's tick (calibrate_consensus_tick), never by this read; it is simply not served
   select id into rid from public.calibrate_rounds where owner_id = me and finished_at is null and expires_at > now();
   if rid is not null then
     return jsonb_build_object('state', 'ready', 'round', ryagram_private.calibrate_round_json(rid), 'gate', null, 'cap', no_cap);
