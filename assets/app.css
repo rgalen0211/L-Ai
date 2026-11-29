@@ -274,8 +274,3 @@ body.ryagram-app.ryagram-ds.ryagram-look .flip-tabs,body.ryagram-app.ryagram-ds 
 .comp-link{display:inline-block;padding:12px 0;margin:-12px 0}
 /* A long unbroken phrase or title wraps inside its row, never pushes a phone sideways (CC1 09:58) */
 .comp-rows,.comp-rows li,.comp-rows strong,.comp-rows .meta,.comp-run,.comp-noapp{overflow-wrap:anywhere;min-width:0;max-width:100%}
-/* Compilations Requests tab progress bar: house orange (same look as the house-style progress rule) */
-.comp-progress{appearance:none;-webkit-appearance:none;display:block;width:100%;max-width:420px;height:10px;margin:6px 0 2px;border:1px solid var(--line-2,#3a3a44);border-radius:999px;background:rgba(0,0,0,.35);overflow:hidden;accent-color:#ff8a3d}
-.comp-progress::-webkit-progress-bar{background:rgba(0,0,0,.35);border-radius:999px}
-.comp-progress::-webkit-progress-value{background:linear-gradient(180deg,#ffa05c,#ff7a26);border-radius:999px}
-.comp-progress::-moz-progress-bar{background:linear-gradient(180deg,#ffa05c,#ff7a26);border-radius:999px}
