@@ -170,6 +170,51 @@ try:
         check("G1.16 End with no night on: refused in words", False)
     except G.Refused as e:
         check("G1.16 End with no night on: refused in words", "no game night on" in str(e))
+    # GEO 11-29 (medium): closing the app mid-night waits for the room to close itself and delete its clips; a room that will not close is stopped and its folder named
+    folder_c = tmp / "ryagram-video-night-close1"
+    folder_c.mkdir()
+    said = []
+    bc = Bench(eng, lines=LINES + [f"Nothing is kept: tonight's clips and record are deleted 60 s after End the night (or when you close this window): {folder_c}"])
+    bc.night._say = said.append
+    bc.night.close_wait_s = 3
+    real_open = bc.opener
+
+    def room_deletes(req, timeout=None):                  # the fake room's End: it closes itself and deletes its folder, as the real one does
+        shutil.rmtree(folder_c, ignore_errors=True)
+        return real_open(req, timeout)
+    bc.night._open = room_deletes
+    bc.night.start(str(video))
+    wait_for(lambda: bc.night.view()["state"] == "running")
+    bc.night.close()
+    check("G1.19 MUST-FAIL (GEO 11-29): closing the app mid-night is the room's own End, then a wait: the room closed itself, nothing was stopped, its folder is gone",
+          (len(bc.posts), bc.kills, folder_c.exists(), any("please wait" in x for x in said)) == (1, [], False, True), (bc.posts, bc.kills, said))
+    folder_d = tmp / "ryagram-video-night-close2"
+    folder_d.mkdir()
+    note = tmp / "work" / "game-night-left.txt"
+    bd = Bench(eng, exits=False, lines=LINES + [f"Nothing is kept: tonight's clips and record are deleted 60 s after End the night (or when you close this window): {folder_d}"])
+    bd.night.note_file, bd.night.close_wait_s, bd.night._say = note, 1, said.append
+    bd.night.start(str(video))
+    wait_for(lambda: bd.night.view()["state"] == "running")
+    bd.night.close()
+    check("G1.20 MUST-FAIL (GEO 11-29): a room that will not close is stopped by its own PID, and the folder it left is written to the note and said in the window",
+          (bd.kills, note.read_text(encoding="utf-8").strip() if note.is_file() else "", any(str(folder_d) in x for x in said)) == ([4242], str(folder_d), True),
+          (bd.kills, note.is_file(), said))
+    nxt = G.GameNight(eng, note_file=note)
+    check("G1.21 ...and the next time the app opens, the card names that folder", str(folder_d) in nxt.view()["left_before"], nxt.view()["left_before"])
+    shutil.rmtree(folder_d, ignore_errors=True)
+    check("G1.22 once that folder is gone the card says nothing more about it (the note is emptied, not deleted)",
+          (nxt.view()["left_before"], note.is_file(), note.read_text(encoding="utf-8")) == ("", True, ""), nxt.view()["left_before"])
+    # GEO 11-29 (low): the words say deleted only when the folder is gone
+    folder_e = tmp / "ryagram-video-night-stayed"
+    folder_e.mkdir()
+    be = Bench(eng, lines=LINES + [f"Nothing is kept: tonight's clips and record are deleted 60 s after End the night (or when you close this window): {folder_e}"])
+    be.night.start(str(video))
+    wait_for(lambda: be.night.view()["state"] == "running")
+    be.proc.ended.set()                                   # the room closed on its own (its hours), and its folder stayed
+    wait_for(lambda: be.night.view()["state"] == "ended")
+    ve = be.night.view()
+    check("G1.23 MUST-FAIL (GEO 11-29): a room that closed but left its folder: the words name the folder, never 'deleted'",
+          (str(folder_e) in ve["words"], "Its clips are deleted" in ve["words"], ve["folder_left"]) == (True, False, str(folder_e)), ve)
     src = (ROOT / "tools" / "ryagram_gamenight.py").read_text(encoding="utf-8")
     check("G1.17 MUST-FAIL: the module never stops a process by name and deletes nothing", not re.search(r"/IM\b|taskkill\s*/IM|pkill|killall|rmtree|unlink\(|os\.remove", src))
     check("G1.18 plain ASCII in the module and this test", all(not re.search(r"[^\x00-\x7f]", p.read_text(encoding="utf-8")) for p in (ROOT / "tools" / "ryagram_gamenight.py", Path(__file__))))

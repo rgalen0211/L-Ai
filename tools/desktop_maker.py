@@ -1760,6 +1760,7 @@ JS = r"""(function () {
       if (v.has_tv && v.state === 'running') kids.push(btn('Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
       if (v.state === 'starting' || v.state === 'running') kids.push(btn('End the night', 'secondary', () => api('/api/gamenight-end', {})));
     }
+    if (v.left_before) kids.push(el('p', { class: 'note', id: 'gn-left-before' }, v.left_before));
     if (v.words) kids.push(el('p', { class: 'note', role: 'status' }, v.words));
     if (v.lines && v.lines.length) kids.push(el('details', { open: v.state === 'failed' }, el('summary', {}, 'What the game night says'), el('pre', { id: 'gn-lines' }, v.lines.join('\n'))));
     body.replaceChildren(...kids);
@@ -2846,7 +2847,8 @@ def _gn():
     g = STATE.get("gamenight")
     if g is None:
         import atexit
-        g = STATE["gamenight"] = _gamenight_mod().GameNight(STATE.get("engine"))
+        note = Path(STATE["work"]) / "game-night-left.txt" if STATE.get("work") else None          # GEO 11-29: a folder left at app close is named next time
+        g = STATE["gamenight"] = _gamenight_mod().GameNight(STATE.get("engine"), note_file=note)
         atexit.register(g.close)
     return g
 

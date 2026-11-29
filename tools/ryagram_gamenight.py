@@ -31,6 +31,7 @@ from pathlib import Path
 VIDEO_TYPES = (".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts")
 MAX_LINES = 60
 END_WAIT_S = 90
+CLOSE_WAIT_S = 80             # GEO 11-29: closing the app waits this long for the room to close itself (its 60 s score screen, then it deletes its clips)
 START_WAIT_S = 600            # the engine may transcribe nothing, but reading a big file's subtitle track can take a while
 NOT_READY = ("This copy of the Ryagram engine has no one-video game night yet (it needs ryagram/games/one_video.py, Ryagram games-one-video-1128 or later). "
              "Game night comes with a later version of the app.")
@@ -61,8 +62,11 @@ class GameNight:
     """One game night at a time. `popen`, `opener`, `kill`, `browser` and `sleep` are injectable for the tests."""
 
     def __init__(self, engine_dir, *, python=None, popen=subprocess.Popen, opener=urllib.request.urlopen, kill=_kill_tree, browser=webbrowser.open,
-                 sleep=time.sleep, end_wait_s: float = END_WAIT_S):
+                 sleep=time.sleep, end_wait_s: float = END_WAIT_S, close_wait_s: float = CLOSE_WAIT_S, note_file=None, say=print):
         self.engine = Path(engine_dir) if engine_dir else None
+        self.close_wait_s = close_wait_s
+        self.note_file = Path(note_file) if note_file else None    # GEO 11-29: a folder left when the app closed mid-night is named here, and shown next time
+        self._say = say
         self.python = python or sys.executable
         self._popen, self._open, self._kill, self._browser, self._sleep = popen, opener, kill, browser, sleep
         self.end_wait_s = end_wait_s
@@ -89,11 +93,30 @@ class GameNight:
             return NOT_READY
         return None
 
+    def left_before(self) -> str:
+        """The folder a night left when the app last closed during it, if it is still there (the note goes once the folder is gone)."""
+        if not self.note_file or not self.note_file.is_file():
+            return ""
+        try:
+            folder = self.note_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+        if folder and Path(folder).exists():
+            return folder
+        try:
+            self.note_file.write_text("", encoding="utf-8")      # the folder is gone: the note is emptied (this module deletes nothing)
+        except OSError:
+            pass
+        return ""
+
     def view(self) -> dict:
+        before = self.left_before()
         with self._mu:
             return {"ready": self.ready() is None, "why_not": self.ready() or "", "state": self.state, "video": self.video, "code": self.code,
                     "phone": self.phone, "has_tv": bool(self.base and self._key), "lines": list(self.lines[-MAX_LINES:]), "words": self.words,
-                    "folder_left": self.folder if self.state == "ended" and self.words.startswith("The night's folder") else ""}
+                    "folder_left": self.folder if self.state == "ended" and self.words.startswith("The night's folder") else "",
+                    "left_before": (f"The last game night was still on when the app closed, and its clips were left here: {before}. You can delete that folder."
+                                    if before else "")}
 
     # ------------------------------------------------------------ start
     def start(self, video) -> dict:
@@ -151,9 +174,13 @@ class GameNight:
             if self.state == "starting":
                 self.state = "failed"
                 self.words = "The game night did not start. The lines below say why."
-            elif self.state != "ended":          # it closed itself (End the night, or the room's own hours): its folder is gone with it
+            elif self.state != "ended":          # it closed itself (End the night, or the room's own hours)
                 self.state = "ended"
-                self.words = "The game night has closed. Its clips are deleted."
+                # GEO 11-29 (low): "deleted" only when the folder the room named is really gone; otherwise it is named
+                if self.folder and Path(self.folder).exists():
+                    self.words = f"The night's folder was not deleted: {self.folder}. It holds tonight's clips; you can delete it."
+                else:
+                    self.words = "The game night has closed. Its clips are deleted."
 
     # ------------------------------------------------------------ the TV page
     def open_tv(self) -> dict:
@@ -201,12 +228,30 @@ class GameNight:
                               if left else "The game night was stopped. Its clips are deleted.")
 
     def close(self) -> None:
-        """The app is closing: end the night the same way, and stop the child if it is still there."""
+        """The app is closing during a night (GEO 11-29): the room's own End, then WAIT for the room to close itself and delete its clips (up to CLOSE_WAIT_S;
+        the window says so). Only a room still running after that is stopped, by its own PID, and the folder it named is written to the note file, so the
+        app names it the next time it opens."""
+        proc = self.proc
+        if proc is None or proc.poll() is not None:
+            return
         try:
             if self.state in ("starting", "running"):
                 self.end()
         except Refused:
             pass
-        proc = self.proc
-        if proc is not None and proc.poll() is None:
-            self._kill(proc.pid)
+        self._say("Ending tonight's game night: the room shows the final scores, then deletes its clips. This takes about a minute; please wait.")
+        waited = 0.0
+        while proc.poll() is None and waited < self.close_wait_s:
+            self._sleep(0.5)
+            waited += 0.5
+        if proc.poll() is None:
+            self._kill(proc.pid)                     # its own PID only
+        folder = self.folder
+        if folder and Path(folder).exists():
+            self._say(f"Tonight's clips were left in {folder}. You can delete that folder.")
+            if self.note_file:
+                try:
+                    self.note_file.parent.mkdir(parents=True, exist_ok=True)
+                    self.note_file.write_text(folder + "\n", encoding="utf-8")
+                except OSError:
+                    pass
