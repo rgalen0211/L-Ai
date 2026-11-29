@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
+ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1074,6 +1074,7 @@ ACTIVITY_EVENTS = {
     "node_on": (), "node_off": (), "node_job_done": (), "node_job_failed": (), "node_job_refused": (),
     "links_upload_started": (), "links_upload_done": (), "links_upload_failed": (),
     "calibrate_answer": (), "calibrate_sent": (), "calibrate_send_failed": (),
+    "gamenight_start": (), "gamenight_end": (),          # GAMES 11-29: Game night (no file name, no code: only that it was started or ended)
     "image_added": ("count",), "image_refused": (), "image_rights": ("ok",), "image_removed": (), "rule_saved": ("count",), "occurrences_listed": ("count",),
 }
 CLIENT_EVENTS = {"recipe_changed": "ui_recipe_changed", "model_changed": "ui_model_changed", "words_edited": "ui_words_edited", "slot_cleared": "ui_slot_cleared"}
@@ -1168,6 +1169,7 @@ PAGE = """<!doctype html>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1>Desktop maker</h1>
 <!--SONG-->
+<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><p id="gn-msg" class="note" role="status"></p></section>
 <section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
 <p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
 <label class="logswitch" for="log-on"><input id="log-on" type="checkbox" checked> Keep this log</label><p id="log-state" class="note" role="status"></p></section>
@@ -1740,6 +1742,31 @@ JS = r"""(function () {
     try { drawLinks(await api('/api/links-upload', { title: $('links-title').value, rights: $('links-rights').checked })); } catch (e) { $('links-msg').textContent = e.message; b.disabled = false; }
   });
   api('/api/signin').then(r => { drawSignin(r); refreshNode(); refreshLinks(); refreshRequests(); }).catch(() => {});
+  // GAMES 11-29: Game night from one video on this computer (tools/ryagram_gamenight.py). The page never gets the room's host key.
+  let gnTimer = null;
+  function drawGameNight(v) {
+    const body = $('gn-body'); if (!body) return;
+    const msg = t => { $('gn-msg').textContent = t || ''; };
+    const btn = (label, cls, fn) => el('button', { type: 'button', class: 'button ' + cls, onclick: async ev => { ev.currentTarget.disabled = true; try { drawGameNight(await fn()); } catch (e) { msg(e.message); refreshGameNight(); } } }, label);
+    const kids = [];
+    if (!v.ready) { kids.push(el('p', { class: 'note' }, v.why_not)); body.replaceChildren(...kids); return; }
+    if (v.state === 'idle' || v.state === 'ended' || v.state === 'failed') {
+      kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it. The clips play on the TV screen; phones on your home Wi-Fi join with the code. Nothing is uploaded, and the clips are deleted when the night ends.'));
+      kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
+    } else {
+      kids.push(el('p', {}, el('strong', {}, v.video)));
+      if (v.code) kids.push(el('p', {}, 'Room code ', el('strong', { id: 'gn-code' }, v.code), v.phone ? ' \u00b7 phones open ' : '', v.phone ? el('strong', { id: 'gn-phone' }, v.phone) : ''));
+      if (v.state === 'starting') kids.push(el('p', { class: 'note' }, 'Getting the night ready: reading the video\'s lines and opening the room...'));
+      if (v.has_tv && v.state === 'running') kids.push(btn('Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
+      if (v.state === 'starting' || v.state === 'running') kids.push(btn('End the night', 'secondary', () => api('/api/gamenight-end', {})));
+    }
+    if (v.words) kids.push(el('p', { class: 'note', role: 'status' }, v.words));
+    if (v.lines && v.lines.length) kids.push(el('details', { open: v.state === 'failed' }, el('summary', {}, 'What the game night says'), el('pre', { id: 'gn-lines' }, v.lines.join('\n'))));
+    body.replaceChildren(...kids);
+    clearTimeout(gnTimer); if (['starting', 'running', 'ending'].includes(v.state)) gnTimer = setTimeout(refreshGameNight, 2000);
+  }
+  async function refreshGameNight() { try { drawGameNight(await api('/api/gamenight')); } catch (e) { /* the card keeps what it had */ } }
+  refreshGameNight();
   let modelChoices = [], dlLast = { state: 'idle', can: false }, dlTimer = null;
   function drawDl(d) {
     dlLast = d;
@@ -2167,6 +2194,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, calibrate_view((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
                 except Problem as e:
                     self._json(400, {"error": str(e)})
+        elif path == "/api/gamenight":
+            if self._auth():
+                self._json(200, gamenight_view())
         elif path == "/api/feedback":
             if self._auth():
                 try:
@@ -2377,6 +2407,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, calibrate_optin(body))
             elif path == "/api/calibrate-send":
                 self._json(200, calibrate_send(body))
+            elif path == "/api/gamenight-start":
+                self._json(200, gamenight_start(body))
+            elif path == "/api/gamenight-end":
+                self._json(200, gamenight_end(body))
+            elif path == "/api/gamenight-open-tv":
+                self._json(200, gamenight_open_tv(body))
             elif path == "/api/feedback-open":
                 self._json(200, feedback_open(body))
             elif path == "/api/feedback-close":
@@ -2797,6 +2833,54 @@ def _calibrate_mod():
     _tools_on_path()
     import ryagram_calibrate
     return ryagram_calibrate
+
+
+def _gamenight_mod():
+    _tools_on_path()
+    import ryagram_gamenight
+    return ryagram_gamenight
+
+
+def _gn():
+    """GAMES 11-29: the one game night of this app (tools/ryagram_gamenight.py), made on first use; it is ended when the app closes."""
+    g = STATE.get("gamenight")
+    if g is None:
+        import atexit
+        g = STATE["gamenight"] = _gamenight_mod().GameNight(STATE.get("engine"))
+        atexit.register(g.close)
+    return g
+
+
+def _gn_call(fn, *a):
+    try:
+        return fn(*a)
+    except _gamenight_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def gamenight_view() -> dict:
+    return _gn().view()
+
+
+def gamenight_start(body: dict) -> dict:
+    """The person's press on 'Pick a video and start': ONE path on this computer, from the app's own file picker."""
+    if set(body) != {"video"} or not isinstance(body["video"], str):
+        raise Problem("Bad request.")
+    act("gamenight_start")
+    return _gn_call(_gn().start, body["video"])
+
+
+def gamenight_end(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    act("gamenight_end")
+    return _gn_call(_gn().end)
+
+
+def gamenight_open_tv(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _gn_call(_gn().open_tv)
 
 
 def _feedback_mod():
