@@ -36,10 +36,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- null = there is room for p_tenths more for this person; else the one word: lifetime, week, day or budget
+-- RENDERER 16:21 LOW: the two paths lock DIFFERENT budget rows, so two awards in the same instant could each see room. Every caller asks here inside its award transaction,
+-- so ONE shared transaction lock (a constant key) makes awards from every path take turns: the second sees the first's award.
 create function ryagram_private.free_render_room(p_owner uuid, p_tenths int) returns text
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 declare c ryagram_private.free_render_ceiling; wk timestamptz := date_trunc('week', now() at time zone 'utc') at time zone 'utc';
 begin
+  perform pg_advisory_xact_lock(hashtextextended('ryagram:free-render-ceiling', 0));
   select * into c from ryagram_private.free_render_ceiling where id;
   if ryagram_private.free_render_used(p_owner, '-infinity') + p_tenths > c.lifetime_credits * 10 then return 'lifetime'; end if;
   if ryagram_private.free_render_used(p_owner, now() - interval '7 days') + p_tenths > c.week_credits * 10 then return 'week'; end if;

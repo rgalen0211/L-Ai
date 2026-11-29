@@ -10,6 +10,8 @@ union all select 3, 'both paths ask the ceiling before an award (calibrate_cap, 
        coalesce(replace(pg_get_functiondef(to_regprocedure('ryagram_private.calibrate_cap(uuid)')), chr(13), '') like '%free_render_room%'
          and replace(pg_get_functiondef(to_regprocedure('public.my_calibration_round_get()')), chr(13), '') like '%free_render_room%'
          and replace(pg_get_functiondef(to_regprocedure('public.node_calibrate_answers(text,uuid,text,integer,integer,integer,integer,integer,jsonb)')), chr(13), '') like '%free_render_room%', false)
+union all select 6, 'awards from every path take turns: the room check takes one shared lock (RENDERER 16:21 LOW)',
+       coalesce(replace(pg_get_functiondef(to_regprocedure('ryagram_private.free_render_room(uuid,integer)')), chr(13), '') like '%pg_advisory_xact_lock(hashtextextended(''ryagram:free-render-ceiling'', 0))%', false)
 union all select 4, 'the two ceiling functions are closed to every API role',
        coalesce((select bool_and(not has_function_privilege(r, to_regprocedure(f), 'execute'))
                    from unnest(array['anon', 'authenticated', 'service_role']) r,

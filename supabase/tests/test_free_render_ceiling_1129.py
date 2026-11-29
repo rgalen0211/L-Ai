@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_2a_core as core  # noqa: E402
 import test_compilations_for_everyone as comp  # noqa: E402
 import test_match_labels_1128 as ml  # noqa: E402
+import test_2b_credits as credits  # noqa: E402
 
 OTHER, THIRD = core.OTHER, comp.THIRD
 MIG = core.ROOT / "migrations" / "20261129000300_free_render_ceiling.sql"
@@ -113,6 +114,23 @@ class Ceiling(ml.MatchLabels):
         self.assertIsNone(self.room(OTHER), "a round that ran out does not")
         self.ex("update public.calibrate_rounds set finished_at = now(), tenths = 0, result = 'pending'")
         self.assertEqual(self.room(OTHER), "day", "a round waiting for consensus counts")
+
+    def test_one_shared_lock_makes_awards_from_every_path_take_turns(self):
+        """RENDERER 16:21 LOW: connection A asks the ceiling inside an open transaction (as an award does); connection B asking it too must WAIT for A, so it cannot
+        see the same room. B gives up after a short lock_timeout, which is the proof it was waiting; once A ends, B gets its answer at once."""
+        uri = credits._server.get_uri(database=self.name)
+        with psycopg.connect(uri) as a, psycopg.connect(uri) as b:
+            a.execute("select ryagram_private.free_render_room(%s, 10)", (OTHER,)).fetchone()          # A holds the shared lock until it commits
+            b.execute("set lock_timeout = '300ms'")
+            with self.assertRaises(psycopg.errors.LockNotAvailable):
+                b.execute("select ryagram_private.free_render_room(%s, 10)", (THIRD,)).fetchone()
+            b.rollback()
+            self.assertEqual(b.execute("select count(*) from ryagram_private.free_render_ceiling").fetchone()[0], 1, "a plain read on B is not blocked")
+            b.rollback()
+            a.commit()
+            b.execute("set lock_timeout = '300ms'")
+            self.assertIsNone(b.execute("select ryagram_private.free_render_room(%s, 10)", (THIRD,)).fetchone()[0], "after A commits, B gets its answer")
+            b.commit()
 
     # ------------------------------------------------------------------ every paying path goes through the ceiling
     def test_every_free_render_grant_sits_in_a_file_gated_by_the_ceiling(self):
