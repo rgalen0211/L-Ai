@@ -32,3 +32,6 @@
 .games-host .gh-removed-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .games-host .gh-strikes,.games-host .gh-idle{border:2px solid var(--line-strong,#7d7d89);border-radius:12px;padding:8px 12px}
 .games-host .gh-strikes[hidden],.games-host .gh-idle[hidden],.games-host .gh-removed[hidden]{display:none}
+.games-host .gw-box{border:2px solid var(--line-strong,#7d7d89);border-radius:12px;padding:10px 14px;margin:12px 0}
+.games-host .gw-say{font-size:1.5em;font-weight:700;margin:6px 0}
+.games-host [data-watch="now"] .gw-box,.games-host .gh-stage[data-watch="now"] .gw-box{border-width:4px}
