@@ -167,12 +167,15 @@ class Consensus(cal.CalibrateEarn):
         self.d().execute("update ryagram_private.calibrate_items set gold_retired_at = now(), gold_retired_why = 'age' "
                          "where id in (select id from ryagram_private.calibrate_items where is_gold limit 2)")
         self.ready(RYAN)
-        for _ in range(1):
-            rid, tasks = self.start(RYAN)
-            served = [self.token_item(t["token"]) for t in tasks]
-            retired = {r[0] for r in self.d().execute("select id from ryagram_private.calibrate_items where gold_retired_at is not null").fetchall()}
-            self.assertFalse({s[0] for s in served if s[1]} & retired)
-            self.assertEqual(sum(1 for s in served if s[1]), 2)
+        rid, tasks = self.start(RYAN)
+        served = [self.token_item(t["token"]) for t in tasks]
+        retired = {r[0] for r in self.d().execute("select id from ryagram_private.calibrate_items where gold_retired_at is not null").fetchall()}
+        self.assertFalse({s[0] for s in served if s[1]} & retired)
+        self.assertEqual(sum(1 for s in served if s[1]), 2)
+        # deterministic: the two in service are now seen, so ONLY retired ones are left: no round, in words (a fault that serves a retired item opens one)
+        self.d().execute("update public.calibrate_rounds set expires_at = now() - interval '1 minute'")
+        out = self.one(RYAN, cal.ROUND)
+        self.assertEqual((out["state"], out.get("message")), ("none", "No new tasks for you right now; check back in a few days."), "only retired known-answer items are left")
 
     def test_the_tick_retires_by_age_and_too_easy_and_pulls_for_review(self):
         self.items(gold=3, plain=0)
@@ -238,6 +241,10 @@ class Consensus(cal.CalibrateEarn):
         for role in ("anon", "authenticated", "service_role"):
             self.assertFalse(self.d().execute("select has_table_privilege(%s, 'ryagram_private.calibrate_stakes', 'select')", (role,)).fetchone()[0], role)
         self.assertTrue(self.d().execute("select has_function_privilege('authenticated', 'public.my_calibration_round_get()', 'execute')").fetchone()[0])
+        # the harness applies the 2B ledger AFTER the migrations, and that file revokes every ryagram_private function from signed-in people, which would hide a grant
+        # this file made; on live the ledger came long before. So the FILE itself must grant nothing in ryagram_private (a planted grant was missed without this).
+        text = MIG.read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?im)^\s*grant\s+execute\s+on\s+function\s+ryagram_private\.", "the migration grants no private function to anyone")
 
 
 # the revision-3 tests are run by their own file; this class runs only its own
