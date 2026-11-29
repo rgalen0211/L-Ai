@@ -61,7 +61,7 @@ W_SLOW = "Too many tries. Wait a few minutes and try again."                    
 W_APP_REFUSED = "The app could not send that. Nothing was sent."                          # N6: this module's own check refused the body
 W_LEFT = "{n} left today."
 
-_HIDDEN = re.compile(r"[​-‏‪-‮⁠-⁤﻿­؜᠎]")
+_HIDDEN = re.compile(r"[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 # a client-side HINT only (the site decides): a drive letter, a slash path, a file name with a video-ish extension, a link, an address
 _PATHISH = re.compile(r"([a-z]:[\\/])|(\\)|(/[\w.-]*/)|((^|\s)~?/[\w.-]+)|(\.(mp4|mov|mkv|avi|webm|m4v|wmv|mpg|mpeg|flv|rmvb|mp3|wav|jpg|png|txt|json|py|exe)\b)|(\w+://)|(\bwww\.)", re.IGNORECASE)
 _MAILISH = re.compile(r"[^\s@]+@[^\s@]+")
