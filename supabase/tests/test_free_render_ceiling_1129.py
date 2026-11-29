@@ -128,6 +128,10 @@ class Ceiling(ml.MatchLabels):
                 ("ryagram_private.calibrate_cap(uuid)", "public.my_calibration_round_get()", "public.node_calibrate_answers(text,uuid,text,integer,integer,integer,integer,integer,jsonb)")}
         for sig, d in defs.items():
             self.assertIn("free_render_room", d, sig)
+        # the harness applies the 2B ledger after the migrations and that file revokes every private function, which would hide a grant this file made: the FILE grants nothing private
+        self.assertNotRegex(MIG.read_text(encoding="utf-8"), r"(?im)^\s*grant\s+execute\s+on\s+function\s+ryagram_private\.", "the ceiling file grants no private function")
+        for role in ("anon", "authenticated", "service_role"):
+            self.assertFalse(self.admin("select has_function_privilege(%s, %s, %s)", role, "ryagram_private.free_render_room(uuid,integer)", "execute"), role)
 
     # ------------------------------------------------------------------ live step 91 and the exact undo
     def test_step_91_and_the_exact_undo(self):
