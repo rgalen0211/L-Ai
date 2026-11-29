@@ -16,7 +16,7 @@ The control is "Tell us what broke / rate this result", under each Compilations 
 | 8 | broke | It broke |
 | 9 | too_slow | It was too slow |
 | 10 | noteLabel | Say what happened (optional) |
-| 11 | noteHelp | Your own words only: no file names, folders, links or email addresses. |
+| 11 | noteHelp | Your own words only: no file names, folders, links, email addresses or other personal details. We read what you send. |
 | 12 | counter | {n} of 300 |
 | 13 | send | Send |
 | 14 | sending | Sending… |

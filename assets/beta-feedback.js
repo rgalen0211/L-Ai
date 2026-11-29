@@ -23,7 +23,7 @@
     broke: 'It broke',
     too_slow: 'It was too slow',
     noteLabel: 'Say what happened (optional)',
-    noteHelp: 'Your own words only: no file names, folders, links or email addresses.',
+    noteHelp: 'Your own words only: no file names, folders, links, email addresses or other personal details. We read what you send.',
     counter: '{n} of 300',
     send: 'Send',
     sending: 'Sending…',
