@@ -307,6 +307,23 @@ def main():
         uninstall(other, delete=True)
         check(before == {p.relative_to(foreign).as_posix(): p.read_bytes() for p in foreign.rglob("*") if p.is_file()}, "MUST-FAIL: a Yes at the uninstall of another install never touches that folder")
         print("\n(the default program folder is not tested here: a silent install with no /DIR= would use the real default on this account; the script text is checked by check-app-installer.py, and the page is for the walk)")
+        print("\nT13 MUST-FAIL (WORKER 18:44 point 5): when the DEFAULT program folder already exists with someone's files in it (no manifest), a silent install with no /DIR= never uses it: it goes to the next free name and the first folder is left byte for byte alone")
+        default_dir = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ryagram"
+        second_dir = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ryagram 2"
+        if default_dir.exists() or second_dir.exists():
+            print("  skipped: " + str(default_dir) + " or " + str(second_dir) + " already exists on this account; the test only runs where it can make them itself")
+        else:
+            default_dir.mkdir(parents=True)
+            (default_dir / "library.db").write_bytes(b"library" * 1000)
+            (default_dir / "notes.txt").write_text("someone's own file", encoding="utf-8")
+            before13 = {p.relative_to(default_dir).as_posix(): p.read_bytes() for p in default_dir.rglob("*") if p.is_file()}
+            made.append(second_dir)
+            rc = run([setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={BASE / 't13.log'}", f"/FILESDIR={BASE / 'f13'}"])
+            check(rc == 0 and (second_dir / "Open Ryagram.bat").is_file() and not (default_dir / "Open Ryagram.bat").exists()
+                  and before13 == {p.relative_to(default_dir).as_posix(): p.read_bytes() for p in default_dir.rglob("*") if p.is_file()},
+                  f"the install went to Ryagram 2 (exit {rc}), and the folder that already held files was never offered, written to or registered")
+            uninstall(second_dir, delete=True)
+            shutil.rmtree(default_dir, ignore_errors=True)                                  # the test made it, the test removes it (it holds only the two files above)
 
     finally:
         for d in made:
