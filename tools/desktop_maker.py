@@ -2556,7 +2556,10 @@ def last_film():
 
 def open_in_folder(path) -> None:
     """Show the film in the computer's own file window (only ever the last built film; the page sends no path)."""
-    _plat().reveal(path)
+    try:
+        _plat().reveal(path)
+    except OSError:
+        raise Problem("This computer would not open the folder window. Your films are in the films folder you chose when you set Ryagram up.") from None
 
 
 def film_inside(film, out_dir) -> Path:
@@ -2572,7 +2575,7 @@ def film_inside(film, out_dir) -> Path:
 
 
 def request_open_folder(body: dict) -> dict:
-    """Show this request's finished film in the computer's own file window (explorer with the file selected). The page names only the request: the film is the one the app itself built, and it must be inside --out-dir."""
+    """Show this request's finished film in the computer's own file window (the file window with the file selected). The page names only the request: the film is the one the app itself built, and it must be inside --out-dir."""
     if set(body) - {"project_id"}:
         raise Problem("Bad request.")                               # the page never names a path or a file
     r, pid = _runner(), _run_project(body)
