@@ -119,8 +119,13 @@ def main():
           and man["app_head"] == "a" * 40 and man["signed"] is False and man["downloads_made"] == 0, "SETUP-MANIFEST.json records the setup hash and size, the bundle manifest hash, the app head, signed false, downloads 0")
     check(before == {p.relative_to(b).as_posix(): sha(p) for p in b.rglob("*") if p.is_file()}, "the bundle folder is not changed by wrapping it")
     iss = (out / "app.iss").read_text(encoding="ascii")
-    check("AppId={{635FB146-7DBF-4396-BC2B-20E4C5154435}" in iss and mai.APP_ID == "635FB146-7DBF-4396-BC2B-20E4C5154435" and "PrivilegesRequired=lowest" in iss and "DefaultDirName={code:DefaultFolder}" in iss and "D:\\Ryagram" in iss and "{localappdata}\\Ryagram" in iss,
-          "the script: fixed AppId (upgrades in place), no administrator prompt, folder D:\\Ryagram when D: is ready else the user's own folder")
+    check("AppId={{635FB146-7DBF-4396-BC2B-20E4C5154435}" in iss and mai.APP_ID == "635FB146-7DBF-4396-BC2B-20E4C5154435" and "PrivilegesRequired=lowest" in iss and "DefaultDirName={code:DefaultFolder}" in iss and "{localappdata}\\Programs\\Ryagram" in iss and "Result := 'D:" not in iss and "DirExistsWarning=no" in iss and "AppVersion=0.1 Beta" in iss,
+          "the script: fixed AppId (upgrades in place), no administrator prompt, the program folder offered is a NEW folder under the person's own user folder and never a drive folder such as D:\\Ryagram (Ryan's walk, WORKER C1), and Installed apps shows 0.1 Beta, not the build label (C4)")
+    body_def = iss[iss.index("function DefaultFolder"):iss.index("function FolderProblem")] if iss.index("function DefaultFolder") < iss.index("function FolderProblem") else ""
+    check("EarlierInstallFolder" in body_def and "FolderHasFiles(Result)" in body_def and "N < 50" in body_def and "GetDriveType" not in body_def,
+          "MUST-FAIL (WORKER C1): the offered program folder skips any name that already holds files (Ryagram 2, 3 ...), takes an earlier install's own folder when Inno has a record, and never looks at a drive")
+    check("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{" + mai.APP_ID + "}_is1" in iss and "Inno Setup: App Path" in iss and "function IsEarlierInstall" in iss,
+          "an 'earlier Ryagram' is Inno's own uninstall record for this AppId, read from the registry, and nothing else")
     check(f"Source: \"{str(b)}\\*\"" in iss and f"OutputDir={out}" in iss and "OutputBaseFilename=Ryagram-Setup-7" in iss, "the script wraps exactly this bundle and writes into exactly this folder")
     check("{autoprograms}\\Ryagram" in iss and 'Filename: "{app}\\Open Ryagram.bat"' in iss, "one Start menu entry that runs Open Ryagram.bat")
     run_lines = re.findall(r"^\[Run\]\r?\n((?:(?!\[).+\r?\n)+)", iss, re.M)
@@ -129,7 +134,9 @@ def main():
           "MUST-FAIL: no [Registry], no [UninstallRun], no tasks, no auto-start, no service, no file association, no download code in the script")
     check(len(run_entries) == 1 and run_entries[0].startswith('Filename: "{app}\\Open Ryagram.bat"') and "Flags: postinstall nowait skipifsilent shellexec runminimized" in run_entries[0] and 'Description: "Open Ryagram now"' in run_entries[0],
           "the ONLY [Run] line is the first start: a ticked 'Open Ryagram now' box on the last page, minimized, never in an unattended install, and it runs only Open Ryagram.bat in the install folder")
-    check("MB_DEFBUTTON2" in iss and "Also delete everything in your films and work folders, and the downloaded listening model?" in iss and "your saved answers" in iss and "Choose No to keep them." in iss, "the uninstaller asks, in plain words, before deleting everything in the films and work folders and the model (saved answers included), and defaults to keeping them")
+    check("MB_DEFBUTTON2" in iss and "Delete the films you made?" in iss and "Everything in this folder is deleted: " in iss and "Delete Ryagram''s work files and the downloaded listening model?" in iss and "your saved answers" in iss and iss.count("Choose No to keep them.") == 2
+          and "Films: kept, in " in iss and "Work files and the listening model: deleted." in iss and "Ryagram has been removed." in iss and "{param:DELETEFILES|ask}" in iss,
+          "the uninstaller asks TWO questions in Ryan's words (films, default No; work files and the model, default Yes), says that everything in the films folder goes on Yes, and ends with one message that says what was kept and what was deleted (WORKER C3)")
     check('Flags: runminimized' in iss.split("[Icons]")[1].split("[Run]")[0] and "{autoprograms}\\Ryagram" in iss, "the Start menu entry opens Ryagram minimized (a black window stays open while it runs)")
     check("FinishedLabel=" in iss and "never updates itself" in iss and "uselai.com" in iss and "No password is typed into Ryagram" in iss and "signature" not in iss.lower(),
           "the last page says the first start shows a code to approve on uselai.com, that no password is typed, and that Ryagram never updates itself (RENDERER 8)")
@@ -138,8 +145,8 @@ def main():
     check("function PrepareToInstall" in iss and iss.count("FolderProblem(RemoveBackslashUnlessRoot(WizardDirValue))") == 2 and "(Result <> '') and WizardSilent" in iss and "Abort;" in iss
           and "(CurPageID = wpSelectDir) and (not WizardSilent)" in iss, "MUST-FAIL: the same folder test also runs at the install step, and an unattended refusal logs the reason and aborts (no message box to wait on)")
     # CC1 23:32 HIGH-1: the setup and the uninstaller never touch a person's own files
-    check("function NextButtonClick" in iss and "wpSelectDir" in iss and "BUNDLE-MANIFEST.json" in iss and "already has files in it and is not a Ryagram folder" in iss and "FolderHasFiles" in iss,
-          "MUST-FAIL (HIGH-1a): the folder page refuses a folder that already has files unless it is an earlier Ryagram folder, in one plain sentence")
+    check("function NextButtonClick" in iss and "wpSelectDir" in iss and "BUNDLE-MANIFEST" not in iss and "already has files in it and was not made by an earlier Ryagram setup" in iss and "FolderHasFiles(Dir) and (not IsEarlierInstall(Dir))" in iss,
+          "MUST-FAIL (HIGH-1a, WORKER C1): the folder page refuses a folder that already has files unless Inno's own record says an earlier Ryagram setup made it; a copy of BUNDLE-MANIFEST.json in someone's folder proves nothing, in one plain sentence")
     check(not re.search(r"DelTree\(\s*App\s*,", iss) and "RemoveBackslash" in iss and "RemoveDir(App)" in iss,
           "MUST-FAIL (HIGH-1b): the uninstaller never deletes the whole install folder; it removes films, work and models by name, then the folder only if it is empty")
     check("function IsKeptFolder" in iss and "RYAGRAM-FOLDER.txt" in iss and "not IsKeptFolder(Dir, FindRec.Name)" in iss and iss.count("uninsneveruninstall") == 5,
@@ -151,7 +158,10 @@ def main():
     check("procedure DeleteIfOurs" in iss and "FileExists(AddBackslash(Base) + Name + '\\RYAGRAM-FOLDER.txt')" in iss and iss.count("DelTree(") == 1 and iss.index("DelTree(") > iss.index("FileExists(AddBackslash(Base) + Name + '\\RYAGRAM-FOLDER.txt')")
           and iss.count("DeleteIfOurs(") == 4 and "DeleteIfOurs(FilesAtUninstall, 'films')" in iss and "DeleteIfOurs(FilesAtUninstall, 'work')" in iss and "DeleteIfOurs(App, 'models')" in iss,
           "MUST-FAIL (CC1 23:44): the uninstaller deletes a folder only when the marker is inside it; the single DelTree is behind that test, and every folder it names (films and work where the person chose, models) goes through it")
-    check("GetDriveType('D:\\') = 3" in iss, "LOW-4: D: is chosen only when it is a fixed disk (not a USB stick or a card)")
+    check("GetDriveType(Root) = 3" in iss and "GetDriveType('D:" not in iss, "LOW-4: a drive is offered only when it is a fixed disk (not a USB stick or a card), and only for the films and work folder, never for the program folder")
+    check("function FilesFolderReused" in iss and "from an earlier Ryagram. They will be used again and kept as they are." in iss and "GetPreviousData('FilesFolder', '')" in iss and "are used again and kept" in iss[iss.index("function UpdateReadyMemo"):iss.index("function IsKeptFolder")],
+          "a films-and-work folder that already holds Ryagram's own folders from an earlier run is said so in words (a Yes or No question, and on the ready page), except on an upgrade of the same install (WORKER C2)")
+    check("Command Prompt" in iss and "in the folder called models, not in Downloads" in iss, "the last page says what the black window is and where the listening model is saved (WORKER C5, C6)")
 
     print("\nthe films-and-work folder page (RENDERER item 1, CONNECT 11-28)")
     import desktop_maker as dm

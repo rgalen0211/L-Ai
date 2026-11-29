@@ -50,15 +50,17 @@ SETTINGS_SCHEMA = "ryagram.app-folders/0"
 POINTER_NAME = "RYAGRAM-FILES-FOLDER.txt"               # one line, UTF-8: the folder the uninstaller asks about (it never parses the settings file)
 FILES_FOLDER_MAX = 120                                  # letters in the films-and-work folder's full name; the app refuses more (desktop_maker.FOLDER_MAX_CHARS)
 PATH_LIMIT = 259                                        # Windows' longest ordinary path
+DISPLAY_VERSION = "0.1 Beta"                              # what Windows' list of installed apps shows (the file name keeps the build label, for example 1129s)
 
 ISS = r'''; Written by tools/make_app_installer.py. Do not edit by hand: the next build overwrites it.
 [Setup]
 AppId={{__APP_ID__}
 AppName=Ryagram
-AppVersion=__VERSION__
+AppVersion=__DISPLAY_VERSION__
 AppPublisher=Ryagram
 DefaultDirName={code:DefaultFolder}
 DisableDirPage=no
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=__OUT_DIR__
@@ -76,7 +78,7 @@ SetupLogging=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-FinishedLabel=Ryagram is on this computer. Open it from the Start menu.%n%nThe first time it opens, it shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into Ryagram.%n%nRyagram never updates itself. To update it, run a newer Ryagram setup file: your films and work files are kept.
+FinishedLabel=Ryagram is on this computer. Open it from the Start menu.%n%nThe first time it opens, it shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into Ryagram.%n%nA small black window (it looks like a Command Prompt) stays open while Ryagram runs. Close it to stop Ryagram.%n%nThe first time, Ryagram asks you to download its listening model (about 464 MB). It is saved in the Ryagram program folder, in the folder called models, not in Downloads.%n%nRyagram never updates itself. To update it, run a newer Ryagram setup file: your films and work files are kept.
 
 [Dirs]
 Name: "{app}\models"
@@ -112,17 +114,6 @@ function GetDriveType(RootPath: String): Cardinal;
 var
   FilesPage: TInputDirWizardPage;
   FilesAtUninstall: String;
-
-function DefaultFolder(Param: String): String;
-var
-  Free, Total: Int64;
-begin
-  { D: only when it is a FIXED disk (a USB stick or a card is not), with room }
-  if (GetDriveType('D:\') = 3) and GetSpaceOnDisk64('D:\', Free, Total) and (Free > 3000000000) then
-    Result := 'D:\Ryagram'
-  else
-    Result := ExpandConstant('{localappdata}\Ryagram');
-end;
 
 { where the films and the work files go when the person has not chosen: the first fixed disk after C: with room, else a folder in the person's own user folder (on C:, with the warning on the page) }
 function DefaultFilesFolder: String;
@@ -164,6 +155,12 @@ begin
   Result := RemoveBackslash(FilesDir);                              { no closing backslash even for a drive root: the script adds \films and \work }
 end;
 
+{ films or work folders from an earlier run (Ryagram's own marker inside) are in this folder: they are used again and kept }
+function FilesFolderReused(Dir: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'films\RYAGRAM-FOLDER.txt') or FileExists(AddBackslash(Dir) + 'work\RYAGRAM-FOLDER.txt');
+end;
+
 procedure InitializeWizard;
 var
   Start: String;
@@ -185,6 +182,8 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   Result := MemoDirInfo + NewLine + NewLine + 'Your films and work files:' + NewLine + Space + FilesDir;
+  if FilesFolderReused(FilesDir) then
+    Result := Result + NewLine + Space + '(films and work files from an earlier Ryagram are in it: they are used again and kept)';
 end;
 
 function IsKeptFolder(Dir, Name: String): Boolean;
@@ -211,14 +210,51 @@ begin
   end;
 end;
 
-{ HIGH-1 (a): a folder that already holds someone's files is refused, unless it is an earlier Ryagram folder (an upgrade). One test, used by the folder page AND by the install step, so a folder given on the command line (/DIR=) is checked too }
+{ the record Inno itself keeps of an earlier install of THIS app (its own uninstall entry for the same AppId): the only thing that makes a folder 'an earlier Ryagram'. A file name in a folder proves nothing }
+function EarlierInstallFolder: String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{__APP_GUID__}_is1', 'Inno Setup: App Path', Result) then
+    Result := '';
+  Result := RemoveBackslashUnlessRoot(Trim(Result));
+end;
+
+function IsEarlierInstall(Dir: String): Boolean;
+var
+  Earlier: String;
+begin
+  Earlier := EarlierInstallFolder;
+  Result := (Earlier <> '') and SameText(Earlier, RemoveBackslashUnlessRoot(Dir));
+end;
+
+{ the program folder offered first: this app's own earlier folder when there is one (an upgrade goes in place), else a NEW folder under the person's own user folder; a name already taken by someone's files is skipped, so the offer never collides with anything on the computer }
+function DefaultFolder(Param: String): String;
+var
+  Base: String;
+  N: Integer;
+begin
+  Result := EarlierInstallFolder;
+  if Result = '' then
+  begin
+    Base := ExpandConstant('{localappdata}\Programs\Ryagram');
+    Result := Base;
+    N := 1;
+    while DirExists(Result) and FolderHasFiles(Result) and (N < 50) do
+    begin
+      N := N + 1;
+      Result := Base + ' ' + IntToStr(N);
+    end;
+  end;
+end;
+
+{ HIGH-1 (a): a folder that already holds someone's files is refused, unless Inno's own record says it is where an earlier Ryagram setup put this app (an upgrade). One test, used by the folder page AND by the install step, so a folder given on the command line (/DIR=) is checked too }
 function FolderProblem(Dir: String): String;
 begin
   Result := '';
   if Length(Dir) > __MAX_APP_CHARS__ then
     Result := 'That folder name is too long for the Ryagram program (the most is __MAX_APP_CHARS__ letters). Choose a shorter one, closer to the top of the drive.'
-  else if DirExists(Dir) and (not FileExists(Dir + '\BUNDLE-MANIFEST.json')) and FolderHasFiles(Dir) then
-    Result := 'That folder already has files in it and is not a Ryagram folder. Choose a new or empty folder, so none of your files are touched.';
+  else if DirExists(Dir) and FolderHasFiles(Dir) and (not IsEarlierInstall(Dir)) then
+    Result := 'That folder already has files in it and was not made by an earlier Ryagram setup. Choose a new or empty folder, so none of your files are touched.';
 end;
 
 function HasBadLetter(S: String): Boolean;
@@ -293,11 +329,15 @@ begin
     end
     else if SameText(ExtractFileDrive(FilesDir), ExpandConstant('{sd}')) then
     begin
-      { allowed, with a plain warning and a way out }
+      { allowed, with a plain warning and a way out (below) }
       if MsgBox('This folder is on the ' + ExtractFileDrive(FilesDir) + ' drive, the drive Windows runs from. Films and work files can take a lot of room, and a full ' + ExtractFileDrive(FilesDir) + ' drive can make Windows slow or stop it working well.' + #13#10 + #13#10 + 'Keep this folder? Choose No to pick a folder on another drive.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDNO then
         Result := False;
     end;
   end;
+  if Result and (CurPageID = FilesPage.ID) and (not WizardSilent) then
+    if FilesFolderReused(FilesDir) and (not SameText(FilesDir, GetPreviousData('FilesFolder', ''))) then
+      if MsgBox('This folder already has films or work files from an earlier Ryagram. They will be used again and kept as they are.' + #13#10 + #13#10 + 'Use this folder? Choose No to pick another folder.', mbConfirmation, MB_YESNO) = IDNO then
+        Result := False;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -376,31 +416,55 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  App, Question: String;
+  App, Q1, Q2, Last, Ask: String;
+  DelFilms, DelWork, Unattended: Boolean;
 begin
   App := ExpandConstant('{app}');
   if CurUninstallStep = usUninstall then
     FilesAtUninstall := RecordedFilesFolder(App);                   { read before anything is removed }
   if CurUninstallStep = usPostUninstall then
   begin
-    Question := 'Also delete everything in your films and work folders, and the downloaded listening model?' + #13#10 + #13#10 + 'This removes your films, your work files and your saved answers, and it cannot be undone.' + #13#10 + #13#10;
-    if FilesAtUninstall <> '' then
-      Question := Question + 'Your films and work files are in: ' + FilesAtUninstall + #13#10 + #13#10;
-    Question := Question + 'Choose No to keep them.';
-    { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no; otherwise the person is asked, and the default answer is No }
-    if (ExpandConstant('{param:DELETEFILES|ask}') = 'yes') or ((ExpandConstant('{param:DELETEFILES|ask}') <> 'no') and
-       (MsgBox(Question, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
+    { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both questions at once); otherwise the person is asked two questions }
+    Ask := ExpandConstant('{param:DELETEFILES|ask}');
+    Unattended := (Ask = 'yes') or (Ask = 'no');
+    DelFilms := (Ask = 'yes');
+    DelWork := (Ask = 'yes');
+    if not Unattended then
+    begin
+      Q1 := 'Delete the films you made?' + #13#10 + #13#10;
+      if FilesAtUninstall <> '' then
+        Q1 := Q1 + 'Everything in this folder is deleted: ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10 + #13#10;
+      Q1 := Q1 + 'Choose No to keep them.';
+      DelFilms := (MsgBox(Q1, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);          { the answer on the keyboard is No: films are kept unless the person says Yes }
+      Q2 := 'Delete Ryagram''s work files and the downloaded listening model?' + #13#10 + #13#10 + 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.' + #13#10 + #13#10 + 'Choose No to keep them.';
+      DelWork := (MsgBox(Q2, mbConfirmation, MB_YESNO) = IDYES);
+    end;
+    if DelFilms and (FilesAtUninstall <> '') then
+      DeleteIfOurs(FilesAtUninstall, 'films');
+    if DelWork then
     begin
       if FilesAtUninstall <> '' then
-      begin
-        DeleteIfOurs(FilesAtUninstall, 'films');
         DeleteIfOurs(FilesAtUninstall, 'work');
-        if SameText(ExtractFileName(FilesAtUninstall), 'Ryagram files') then
-          RemoveDir(FilesAtUninstall);                              { only if nothing is left in it }
-      end;
       DeleteIfOurs(App, 'models');
     end;
+    if (FilesAtUninstall <> '') and SameText(ExtractFileName(FilesAtUninstall), 'Ryagram files') then
+      RemoveDir(FilesAtUninstall);                                  { only if nothing is left in it }
     RemoveDir(App);                                                  { removes the folder only if nothing is left in it }
+    if not Unattended then
+    begin
+      Last := 'Ryagram has been removed.' + #13#10 + #13#10;
+      if DelFilms then
+        Last := Last + 'Films: deleted.' + #13#10
+      else if FilesAtUninstall <> '' then
+        Last := Last + 'Films: kept, in ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10
+      else
+        Last := Last + 'Films: kept.' + #13#10;
+      if DelWork then
+        Last := Last + 'Work files and the listening model: deleted.'
+      else
+        Last := Last + 'Work files and the listening model: kept (the work files in ' + AddBackslash(FilesAtUninstall) + 'work, the model in ' + App + '\models).';
+      MsgBox(Last, mbInformation, MB_OK);
+    end;
   end;
 end;
 '''
@@ -428,8 +492,10 @@ def max_app_chars(bundle: Path) -> int:
     return PATH_LIMIT - 10 - (longest_relative_path(bundle) + 1)
 
 
-def render_iss(bundle: Path, out: Path, version: str) -> str:
+def render_iss(bundle: Path, out: Path, version: str, display_version: str = None) -> str:
     s = (ISS.replace("{{__APP_ID__}", "{{" + APP_ID + "}")
+         .replace("__APP_GUID__", APP_ID)
+         .replace("__DISPLAY_VERSION__", display_version or DISPLAY_VERSION)
          .replace("__VERSION__", version)
          .replace("__OUT_DIR__", str(out).replace("/", "\\"))
          .replace("__BASENAME__", f"Ryagram-Setup-{version}")

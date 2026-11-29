@@ -382,17 +382,17 @@ def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, 
     """DRAFT WORDS FOR RYAN'S YES (CONNECT 11-28): the START-HERE.txt of a folder the Windows SETUP put on the person's computer. Nothing about unpacking a zip, no promise about what is or is not known of the file,
     nothing about Windows' warning (that is read BEFORE the setup runs, on the download page). Plain ASCII."""
     t = ("RYAGRAM\r\n\r\nThis folder holds Ryagram's program, put here by the Ryagram setup. Please leave the files in it as they are: Ryagram checks them every time it starts.\r\n\r\n"
-         "1. To open Ryagram, choose  Ryagram  in the Windows Start menu (or double-click  Open Ryagram.bat  in this folder). It checks that every program file is as it was built, then opens the app in your browser. A black window stays open while Ryagram runs; close it to stop Ryagram.\r\n"
+         "1. To open Ryagram, choose  Ryagram  in the Windows Start menu (or double-click  Open Ryagram.bat  in this folder). It checks that every program file is as it was built, then opens the app in your browser. A small black window (it looks like a Command Prompt) stays open while Ryagram runs; close it to stop Ryagram.\r\n"
          "2. The first time, the page shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into the app.\r\n")
     n = 3
     if not has_model:
-        t += f"{n}. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is the only other step that uses the internet, and every file is checked before it is kept.\r\n"
+        t += f"{n}. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is saved in the folder called models inside this folder, not in Downloads. It is the only other step that uses the internet, and every file is checked before it is kept.\r\n"
         n += 1
     if face_model:
         t += "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models\\yunet.onnx, that only finds where faces are. It never says who anyone is. The Start check makes sure it is the exact file this folder was built with.\r\n"
     t += (f"{n}. Your films and your work files are in the folder you chose in the setup. Each time Ryagram starts, the black window says where. Ryagram changes nothing outside that folder, this folder and the sign-in Windows keeps for you.\r\n"
           f"{n + 1}. Ryagram never updates itself and never fetches new program code. To update, run a newer Ryagram setup file from the page you got this one from: it replaces the program files in this folder and keeps your films and work files.\r\n"
-          f"{n + 2}. To remove Ryagram, use Windows' list of installed apps (Settings, then Apps) and choose Ryagram. It asks, in words, whether to keep your films and work files.\r\n"
+          f"{n + 2}. To remove Ryagram, use Windows' list of installed apps (Settings, then Apps) and choose Ryagram. It asks two questions, in words: whether to delete the films you made, and whether to delete Ryagram's work files and the listening model. Anything you do not choose to delete is kept.\r\n"
           "   The licences of the software written by others that this folder contains are in docs\\THIRD-PARTY-NOTICES.txt.\r\n"
           f"{n + 3}. If something goes wrong, write to: " + (support_text or "the person or company that gave you this app") + ".\r\n")
     if word_builder:

@@ -287,6 +287,27 @@ def main():
         check(rc != 0 and "too long for the Ryagram program" in (BASE / "t11-longapp.log").read_text(errors="replace") and not long_inst.exists(), f"MUST-FAIL: a program folder whose name would push a file past Windows' limit is refused (exit {rc})")
         made.append(long_inst)
 
+        print("\nT12 MUST-FAIL (WORKER C1, Ryan's walk 11-29): a folder that holds someone's own files AND a copy of BUNDLE-MANIFEST.json is NOT an earlier Ryagram folder: the setup refuses it, touches nothing, and an uninstall of another install never reaches it")
+        foreign = BASE / "t12" / "Ryagram"                                          # the shape of the real fault: a library file and a leftover manifest from an old portable bundle
+        foreign.mkdir(parents=True)
+        (foreign / "BUNDLE-MANIFEST.json").write_text(json.dumps({"schema": "ryagram.app-bundle/0"}), encoding="utf-8")
+        (foreign / "library.db").write_bytes(b"library" * 1000)
+        (foreign / "templates").mkdir()
+        (foreign / "templates" / "t.txt").write_text("template")
+        before = {p.relative_to(foreign).as_posix(): p.read_bytes() for p in foreign.rglob("*") if p.is_file()}
+        made.append(foreign)
+        rc = install(setup, foreign, BASE / "t12.log", files=BASE / "f12")
+        log12 = (BASE / "t12.log").read_text(errors="replace")
+        check(rc != 0 and "was not made by an earlier Ryagram setup" in log12 and not registered() and not LNK.exists()
+              and before == {p.relative_to(foreign).as_posix(): p.read_bytes() for p in foreign.rglob("*") if p.is_file()} and not (foreign / "Open Ryagram.bat").exists(),
+              f"MUST-FAIL: a folder with a library file and a leftover BUNDLE-MANIFEST.json is refused (exit {rc}), the sentence is in the log, nothing was written into it, nothing is registered")
+        other = BASE / "t12-other" / "Ryagram"
+        made.append(other)
+        install(setup, other, BASE / "t12b.log", files=BASE / "f12b")
+        uninstall(other, delete=True)
+        check(before == {p.relative_to(foreign).as_posix(): p.read_bytes() for p in foreign.rglob("*") if p.is_file()}, "MUST-FAIL: a Yes at the uninstall of another install never touches that folder")
+        print("\n(the default program folder is not tested here: a silent install with no /DIR= would use the real default on this account; the script text is checked by check-app-installer.py, and the page is for the walk)")
+
     finally:
         for d in made:
             if (d / "unins000.exe").is_file():
