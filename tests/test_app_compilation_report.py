@@ -2675,6 +2675,146 @@ with tempfile.TemporaryDirectory() as tmp:
     check("v10 6 the request-folders file is untouched by pruning", (Path(tmp) / "request-folders.json").is_file(), None)
 check("v10 6 no Plan in this section raised an error", not PLAN_ERRORS, PLAN_ERRORS[:2])
 
+# ================= v12 (FACES 11-29): "Cutting clip N of M" in a Build, from the engine's build-edit --progress-file (Ryagram faces-compilations-buildprogress-1128): invented lines and clips only =================
+B_LINE = {"phase": "building", "file_index": 0, "file_count": 0, "file_name": "", "file_percent": 0, "percent": 45, "seconds_left_estimate": None, "clip_done": 2, "clip_total": 4}   # the real BuildTracker shape
+B_OLD = {"phase": "building", "file_index": 0, "file_count": 0, "file_name": "", "file_percent": 0, "percent": 45, "seconds_left_estimate": None}                                 # an older engine: no clip keys
+pl = RR.parse_progress_line
+
+# ---- (A) reading the two clip numbers
+check("v12 A1 a build line's clip_done and clip_total are read as a pair", pl(B_LINE).get("clip_done") == 2 and pl(B_LINE).get("clip_total") == 4, pl(B_LINE))
+check("v12 A2 clip_done is never more than clip_total (made right to the total)", (pl(dict(B_LINE, clip_done=9)) or {}).get("clip_done") == 4, pl(dict(B_LINE, clip_done=9)))
+check("v12 A3 a lone clip_done or a lone clip_total is dropped (no 'N of M' can be said from one number)", "clip_done" not in pl(dict(B_LINE, clip_total=None)) and "clip_total" not in pl(dict(B_LINE, clip_done=None)) and "clip_done" not in pl(dict(B_LINE, clip_total="x")), (pl(dict(B_LINE, clip_total=None)), pl(dict(B_LINE, clip_done=None))))
+check("v12 A4 text, true/false and nan in the clip keys are not taken as numbers, and a decimal is made whole", "clip_total" not in pl(dict(B_LINE, clip_total="4")) and "clip_total" not in pl(dict(B_LINE, clip_total=True)) and "clip_total" not in pl(dict(B_LINE, clip_total=float("nan"))) and pl(dict(B_LINE, clip_done=1.4)).get("clip_done") == 1, pl(dict(B_LINE, clip_total="4")))
+check("v12 A5 a clip_total past 1000 is capped at 1000, a negative one is 0", pl(dict(B_LINE, clip_total=99999, clip_done=5)).get("clip_total") == 1000 and pl(dict(B_LINE, clip_total=-3, clip_done=-1)).get("clip_total") == 0, pl(dict(B_LINE, clip_total=99999)))
+check("v12 A6 an older engine's build line (no clip keys) is read as before", pl(B_OLD) == {"phase": "building", "file_index": 0, "file_count": 0, "file_percent": 0, "percent": 45}, pl(B_OLD))
+
+# ---- (B) what this computer's page says
+vb = RR.progress_view(pl(B_LINE), "build")
+check("v12 B1 2 of 4 clips finished says 'Cutting clip 3 of 4' with the overall percent kept", vb["headline"] == "Cutting clip 3 of 4" and vb["overall"] == 45 and vb["detail"] == "Overall: 45%" and vb["file_pct"] is None, vb)
+check("v12 B2 before the first clip is done it says clip 1 of 4", RR.progress_view(pl(dict(B_LINE, clip_done=0, percent=0)), "build")["headline"] == "Cutting clip 1 of 4", RR.progress_view(pl(dict(B_LINE, clip_done=0, percent=0)), "build"))
+check("v12 B3 with the last clip finished it never says 'clip 5 of 4': the old words (the film is being put together)", RR.progress_view(pl(dict(B_LINE, clip_done=4, percent=90)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_done=4)), "build"))
+check("v12 B3b a done count above the total (made right to the total) also never says 'clip 5 of 4'", RR.progress_view(pl(dict(B_LINE, clip_done=7)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_done=7)), "build"))
+check("v12 B4 an older engine's line (no clip keys) keeps the old words and percent: nothing is made up", RR.progress_view(pl(B_OLD), "build") == {"headline": "Building your film on this computer", "detail": "Overall: 45%", "overall": 45, "file_pct": None}, RR.progress_view(pl(B_OLD), "build"))
+check("v12 B5 a clip_total of 0 says the old words, not 'clip 1 of 0'", RR.progress_view(pl(dict(B_LINE, clip_total=0, clip_done=0)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_total=0, clip_done=0)), "build"))
+check("v12 B6 a PLAN line that carries clip keys still says the plan words (the clip words are for a build only)", RR.progress_view(pl(dict(B_LINE, phase="listening", file_index=1, file_count=2)), "plan")["headline"] == "Listening to video 1 of 2", RR.progress_view(pl(dict(B_LINE, phase="listening", file_index=1, file_count=2)), "plan"))
+check("v12 B7 a done, failed or cancelled build line shows no progress (the card shows the result)", [RR.progress_view(pl(dict(B_LINE, phase=x)), "build") for x in ("done", "failed", "cancelled")] == [None] * 3, None)
+SWEEP_HEADS = {RR.progress_view(pl(dict(B_LINE, clip_done=d, clip_total=t)), "build")["headline"] for t in (0, 1, 4, 1000) for d in (0, 1, 3, 4, 1000)}
+check("v12 B8 over a sweep of counts the build headline is only 'Building your film on this computer' or 'Cutting clip N of M' with N <= M (no other new words)",
+      all(h == "Building your film on this computer" or (re.fullmatch(r"Cutting clip (\d+) of (\d+)", h) and int(re.fullmatch(r"Cutting clip (\d+) of (\d+)", h).group(1)) <= int(re.fullmatch(r"Cutting clip (\d+) of (\d+)", h).group(2))) for h in SWEEP_HEADS) and len(SWEEP_HEADS) > 3, SWEEP_HEADS)
+
+# ---- (C) what the SITE is told: step_done, step_total, percent, whole numbers, nothing else
+check("v12 C1 a build line tells the site clip 2 of 4 and 45 percent as step_done, step_total, percent", RR.site_progress(pl(B_LINE), "build") == {"step_done": 2, "step_total": 4, "percent": 45}, RR.site_progress(pl(B_LINE), "build"))
+check("v12 C2 an older engine's build line gives the site the percent only", RR.site_progress(pl(B_OLD), "build") == {"percent": 45}, RR.site_progress(pl(B_OLD), "build"))
+check("v12 C3 step_done never passes step_total in what the site is told", RR.site_progress(pl(dict(B_LINE, clip_done=9)), "build") == {"step_done": 4, "step_total": 4, "percent": 45}, RR.site_progress(pl(dict(B_LINE, clip_done=9)), "build"))
+check("v12 C4 done, failed and cancelled build lines tell the site nothing", [RR.site_progress(pl(dict(B_LINE, phase=x)), "build") for x in ("done", "failed", "cancelled")] == [{}] * 3, None)
+check("v12 C5 a build line that is not in the building phase tells the site nothing from its clip keys", RR.site_progress(pl(dict(B_LINE, phase="matching")), "build") == {}, RR.site_progress(pl(dict(B_LINE, phase="matching")), "build"))
+check("v12 C6 a PLAN never takes its numbers from clip keys", RR.site_progress(pl(dict(B_LINE, phase="listening", file_index=1, file_count=3)), "plan") == {"step_done": 1, "step_total": 3, "percent": 45}, RR.site_progress(pl(dict(B_LINE, phase="listening", file_index=1, file_count=3)), "plan"))
+FUZZ = [{"phase": "building", "clip_done": d, "clip_total": t, "percent": p} for d in (-5, 0, 1, 3, 1000, 5000, 2.7, float("inf"), "3", None, True) for t in (-1, 0, 1, 4, 1000, 1001, 99999, 3.9, float("nan"), "4", None, False) for p in (-10, 0, 45, 100, 140, None, "x")]
+fz = [RR.site_progress(pl(x), "build") for x in FUZZ if pl(x)]
+check("v12 C7 over a sweep of bad and good lines the site numbers are only the three keys, all whole numbers, step_total 0..1000, step_done 0..step_total (and only with step_total), percent 0..100",
+      bool(fz) and all(set(s) <= {"step_done", "step_total", "percent"} and all(type(v) is int for v in s.values()) and (("step_total" not in s) or 0 <= s["step_total"] <= 1000) and (("step_done" not in s) or ("step_total" in s and 0 <= s["step_done"] <= s["step_total"]))
+                       and (("percent" not in s) or 0 <= s["percent"] <= 100) for s in fz), [s for s in fz if not (set(s) <= {"step_done", "step_total", "percent"})][:2])
+check("v12 C8 no name, path or text goes through: a build line stuffed with names and words gives the same three-key numbers", RR.site_progress(pl(dict(B_LINE, file_name="C:\\Users\\Ana\\Secret_Wedding_Day2.mp4", clip_name="Secret clip", phrase="purple banana")), "build") == {"step_done": 2, "step_total": 4, "percent": 45}, None)
+
+# ---- (D) the app's build command: the progress file is its own file
+with tempfile.TemporaryDirectory() as tmp:
+    edit, film = Path(tmp) / "plan" / "edit.json", Path(tmp) / "films" / "purple banana 11-29.mp4"
+    prog = Path(tmp) / "plan" / "progress.jsonl"
+    c = RR.build_command("py", edit, Path(tmp) / "cut", film, [Path(tmp) / "a.mp4"], prog)
+    check("v12 D1 the build command carries --progress-file=<its own file>", f"--progress-file={prog}" in c and c[-2:] == ["--", str(edit)], c)
+    check("v12 D2 and never --previous or --slide-pieces", not any(x.startswith(("--previous", "--slide-pieces")) for x in c), c)
+    own = {"edit list": edit, "film": film, "film receipt": film.with_suffix(".receipt.json")}
+    for nm, f in own.items():
+        got = RR.build_command("py", edit, Path(tmp) / "cut", film, [], f)
+        check(f"v12 D3 a progress file equal to the {nm} is not passed", not any(x.startswith("--progress-file") for x in got), got)
+    check("v12 D3b the same file written another way (a dotted path) is also refused", not any(x.startswith("--progress-file") for x in RR.build_command("py", edit, Path(tmp) / "cut", film, [], Path(tmp) / "plan" / "x" / ".." / "edit.json")), None)
+    check("v12 D4 no progress file asked for means no flag, as before", not any(x.startswith("--progress-file") for x in RR.build_command("py", edit, Path(tmp) / "cut", film, [], None)), None)
+
+# ---- (E) the whole runner with invented clips and a stand-in engine that writes real-shaped build lines
+BUILD_CLIP_LINES = [dict(B_OLD, clip_done=0, clip_total=4, percent=0), B_LINE]
+with tempfile.TemporaryDirectory() as tmp:
+    si, run, dirs, seen = setup(tmp, build="hang", rk={"probe": lambda: (0, HELP_PROGRESS)})
+    run.popen = make_popen_p(seen=seen, build="hang", plan_lines=PLAN_LINES, build_lines=BUILD_CLIP_LINES)
+    run.plan(PID)
+    wait(run)
+    run.build(PID)
+    up = until(lambda: (run.status().get("progress") or {}).get("headline", "").startswith("Cutting"))
+    bc = next(c for c in seen if "build-edit" in c)
+    check("v12 E1 while a Build runs the page says 'Cutting clip 3 of 4' with the overall percent", up and run.status()["progress"]["headline"] == "Cutting clip 3 of 4" and run.status()["progress"]["overall"] == 45, run.status().get("progress"))
+    check("v12 E2 the build's site numbers are clip 2 of 4 and 45 percent (not the plan's video numbers)", run.last_rep.progress == {"step_done": 2, "step_total": 4, "percent": 45}, run.last_rep.progress)
+    pfile = Path(arg(bc, "--progress-file"))
+    check("v12 E3 the build was given --progress-file, a file of its own in the plan folder: not the film, its receipt or the edit list; no --previous or --slide-pieces",
+          pfile.parent == Path(arg(bc, "--work-dir")).parent and pfile not in (Path(arg(bc, "--out")), Path(arg(bc, "--out")).with_suffix(".receipt.json"), Path(bc[-1])) and not has_flag(bc, "--previous") and not has_flag(bc, "--slide-pieces"), bc)
+    run.cancel()
+    wait(run)
+    last = si.reports()[-1]
+    check("v12 E4 Cancel: the final report has no numbers and the page's progress is gone", last["state"] == "cancelled" and not set(last) & set(RR.PROGRESS_KEYS) and "progress" not in run.status(), last)
+with tempfile.TemporaryDirectory() as tmp:
+    clk = [1e9]
+    si, run, dirs, seen = setup(tmp, build="hang", rk={"probe": lambda: (0, HELP_PROGRESS), "clock": lambda: clk[0]})
+    run.popen = make_popen_p(seen=seen, build="hang", plan_lines=PLAN_LINES, build_lines=BUILD_CLIP_LINES)
+    run.plan(PID)
+    wait(run)
+    run.build(PID)
+    until(lambda: (run.status().get("progress") or {}).get("headline", "").startswith("Cutting"))
+    clk[0] += 11
+    got = until(lambda: any(b.get("state") == "building" and b.get("step_total") == 4 for b in si.reports()))
+    sent = [b for b in si.reports() if b.get("state") == "building" and "step_total" in b]
+    check("v12 E5 after 10 s the site is told clip 2 of 4 and 45 percent in a building report: three integers", got and {k: sent[-1][k] for k in RR.PROGRESS_KEYS} == {"step_done": 2, "step_total": 4, "percent": 45} and all(type(sent[-1][k]) is int for k in RR.PROGRESS_KEYS), si.reports())
+    blob = json.dumps(si.calls)
+    check("v12 E6 no folder, file name or word of the clips goes in any report", not no_leak(si, dirs) and "Secret" not in blob and "Intro_Clip" not in blob, no_leak(si, dirs))
+    run.cancel()
+    wait(run)
+with tempfile.TemporaryDirectory() as tmp:
+    si, run, dirs, seen = setup(tmp, build="hang", rk={"probe": lambda: (0, HELP_PROGRESS)})
+    run.popen = make_popen_p(seen=seen, build="hang", plan_lines=PLAN_LINES, build_lines=[B_OLD])
+    run.plan(PID)
+    wait(run)
+    run.build(PID)
+    up = until(lambda: run.status().get("progress") is not None)
+    check("v12 E7 an older engine that writes no clip keys: the old words, the percent only for the site", up and run.status()["progress"]["headline"] == "Building your film on this computer" and run.last_rep.progress == {"percent": 45}, (run.status().get("progress"), run.last_rep.progress))
+    run.cancel()
+    wait(run)
+with tempfile.TemporaryDirectory() as tmp:
+    si, run, dirs, seen = setup(tmp, rk={"probe": lambda: (0, HELP_NEW)})          # an engine whose help does not list --progress-file
+    run.popen = make_popen_p(seen=seen, plan_lines=PLAN_LINES, build_lines=BUILD_CLIP_LINES)
+    run.plan(PID)
+    wait(run)
+    run.build(PID)
+    wait(run)
+    check("v12 E8 an engine whose help lacks --progress-file is not given it, and the build still finishes", not has_flag(next(c for c in seen if "build-edit" in c), "--progress-file") and run.status()["state"] == "built", run.status())
+with tempfile.TemporaryDirectory() as tmp:
+    si, run, dirs, seen = setup(tmp, rk={"probe": lambda: (0, HELP_PROGRESS)})
+    run.popen = make_popen_p(seen=seen, plan_lines=PLAN_LINES, build_lines=BUILD_CLIP_LINES)
+    run.plan(PID)
+    wait(run)
+    run.build(PID)
+    wait(run)
+    rs = si.reports()
+    check("v12 E9 a finished build: the done report carries no numbers, and the page has no progress left", rs[-1]["state"] == "done" and not set(rs[-1]) & set(RR.PROGRESS_KEYS) and "progress" not in run.status(), (rs[-1:], run.status()))
+
+# ---- (F) the real engine (needs RYAGRAM_ENGINE_DIR: an export of faces-compilations-buildprogress-1128 or later)
+_cpg = Path(ENGINE_DIR) / "ryagram" / "local" / "compilation_progress.py" if ENGINE_DIR else None
+if not _cpg or not _cpg.is_file() or "class BuildTracker" not in _cpg.read_text(encoding="utf-8"):
+    print("SKIPPED  v12 F the real-engine checks (set RYAGRAM_ENGINE_DIR to an export of faces-compilations-buildprogress-1128 or later): NOT RUN, not a pass")
+else:
+    with tempfile.TemporaryDirectory() as tmp:
+        eenv12 = dict(ENV, PYTHONPATH=ENGINE_DIR)
+        r = subprocess.run([sys.executable, "-B", "-m", "ryagram.local", "build-edit", "--help"], cwd=tmp, env=eenv12, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        helptext = r.stdout + r.stderr
+        check("v12 F1 the real engine's build-edit help lists --progress-file (the app's own test for passing it to a build)", r.returncode == 0 and RR.help_lists_flag(helptext, RR.PROGRESS_FLAG), (r.returncode, helptext[-300:]))
+        cmd = RR.build_command(sys.executable, Path(tmp) / "edit.json", Path(tmp) / "cut", Path(tmp) / "film.mp4", [Path(tmp) / "a.mp4"], Path(tmp) / "progress.jsonl")
+        flags = sorted({c.split("=", 1)[0] for c in cmd[3:] if c.startswith("--") and c != "--"})
+        check("v12 F2 every option the app's build command uses is in the real engine's own help", "--progress-file" in flags and all(f in helptext for f in flags), [f for f in flags if f not in helptext])
+        (Path(tmp) / "edit.json").write_text(json.dumps({"clips": []}), encoding="utf-8")
+        (Path(tmp) / "a.mp4").write_bytes(b"x")
+        for nm, tgt in (("film", "film.mp4"), ("edit list", "edit.json"), ("film receipt", "film.receipt.json")):
+            (Path(tmp) / tgt).write_bytes(b"keep me") if tgt != "edit.json" else None
+            before = (Path(tmp) / tgt).read_bytes()
+            bad = [sys.executable, "-B", "-m", "ryagram.local", "build-edit", f"--work-dir={tmp}/cut", f"--out={tmp}/film.mp4", f"--media={tmp}/a.mp4", f"--progress-file={tmp}/{tgt}", "--", f"{tmp}/edit.json"]
+            r = subprocess.run(bad, cwd=tmp, env=eenv12, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+            check(f"v12 F3 control: the real engine refuses a progress file that is the {nm} (exit 2, in words) and leaves it as it was", r.returncode == 2 and "progress-file" in r.stderr and (Path(tmp) / tgt).read_bytes() == before, (r.returncode, r.stderr[-200:]))
+
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed")
 sys.exit(1 if FAILS else 0)

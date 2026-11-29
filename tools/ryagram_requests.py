@@ -242,7 +242,8 @@ _nap = time.sleep           # the wait between tries; a test injects its own (Ru
 # ---- PROGRESS (Ryan, 11-27 23:06): the engine's --progress-file, read here, shown on this computer, and told to the site as THREE WHOLE NUMBERS ONLY
 #: The engine (Ryagram faces-compilations-progress-1127, compilation_progress.py) writes one JSON line per update to --progress-file of draft-request: {"phase", "file_index", "file_count", "file_name",
 #: "file_percent", "percent", "seconds_left_estimate"}; phase is one of planning, listening, matching, building, done, failed, cancelled. Every key is optional here and any other key is ignored.
-#: build-edit has no --progress-file, and the record never carries a CLIP number (in a building line file_index/file_count are the last VIDEO's), so a build shows no clip count. The FILE NAME is shown on this computer's own page and nowhere else: nothing below ever puts it in a report.
+#: build-edit takes --progress-file too (Ryagram faces-compilations-buildprogress-1128): its lines are the same shape (file_index/file_count there are 0, not the last video's) plus clip_done (clips finished) and clip_total
+#: (clips in the film), whole numbers, counts only. An older engine's build lines have no clip keys, and then a build shows no clip count, as before. The FILE NAME is shown on this computer's own page and nowhere else: nothing below ever puts it in a report.
 PROGRESS_NAME = "progress.jsonl"                 # in the run's work folder
 PROGRESS_FLAG = "--progress-file"                # the app passes it only when the engine's own help lists it (an older engine would refuse the whole command)
 PROGRESS_KEYS = ("step_done", "step_total", "percent")      # BUILDER 23:12: the only progress keys the site's route takes; whole numbers, no strings, no decimals
@@ -277,10 +278,16 @@ def parse_progress_line(line):
     if not isinstance(line, dict):
         return None
     out = {}
-    for k, hi in (("file_index", STEP_CAP), ("file_count", STEP_CAP), ("file_percent", 100), ("percent", 100), ("seconds_left_estimate", ETA_CAP_S)):
+    for k, hi in (("file_index", STEP_CAP), ("file_count", STEP_CAP), ("file_percent", 100), ("percent", 100), ("seconds_left_estimate", ETA_CAP_S), ("clip_done", STEP_CAP), ("clip_total", STEP_CAP)):
         got = _whole(line.get(k), hi)
         if got is not None:
             out[k] = got
+    if "clip_done" in out and out.get("clip_total") is None:
+        del out["clip_done"]                                    # a clip count only as a pair (a lone one cannot be said as "N of M")
+    elif "clip_done" in out:
+        out["clip_done"] = min(out["clip_done"], out["clip_total"])      # never more clips done than the film has
+    elif "clip_total" in out:
+        del out["clip_total"]
     name = _local_name(line.get("file_name"))
     if name:
         out["file_name"] = name
@@ -308,11 +315,14 @@ def clean_progress(nums) -> dict:
 
 def site_progress(view, kind) -> dict:
     """What the SITE is told, from the local view: in a plan the step is a video (file_index of file_count; while matching, all of them, as the engine's own report numbers say), percent is the overall
-    estimate. A build has no clip numbers in the engine's record, so it gets the percent only. An end phase (done, failed, cancelled) gets nothing. Three integers, never a name."""
+    estimate. In a build the step is a CLIP (clip_done of clip_total, from the engine's build-edit progress file), and an older engine's build line with no clip numbers gives the percent only. An end phase
+    (done, failed, cancelled) gets nothing. Three integers, never a name."""
     if not view or view.get("phase") in _END_PHASES:
         return {}
     if kind == "build":
-        return clean_progress({"percent": view.get("percent")}) if view.get("phase") == "building" else {}
+        if view.get("phase") != "building":
+            return {}
+        return clean_progress({"step_done": view.get("clip_done"), "step_total": view.get("clip_total"), "percent": view.get("percent")})
     n = view.get("file_count")
     i = n if view.get("phase") == "matching" and n else view.get("file_index")
     return clean_progress({"step_done": i, "step_total": n, "percent": view.get("percent")})
@@ -327,12 +337,16 @@ def _minutes_words(eta_s) -> str:
 
 def progress_view(view, kind):
     """What THIS computer's page shows while a plan or build runs: the words (with the file name), the percents, a rough time left. None when the engine has said nothing yet, or has ended (done, failed,
-    cancelled: the card shows the result then). No 'clip N of M' is made up: the engine's record has no clip number."""
+    cancelled: the card shows the result then). A build says 'Cutting clip N of M' only from the engine's own clip_done and clip_total; no clip number is ever made up (an older engine's line has none)."""
     if not view or view.get("phase") in _END_PHASES:
         return None
     n, i, phase = view.get("file_count"), view.get("file_index"), view.get("phase")
     if kind == "build":
-        head = "Building your film on this computer"
+        cd, ct = view.get("clip_done"), view.get("clip_total")
+        if ct and cd is not None and cd < ct:               # the clip being cut is the next one to finish (clips are cut side by side, so this is approximate)
+            head = f"Cutting clip {cd + 1} of {ct}"
+        else:
+            head = "Building your film on this computer"       # no clip count (older engine), or every clip is cut and the film is being put together
     elif phase == "matching":
         head = "Finding your words in what it heard"
     elif phase == "planning" or not n:
@@ -700,12 +714,25 @@ def plan_command(python, reqfile, wd, out, model, report_file, project_id, pairs
     return cmd + ["--", str(reqfile)]
 
 
+def build_own_files(edit_file, film) -> list:
+    """The files a build reads or writes, none of which may be its progress file: the edit list, the film and the film's receipt (the engine's own refusal list)."""
+    return [Path(edit_file), Path(film), Path(film).with_suffix(".receipt.json")]
+
+
+def _is_one_of(path, files) -> bool:
+    try:
+        me = Path(path).resolve()
+        return any(me == Path(f).resolve() for f in files)
+    except (OSError, ValueError):
+        return True                                             # cannot tell: no progress file rather than a risk to a film
+
+
 def build_command(python, edit_file, work_dir, film, media, progress_file=None) -> list:
     """The engine's command line for a Build, written the same way as plan_command."""
     cmd = [str(python), "-m", "ryagram.local", "build-edit", f"--work-dir={work_dir}", f"--out={film}"]
     cmd += [f"--media={m}" for m in media]
-    if progress_file:
-        cmd.append(f"{PROGRESS_FLAG}={progress_file}")
+    if progress_file and not _is_one_of(progress_file, build_own_files(edit_file, film)):
+        cmd.append(f"{PROGRESS_FLAG}={progress_file}")          # never the film, its receipt or the edit list (the engine refuses those too; the app never passes --previous or --slide-pieces)
     return cmd + ["--", str(edit_file)]
 
 
