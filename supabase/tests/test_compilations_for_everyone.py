@@ -31,6 +31,7 @@ MIG = core.ROOT / "migrations" / "20261127000300_compilations_for_everyone.sql"
 RB = core.ROOT / "rollbacks" / "20261127000300_compilations_for_everyone_rollback.sql"
 STEP = core.ROOT / "live-steps" / "81_compilations_check.sql"
 RB_PROGRESS = core.ROOT / "rollbacks" / "20261128000100_compilation_progress_rollback.sql"   # a later migration on top of this one (counts-only progress)
+RB_LABELS = core.ROOT / "rollbacks" / "20261128000400_compilation_match_labels_rollback.sql"   # and the free-render labels on top of the runs
 REQ = {"schema": "ryagram.compilation-request/0", "phrase": "great news", "search": "every", "mode": "phrase", "folders": ["Holiday 2025"], "note": "short ones first"}
 setUpModule = credits.setUpModule
 
@@ -55,7 +56,9 @@ class Compilations(unittest.TestCase):
         return self.db.as_(None).c
 
     def undo_progress(self):
-        """The two tests of 000300's exact shape (12 columns; its own undo) first undo 20261128000100 when it is applied: the undo order is 0100, then 0300."""
+        """The two tests of 000300's exact shape (12 columns; its own undo) first undo 20261128000400 and 20261128000100 when applied: the undo order is 0400, 0100, then 0300."""
+        if self.admin("select to_regclass('ryagram_private.match_label_rules') is not null"):   # 20261128000400 (free-render labels) sits on compilation_runs: undo it first
+            self.d().execute(RB_LABELS.read_text(encoding="utf-8"))
         if self.admin("select to_regclass('public.compilation_runs') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'percent')"):
             self.d().execute(RB_PROGRESS.read_text(encoding="utf-8"))
 
@@ -136,6 +139,7 @@ class Compilations(unittest.TestCase):
         self.assertEqual(self.admin("select state::text from jobs where owner_id = %s", RYAN), "queued", "Ryan's sheet stays for the house worker")
 
     def test_a_hand_changed_device_decide_is_refused_and_nothing_changes(self):
+        self.undo_progress()   # the later migrations on compilation_runs go first
         self.d().execute(RB.read_text(encoding="utf-8"))
         d0 = self.admin("select pg_get_functiondef('public.device_decide(text, boolean)'::regprocedure)")
         self.d().execute(d0.replace("then 'approved' else 'denied' end", "then 'approved' else 'denied' end ").replace(
@@ -578,6 +582,7 @@ class Compilations(unittest.TestCase):
         self.assertIn("or ryagram_private.compilations_on(p_owner)) then", self.admin("select prosrc from pg_proc where oid = 'public.request_app_download(uuid, text)'::regprocedure").replace(chr(13), ""))
 
     def test_the_rollback_puts_request_app_download_back(self):
+        self.undo_progress()   # the later migrations on compilation_runs go first
         self.d().execute(RB.read_text(encoding="utf-8"))
         self.assertNotIn("compilations_on", self.admin("select prosrc from pg_proc where oid = 'public.request_app_download(uuid, text)'::regprocedure"))
         self.assertNotIn("compilations_on", self.admin("select prosrc from pg_proc where oid = 'public.connect_whoami(text)'::regprocedure"), "the AI's desktop_app answer is put back too")
