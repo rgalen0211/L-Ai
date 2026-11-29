@@ -367,12 +367,6 @@ class Ops(core.Base):
                            "admin_account_switch_set(text,text,boolean,text)", "admin_account_switch_list()", "admin_account_switch_audit()", "my_switches()",
                            # compilations for every user (20261127000300): a person saves and reads their OWN project's request (require_app_session, the compilations switch, data only)
                            "my_compilation_set(uuid,jsonb)", "my_compilation_get(uuid)",
-                           # calibrate for credits (20261127001100, 20261129000200): the page's six calls, each starting with calibrate_person() (the app session, never a connector,
-                           # the switch on, not a worker) and acting on the person's own rows only; the connector has its own token-checked status read
-                           "my_calibration_consent_get()", "my_calibration_consent_set(boolean,text)", "my_calibration_round_get()",
-                           "my_calibration_answer_set(text,text,text)", "my_calibration_earned_get()", "my_calibration_undo(uuid)",
-                           # free renders for labelled matches (20261128000400): a person reads their OWN totals (require_app_session, own rows only, a read); the app sends its counts-only report through node_runner only
-                           "my_match_labels_get()",
                            # and the visitors' door, join_waitlist: executable by anon ON PURPOSE (the same answer for a new and a repeat address; limits and fixed words inside), never by a signed-in person
                            "join_waitlist(text,text,text)",
                            # geo requests (20261104000300): the house worker's three functions, each starting with require_worker()
