@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send")
+ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1176,13 +1176,13 @@ PAGE = """<!doctype html>
 <p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
 <label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
 <p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
-<section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for</h2>
+<section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for <span class="beta-tag" id="airq-beta">Beta</span></h2>
 <p class="note">These were written down by your connected AI. They are only notes until you press Plan on one: then this computer looks through the folders you choose, and only how far it got (counts, never a file, a folder or a word) is told to Ryagram. Your videos and your film never leave this computer.</p>
 <div id="airq-model" hidden><p class="note" id="airq-model-note"></p>
 <div class="row"><button id="airq-model-go" type="button" class="button primary small">Download the listening model</button><button id="airq-model-stop" type="button" class="button secondary small" hidden>Cancel</button><button id="airq-model-pick" type="button" class="button quiet small">Choose a different listening model</button></div>
 <progress id="airq-model-bar" max="100" value="0" hidden aria-label="Download progress"></progress>
 <p class="note" id="airq-model-status" role="status"></p></div>
-<ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p></section>
+<ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p><div id="airq-fb"></div></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
 <p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
 <p id="links-film" class="note"></p>
@@ -1373,6 +1373,13 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 /* ---- FACES v11: the two progress bars in order, and Check your matches */
 .progress-card{display:flex;flex-direction:column}
 .progress-card>.row{order:0}.progress-card>.progress-all{order:1}.progress-card>.progress-video{order:2}.progress-card>.note{order:3}
+/* ---- FACES v13: the Beta label and Tell us what broke or rate this */
+.beta-tag{display:inline-block;vertical-align:middle;margin-left:var(--s2);padding:1px var(--s2);border:1px solid var(--line-2);border-radius:var(--radius-sm);font-size:.7em;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.feedback-card{margin:var(--s4) 0 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.feedback-card h3{margin:0 0 var(--s2)}
+.feedback-card fieldset{border:0;margin:var(--s3) 0;padding:0}.feedback-card legend{font-weight:600;padding:0}
+.feedback-card textarea{display:block;width:100%;box-sizing:border-box;min-height:88px;margin:var(--s2) 0}
+.feedback-card .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
 .calibrate-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .calibrate-card h3{margin:0 0 var(--s2)}
 .calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
@@ -1481,6 +1488,8 @@ JS = r"""(function () {
     $('links-list').replaceChildren(...(r.links || []).map(x => el('li', {}, x.title + ' (kept until ' + x.expires_at + ')')));
     if (busy) linksTimer = setTimeout(refreshLinks, 2000);
   }
+  const FB = feedbackView();
+  if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
   function drawRequests(r) {
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
@@ -1503,6 +1512,7 @@ JS = r"""(function () {
       return el('li', {}, ...kids);
     }));
     $('airq-msg').textContent = (r && r.message) || '';
+    if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
   }
   // PROGRESS while Plan and Build run: a moving ring, what it is doing now, how far. This computer's page only: the file name is shown here and is never reported.
   // The block is built once and updated in place, so the ring keeps turning between the page's questions.
@@ -1566,6 +1576,53 @@ JS = r"""(function () {
     }
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
     return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); } };
+  }
+  // TELL US WHAT BROKE OR RATE THIS (v13, Beta): one of four choices, an optional note, and the person's press on Send. The words come from this computer's app. Nothing is sent without the press; a press the
+  // browser did not make itself (isTrusted false) does nothing. The site decides what a note may hold: its refusal sentence is shown as it came. Nothing here is stored on the page or the computer.
+  function feedbackView() {
+    const node = el('div', { class: 'feedback-card', role: 'group', 'aria-label': 'Tell us what broke or rate this' });
+    node.hidden = true;
+    let v = null, loaded = false, open = false, choice = '', note = '', msg = '', busy = false;
+    async function call(path, body) { try { const r = await api(path, body || {}); return r; } catch (e) { msg = e.message; return null; } }
+    function hintFor() {
+      if (note.length > v.note_max) return v.hint_long;
+      if (/[^\s@]+@[^\s@]+/.test(note)) return v.hint_email;
+      if (/[a-z]:[\\/]|\\|\/[\w.-]*\/|(^|\s)~?\/[\w.-]+|\.(mp4|mov|mkv|avi|webm|m4v|wmv|mpg|mpeg|flv|rmvb|mp3|wav|jpg|png|txt|json|py|exe)\b|\w+:\/\/|\bwww\./i.test(note)) return v.hint_place;
+      return '';
+    }
+    async function openForm() { const r = await call('/api/feedback-open'); if (r) { open = true; msg = ''; } paint(); }
+    async function closeForm() { await call('/api/feedback-close'); open = false; choice = ''; note = ''; msg = ''; paint(); }
+    async function send() {
+      if (busy || !choice) return;
+      busy = true; msg = v.sending_label; paint();
+      const r = await call('/api/feedback-send', { choice, note });
+      busy = false;
+      if (r) { msg = r.words || ''; if (r.sent) { open = false; choice = ''; note = ''; } }
+      paint();
+    }
+    function paint() {
+      if (!v || !v.available) { node.hidden = true; return; }
+      node.hidden = false;
+      const tag = el('span', { class: 'beta-tag' }, v.tag);
+      if (!open) {
+        const openBtn = el('button', { type: 'button', class: 'button secondary', onclick: ev => { if (!ev.isTrusted) return; openForm(); } }, v.open_label);
+        node.replaceChildren(el('p', { class: 'note' }, tag, ' ', v.means), el('div', { class: 'actions' }, openBtn), el('p', { class: 'note', role: 'status' }, msg));
+        return;
+      }
+      const radios = v.choices.map(c => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'feedback-choice', value: c.key, checked: choice === c.key, disabled: busy, onchange: ev => { if (!ev.isTrusted) return; choice = c.key; paint(); } }), ' ' + c.label));
+      const sendBtn = el('button', { type: 'button', class: 'button primary', disabled: !choice || busy || note.length > v.note_max, onclick: ev => { if (!ev.isTrusted) return; send(); } }, busy ? v.sending_label : v.send_label);
+      const area = el('textarea', { id: 'feedback-note', maxlength: String(v.note_max), rows: '3', 'aria-describedby': 'feedback-counter', disabled: busy, oninput: ev => { note = ev.currentTarget.value; const cnt = $('feedback-counter'); if (cnt) cnt.textContent = note.length + ' of ' + v.note_max; const h = $('feedback-hint'); if (h) h.textContent = hintFor(); sendBtn.disabled = !choice || busy || note.length > v.note_max; } });
+      area.value = note;
+      const closeBtn = el('button', { type: 'button', class: 'button quiet', disabled: busy, onclick: ev => { if (!ev.isTrusted) return; closeForm(); } }, v.close_label);
+      node.replaceChildren(el('h3', {}, v.heading, ' ', tag), el('p', { class: 'note' }, v.means),
+        el('fieldset', {}, el('legend', {}, v.choices_label), ...radios),
+        el('label', { for: 'feedback-note' }, v.note_label), area,
+        el('p', { class: 'note', id: 'feedback-counter' }, note.length + ' of ' + v.note_max),
+        el('p', { class: 'note' }, v.note_help), el('p', { class: 'note', id: 'feedback-hint', role: 'status' }, hintFor()),
+        el('div', { class: 'actions' }, sendBtn, closeBtn), el('p', { class: 'note', role: 'status' }, msg));
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/feedback'); } catch (e) { r = null; } v = r; paint(); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
   }
   // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
   function runBlock(x) {
@@ -2110,6 +2167,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, calibrate_view((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
                 except Problem as e:
                     self._json(400, {"error": str(e)})
+        elif path == "/api/feedback":
+            if self._auth():
+                try:
+                    self._json(200, feedback_view())
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
         elif path == "/api/calibrate-clip":
             if self._auth(query_ok=True):
                 q = parse_qs(urlparse(self.path).query)
@@ -2314,6 +2377,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, calibrate_optin(body))
             elif path == "/api/calibrate-send":
                 self._json(200, calibrate_send(body))
+            elif path == "/api/feedback-open":
+                self._json(200, feedback_open(body))
+            elif path == "/api/feedback-close":
+                self._json(200, feedback_close(body))
+            elif path == "/api/feedback-send":
+                self._json(200, feedback_send(body))
             elif path == "/api/event":
                 name = CLIENT_EVENTS.get(str(body.get("name")))
                 if not name:
@@ -2584,6 +2653,46 @@ def calibrate_send(body: dict) -> dict:
     return {**res, "view": calibrate_view(pid)}
 
 
+def _fb():
+    f = STATE.get("feedback")
+    if f is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return f
+
+
+def _fb_call(fn, *a):
+    """The feedback form's plain refusals are shown as Problems."""
+    try:
+        return fn(*a)
+    except _feedback_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def feedback_view() -> dict:
+    """The words and the four closed choices of the Beta feedback control. Nothing about the person."""
+    return _fb().view()
+
+
+def feedback_open(body: dict) -> dict:
+    """The person's press on 'Tell us what broke or rate this': the form is open (the speed bump counts from here). No keys."""
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().open)
+
+
+def feedback_close(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().close)
+
+
+def feedback_send(body: dict) -> dict:
+    """ONE report, on the person's press: only {choice, note}; the app adds the part and nothing else (ryagram_feedback.send_feedback); the site's own sentence comes back."""
+    if set(body) != {"choice", "note"}:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().send, body["choice"], body["note"])
+
+
 def save_answers(answers) -> str:
     """The answers go in a plain text file NEXT TO THE FILM, on this computer; nothing is sent anywhere. An earlier file is never overwritten."""
     film = last_film()
@@ -2688,6 +2797,12 @@ def _calibrate_mod():
     _tools_on_path()
     import ryagram_calibrate
     return ryagram_calibrate
+
+
+def _feedback_mod():
+    _tools_on_path()
+    import ryagram_feedback
+    return ryagram_feedback
 
 
 def _checklist_roots() -> list:
@@ -2949,6 +3064,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["airq"] = None
     STATE["runner"] = None
     STATE["calib"] = None
+    STATE["feedback"] = None
     if STATE.get("signin") is not None:              # r9 M4: "this computer renders my site films". OFF until the person switches it on; no renderer yet = it takes no jobs.
         STATE["node"] = _node_mod().NodeLoop(STATE["signin"], STATE["work"], renderer=node_renderer, datasets=node_datasets, validate=node_validate, engine_commit=node_engine_commit,
                                                 cannot_render_reason=node_cannot_render, log=lambda ev: act(ev))
@@ -2961,6 +3077,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
+        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"])      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())
