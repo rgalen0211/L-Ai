@@ -41,7 +41,12 @@ WRITE = "select connect_set_compilation_request(%s, %s, %s::jsonb)"
 
 
 class ConnectCompilationStatus(core.Base):
-    setUp = tcr.CompilationRequests.setUp
+    def setUp(self):
+        tcr.CompilationRequests.setUp(self)
+        # A tree that already carries BUILDER's migration 20261127000300 has the REAL ryagram_private.compilations_on; these tests are written for the world before it
+        # (the closed fallback) and for stand-ins that say yes or no to chosen people. Drop the real one here so every test starts from the same world on either kind of tree.
+        self.run_sql("drop function if exists ryagram_private.compilations_on(uuid)")
+        self.run_sql("drop function if exists ryagram_private.compilation_request_problem(jsonb)")           # BUILDER's data-only rule, likewise: the tests that need it put a stand-in in
     runner = tc.Connect.runner
     app = tc.Connect.app
     register = tc.Connect.register
@@ -246,7 +251,9 @@ class ConnectCompilationStatus(core.Base):
         self.assertEqual(run["state"], "matching")
         self.assertEqual(run["matches"], 4)
         self.assertIs(run["current"], True)
-        self.assertEqual(set(run), {"id", "state", "matches", "clips", "film_seconds", "error_code", "started_at", "updated_at", "ended_at", "current"}, "BUILDER's ten fields and nothing else")
+        ten = {"id", "state", "matches", "clips", "film_seconds", "error_code", "started_at", "updated_at", "ended_at", "current"}
+        progress = {"percent", "step_total", "step_done"}                           # added by migration 20261128000200 (three integers); a tree without it has the ten only
+        self.assertTrue(ten <= set(run) <= ten | progress, "BUILDER's ten fields, plus at most the three progress integers, and nothing else: " + str(sorted(set(run) ^ ten)))
         self.run_sql("insert into public.compilation_runs (owner_id, project_id, request_sha256, state, matches, started_at) values (%s, %s, %s, 'building', 1, now())", BOB, p, sha1)      # a row filed under another owner is never shown
         self.assertEqual(self.get(a, p)["run"]["state"], "matching")
         self.save(a, p, dict(REQ, phrase="another invented phrase"))
