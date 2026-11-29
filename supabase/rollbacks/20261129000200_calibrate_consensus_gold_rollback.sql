@@ -11,23 +11,6 @@ begin
 end $do$;
 
 drop function if exists ryagram_private.calibrate_consensus_tick();
-create or replace function ryagram_private.calibrate_gold_ok(p_owner uuid, p_round uuid) returns boolean
-language plpgsql stable security definer set search_path = '' as $$
-declare r ryagram_private.calibrate_rules; n int; ok int;
-begin
-  select * into r from ryagram_private.calibrate_rules where id;
-  select count(*), count(*) filter (where a.answer is not distinct from i.gold_answer) into n, ok
-    from (select x.item_id, x.round_id from ryagram_private.calibrate_round_items x
-            join ryagram_private.calibrate_items i on i.id = x.item_id
-            join public.calibrate_rounds ro on ro.id = x.round_id
-           where x.owner_id = p_owner and i.is_gold
-             and (ro.finished_at is not null or ro.expires_at <= now() or ro.id = p_round)
-           order by ro.started_at desc, x.position desc limit r.gold_window) s
-    join ryagram_private.calibrate_items i on i.id = s.item_id
-    left join public.calibrate_answers a on a.round_id = s.round_id and a.item_id = s.item_id;
-  return n > 0 and ok * 100 >= r.gold_min_pct * n;
-end $$;
-
 create or replace function ryagram_private.calibrate_round_close(p_round uuid, p_expired boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r ryagram_private.calibrate_rules; o public.calibrate_rounds; g_round int; fast int; paid_ok int; pay int := 0; res text;
@@ -152,6 +135,7 @@ end $$;
 
 drop function if exists ryagram_private.calibrate_settle(uuid);
 drop function if exists ryagram_private.calibrate_consensus_check(uuid);
+drop function if exists ryagram_private.calibrate_person_key(text);
 drop table if exists ryagram_private.calibrate_stakes;
 alter table public.calibrate_rounds drop constraint calibrate_rounds_result_check;
 alter table public.calibrate_rounds add constraint calibrate_rounds_result_check check (result in ('held', 'gold_too_low', 'too_fast', 'nothing_paid', 'expired'));
@@ -160,9 +144,9 @@ alter table ryagram_private.calibrate_items
   drop column first_staked_at, drop column consensus_state, drop column consensus_answer, drop column consensus_at,
   drop column gold_service_from, drop column gold_retired_at, drop column gold_retired_why;
 alter table ryagram_private.calibrate_rules
-  drop column consensus_required, drop column consensus_accounts, drop column consensus_days, drop column gold_per_person_30d, drop column min_gold_bank,
+  drop column consensus_required, drop column consensus_accounts, drop column consensus_days, drop column consensus_margin, drop column gold_per_person_30d, drop column min_gold_bank,
   drop column gold_service_days, drop column gold_retire_pct, drop column gold_retire_min_answers, drop column review_new_accounts;
-revoke execute on function ryagram_private.calibrate_gold_ok(uuid, uuid), ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
+revoke execute on function ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
 revoke execute on function public.my_calibration_round_get() from public, anon, service_role;
 grant execute on function public.my_calibration_round_get() to authenticated;
 do $$
