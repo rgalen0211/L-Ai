@@ -13,8 +13,9 @@
 --   known-answer items in 30 days, from their own random draw; no round opens while fewer than min_gold_bank (100) are in service; then round_get says, in words,
 --   "No new tasks for you right now; check back in a few days." (RENDERER's LOW: never a bare 'none').
 -- Consequence, said plainly: a round with plain answers settles about 14 days after it closes (the hold then follows), never sooner.
--- NOT BUILT, said plainly: a shared FIRST PAYMENT between accounts (no payment fingerprint is stored to compare); disposable-domain checks (T2); "reads stay reads" (round_get still
---   releases due awards and closes timed-out rounds); per-answer too_fast refusals.
+-- READS STAY READS (RENDERER's design LOW): my_calibration_round_get and my_calibration_earned_get release nothing and close nothing; Ryan's tick (calibrate_consensus_tick,
+--   once a minute) closes timed-out rounds, settles, rotates the bank and releases what is due. A timed-out round is simply not served meanwhile.
+-- NOT BUILT, said plainly: a shared FIRST PAYMENT between accounts (no payment fingerprint is stored to compare); disposable-domain checks (T2); per-answer too_fast refusals.
 -- Ryan's tick: ryagram_private.calibrate_consensus_tick() (retires items past 14 days, settles rounds, rotates the bank, then runs calibrate_release_due). No grant to any API role.
 -- Apply AFTER 20261127001100_calibrate_earn.sql. Undo: rollbacks/20261129000200_calibrate_consensus_gold_rollback.sql (refuses while any round is pending). Credits: none moved here.
 begin;
@@ -152,9 +153,13 @@ end $$;
 -- Retires items nobody agreed on in time, settles every round that can settle, rotates the known-answer bank, then releases what is due. Returns the counts.
 create function ryagram_private.calibrate_consensus_tick() returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare r ryagram_private.calibrate_rules; n_ret int; n_set int := 0; n_age int; n_easy int; n_rev int; o uuid; given int;
+declare r ryagram_private.calibrate_rules; n_ret int; n_set int := 0; n_age int; n_easy int; n_rev int; o uuid; given int; n_exp int := 0;
 begin
   select * into r from ryagram_private.calibrate_rules where id;
+  for o in select id from public.calibrate_rounds where finished_at is null and expires_at <= now() order by started_at loop   -- reads stay reads: timed-out rounds close here
+    perform ryagram_private.calibrate_round_close(o, true);
+    n_exp := n_exp + 1;
+  end loop;
   perform ryagram_private.calibrate_consensus_check(i.id) from ryagram_private.calibrate_items i     -- the windows that closed: decide by majority first
    where not i.is_gold and i.consensus_state = 'open' and i.first_staked_at <= now() - make_interval(days => r.consensus_days);
   with x as (update ryagram_private.calibrate_items set consensus_state = 'retired', consensus_at = now()
@@ -182,7 +187,7 @@ begin
                from s where s.item_id = i.id and s.n >= r.review_new_accounts returning i.id)
   select count(*) into n_rev from x;
   given := ryagram_private.calibrate_release_due();
-  return jsonb_build_object('items_retired', n_ret, 'rounds_settled', n_set, 'gold_retired_age', n_age, 'gold_retired_too_easy', n_easy, 'gold_pulled_for_review', n_rev,
+  return jsonb_build_object('rounds_expired', n_exp, 'items_retired', n_ret, 'rounds_settled', n_set, 'gold_retired_age', n_age, 'gold_retired_too_easy', n_easy, 'gold_pulled_for_review', n_rev,
                             'credits_released', given);
 end $$;
 
@@ -261,11 +266,9 @@ begin
   if ryagram_private.calibrate_gate(me) is not null then
     return jsonb_build_object('state', 'gate', 'round', null, 'gate', ryagram_private.calibrate_gate(me), 'cap', no_cap);
   end if;
-  perform ryagram_private.calibrate_release_owner(me);
+  -- 20261129000200: reads stay reads: no release here (Ryan's tick does it)
   perform pg_advisory_xact_lock(hashtextextended('calibrate:' || me::text, 0));          -- two calls at once never both open a round
-  for o in select id from public.calibrate_rounds where owner_id = me and finished_at is null and expires_at <= now() loop
-    perform ryagram_private.calibrate_round_close(o.id, true);                           -- ran out of time: earns nothing, its reservation goes back
-  end loop;
+  -- 20261129000200: a timed-out round is closed by Ryan's tick (calibrate_consensus_tick), never by this read; it is simply not served
   select id into rid from public.calibrate_rounds where owner_id = me and finished_at is null and expires_at > now();
   if rid is not null then
     return jsonb_build_object('state', 'ready', 'round', ryagram_private.calibrate_round_json(rid), 'gate', null, 'cap', no_cap);
@@ -330,16 +333,43 @@ begin
   return jsonb_build_object('state', 'ready', 'round', ryagram_private.calibrate_round_json(rid), 'gate', null, 'cap', no_cap);
 end $$;
 
+create or replace function public.my_calibration_earned_get() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid; r ryagram_private.calibrate_rules;
+begin
+  perform ryagram_private.require_active();
+  me := ryagram_private.calibrate_person();
+  select * into r from ryagram_private.calibrate_rules where id;
+  -- 20261129000200: a read changes nothing; Ryan's tick releases what is due (calibrate_consensus_tick)
+  return jsonb_build_object(
+    'round', null, 'pending', null,
+    'today', coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me and m.created_at > now() - interval '24 hours'), 0),
+    'week', coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me and m.created_at > now() - interval '7 days'), 0),
+    'total', greatest(coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me), 0), 0),
+    'ledger', coalesce((select jsonb_agg(jsonb_build_object('id', l.id::text, 'at', l.at, 'task_type', null, 'credits', l.credits, 'undone', l.undone) order by l.at desc)
+                          from (select o.id, o.finished_at as at,
+                                       coalesce((select w.tenths from public.calibrate_awards w join public.calibrate_releases x on x.award_id = w.id
+                                                  where w.round_id = o.id and w.kind = 'award'), 0) / 10.0 as credits,
+                                       exists (select 1 from public.calibrate_awards v where v.round_id = o.id and v.kind = 'reversal') as undone
+                                  from public.calibrate_rounds o
+                                 where o.owner_id = me and o.finished_at is not null and o.result <> 'expired'
+                                   and o.finished_at <= now() - make_interval(hours => r.hold_hours)
+                                   and not exists (select 1 from public.calibrate_awards w where w.round_id = o.id and w.kind = 'award'      -- still held: not shown yet
+                                                    and not exists (select 1 from public.calibrate_releases x where x.award_id = w.id)
+                                                    and not exists (select 1 from public.calibrate_awards v where v.reverses = w.id))
+                                 order by o.finished_at desc limit 20) l), '[]'::jsonb));
+end $$;
+
 -- ---------------------------------------------------------------------------------------------------- grants
 revoke execute on function ryagram_private.calibrate_consensus_check(uuid), ryagram_private.calibrate_settle(uuid), ryagram_private.calibrate_consensus_tick(),
   ryagram_private.calibrate_person_key(text) from public, anon, authenticated, service_role;
 revoke execute on function ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
-revoke execute on function public.my_calibration_round_get() from public, anon, service_role;
-grant execute on function public.my_calibration_round_get() to authenticated;
+revoke execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() from public, anon, service_role;
+grant execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() to authenticated;
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'connect_runner') then
-    revoke execute on function public.my_calibration_round_get() from connect_runner;
+    revoke execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() from connect_runner;
   end if;
 end $$;
 

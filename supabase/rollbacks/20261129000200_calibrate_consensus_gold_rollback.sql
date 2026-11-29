@@ -133,6 +133,33 @@ begin
   return jsonb_build_object('state', 'ready', 'round', ryagram_private.calibrate_round_json(rid), 'gate', null, 'cap', no_cap);
 end $$;
 
+create or replace function public.my_calibration_earned_get() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid; r ryagram_private.calibrate_rules;
+begin
+  perform ryagram_private.require_active();
+  me := ryagram_private.calibrate_person();
+  select * into r from ryagram_private.calibrate_rules where id;
+  perform ryagram_private.calibrate_release_owner(me);
+  return jsonb_build_object(
+    'round', null, 'pending', null,
+    'today', coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me and m.created_at > now() - interval '24 hours'), 0),
+    'week', coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me and m.created_at > now() - interval '7 days'), 0),
+    'total', greatest(coalesce((select sum(m.credits) from public.calibrate_credit_moves m where m.owner_id = me), 0), 0),
+    'ledger', coalesce((select jsonb_agg(jsonb_build_object('id', l.id::text, 'at', l.at, 'task_type', null, 'credits', l.credits, 'undone', l.undone) order by l.at desc)
+                          from (select o.id, o.finished_at as at,
+                                       coalesce((select w.tenths from public.calibrate_awards w join public.calibrate_releases x on x.award_id = w.id
+                                                  where w.round_id = o.id and w.kind = 'award'), 0) / 10.0 as credits,
+                                       exists (select 1 from public.calibrate_awards v where v.round_id = o.id and v.kind = 'reversal') as undone
+                                  from public.calibrate_rounds o
+                                 where o.owner_id = me and o.finished_at is not null and o.result <> 'expired'
+                                   and o.finished_at <= now() - make_interval(hours => r.hold_hours)
+                                   and not exists (select 1 from public.calibrate_awards w where w.round_id = o.id and w.kind = 'award'      -- still held: not shown yet
+                                                    and not exists (select 1 from public.calibrate_releases x where x.award_id = w.id)
+                                                    and not exists (select 1 from public.calibrate_awards v where v.reverses = w.id))
+                                 order by o.finished_at desc limit 20) l), '[]'::jsonb));
+end $$;
+
 drop function if exists ryagram_private.calibrate_settle(uuid);
 drop function if exists ryagram_private.calibrate_consensus_check(uuid);
 drop function if exists ryagram_private.calibrate_person_key(text);
@@ -147,12 +174,12 @@ alter table ryagram_private.calibrate_rules
   drop column consensus_required, drop column consensus_accounts, drop column consensus_days, drop column consensus_margin, drop column gold_per_person_30d, drop column min_gold_bank,
   drop column gold_service_days, drop column gold_retire_pct, drop column gold_retire_min_answers, drop column review_new_accounts;
 revoke execute on function ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
-revoke execute on function public.my_calibration_round_get() from public, anon, service_role;
-grant execute on function public.my_calibration_round_get() to authenticated;
+revoke execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() from public, anon, service_role;
+grant execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() to authenticated;
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'connect_runner') then
-    revoke execute on function public.my_calibration_round_get() from connect_runner;
+    revoke execute on function public.my_calibration_round_get(), public.my_calibration_earned_get() from connect_runner;
   end if;
 end $$;
 

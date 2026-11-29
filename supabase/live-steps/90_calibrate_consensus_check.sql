@@ -22,6 +22,10 @@ union all select 6, 'the three new functions are closed to every API role (Ryan'
                    from unnest(array['anon', 'authenticated', 'service_role']) r,
                         unnest(array['ryagram_private.calibrate_consensus_check(uuid)', 'ryagram_private.calibrate_settle(uuid)', 'ryagram_private.calibrate_consensus_tick()',
                                      'ryagram_private.calibrate_person_key(text)']) f), false)
+union all select 8, 'reads stay reads: neither the round read nor the earned read releases an award (Ryan''s tick does)',
+       coalesce(replace(pg_get_functiondef(to_regprocedure('public.my_calibration_round_get()')), chr(13), '') not like '%perform ryagram_private.calibrate_release_owner(me);%'
+         and replace(pg_get_functiondef(to_regprocedure('public.my_calibration_earned_get()')), chr(13), '') not like '%perform ryagram_private.calibrate_release_owner(me);%'
+         and replace(pg_get_functiondef(to_regprocedure('ryagram_private.calibrate_consensus_tick()')), chr(13), '') like '%calibrate_round_close(o, true)%', false)
 union all select 7, 'the proposals: consensus ON, 3 accounts, 14 days, 20 known-answer items a person in 30 days, a bank of at least 100',
        coalesce((select jsonb_object_agg(a.attname, pg_get_expr(d.adbin, d.adrelid)) from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
                   where a.attrelid = to_regclass('ryagram_private.calibrate_rules')

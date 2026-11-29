@@ -163,6 +163,27 @@ class Consensus(cal.CalibrateEarn):
         self.assertEqual(self.round_row(rid), ("held", 2, 6), "6 x 2 known-answer / 6")
         self.assertEqual(self.budget(), 2, "the unused 4 tenths went back")
 
+    def test_reads_stay_reads_and_the_tick_does_the_work(self):
+        """RENDERER's design LOW: the round and earned reads release nothing and close nothing; Ryan's tick closes timed-out rounds and releases what is due."""
+        self.items(gold=6, plain=40)
+        self.rules(consensus_required=False)                                             # pay at close, so an award is due at once (hold 0 in SMALL)
+        rid = self.as_player(RYAN)
+        self.assertEqual(self.round_row(rid)[0], "held")
+        releases = lambda: self.d().execute("select count(*) from public.calibrate_releases").fetchone()[0]  # noqa: E731
+        self.one(RYAN, cal.EARNED)
+        self.assertEqual(releases(), 0, "the earned read releases nothing")
+        self.one(RYAN, cal.ROUND)                                                         # opens the next round, and releases nothing
+        self.assertEqual(releases(), 0, "the round read releases nothing")
+        self.assertEqual(self.d().execute(TICK).fetchone()[0]["rounds_expired"], 0)
+        self.assertEqual(releases(), 1, "the tick releases the due award")
+        # a timed-out round: the read does not close it, the tick does
+        open_ = self.d().execute("select id from public.calibrate_rounds where owner_id = %s and finished_at is null", (RYAN,)).fetchone()[0]
+        self.d().execute("update public.calibrate_rounds set expires_at = now() - interval '1 minute' where id = %s", (open_,))
+        self.one(RYAN, cal.ROUND)
+        self.assertIsNone(self.d().execute("select finished_at from public.calibrate_rounds where id = %s", (open_,)).fetchone()[0], "the read does not close a timed-out round")
+        self.assertEqual(self.d().execute(TICK).fetchone()[0]["rounds_expired"], 1)
+        self.assertEqual(self.d().execute("select result from public.calibrate_rounds where id = %s", (open_,)).fetchone()[0], "expired", "the tick closes it")
+
     def test_consensus_off_keeps_revision_3s_pay_at_close(self):
         self.items(gold=6, plain=4)
         self.rules(consensus_required=False)
