@@ -52,7 +52,6 @@ test('the page uses exactly the words in the words doc', () => {
   assert.equal(new Set(lines.map(l => l.id)).size, lines.length, 'unique ids');
   const all = lines.map(l => l.text);
   for (const l of lines) {
-    if (l.id === 'T40') { assert.ok(js.includes(`'${l.text}'`), 'T40 is in the script'); continue; }
     const where = /drawing|alternative/.test(l.what) ? svgNodes.join('\n') : nodes.join('\n');
     assert.ok(where.includes(l.text), `${l.id} is not on the page: ${l.text}`);
   }
@@ -78,7 +77,7 @@ test('no em dashes, no banned words, no price or legal wording', () => {
     assert.ok(!/we know of|signature/i.test(t), `${n}: banned word`);
   }
   const visible = nodes.join('\n') + '\n' + svgNodes.join('\n');
-  assert.ok(!/\$\d|\bfree\b(?! memory)|\bprice\b|credits?\b|\bsafe\b|\bsecure\b|virus|malware|liab|warrant|\bsigned by\b|trusted|certified/i.test(visible), 'no price, safety or legal words');
+  assert.ok(!/\$\d|\bfree\b(?! memory)(?<!GB free)|\bprice\b|credits?\b|\bsafe\b|\bsecure\b|virus|malware|liab|warrant|\bsigned by\b|trusted|certified/i.test(visible), 'no price, safety or legal words');
   assert.ok(/unsigned/.test(visible));
 });
 

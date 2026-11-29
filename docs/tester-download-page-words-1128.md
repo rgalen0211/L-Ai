@@ -21,6 +21,7 @@ T12 | reused (card labels) | Size
 T13 | reused (card labels) | SHA-256
 T14 | reused (card) empty record | shown here when the file is ready
 T15 | reused (item 10) | The SHA-256 shows that the file was not damaged on its way to you. It cannot show who made the file, because this same site gives you both.
+T40 | NEW space needed, under the file record, FOR RYAN'S YES (about 1.2 GB installed with the listening model, plus films) | Needs about 1.5 GB free.
 T16 | NEW heading | Steps
 T17 | reused (item 2) | Windows may warn you before it opens the Ryagram setup, because the file is new and not yet widely downloaded. Check that the file name and size are the ones on this page, then go on.
 T18a | reused (item 3), first piece | Download the setup from this page. Its file name and its SHA-256 are shown next to the button. To check them, open PowerShell in the folder you downloaded to and paste:
