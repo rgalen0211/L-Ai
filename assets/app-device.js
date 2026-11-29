@@ -142,7 +142,7 @@
               heading.focus();
               out.replaceChildren(yes
                 ? h('div', { class: 'device-done', role: 'status' }, h('p', { class: 'device-consent' }, until ? `It works until ${until}.` : 'It works for 30 days.'),
-                    h('p', { class: 'device-consent' }, 'Go back to the Ryagram app.'), h('p', { class: 'form-note' }, 'You can remove this computer any time: Account, then Computers signed in.'))
+                    h('p', { class: 'device-consent' }, 'Go back to the Ryagram app. You can close this tab.'), h('p', { class: 'form-note' }, 'You can remove this computer any time: Account, then Computers signed in.'))
                 : h('div', { class: 'device-done', role: 'status' }, h('p', { class: 'device-consent' }, 'If you did not start this, you can ignore it.')));
             } catch (err) { showError(error, err); }
           });
