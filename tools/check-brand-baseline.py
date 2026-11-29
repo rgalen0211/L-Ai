@@ -16,7 +16,9 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('D:/Ryagram-scratch/WEB/b
 PORT = 8166
 BASE = f'http://127.0.0.1:{PORT}'
 # (page, the link that holds both words, the wordmark, the word Ryagram)
-PAGES = [('/app/?mock', '.brand', '.wordmark', '.brand-copy'), ('/preview-demo/', '.brand', '.wordmark', '.brand-copy')]   # the other pages wear the home's one-word Ryagram header (11-28), so only these two still pair the L'Ai wordmark with the word Ryagram
+PAGES = [('/ryagram/', '.rg-brand', '.rg-wordmark', '.rg-brand-sub'), ('/app/?mock', '.brand', '.wordmark', '.brand-copy'),
+         ('/film/', '.brand', '.wordmark', '.brand-copy'), ('/help/', '.brand', '.wordmark', '.brand-copy'),
+         ('/report/', '.brand', '.wordmark', '.brand-copy'), ('/preview-demo/', '.brand', '.wordmark', '.brand-copy')]
 # the baseline of an element's first line: a zero-size inline-block placed at the end of its text sits exactly on that baseline
 BASELINE = """(el) => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0;overflow:hidden';
   el.appendChild(m); const y = m.getBoundingClientRect().bottom; m.remove(); return y; }"""

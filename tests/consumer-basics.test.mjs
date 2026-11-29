@@ -31,7 +31,7 @@ test('SIGN-OUT: the person is told they have signed out, once', () => {
 
 test('404: a branded not-found page with absolute paths (it is shown at any depth), noindex, no script, and the ways back', () => {
   const html = read('404.html');
-  assert.match(html, /<title>Page not found \| Ryagram<\/title>/);
+  assert.match(html, /<title>Page not found \| L'Ai<\/title>/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.doesNotMatch(html, /<script/i);
   for (const href of html.match(/(?:href|src)="([^"]+)"/g).map(m => m.slice(m.indexOf('"') + 1, -1))) {
