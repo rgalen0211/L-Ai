@@ -298,7 +298,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
       if (typeof b.choice !== "string" || !FEEDBACK_CHOICES.includes(b.choice)) return bad();
       if (typeof b.subject_kind !== "string" || !FEEDBACK_KINDS.includes(b.subject_kind)) return bad();
       const sid = b.subject_id === undefined || b.subject_id === null ? null : b.subject_id;
-      if (sid !== null && (typeof sid !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(sid))) return bad();
+      if (sid !== null && (typeof sid !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(sid))) return bad();
       if ((b.subject_kind === "none") !== (sid === null)) return bad();
       const note = b.note === undefined || b.note === null ? null : b.note;
       if (note !== null && (typeof note !== "string" || note.length > 2000)) return bad();

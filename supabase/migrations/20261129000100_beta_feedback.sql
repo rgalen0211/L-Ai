@@ -38,7 +38,7 @@ create table public.beta_feedback (
   owner_id uuid not null references auth.users (id) on delete cascade,
   part text not null references ryagram_private.beta_parts (id),
   subject_kind text not null check (subject_kind in ('none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view')),
-  subject_id text check (subject_id is null or subject_id ~ '^[A-Za-z0-9-]{1,64}$'),   -- an id only: never a path, a name or a link
+  subject_id text check (subject_id is null or subject_id ~ '^[A-Za-z0-9_-]{1,64}$'),   -- an id only: never a path, a name or a link
   choice text not null check (choice in ('worked', 'wrong_result', 'broke', 'too_slow')),
   note text check (note is null or char_length(note) between 1 and 2000),
   created_at timestamptz not null default now(),
