@@ -589,10 +589,6 @@
         const runs = await Promise.all(rows.map(r => run(client.rpc('my_compilation_get', { p_project: r.project_id }), 'x').then(g => (g && g.run) || null).catch(() => null)));
         return rows.map((r, i) => ({ ...r, title: by[r.project_id] || 'A compilation', run: runs[i] }));
       },
-      // Beta feedback (WEB 11-29; behind the switch 'betaFeedback'): BUILDER's my_beta_feedback_add (branch builder-beta-feedback-1129, not applied) saves one closed choice and an optional note of at most 300 characters; it answers { saved, id, left_today }.
-      // my_beta_feedback_list answers the person's OWN rows, newest first, at most 50. A refusal keeps the server's fixed sentence (assets/beta-feedback.js shows it).
-      addBetaFeedback(args) { return run(client.rpc('my_beta_feedback_add', { p_part: args.p_part, p_subject_kind: args.p_subject_kind, p_subject_id: args.p_subject_id, p_choice: args.p_choice, p_note: args.p_note }), 'Couldn’t send that.'); },
-      myBetaFeedback() { return run(client.rpc('my_beta_feedback_list'), 'Couldn’t load your notes.'); },
       listOrders(versionId) { return run(client.from('render_orders').select('id, state, want, error_code, created_at, ended_at, version_id').eq('version_id', versionId).order('created_at', { ascending: false }), 'Couldn\u2019t load the render requests.'); },
       orderStatus(id) { return run(client.rpc('render_order_status', { p_order: id }), 'Couldn\u2019t load that render request.'); },
       cancelOrder(id) { return run(client.rpc('cancel_render_order', { p_order: id }), 'Couldn\u2019t cancel that render request.'); },

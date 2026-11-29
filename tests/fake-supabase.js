@@ -784,29 +784,6 @@
         const st = typeof location !== 'undefined' ? (/[?&]comprun=([a-z]+)/.exec(location.search || '') || [])[1] : null;
         return { data: { request: r.request, sha256: r.request_sha256, updated_at: r.updated_at, run: st ? { state: st, matches: st === 'planning' ? null : 7, clips: st === 'done' ? 7 : null, film_seconds: st === 'done' ? 41 : null, error_code: st === 'failed' ? ((/[?&]compcode=([a-z_]+)/.exec(location.search || '') || [])[1] || 'not_said') : null } : null }, error: null };
       },
-      // Mock of BUILDER's my_beta_feedback_add / my_beta_feedback_list (builder-beta-feedback-1129, 11-29; nothing applied): the same closed lists, the same fixed refusal sentences, 30 a day. ?betafbfail makes the add fail with an unknown error; ?betafbfull answers as the 31st today.
-      my_beta_feedback_add({ p_part, p_subject_kind, p_subject_id, p_choice, p_note }) {
-        const q = typeof location !== 'undefined' ? (location.search || '') : '';
-        const parts = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films'];
-        if (/[?&]betafbfail/.test(q)) return fail('internal error 12345');
-        if (!parts.includes(p_part)) return fail('That part of Ryagram is not taking feedback.');
-        if (!['worked', 'wrong_result', 'broke', 'too_slow'].includes(p_choice)) return fail('Pick one: it worked, the result is wrong, it broke, or it was too slow.');
-        const kinds = ['none', 'compilation_run', 'project', 'game_room'];
-        if (!kinds.includes(p_subject_kind) || (p_subject_kind === 'none') !== (p_subject_id == null)) return fail('That is not something feedback can be about.');
-        if (p_subject_kind === 'game_room' && !/^[A-Z0-9]{4,8}$/.test(p_subject_id)) return fail('That is not a game room code.');
-        if (p_subject_kind === 'project' && !db.projects.some(x => x.id === p_subject_id)) return fail('That project is not one of yours.');
-        if (p_subject_kind === 'compilation_run' && !/^run-/.test(String(p_subject_id))) return fail('That build is not one of yours.');
-        const note = p_note == null ? '' : String(p_note).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
-        if (note.length > 300) return fail('The note is at most 300 characters.');
-        if (/[a-z]:[\\/]|:\/\/|\.(mp4|mov|mkv)\b/i.test(note)) return fail('Leave out file names, folders and links: say what happened in your own words.');
-        if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(note)) return fail('Leave out email addresses: we know who sent it.');
-        db.beta_feedback = db.beta_feedback || [];
-        if (/[?&]betafbfull/.test(q) || db.beta_feedback.length >= 30) return fail('You have sent 30 notes today. Thank you: try again tomorrow.');
-        const row = { id: id(), part: p_part, subject_kind: p_subject_kind, subject_id: p_subject_id, choice: p_choice, note: note.trim() ? note : null, created_at: now() };
-        db.beta_feedback.push(row);
-        return { data: { saved: true, id: row.id, left_today: 30 - db.beta_feedback.length }, error: null };
-      },
-      my_beta_feedback_list() { return { data: structuredClone((db.beta_feedback || []).slice().reverse().slice(0, 50)), error: null }; },
       request_final_render({ p_preview_job, p_idempotency_key }) {
         if (!/^[A-Za-z0-9_-]{8,100}$/.test(p_idempotency_key || '')) return fail('The idempotency key must be 8 to 100 letters, digits, - or _.');
         if (db.render_orders.some(o => o.idempotency_key === p_idempotency_key)) return fail('key_reused: this key belongs to another request; use a new key.');
