@@ -135,10 +135,7 @@
     }
     const rng = vals.length ? [Math.min(...vals), Math.max(...vals)] : null;
     return result(rng, 'Estimated', opts.source || 'the supplied areas',
-      'lowest and highest published median household income among the areas the ring touches; survey estimates with margins of error' + (missing ? `; ${missing} touched area(s) have no estimate` : '')
-      // the survey's floor and cap are codes, not amounts (RENDERER 11-27): 2,499 means $2,500 or less, 250,001 means $250,000 or more
-      + (vals.some((v) => v <= 2499) ? '; 2,499 is the survey floor code: it means $2,500 or less' : '')
-      + (vals.some((v) => v >= 250001) ? '; 250,001 is the survey cap code: it means $250,000 or more' : ''));
+      'lowest and highest published median household income among the areas the ring touches; survey estimates with margins of error' + (missing ? `; ${missing} touched area(s) have no estimate` : ''));
   }
 
   const weakest = (...labels) => labels.reduce((m, l) => (RANK[l] > RANK[m] ? l : m));
