@@ -36,6 +36,10 @@ START_WAIT_S = 600            # the engine may transcribe nothing, but reading a
 NOT_READY = ("This copy of the Ryagram engine has no one-video game night yet (it needs ryagram/games/one_video.py, Ryagram games-one-video-1128 or later). "
              "Game night comes with a later version of the app.")
 
+NOT_READY_WATCH = ("This copy of the Ryagram engine has no watch-along yet (it needs ryagram/games/watch_along.py, Ryagram games-s1-watch-1129 or later). "
+                   "Watch along comes with a later version of the app.")
+MODES = ("night", "watch")    # GAMES 11-29: "night" = clips from the video on the TV; "watch" = S1 watch-along (the episode plays in your own streaming app)
+
 _TV = re.compile(r"^TV: +(http://127\.0\.0\.1:\d+)/tv\?key=([A-Za-z0-9_\-]+)")
 _PHONE = re.compile(r"^Phone: +(http://127\.0\.0\.1:\d+/phone) +code ([A-Z]+)")
 _WIFI = re.compile(r"(http://(?!127\.)(?:\d{1,3}\.){3}\d{1,3}:\d+/phone)")        # the home Wi-Fi address, never 127.0.0.1
@@ -76,6 +80,7 @@ class GameNight:
     def _reset(self):
         self.proc = None
         self.state = "idle"           # idle, starting, running, ending, ended, failed
+        self.mode = "night"
         self.video = ""
         self.lines = []
         self.base = None              # http://127.0.0.1:<port> of the TV listener
@@ -87,10 +92,12 @@ class GameNight:
         self.words = ""
 
     # ------------------------------------------------------------ what the page may know
-    def ready(self):
-        """None when this engine can run a one-video night, else the words saying why not."""
+    def ready(self, mode: str = "night"):
+        """None when this engine can run that mode, else the words saying why not."""
         if self.engine is None or not (self.engine / "ryagram" / "games" / "one_video.py").is_file():
             return NOT_READY
+        if mode == "watch" and not (self.engine / "ryagram" / "games" / "watch_along.py").is_file():
+            return NOT_READY_WATCH
         return None
 
     def left_before(self) -> list:
@@ -113,7 +120,8 @@ class GameNight:
     def view(self) -> dict:
         before = self.left_before()
         with self._mu:
-            return {"ready": self.ready() is None, "why_not": self.ready() or "", "state": self.state, "video": self.video, "code": self.code,
+            return {"ready": self.ready() is None, "why_not": self.ready() or "", "watch_ready": self.ready("watch") is None, "mode": self.mode,
+                    "state": self.state, "video": self.video, "code": self.code,
                     "phone": self.phone, "has_tv": bool(self.base and self._key), "lines": list(self.lines[-MAX_LINES:]), "words": self.words,
                     "folder_left": self.folder if self.state == "ended" and self.words.startswith("The night's folder") else "",
                     "left_before": (("The last game night was still on when the app closed, and its clips were left here: " if len(before) == 1 else
@@ -121,8 +129,10 @@ class GameNight:
                                     + ("that folder." if len(before) == 1 else "those folders.") if before else "")}
 
     # ------------------------------------------------------------ start
-    def start(self, video) -> dict:
-        why = self.ready()
+    def start(self, video, mode: str = "night") -> dict:
+        if mode not in MODES:
+            raise Refused("Pick Game night or Watch along.")
+        why = self.ready(mode)
         if why:
             raise Refused(why)
         p = Path(str(video or ""))
@@ -134,11 +144,13 @@ class GameNight:
             if self.state in ("starting", "running", "ending"):
                 raise Refused("A game night is already on. End it first.")
             self._reset()
-            self.state, self.video = "starting", p.name
+            self.state, self.video, self.mode = "starting", p.name, mode
             env = {**os.environ, "RYAGRAM_GAME_ROOM": "1", "RYAGRAM_GAME_ROOM_WIFI": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
             try:
-                self.proc = self._popen([self.python, "-u", "-m", "ryagram.games.room_server", "--wifi", "--video", str(p.resolve()), "--from-library"],
+                argv = [self.python, "-u", "-m", "ryagram.games.room_server", "--wifi"] + (["--watch-along"] if mode == "watch" else []) + [
+                    "--video", str(p.resolve()), "--from-library"]
+                self.proc = self._popen(argv,
                                         cwd=str(self.engine), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, encoding="utf-8", errors="replace", creationflags=flags)
             except OSError as e:

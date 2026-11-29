@@ -1753,11 +1753,15 @@ JS = r"""(function () {
     if (v.state === 'idle' || v.state === 'ended' || v.state === 'failed') {
       kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it (your library is only read). The clips play on the TV screen; phones on your home Wi-Fi join with the code, and the code is the only lock: anyone on your Wi-Fi who has it can join. Nothing is uploaded, and the clips are deleted when the night ends.'));
       kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
+      if (v.watch_ready) {
+        kids.push(el('p', {}, 'Or watch along with your own stream: play the episode in your streaming app on the TV, and this computer tells you when to pause and the phones guess the next line. Pick your own copy of the same episode; only its subtitles are read (or your library\'s transcript of it).'));
+        kids.push(btn('Watch along with your stream', 'secondary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the watch-along...'); return api('/api/gamenight-start', { video: r.files[0], mode: 'watch' }); }));
+      }
     } else {
       kids.push(el('p', {}, el('strong', {}, v.video)));
       if (v.code) kids.push(el('p', {}, 'Room code ', el('strong', { id: 'gn-code' }, v.code), v.phone ? ' \u00b7 phones open ' : '', v.phone ? el('strong', { id: 'gn-phone' }, v.phone) : ''));
       if (v.state === 'starting') kids.push(el('p', { class: 'note' }, 'Getting the night ready: reading the video\'s lines and opening the room...'));
-      if (v.has_tv && v.state === 'running') kids.push(btn('Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
+      if (v.has_tv && v.state === 'running') kids.push(btn(v.mode === 'watch' ? 'Open the host screen (on this computer)' : 'Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
       if (v.state === 'starting' || v.state === 'running') kids.push(btn('End the night', 'secondary', () => api('/api/gamenight-end', {})));
     }
     if (v.left_before) kids.push(el('p', { class: 'note', id: 'gn-left-before' }, v.left_before));
@@ -2866,10 +2870,10 @@ def gamenight_view() -> dict:
 
 def gamenight_start(body: dict) -> dict:
     """The person's press on 'Pick a video and start': ONE path on this computer, from the app's own file picker."""
-    if set(body) != {"video"} or not isinstance(body["video"], str):
+    if set(body) not in ({"video"}, {"video", "mode"}) or not isinstance(body["video"], str) or body.get("mode", "night") not in ("night", "watch"):
         raise Problem("Bad request.")
     act("gamenight_start")
-    return _gn_call(_gn().start, body["video"])
+    return _gn_call(_gn().start, body["video"], body.get("mode", "night"))
 
 
 def gamenight_end(body: dict) -> dict:

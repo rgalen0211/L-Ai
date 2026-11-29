@@ -30,7 +30,10 @@ M = [
      "                if self.folder and Path(self.folder).exists():\n                    self.words = f\"The night's folder was not deleted",
      "                if False:\n                    self.words = f\"The night's folder was not deleted"),
     (MOD, "the note keeps only the last folder (GEO 11-29)", '                    with self.note_file.open("a", encoding="utf-8") as f:', '                    with self.note_file.open("w", encoding="utf-8") as f:'),
-    (APP, "the start door takes any body", '    if set(body) != {"video"} or not isinstance(body["video"], str):\n        raise Problem("Bad request.")\n    act("gamenight_start")',
+    (MOD, "the watch-along starts a plain game night", '(["--watch-along"] if mode == "watch" else [])', '[]'),
+    (MOD, "a watch-along starts on an engine without it", '        if mode == "watch" and not (self.engine / "ryagram" / "games" / "watch_along.py").is_file():', '        if False:'),
+    (APP, "a broken quote in the card's words leaves the page script unparsable (the blank page found 11-29)", "(or your library\\'s transcript", "(or your library\\\\'s transcript"),
+    (APP, "the start door takes any body", '    if set(body) not in ({"video"}, {"video", "mode"}) or not isinstance(body["video"], str) or body.get("mode", "night") not in ("night", "watch"):\n        raise Problem("Bad request.")\n    act("gamenight_start")',
      '    act("gamenight_start")'),
 ]
 

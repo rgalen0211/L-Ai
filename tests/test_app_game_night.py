@@ -233,6 +233,33 @@ try:
     ve = be.night.view()
     check("G1.23 MUST-FAIL (GEO 11-29): a room that closed but left its folder: the words name the folder, never 'deleted'",
           (str(folder_e) in ve["words"], "Its clips are deleted" in ve["words"], ve["folder_left"]) == (True, False, str(folder_e)), ve)
+    # GAMES 11-29: the watch-along from the card (room_server --watch-along on the person's own copy of the episode)
+    check("G1.26 an engine with the one-video night but no watch-along: the watch button is not offered, and its start is refused in words",
+          (b.night.view()["watch_ready"],), (False,))
+    try:
+        b.night.start(str(video), "watch")
+        check("G1.27 a watch-along on that engine: refused in words", False)
+    except G.Refused as e:
+        check("G1.27 a watch-along on that engine: refused in words", str(e) == G.NOT_READY_WATCH)
+    engw = tmp / "engine-watch"
+    (engw / "ryagram" / "games").mkdir(parents=True)
+    for f in ("one_video.py", "watch_along.py"):
+        (engw / "ryagram" / "games" / f).write_text("# stand-in\n", encoding="utf-8")
+    bw = Bench(engw, lines=["WATCH-ALONG: Made Up S01E02.mkv. Lines from subtitle track 0 inside the video."] + LINES[1:])
+    try:
+        bw.night.start(str(video), "party")
+        check("G1.28 a mode other than night or watch: refused in words", False)
+    except G.Refused as e:
+        check("G1.28 a mode other than night or watch: refused in words, nothing started", "Watch along" in str(e) and bw.calls == [])
+    bw.night.start(str(video), "watch")
+    wait_for(lambda: bw.night.view()["state"] == "running")
+    argv_w = bw.calls[0][0]
+    check("G1.29 the watch-along starts room_server --wifi --watch-along --video <the file> --from-library",
+          argv_w[1:] == ["-u", "-m", "ryagram.games.room_server", "--wifi", "--watch-along", "--video", str(video.resolve()), "--from-library"], argv_w)
+    vw = bw.night.view()
+    check("G1.30 the view says watch mode and is ready for it; the key is still hidden", (vw["mode"], vw["watch_ready"], KEY in json.dumps(vw)), ("watch", True, False))
+    bw.night.end()
+    wait_for(lambda: bw.night.view()["state"] == "ended")
     src = (ROOT / "tools" / "ryagram_gamenight.py").read_text(encoding="utf-8")
     check("G1.17 MUST-FAIL: the module never stops a process by name and deletes nothing", not re.search(r"/IM\b|taskkill\s*/IM|pkill|killall|rmtree|unlink\(|os\.remove", src))
     check("G1.18 plain ASCII in the module and this test", all(not re.search(r"[^\x00-\x7f]", p.read_text(encoding="utf-8")) for p in (ROOT / "tools" / "ryagram_gamenight.py", Path(__file__))))
@@ -279,8 +306,8 @@ try:
             codes = (http_("GET", "/api/gamenight", token=None)[0], http_("POST", "/api/gamenight-start", {"video": str(video)}, token="wrong")[0],
                      http_("POST", "/api/gamenight-end", {}, host="evil.example")[0])
             check("G2.4 no token, a wrong token or another Host: refused (403), nothing started", codes == (403, 403, 403) and bh.calls == [], (codes, bh.calls))
-            bad = [http_("POST", "/api/gamenight-start", body)[0] for body in ({}, {"video": 3}, {"video": str(video), "x": 1})]
-            check("G2.5 a start body other than exactly {video: text}: refused (400), nothing started", bad == [400, 400, 400] and bh.calls == [], (bad, bh.calls))
+            bad = [http_("POST", "/api/gamenight-start", body)[0] for body in ({}, {"video": 3}, {"video": str(video), "x": 1}, {"video": str(video), "mode": "party"})]
+            check("G2.5 a start body other than {video: text} with an optional mode night or watch: refused (400), nothing started", bad == [400, 400, 400, 400] and bh.calls == [], (bad, bh.calls))
             s1, v1 = http_("POST", "/api/gamenight-start", {"video": str(video)})
             wait_for(lambda: http_("GET", "/api/gamenight")[1].get("state") == "running")
             s2, v2 = http_("GET", "/api/gamenight")
@@ -294,6 +321,16 @@ try:
             e4 = http_("POST", "/api/gamenight-end", {})
             check("G2.10 End again: a plain 400 in words", e4[0] == 400 and "no game night on" in e4[1].get("error", ""), e4)
             page = D.PAGE if hasattr(D, "PAGE") else ""
+            js = D.maker_js() if hasattr(D, "maker_js") else ""
+            node = shutil.which("node")
+            if node and js:
+                jf = tmp / "maker-check.js"
+                jf.write_text(js, encoding="utf-8")
+                r = subprocess.run([node, "--check", str(jf)], capture_output=True, text=True, timeout=60)
+                check("G2.12 MUST-FAIL: the page's own script (with the Game night card's code) parses in node (a broken quote would leave the whole page blank)",
+                      r.returncode == 0 and "drawGameNight" in js, r.stderr[-300:])
+            else:
+                NOT_RUN.append("G2.12 (no node)")
             check("G2.11 the page has the Game night card with its Beta label", 'id="gamenight"' in page and 'id="h-gn">Game night <span class="beta-tag">Beta</span>' in page)
         finally:
             srv.shutdown()
@@ -352,6 +389,38 @@ try:
                       (hashlib.sha256(vid.read_bytes()).hexdigest() == before, sorted(p.name for p in vdir.iterdir())) == (True, ["Made Up S04E01.mkv"]))
             else:
                 real.close()
+            if not real.ready("watch"):
+                # a 6-minute made-up episode: the watch rules keep the first and last 2 minutes clear and need 1.2 s of quiet before each answer
+                srt6 = tmp / "lines6.srt"
+                out6, n6 = [], 1
+                for i in range(17):
+                    s6 = 5000 + i * 20000
+                    for st, en, txt in ((s6, s6 + 2400, f"On day {i} the {pairs[i % 6][0][4:]}"), (s6 + 3900, s6 + 5500, f"and number {i} laughed at it.")):
+                        out6.append(f"{n6}\n{t(st)} --> {t(en)}\n{txt}\n")
+                        n6 += 1
+                srt6.write_text("\n".join(out6), encoding="utf-8")
+                vid6 = vdir / "Made Up S04E02.mkv"
+                subprocess.run([*ff, "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "color=c=0x202830:s=160x90:r=10:d=360", "-f", "lavfi", "-i", "sine=f=330:d=360,volume=0.05",
+                                "-i", str(srt6), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:s", "srt", "-c:v", "mpeg4", "-q:v", "12", "-c:a", "libmp3lame", "-shortest", str(vid6)],
+                               check=True, capture_output=True, timeout=300)
+                before6 = hashlib.sha256(vid6.read_bytes()).hexdigest()
+                rw = G.GameNight(engine)
+                try:
+                    rw.start(str(vid6), "watch")
+                    okw = wait_for(lambda: rw.view()["state"] in ("running", "failed"), 300)
+                    vw = rw.view()
+                    check("G3.7 a REAL watch-along on the engine opens for a made-up 6-minute episode (WATCH-ALONG in its lines, a code)",
+                          okw and vw["state"] == "running" and any(x.startswith("WATCH-ALONG: Made Up S04E02.mkv") for x in vw["lines"]) and bool(vw["code"]), vw)
+                    if vw["state"] == "running":
+                        fw = Path(rw.folder) if rw.folder else None
+                        rw.end()
+                        endedw = wait_for(lambda: rw.view()["state"] == "ended", 150)
+                        check("G3.8 ...and End closes it by itself, its folder gone, the video unchanged",
+                              (endedw, bool(fw) and not fw.exists(), hashlib.sha256(vid6.read_bytes()).hexdigest() == before6) == (True, True, True), rw.view())
+                finally:
+                    rw.close()                          # a room this test started never outlives it, even when a check crashes
+            else:
+                NOT_RUN.append("G3 watch-along")
         except Exception as e:  # noqa: BLE001  a crash proves nothing: counted as a failure
             check(f"G3 ran without crashing ({type(e).__name__}: {e})", False)
             real.close()
