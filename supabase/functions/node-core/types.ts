@@ -42,9 +42,6 @@ export interface NodeDb {
    *  never a path, a transcript or a video). For the project's CURRENT request only; one active build per person; returns the run id. Touches no credit. */
   compilationReport(accessHash: string, projectId: string, requestSha256: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
                     progress?: CompilationProgress | null): Promise<number>;
-  /** node_beta_feedback (BUILDER 11-29, migrations/20261129000100, NOT APPLIED): the desktop app's own "Tell us what broke" button. One closed choice about a Beta part, optionally
-   * about one of the person's own builds or projects, and an optional short note (no path, link or address). 30 a day. The database checks everything. */
-  betaFeedback(accessHash: string, f: BetaFeedback): Promise<{ saved: boolean; id: number; left_today: number }>;
   /** node_compilation_cancel: an upload that failed or was given up. */
   compilationCancel(accessHash: string, id: string): Promise<boolean>;
   /** node_download_plans (NEXT-CONNECT 152): the download plans the person's AI wrote that still wait or run, for THIS computer's person (at most 5, newest first). Data only: reading starts nothing. */
@@ -59,7 +56,6 @@ export interface NodeDb {
 
 /** One saved request, as the database returns it. The router passes on only these five fields. */
 /** Counts-only progress of a running build (migrations/20261128000100): which video or clip of how many, and the overall percent. Never a name, a folder or a path. */
-export interface BetaFeedback { part: string; subjectKind: string; subjectId: string | null; choice: string; note: string | null }
 export interface CompilationProgress { stepDone: number | null; stepTotal: number | null; percent: number | null }
 export interface CompilationRequestRow { project_id: string; title: string; request: Record<string, unknown>; sha256: string; updated_at: string }
 
