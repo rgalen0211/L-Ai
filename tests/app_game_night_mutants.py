@@ -29,6 +29,7 @@ M = [
     (MOD, "the words say deleted even when the folder stayed (GEO 11-29)",
      "                if self.folder and Path(self.folder).exists():\n                    self.words = f\"The night's folder was not deleted",
      "                if False:\n                    self.words = f\"The night's folder was not deleted"),
+    (MOD, "the note keeps only the last folder (GEO 11-29)", '                    with self.note_file.open("a", encoding="utf-8") as f:', '                    with self.note_file.open("w", encoding="utf-8") as f:'),
     (APP, "the start door takes any body", '    if set(body) != {"video"} or not isinstance(body["video"], str):\n        raise Problem("Bad request.")\n    act("gamenight_start")',
      '    act("gamenight_start")'),
 ]

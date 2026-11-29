@@ -93,21 +93,22 @@ class GameNight:
             return NOT_READY
         return None
 
-    def left_before(self) -> str:
-        """The folder a night left when the app last closed during it, if it is still there (the note goes once the folder is gone)."""
+    def left_before(self) -> list:
+        """The folders nights left when the app closed during them, those still there (one line each in the note; GEO 11-29: a line is dropped once its folder
+        is gone, so two nights cut short in a row are both named)."""
         if not self.note_file or not self.note_file.is_file():
-            return ""
+            return []
         try:
-            folder = self.note_file.read_text(encoding="utf-8").strip()
+            folders = [x.strip() for x in self.note_file.read_text(encoding="utf-8").splitlines() if x.strip()]
         except OSError:
-            return ""
-        if folder and Path(folder).exists():
-            return folder
-        try:
-            self.note_file.write_text("", encoding="utf-8")      # the folder is gone: the note is emptied (this module deletes nothing)
-        except OSError:
-            pass
-        return ""
+            return []
+        still = [f for f in dict.fromkeys(folders) if Path(f).exists()]
+        if still != folders:
+            try:
+                self.note_file.write_text("".join(f + "\n" for f in still), encoding="utf-8")      # lines whose folder is gone are dropped (this module deletes nothing)
+            except OSError:
+                pass
+        return still
 
     def view(self) -> dict:
         before = self.left_before()
@@ -115,8 +116,9 @@ class GameNight:
             return {"ready": self.ready() is None, "why_not": self.ready() or "", "state": self.state, "video": self.video, "code": self.code,
                     "phone": self.phone, "has_tv": bool(self.base and self._key), "lines": list(self.lines[-MAX_LINES:]), "words": self.words,
                     "folder_left": self.folder if self.state == "ended" and self.words.startswith("The night's folder") else "",
-                    "left_before": (f"The last game night was still on when the app closed, and its clips were left here: {before}. You can delete that folder."
-                                    if before else "")}
+                    "left_before": (("The last game night was still on when the app closed, and its clips were left here: " if len(before) == 1 else
+                                     "Game nights were still on when the app closed, and their clips were left here: ") + "; ".join(before) + ". You can delete "
+                                    + ("that folder." if len(before) == 1 else "those folders.") if before else "")}
 
     # ------------------------------------------------------------ start
     def start(self, video) -> dict:
@@ -252,6 +254,7 @@ class GameNight:
             if self.note_file:
                 try:
                     self.note_file.parent.mkdir(parents=True, exist_ok=True)
-                    self.note_file.write_text(folder + "\n", encoding="utf-8")
+                    with self.note_file.open("a", encoding="utf-8") as f:          # one line per folder (GEO 11-29): an earlier night's line stays
+                        f.write(folder + "\n")
                 except OSError:
                     pass

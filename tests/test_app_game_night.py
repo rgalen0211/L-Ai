@@ -204,6 +204,24 @@ try:
     shutil.rmtree(folder_d, ignore_errors=True)
     check("G1.22 once that folder is gone the card says nothing more about it (the note is emptied, not deleted)",
           (nxt.view()["left_before"], note.is_file(), note.read_text(encoding="utf-8")) == ("", True, ""), nxt.view()["left_before"])
+    # GEO 11-29 (tiny low): two nights cut short in a row are BOTH named, each dropped once its folder is gone
+    note2 = tmp / "work2" / "game-night-left.txt"
+    two = []
+    for k in (1, 2):
+        fk = tmp / f"ryagram-video-night-cut{k}"
+        fk.mkdir()
+        bk = Bench(eng, exits=False, lines=LINES + [f"Nothing is kept: tonight's clips and record are deleted 60 s after End the night (or when you close this window): {fk}"])
+        bk.night.note_file, bk.night.close_wait_s, bk.night._say = note2, 1, said.append
+        bk.night.start(str(video))
+        wait_for(lambda: bk.night.view()["state"] == "running")
+        bk.night.close()
+        two.append(fk)
+    seen = G.GameNight(eng, note_file=note2).view()["left_before"]
+    check("G1.24 MUST-FAIL (GEO 11-29): two nights cut short in a row: the card names BOTH folders", all(str(f) in seen for f in two), seen)
+    shutil.rmtree(two[0], ignore_errors=True)
+    seen = G.GameNight(eng, note_file=note2).view()["left_before"]
+    check("G1.25 ...and once the first folder is gone only the second is named, and the note keeps only its line",
+          (str(two[0]) in seen, str(two[1]) in seen, note2.read_text(encoding="utf-8").splitlines()) == (False, True, [str(two[1])]), (seen, note2.read_text(encoding="utf-8")))
     # GEO 11-29 (low): the words say deleted only when the folder is gone
     folder_e = tmp / "ryagram-video-night-stayed"
     folder_e.mkdir()
