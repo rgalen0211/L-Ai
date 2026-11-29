@@ -367,6 +367,10 @@ class Ops(core.Base):
                            "admin_account_switch_set(text,text,boolean,text)", "admin_account_switch_list()", "admin_account_switch_audit()", "my_switches()",
                            # compilations for every user (20261127000300): a person saves and reads their OWN project's request (require_app_session, the compilations switch, data only)
                            "my_compilation_set(uuid,jsonb)", "my_compilation_get(uuid)",
+                           # game rooms v2 (20261127001000): the host's seven calls, each starting with require_app_session() and the host check (game_host_room) inside;
+                           # and the phones' door game_room_join: executable by anon ON PURPOSE (the phone page is always signed out), per-caller limits and fixed words inside
+                           "game_room_open(text)", "game_room_beat(uuid)", "game_room_lock(uuid,boolean)", "game_room_seats(uuid,integer)",
+                           "game_room_kick(uuid,text)", "game_room_allow(uuid,text)", "game_room_close(uuid)", "game_room_join(text,text,text,text)",
                            # and the visitors' door, join_waitlist: executable by anon ON PURPOSE (the same answer for a new and a repeat address; limits and fixed words inside), never by a signed-in person
                            "join_waitlist(text,text,text)",
                            # geo requests (20261104000300): the house worker's three functions, each starting with require_worker()
