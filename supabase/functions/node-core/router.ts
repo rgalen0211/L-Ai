@@ -15,9 +15,6 @@
 //   POST /node/compilation-report    Bearer {project_id, request_sha256, state, matches?, clips?, film_seconds?, error_code?} -> {run_id}   how a build on this computer goes, counts only; always on
 //   POST /node/download-plans Bearer {}                                -> {plans: [{id, request, state}]}   READ ONLY: the download plans the person's AI wrote (NEXT-CONNECT 152); the app shows them for the person to approve
 //   POST /node/download-update Bearer {id, state, receipt?}            -> {state}   the app tells the state of one plan (a receipt of host, size and SHA-256 only with 'done')
-//   POST /node/calibrate-answers     Bearer {schema, project_id, request_sha256, confirmed, rejected, total, repeat_total, repeat_agree, gold, opt_in}
-//                                    -> {ok, already, credits_held, credits_added, release_at, not_earned}   FACES v11's one closed counts-only report per request, after the opt-in;
-//                                    a capped free render, held first; the database's own switch is off until Ryan's yes
 //   POST /node/edit-pending  Bearer {}                                  -> {changes: [{id, project_id, revision, client, op}]}   READ ONLY: the live editor's waiting changes for this person's open compilation (NEXT-CONNECT 142); always on
 //   POST /node/edit-summary  Bearer {project_id, mirror, ai_visible?, summary?, applied?} -> {revision, mirrored, ai_visible}   the app mirrors its track summary (names and times) and says which waiting changes it applied
 //   PRIVATE LINKS for a film made on the person's own computer (NEXT-CONNECT 120; the routes EXIST only when the function is switched on, else 404):
@@ -62,27 +59,6 @@ function reportRefusal(e: unknown): Response | null {
   if (code === "22023" && /no build running/i.test(m)) return fail(409, "not_running", "There is no build running for this request: a new build starts with planning, even after one ended.");
   if (code === "22023" && /already moved past/i.test(m)) return fail(409, "moved_past", "That build has already moved past that step.");
   if (code === "22023") return fail(400, "invalid_request", "That compilation report was not valid.");
-  return null;
-}
-// POST /node/calibrate-answers (BUILDER 11-28, migrations/20261128000400): FACES v11's ONE closed report of the person's checked matches for a request, after their opt-in. Counts only.
-const CALIBRATE_ROUTE = "/node/calibrate-answers";
-const CALIBRATE_KEYS = ["schema", "project_id", "request_sha256", "confirmed", "rejected", "total", "repeat_total", "repeat_agree", "gold", "opt_in"];
-const CALIBRATE_SCHEMA = "ryagram.calibrate-report/0";
-const NOT_EARNED = ["too_few", "repeats", "known_answer", "account_new", "day", "week", "lifetime", "budget", "already_sent"];
-/** The database's refusals for a report, matched to FIXED sentences (the database's text itself is never sent). The first match wins. */
-const CALIBRATE_REFUSALS: [string, RegExp, number, string, string][] = [
-  ["42501", /free renders is not open/i, 403, "calibrate_not_open", "Checking matches for free renders is not open yet. Nothing was saved."],
-  ["42501", /not open/i, 403, "not_open", "Compilations are not open for this account yet."],
-  ["PT404", /./, 404, "not_built_here", "This computer has not reported a build of that request, so its answers cannot be taken."],
-  ["PT429", /./, 429, "too_many_tries", "Too many tries. Wait a few minutes and try again."],
-  ["22023", /more answers than the matches/i, 400, "too_many_answers", "There are more answers than the matches this request found. Nothing was saved."],
-  ["22023", /can no longer be taken/i, 409, "too_old", "That request was built too long ago for its answers to be taken."],
-  ["22023", /faster than a person/i, 429, "too_fast", "Those answers came faster than a person can play the clips. Nothing was saved."],
-  ["22023", /./, 400, "invalid_request", "That report of checked matches was not valid. Nothing was saved."],
-];
-function calibrateRefusal(e: unknown): Response | null {
-  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
-  for (const [c, re, status, error, text] of CALIBRATE_REFUSALS) if (code === c && re.test(m)) return fail(status, error, text);
   return null;
 }
 const intIn = (v: unknown, max: number) => v === undefined || v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max);
@@ -224,7 +200,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     // ---------------------------------------------------------------- signed in: a rgn_ bearer in the Authorization header, nowhere else
     const isCompilation = COMPILATION_ROUTES.includes(route);
     if (isCompilation && !d.compilationLinksOn) return fail(404, "not_found", "Not found.");              // the routes do not exist unless the function is switched on
-    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, CALIBRATE_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
+    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
     if (!isCall) return fail(404, "not_found", "Not found.");
     const wantGet = route === "/account";
     if ((wantGet && method !== "GET") || (!wantGet && method !== "POST")) return fail(405, "method_not_allowed", "That is not allowed here.");
@@ -290,33 +266,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
       const id = await d.db.compilationReport(h, b.project_id, b.request_sha256, b.state, n(b.matches), n(b.clips), n(b.film_seconds), typeof b.error_code === "string" ? b.error_code : null,
                                               progress ? { stepDone: n(b.step_done), stepTotal: n(b.step_total), percent: n(b.percent) } : null);
       return reply(200, { run_id: Number(id) });
-    }
-    if (route === CALIBRATE_ROUTE) {                                                       // counts only; refused here, before the database, unless it is exactly the closed report
-      const bad = () => fail(400, "invalid_request", "That report of checked matches was not valid. Nothing was saved.");
-      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "A report of checked matches holds counts only, never a file, a path or a link.");
-      if (Object.keys(b).length !== CALIBRATE_KEYS.length || CALIBRATE_KEYS.some((k) => !(k in b))) return bad();
-      if (b.schema !== CALIBRATE_SCHEMA || b.opt_in !== true) return bad();                 // nothing is taken without the person's opt-in
-      if (typeof b.project_id !== "string" || !UUID.test(b.project_id) || typeof b.request_sha256 !== "string" || !SHA256.test(b.request_sha256)) return bad();
-      const counts = ["confirmed", "rejected", "total", "repeat_total", "repeat_agree"].map((k) => b[k]);
-      if (counts.some((v) => typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 200)) return bad();
-      const [confirmed, rejected, total, repeatTotal, repeatAgree] = counts as number[];
-      if (confirmed + rejected > total || repeatAgree > repeatTotal) return bad();
-      const gold = b.gold;
-      if (!Array.isArray(gold) || gold.length > 6) return bad();
-      const ids = new Set<string>();
-      for (const g of gold) {
-        if (!g || typeof g !== "object" || Array.isArray(g) || Object.keys(g).length !== 2 || typeof g.gold_id !== "string" || !/^pd-[0-9]{3}$/.test(g.gold_id)
-            || (g.answer !== "confirm" && g.answer !== "reject") || ids.has(g.gold_id)) return bad();
-        ids.add(g.gold_id);
-      }
-      const who = await caller(req, d.salt);
-      if (!(await d.db.hit(who, "calibrate_answers_ip", 30, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
-      const r = await d.db.calibrateAnswers(h, { projectId: b.project_id, requestSha256: b.request_sha256, confirmed, rejected, total, repeatTotal, repeatAgree,
-                                                 gold: (gold as { gold_id: string; answer: string }[]).map((g) => ({ gold_id: g.gold_id, answer: g.answer })) });
-      const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
-      return reply(200, { ok: r?.ok === true, already: r?.already === true, credits_held: num(r?.credits_held), credits_added: num(r?.credits_added),
-                          release_at: typeof r?.release_at === "string" ? r.release_at : null,
-                          not_earned: typeof r?.not_earned === "string" && NOT_EARNED.includes(r.not_earned) ? r.not_earned : null });
     }
     if (route === "/node/download-update") {                                               // the app tells the STATE of one plan; a receipt only with 'done'
       const who = await caller(req, d.salt);
@@ -393,7 +342,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
   } catch (e) {
     if (COMPILATION_ROUTES.includes(route)) { const r = compilationRefusal(e); if (r) return r; }
     if (route === REPORT_ROUTE) { const r = reportRefusal(e); if (r) return r; }
-    if (route === CALIBRATE_ROUTE) { const r = calibrateRefusal(e); if (r) return r; }
     if (DOWNLOAD_ROUTES.includes(route)) {
       if ((e as { code?: string })?.code === "22023") return fail(400, "invalid_request", "That download update was not accepted.");
     }
