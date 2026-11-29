@@ -12,6 +12,9 @@ begin;
 do $$
 declare n int; t int;
 begin
+  if to_regclass('ryagram_private.calibrate_stakes') is not null then             -- 20261129000200 (consensus and the known-answer bank) sits on top: its undo goes first
+    raise exception 'Undo 20261129000200_calibrate_consensus_gold first (rollbacks/20261129000200_calibrate_consensus_gold_rollback.sql); nothing was changed.' using errcode = '55000';
+  end if;
   select count(*) into n from public.calibrate_awards w
    where w.kind = 'award'
      and not exists (select 1 from public.calibrate_releases x where x.award_id = w.id)

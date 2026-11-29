@@ -26,6 +26,7 @@ import test_2b_credits as credits  # noqa: E402
 RYAN, OTHER, WORKER = core.RYAN, core.OTHER, core.WORKER
 MIG = core.ROOT / "migrations" / "20261127001100_calibrate_earn.sql"
 RB = core.ROOT / "rollbacks" / "20261127001100_calibrate_earn_rollback.sql"
+RB_CONSENSUS = core.ROOT / "rollbacks" / "20261129000200_calibrate_consensus_gold_rollback.sql"   # the later file on top (consensus, the known-answer bank): its undo goes first
 STEP = core.ROOT / "live-steps" / "84_calibrate_check.sql"
 WORDS_ID = "calibrate-consent-1"
 CONSENT_GET = "select public.my_calibration_consent_get()"
@@ -45,7 +46,8 @@ TABLES = ("public.calibrate_consents", "public.calibrate_rounds", "public.calibr
           "ryagram_private.calibrate_points", "ryagram_private.calibrate_budget", "ryagram_private.calibrate_task_kinds", "ryagram_private.calibrate_consent_words",
           "ryagram_private.calibrate_rules")
 SMALL = dict(round_size=6, gold_per_round=2, gold_round_min=2, rounds_per_day=60, daily_cap_tenths=1000, weekly_cap_tenths=5000, lifetime_cap_tenths=100000,
-             hold_hours=0, weekly_budget_credits=200)
+             hold_hours=0, weekly_budget_credits=200,
+             consensus_required=False, min_gold_bank=0, gold_per_person_30d=500)   # 20261129000200: the revision-3 tests keep pay-at-close; consensus has its own suite
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -648,6 +650,11 @@ class CalibrateEarn(unittest.TestCase):
         self.small(round_tenths=10, hold_hours=24)
         self.ready(RYAN)
         rid, _ = self.play(RYAN)
+        with self.assertRaises(psycopg.Error) as cm0:
+            self.d().execute(RB.read_text(encoding="utf-8"))
+        self.assertIn("Undo 20261129000200_calibrate_consensus_gold first", str(cm0.exception), "the later file's undo goes first")
+        self.db.c.execute("rollback")
+        self.d().execute(RB_CONSENSUS.read_text(encoding="utf-8"))
         with self.assertRaises(psycopg.Error) as cm:
             self.d().execute(RB.read_text(encoding="utf-8"))
         self.assertIn("still held", cm.exception.diag.message_primary)
