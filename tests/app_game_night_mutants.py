@@ -32,6 +32,8 @@ M = [
     (MOD, "the note keeps only the last folder (GEO 11-29)", '                    with self.note_file.open("a", encoding="utf-8") as f:', '                    with self.note_file.open("w", encoding="utf-8") as f:'),
     (MOD, "the watch-along starts a plain game night", '(["--watch-along"] if mode == "watch" else [])', '[]'),
     (MOD, "a watch-along starts on an engine without it", '        if mode == "watch" and not (self.engine / "ryagram" / "games" / "watch_along.py").is_file():', '        if False:'),
+    (MOD, "a subtitle file is passed as a video (GEO 11-29)", '["--subs", str(p.resolve())] if subs else', '["--video", str(p.resolve()), "--from-library"] if subs else'),
+    (MOD, "the watch-along picker offers no subtitle files", ' if mode == "watch" else [])\n        code =', ' if False else [])\n        code ='),
     (APP, "a broken quote in the card's words leaves the page script unparsable (the blank page found 11-29)", "(or your library\\'s transcript", "(or your library\\\\'s transcript"),
     (APP, "the start door takes any body", '    if set(body) not in ({"video"}, {"video", "mode"}) or not isinstance(body["video"], str) or body.get("mode", "night") not in ("night", "watch"):\n        raise Problem("Bad request.")\n    act("gamenight_start")',
      '    act("gamenight_start")'),

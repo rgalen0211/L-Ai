@@ -113,7 +113,7 @@ try:
     video = tmp / "Made Up S01E02.mkv"
     video.write_bytes(b"not really a video")
     b = Bench(eng)
-    for what, arg, said in (("no file", "", "Pick a video file"), ("a missing file", str(tmp / "gone.mkv"), "Pick a video file"), ("not a video", str(tmp / "notes.txt"), "not a video file")):
+    for what, arg, said in (("no file", "", "Pick a video file"), ("a missing file", str(tmp / "gone.mkv"), "Pick a video file"), ("not a video", str(tmp / "notes.txt"), "not a file this game reads")):
         if what == "not a video":
             (tmp / "notes.txt").write_text("x", encoding="utf-8")
         try:
@@ -235,7 +235,7 @@ try:
           (str(folder_e) in ve["words"], "Its clips are deleted" in ve["words"], ve["folder_left"]) == (True, False, str(folder_e)), ve)
     # GAMES 11-29: the watch-along from the card (room_server --watch-along on the person's own copy of the episode)
     check("G1.26 an engine with the one-video night but no watch-along: the watch button is not offered, and its start is refused in words",
-          (b.night.view()["watch_ready"],), (False,))
+          b.night.view()["watch_ready"] is False, b.night.view())
     try:
         b.night.start(str(video), "watch")
         check("G1.27 a watch-along on that engine: refused in words", False)
@@ -257,9 +257,38 @@ try:
     check("G1.29 the watch-along starts room_server --wifi --watch-along --video <the file> --from-library",
           argv_w[1:] == ["-u", "-m", "ryagram.games.room_server", "--wifi", "--watch-along", "--video", str(video.resolve()), "--from-library"], argv_w)
     vw = bw.night.view()
-    check("G1.30 the view says watch mode and is ready for it; the key is still hidden", (vw["mode"], vw["watch_ready"], KEY in json.dumps(vw)), ("watch", True, False))
+    check("G1.30 the view says watch mode and is ready for it; the key is still hidden", (vw["mode"], vw["watch_ready"], KEY in json.dumps(vw)) == ("watch", True, False), vw)
     bw.night.end()
     wait_for(lambda: bw.night.view()["state"] == "ended")
+    # GEO 11-29 (low): the watch-along also runs from the episode's subtitle file alone
+    srt_only = tmp / "Made Up S01E02.en.srt"
+    srt_only.write_text("1\n00:00:01,000 --> 00:00:02,000\nA made-up line.\n", encoding="utf-8")
+    bs = Bench(engw, lines=["WATCH-ALONG: Made Up S01E02.en.srt. Lines from the subtitle file Made Up S01E02.en.srt."] + LINES[1:])
+    bs.night.start(str(srt_only), "watch")
+    wait_for(lambda: bs.night.view()["state"] == "running")
+    check("G1.31 MUST-FAIL (GEO 11-29): a subtitle file alone starts room_server --wifi --watch-along --subs <file> (no video, no library)",
+          bs.calls[0][0][1:] == ["-u", "-m", "ryagram.games.room_server", "--wifi", "--watch-along", "--subs", str(srt_only.resolve())], bs.calls[0][0])
+    bs.night.end()
+    wait_for(lambda: bs.night.view()["state"] == "ended")
+    try:
+        Bench(engw).night.start(str(srt_only), "night")
+        check("G1.32 a subtitle file for a game NIGHT is refused in words (its clips need the video)", False)
+    except G.Refused as e:
+        check("G1.32 a subtitle file for a game NIGHT is refused in words (its clips need the video)", "needs the video itself" in str(e))
+    seen_code = []
+
+    class R:
+        def __init__(self, out):
+            self.stdout = out
+
+    def runner(argv, **kw):
+        seen_code.append(argv[-1])
+        return R('["D:/somewhere/Made Up S01E02.srt"]\n')
+    got = bs.night.pick("watch", runner=runner)
+    got_n = bs.night.pick("night", runner=runner)
+    check("G1.33 the card's own picker: the watch-along offers subtitle files, the game night only videos; one path comes back",
+          (got, "*.srt" in seen_code[0], "*.srt" in seen_code[1], "*.mkv" in seen_code[1]) == (["D:/somewhere/Made Up S01E02.srt"], True, False, True), (got, seen_code))
+    check("G1.34 a closed dialog picks nothing", bs.night.pick("watch", runner=lambda a, **k: R("")) == [])
     src = (ROOT / "tools" / "ryagram_gamenight.py").read_text(encoding="utf-8")
     check("G1.17 MUST-FAIL: the module never stops a process by name and deletes nothing", not re.search(r"/IM\b|taskkill\s*/IM|pkill|killall|rmtree|unlink\(|os\.remove", src))
     check("G1.18 plain ASCII in the module and this test", all(not re.search(r"[^\x00-\x7f]", p.read_text(encoding="utf-8")) for p in (ROOT / "tools" / "ryagram_gamenight.py", Path(__file__))))
@@ -314,6 +343,9 @@ try:
             check("G2.6 a good start runs the night; the page gets the code and never the key", s1 == 200 and v2.get("code") == "QWERT" and KEY not in json.dumps(v2), (s1, v2))
             check("G2.7 Open the TV screen and End the night take no keys (400 with one)",
                   (http_("POST", "/api/gamenight-open-tv", {"x": 1})[0], http_("POST", "/api/gamenight-end", {"x": 1})[0]) == (400, 400))
+            bh.night.pick = lambda mode: ["D:/x/Made Up.srt"] if mode == "watch" else ["D:/x/Made Up.mkv"]
+            pk = (http_("POST", "/api/gamenight-pick", {"mode": "watch"}), http_("POST", "/api/gamenight-pick", {})[0], http_("POST", "/api/gamenight-pick", {"mode": "party"})[0])
+            check("G2.13 the card's picker door: {mode: night|watch} only (400 otherwise); it answers the picked path", (pk[0][0], pk[0][1].get("files"), pk[1], pk[2]) == (200, ["D:/x/Made Up.srt"], 400, 400), pk)
             check("G2.8 Open the TV screen opens it here", http_("POST", "/api/gamenight-open-tv", {})[0] == 200 and len(bh.opened) == 1)
             s3, v3 = http_("POST", "/api/gamenight-end", {})
             wait_for(lambda: http_("GET", "/api/gamenight")[1].get("state") == "ended")
@@ -404,6 +436,18 @@ try:
                                 "-i", str(srt6), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:s", "srt", "-c:v", "mpeg4", "-q:v", "12", "-c:a", "libmp3lame", "-shortest", str(vid6)],
                                check=True, capture_output=True, timeout=300)
                 before6 = hashlib.sha256(vid6.read_bytes()).hexdigest()
+                rs = G.GameNight(engine)
+                try:
+                    rs.start(str(srt6), "watch")
+                    oks = wait_for(lambda: rs.view()["state"] in ("running", "failed"), 300)
+                    vs = rs.view()
+                    check("G3.9 MUST-FAIL (GEO 11-29): a REAL watch-along from the subtitle file alone opens (no video at all)",
+                          oks and vs["state"] == "running" and any(x.startswith("WATCH-ALONG: lines6.srt") for x in vs["lines"]) and bool(vs["code"]), vs)
+                    if vs["state"] == "running":
+                        rs.end()
+                        check("G3.10 ...and End closes it by itself", wait_for(lambda: rs.view()["state"] == "ended", 150), rs.view())
+                finally:
+                    rs.close()
                 rw = G.GameNight(engine)
                 try:
                     rw.start(str(vid6), "watch")

@@ -29,6 +29,7 @@ import webbrowser
 from pathlib import Path
 
 VIDEO_TYPES = (".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts")
+SUB_TYPES = (".srt", ".vtt")  # GEO 11-29: the watch-along also runs from the episode's subtitle file alone (room_server --watch-along --subs)
 MAX_LINES = 60
 END_WAIT_S = 90
 CLOSE_WAIT_S = 80             # GEO 11-29: closing the app waits this long for the room to close itself (its 60 s score screen, then it deletes its clips)
@@ -137,9 +138,12 @@ class GameNight:
             raise Refused(why)
         p = Path(str(video or ""))
         if not str(video or "").strip() or not p.is_file():
-            raise Refused("Pick a video file on this computer first.")
-        if p.suffix.lower() not in VIDEO_TYPES:
-            raise Refused(f"That is not a video file this game reads ({', '.join(VIDEO_TYPES)}).")
+            raise Refused("Pick a video file on this computer first." if mode == "night" else "Pick your copy of the episode, or its subtitle file, first.")
+        subs = p.suffix.lower() in SUB_TYPES
+        if subs and mode != "watch":
+            raise Refused("A game night needs the video itself (its clips play on the TV). A subtitle file alone works for Watch along.")
+        if not subs and p.suffix.lower() not in VIDEO_TYPES:
+            raise Refused(f"That is not a file this game reads ({', '.join(VIDEO_TYPES + (SUB_TYPES if mode == 'watch' else ()))}).")
         with self._mu:
             if self.state in ("starting", "running", "ending"):
                 raise Refused("A game night is already on. End it first.")
@@ -148,8 +152,8 @@ class GameNight:
             env = {**os.environ, "RYAGRAM_GAME_ROOM": "1", "RYAGRAM_GAME_ROOM_WIFI": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
             try:
-                argv = [self.python, "-u", "-m", "ryagram.games.room_server", "--wifi"] + (["--watch-along"] if mode == "watch" else []) + [
-                    "--video", str(p.resolve()), "--from-library"]
+                argv = [self.python, "-u", "-m", "ryagram.games.room_server", "--wifi"] + (["--watch-along"] if mode == "watch" else []) + (
+                    ["--subs", str(p.resolve())] if subs else ["--video", str(p.resolve()), "--from-library"])
                 self.proc = self._popen(argv,
                                         cwd=str(self.engine), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, encoding="utf-8", errors="replace", creationflags=flags)
@@ -195,6 +199,24 @@ class GameNight:
                     self.words = f"The night's folder was not deleted: {self.folder}. It holds tonight's clips; you can delete it."
                 else:
                     self.words = "The game night has closed. Its clips are deleted."
+
+    # ------------------------------------------------------------ the file picker (videos, and for the watch-along subtitle files too)
+    def pick(self, mode: str = "night", runner=subprocess.run) -> list:
+        """The operating system's own file dialog in its own process (tkinter must own its thread), offering the files this mode reads."""
+        if mode not in MODES:
+            raise Refused("Pick Game night or Watch along.")
+        vids = " ".join("*" + e for e in VIDEO_TYPES)
+        types = [("Video files", vids)] + ([("Subtitle files", " ".join("*" + e for e in SUB_TYPES))] if mode == "watch" else [])
+        code = ("import json, tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+                f"res = filedialog.askopenfilename(title={('Pick the episode or its subtitle file' if mode == 'watch' else 'Pick the video for tonight')!r}, filetypes={types!r})\n"
+                "print(json.dumps([res] if res else []))")
+        r = runner([self.python, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
+        try:
+            import json
+            got = json.loads((r.stdout or "").strip().splitlines()[-1])
+            return [str(x) for x in got if isinstance(x, str)][:1]
+        except Exception:                            # noqa: BLE001  the dialog was closed or failed: nothing picked
+            return []
 
     # ------------------------------------------------------------ the TV page
     def open_tv(self) -> dict:

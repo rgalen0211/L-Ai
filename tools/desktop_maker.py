@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv")
+ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1754,8 +1754,8 @@ JS = r"""(function () {
       kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it (your library is only read). The clips play on the TV screen; phones on your home Wi-Fi join with the code, and the code is the only lock: anyone on your Wi-Fi who has it can join. Nothing is uploaded, and the clips are deleted when the night ends.'));
       kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
       if (v.watch_ready) {
-        kids.push(el('p', {}, 'Or watch along with your own stream: play the episode in your streaming app on the TV, and this computer tells you when to pause and the phones guess the next line. Pick your own copy of the same episode; only its subtitles are read (or your library\'s transcript of it).'));
-        kids.push(btn('Watch along with your stream', 'secondary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the watch-along...'); return api('/api/gamenight-start', { video: r.files[0], mode: 'watch' }); }));
+        kids.push(el('p', {}, 'Or watch along with your own stream: play the episode in your streaming app on the TV, and this computer tells you when to pause and the phones guess the next line. Pick your own copy of the episode, or just its subtitle file (.srt or .vtt): only its lines are read (or your library\'s transcript of your copy).'));
+        kids.push(btn('Watch along with your stream', 'secondary', async () => { const r = await api('/api/gamenight-pick', { mode: 'watch' }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the watch-along...'); return api('/api/gamenight-start', { video: r.files[0], mode: 'watch' }); }));
       }
     } else {
       kids.push(el('p', {}, el('strong', {}, v.video)));
@@ -2414,6 +2414,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, calibrate_send(body))
             elif path == "/api/gamenight-start":
                 self._json(200, gamenight_start(body))
+            elif path == "/api/gamenight-pick":
+                if set(body) != {"mode"} or body["mode"] not in ("night", "watch"):
+                    raise Problem("Bad request.")
+                self._json(200, {"files": _gn_call(_gn().pick, body["mode"])})
             elif path == "/api/gamenight-end":
                 self._json(200, gamenight_end(body))
             elif path == "/api/gamenight-open-tv":
