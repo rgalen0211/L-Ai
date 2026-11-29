@@ -15,7 +15,6 @@
 //   POST /node/compilation-report    Bearer {project_id, request_sha256, state, matches?, clips?, film_seconds?, error_code?} -> {run_id}   how a build on this computer goes, counts only; always on
 //   POST /node/download-plans Bearer {}                                -> {plans: [{id, request, state}]}   READ ONLY: the download plans the person's AI wrote (NEXT-CONNECT 152); the app shows them for the person to approve
 //   POST /node/download-update Bearer {id, state, receipt?}            -> {state}   the app tells the state of one plan (a receipt of host, size and SHA-256 only with 'done')
-//   POST /node/beta-feedback         Bearer {part, subject_kind, subject_id?, choice, note?} -> {saved, id, left_today}   the app's Beta button: one closed choice and a short note
 //   POST /node/edit-pending  Bearer {}                                  -> {changes: [{id, project_id, revision, client, op}]}   READ ONLY: the live editor's waiting changes for this person's open compilation (NEXT-CONNECT 142); always on
 //   POST /node/edit-summary  Bearer {project_id, mirror, ai_visible?, summary?, applied?} -> {revision, mirrored, ai_visible}   the app mirrors its track summary (names and times) and says which waiting changes it applied
 //   PRIVATE LINKS for a film made on the person's own computer (NEXT-CONNECT 120; the routes EXIST only when the function is switched on, else 404):
@@ -60,28 +59,6 @@ function reportRefusal(e: unknown): Response | null {
   if (code === "22023" && /no build running/i.test(m)) return fail(409, "not_running", "There is no build running for this request: a new build starts with planning, even after one ended.");
   if (code === "22023" && /already moved past/i.test(m)) return fail(409, "moved_past", "That build has already moved past that step.");
   if (code === "22023") return fail(400, "invalid_request", "That compilation report was not valid.");
-  return null;
-}
-// POST /node/beta-feedback (BUILDER 11-29, migrations/20261129000100): the desktop app's own Beta button. One closed choice and an optional short note; never a file, a path or a link.
-const FEEDBACK_ROUTE = "/node/beta-feedback";
-const FEEDBACK_KEYS = ["part", "subject_kind", "subject_id", "choice", "note"];
-const FEEDBACK_CHOICES = ["worked", "wrong_result", "broke", "too_slow"];
-const FEEDBACK_KINDS = ["none", "compilation_run", "project", "game_room"];
-/** The database's refusals for feedback. Its sentences are already the person's words (the SQL is the one list): each is matched to a FIXED copy here, never passed through. */
-const FEEDBACK_REFUSALS: [string, RegExp, number, string, string][] = [
-  ["PT404", /build is not one of yours/i, 404, "not_yours", "That build is not one of yours."],
-  ["PT404", /project is not one of yours/i, 404, "not_yours", "That project is not one of yours."],
-  ["PT429", /notes today/i, 429, "too_many", "You have sent 30 notes today. Thank you: try again tomorrow."],
-  ["PT429", /./, 429, "too_many_tries", "Too many tries. Wait a few minutes and try again."],
-  ["22023", /not taking feedback/i, 400, "part_closed", "That part of Ryagram is not taking feedback."],
-  ["22023", /at most \d+ characters/i, 400, "note_too_long", "The note is at most 300 characters."],
-  ["22023", /file names, folders and links/i, 400, "note_has_path", "Leave out file names, folders and links: say what happened in your own words."],
-  ["22023", /email addresses/i, 400, "note_has_address", "Leave out email addresses: we know who sent it."],
-  ["22023", /./, 400, "invalid_request", "That feedback was not valid."],
-];
-function feedbackRefusal(e: unknown): Response | null {
-  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
-  for (const [c, re, status, error, text] of FEEDBACK_REFUSALS) if (code === c && re.test(m)) return fail(status, error, text);
   return null;
 }
 const intIn = (v: unknown, max: number) => v === undefined || v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max);
@@ -223,7 +200,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     // ---------------------------------------------------------------- signed in: a rgn_ bearer in the Authorization header, nowhere else
     const isCompilation = COMPILATION_ROUTES.includes(route);
     if (isCompilation && !d.compilationLinksOn) return fail(404, "not_found", "Not found.");              // the routes do not exist unless the function is switched on
-    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, FEEDBACK_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
+    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
     if (!isCall) return fail(404, "not_found", "Not found.");
     const wantGet = route === "/account";
     if ((wantGet && method !== "GET") || (!wantGet && method !== "POST")) return fail(405, "method_not_allowed", "That is not allowed here.");
@@ -289,24 +266,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
       const id = await d.db.compilationReport(h, b.project_id, b.request_sha256, b.state, n(b.matches), n(b.clips), n(b.film_seconds), typeof b.error_code === "string" ? b.error_code : null,
                                               progress ? { stepDone: n(b.step_done), stepTotal: n(b.step_total), percent: n(b.percent) } : null);
       return reply(200, { run_id: Number(id) });
-    }
-    if (route === FEEDBACK_ROUTE) {                                                        // one closed choice and an optional note; refused here, before the database, if it names a file or has any other key
-      const bad = () => fail(400, "invalid_request", "That feedback was not valid.");
-      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "Feedback holds a choice and a short note only, never a file, a path or a link.");
-      if (Object.keys(b).some((k) => !FEEDBACK_KEYS.includes(k))) return bad();
-      if (typeof b.part !== "string" || !/^[a-z][a-z0-9_]{1,39}$/.test(b.part)) return bad();
-      if (typeof b.choice !== "string" || !FEEDBACK_CHOICES.includes(b.choice)) return bad();
-      if (typeof b.subject_kind !== "string" || !FEEDBACK_KINDS.includes(b.subject_kind)) return bad();
-      const sid = b.subject_id === undefined || b.subject_id === null ? null : b.subject_id;
-      if (sid !== null && (typeof sid !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(sid))) return bad();
-      if ((b.subject_kind === "none") !== (sid === null)) return bad();
-      const note = b.note === undefined || b.note === null ? null : b.note;
-      if (note !== null && (typeof note !== "string" || note.length > 2000)) return bad();
-      const who = await caller(req, d.salt);
-      if (!(await d.db.hit(who, "beta_feedback_ip", 30, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
-      const r = await d.db.betaFeedback(h, { part: b.part, subjectKind: b.subject_kind, subjectId: sid as string | null, choice: b.choice, note: note as string | null });
-      const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
-      return reply(200, { saved: r?.saved === true, id: num(r?.id), left_today: num(r?.left_today) });
     }
     if (route === "/node/download-update") {                                               // the app tells the STATE of one plan; a receipt only with 'done'
       const who = await caller(req, d.salt);
@@ -383,7 +342,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
   } catch (e) {
     if (COMPILATION_ROUTES.includes(route)) { const r = compilationRefusal(e); if (r) return r; }
     if (route === REPORT_ROUTE) { const r = reportRefusal(e); if (r) return r; }
-    if (route === FEEDBACK_ROUTE) { const r = feedbackRefusal(e); if (r) return r; }
     if (DOWNLOAD_ROUTES.includes(route)) {
       if ((e as { code?: string })?.code === "22023") return fail(400, "invalid_request", "That download update was not accepted.");
     }
