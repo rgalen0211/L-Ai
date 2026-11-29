@@ -10122,7 +10122,7 @@
      "known": true,
      "left": 3,
      "missed": 3,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 161.9 s behind the TV. It now follows the TV.",
      "rate": 1.0,
      "running": true,
      "say": "The rest of this episode's rounds have gone by.",
@@ -10140,7 +10140,7 @@
      "known": true,
      "left": 3,
      "missed": 3,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 161.9 s behind the TV. It now follows the TV.",
      "rate": 1.0,
      "running": true,
      "say": "The rest of this episode's rounds have gone by.",
@@ -10158,7 +10158,7 @@
      "known": true,
      "left": 3,
      "missed": 3,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 189.0 s behind the TV. It now follows the TV.",
      "rate": 1.0,
      "running": true,
      "say": "The rest of this episode's rounds have gone by.",
@@ -10176,7 +10176,7 @@
      "known": true,
      "left": 3,
      "missed": 3,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 189.0 s behind the TV. It now follows the TV.",
      "rate": 1.0,
      "running": true,
      "say": "The rest of this episode's rounds have gone by.",
@@ -10193,7 +10193,7 @@
      "known": true,
      "left": 3,
      "missed": 3,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 189.0 s behind the TV. It now follows the TV.",
      "rate": 1.0,
      "running": false,
      "say": "The rest of this episode's rounds have gone by.",
@@ -10272,7 +10272,7 @@
      "known": true,
      "left": 3,
      "missed": 1,
-     "note": "That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.",
+     "note": "The clock was 100.0 s behind the TV. It now follows the TV.",
      "pause_at": "6:40",
      "pause_at_ms": 400000,
      "rate": 1.0,
@@ -10281,6 +10281,281 @@
      "state": "now",
      "tv": "6:40",
      "tv_ms": 400000
+    }
+   },
+   {
+    "step": [
+     "paused"
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 1,
+     "note": "The clock was 100.0 s behind the TV. It now follows the TV.",
+     "pause_at": "6:40",
+     "pause_at_ms": 400000,
+     "rate": 1.0,
+     "running": false,
+     "say": "Paused at 6:40. Press Playing as you press play on the TV. Next pause at 6:40.",
+     "state": "paused",
+     "tv": "6:40",
+     "tv_ms": 400000
+    }
+   },
+   {
+    "step": [
+     "set",
+     150000
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 0,
+     "note": "",
+     "pause_at": "3:20",
+     "pause_at_ms": 200000,
+     "rate": 1.0,
+     "running": false,
+     "say": "Paused at 2:30. Press Playing as you press play on the TV. Next pause at 3:20.",
+     "state": "paused",
+     "tv": "2:30",
+     "tv_ms": 150000
+    }
+   },
+   {
+    "step": [
+     "playing"
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 0,
+     "note": "",
+     "pause_at": "3:20",
+     "pause_at_ms": 200000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 3:20, in 0:50.",
+     "state": "waiting",
+     "tv": "2:30",
+     "tv_ms": 150000,
+     "wait_s": 50
+    }
+   },
+   {
+    "step": [
+     "wait",
+     360
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 2,
+     "note": "",
+     "pause_at": "11:40",
+     "pause_at_ms": 700000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 11:40, in 3:10.",
+     "state": "waiting",
+     "tv": "8:30",
+     "tv_ms": 510000,
+     "wait_s": 190
+    }
+   },
+   {
+    "step": [
+     "set",
+     520000
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 2,
+     "note": "The clock was 10.0 s behind the TV. It now follows the TV.",
+     "pause_at": "11:40",
+     "pause_at_ms": 700000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 11:40, in 3:00.",
+     "state": "waiting",
+     "tv": "8:40",
+     "tv_ms": 520000,
+     "wait_s": 180
+    }
+   },
+   {
+    "step": [
+     "wait",
+     360
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 3,
+     "note": "The clock was 10.0 s behind the TV. It now follows the TV.",
+     "rate": 1.0,
+     "running": true,
+     "say": "The rest of this episode's rounds have gone by.",
+     "state": "done",
+     "tv": "14:40",
+     "tv_ms": 880000
+    }
+   },
+   {
+    "step": [
+     "set",
+     870000
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 3,
+     "note": "The clock was 10.0 s ahead of the TV. It now follows the TV.",
+     "rate": 1.0,
+     "running": true,
+     "say": "The rest of this episode's rounds have gone by.",
+     "state": "done",
+     "tv": "14:30",
+     "tv_ms": 870000
+    }
+   },
+   {
+    "step": [
+     "wait",
+     1200
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 3,
+     "note": "The clock was 10.0 s ahead of the TV. It now follows the TV.",
+     "rate": 1.0,
+     "running": true,
+     "say": "The rest of this episode's rounds have gone by.",
+     "state": "done",
+     "tv": "34:30",
+     "tv_ms": 2070000
+    }
+   },
+   {
+    "step": [
+     "paused"
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 3,
+     "note": "The clock was 10.0 s ahead of the TV. It now follows the TV.",
+     "rate": 1.0,
+     "running": false,
+     "say": "The rest of this episode's rounds have gone by.",
+     "state": "done",
+     "tv": "34:30",
+     "tv_ms": 2070000
+    }
+   },
+   {
+    "step": [
+     "set",
+     150000
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 0,
+     "note": "",
+     "pause_at": "3:20",
+     "pause_at_ms": 200000,
+     "rate": 1.0,
+     "running": false,
+     "say": "Paused at 2:30. Press Playing as you press play on the TV. Next pause at 3:20.",
+     "state": "paused",
+     "tv": "2:30",
+     "tv_ms": 150000
+    }
+   },
+   {
+    "step": [
+     "playing"
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 0,
+     "note": "",
+     "pause_at": "3:20",
+     "pause_at_ms": 200000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 3:20, in 0:50.",
+     "state": "waiting",
+     "tv": "2:30",
+     "tv_ms": 150000,
+     "wait_s": 50
+    }
+   },
+   {
+    "step": [
+     "wait",
+     400
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 2,
+     "note": "",
+     "pause_at": "11:40",
+     "pause_at_ms": 700000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 11:40, in 2:30.",
+     "state": "waiting",
+     "tv": "9:10",
+     "tv_ms": 550000,
+     "wait_s": 150
+    }
+   },
+   {
+    "step": [
+     "set",
+     550800
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 2,
+     "note": "",
+     "pause_at": "11:40",
+     "pause_at_ms": 700000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 11:40, in 2:29.",
+     "state": "waiting",
+     "tv": "9:10",
+     "tv_ms": 550800,
+     "wait_s": 149
+    }
+   },
+   {
+    "step": [
+     "wait",
+     100
+    ],
+    "view": {
+     "known": true,
+     "left": 3,
+     "missed": 2,
+     "note": "",
+     "pause_at": "11:40",
+     "pause_at_ms": 700000,
+     "rate": 1.0,
+     "running": true,
+     "say": "Next pause at 11:40, in 0:49.",
+     "state": "waiting",
+     "tv": "10:50",
+     "tv_ms": 650800,
+     "wait_s": 49
     }
    }
   ],
@@ -10378,6 +10653,30 @@
   {
    "ms": 3599999,
    "text": "59:59.999"
+  },
+  {
+   "error": "'inf' is not a time. Type the time your TV shows, like 12:30 or 1:02:03.",
+   "text": "inf"
+  },
+  {
+   "error": "'nan' is not a time. Type the time your TV shows, like 12:30 or 1:02:03.",
+   "text": "nan"
+  },
+  {
+   "error": "'1e2' is not a time. Type the time your TV shows, like 12:30 or 1:02:03.",
+   "text": "1e2"
+  },
+  {
+   "error": "'12:3e1' is not a time. Type the time your TV shows, like 12:30 or 1:02:03.",
+   "text": "12:3e1"
+  },
+  {
+   "ms": 750000,
+   "text": " 12 : 30 "
+  },
+  {
+   "ms": 500,
+   "text": ".5"
   }
  ]
 }

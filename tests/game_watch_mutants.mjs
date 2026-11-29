@@ -18,11 +18,14 @@ const PORT = [
   ['rounds closer than the spacing', ' || picked.some(p => Math.abs(b.ansStart - p.answer_at_ms) < SPACING_MS)', ''],
   ['rounds not in time order', 'return picked.sort((a, b) => a.pause_at_ms - b.pause_at_ms);', 'return picked;'],
   ['a two-speaker subtitle\'s untimed inner break is used as a stop', '      if (!(a.timed_end && b.timed_start)) continue;\n', ''],
-  ['any speed is believed (no limits)', 'if (MIN_RATE <= rate && rate <= MAX_RATE)', 'if (true)'],
+  ['inf and 1e2 read as times', "    if (!parts.every((p, i) => i === parts.length - 1 ?", "    if (false && !parts.every((p, i) => i === parts.length - 1 ?"],
   ['the host view carries the answer\'s time', 'Object.assign(out, { pause_at: showTime(p), pause_at_ms: p });', 'Object.assign(out, { pause_at: showTime(p), pause_at_ms: p, answer_at_ms: nxt[1] });'],
   ['the tie order is not the engine\'s', 'h = Math.imul(h ^ b, 0x01000193) >>> 0', 'h = Math.imul(h ^ b, 0x01000194) >>> 0'],
   ['speaker labels are kept as words', "      s = s.replace(/^[A-Z][A-Z0-9 .'\\-]{0,24}:\\s*/, '');\n", ''],
-  ['the time paused counts as playing', 'if (!this.running) { this._wall = this.now(); this.running = true;', 'if (!this.running) { this.running = true;'],
+  ['the time paused counts as playing', 'if (!this.running) { this._wall = this.now(); this.running = true; }', 'if (!this.running) { this.running = true; }'],
+  ['a time typed while playing is ignored (GEO 11-29)', '      this._tv = tvMs; this._wall = this.now(); this.known = true;', '      if (!this.running) { this._tv = tvMs; this._wall = this.now(); } this.known = true;'],
+  ['a speed is guessed (the old correction, GEO 11-29)', 'return Math.trunc(this._tv + (this.now() - this._wall) * 1000); }', 'return Math.trunc(this._tv + (this.now() - this._wall) * 1000 * (this.note ? 1.01 : 1)); }'],
+  ['a re-sync says nothing about how far off the clock was', 'if (Math.abs(off) >= RESYNC_NOTE_MS) this.note', 'if (false) this.note'],
 ];
 const HOST = [
   ['the watch-along goes to the room as its own mode (the room drops it)', "const wireMode = () => (s.mode === 'watch' ? 'line' : s.mode);", 'const wireMode = () => (s.mode);'],

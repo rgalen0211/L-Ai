@@ -124,7 +124,7 @@
     s.mode = 'line';
     let rounds = Rounds.rounds;
     const NOTE_SAMPLE = 'Five sample rounds made from a made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
-    const NOTE_WATCH = 'Watch-along: your episode plays on your TV, and its subtitle file stays on this device. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
+    const NOTE_WATCH = 'Watch-along: your episode plays on your TV, and its subtitle file is read on this device, never uploaded. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
     const topNote = h('p', { class: 'form-note', role: 'note', id: 'gh-note' }, NOTE_SAMPLE);
     const wireMode = () => (s.mode === 'watch' ? 'line' : s.mode);          // a watch-along round IS a Guess the next line round: the phones and the room know only line and gap
     const setMode = m => { if (s.phase !== 'lobby' || !MODE_ROUNDS[m]) return; s.mode = m; rounds = MODE_ROUNDS[m].rounds; watchTicking(m === 'watch'); topNote.textContent = m === 'watch' ? NOTE_WATCH : NOTE_SAMPLE; draw(); const r = stage.querySelector && stage.querySelector(`#gh-mode-${m}`); if (r) r.focus(); broadcast(); };        // focus back on the chosen radio (verify M1)
@@ -417,7 +417,7 @@
             h('button', { class: 'button secondary', type: 'button', id: 'gw-play', onclick: act(() => watchDo('playing')) }, 'Playing'), ' ',
             h('button', { class: 'button secondary', type: 'button', id: 'gw-pause', onclick: act(() => watchDo('paused')) }, 'Paused')),
           h('p', { class: 'meta', id: 'gw-note', role: 'status' }, ''),
-          h('p', { class: 'meta', id: 'gw-privacy' }, 'The subtitle file stays on this device: it is read here and never uploaded or saved. Only the lines of each round go to the phones, as in every game.'));
+          h('p', { class: 'meta', id: 'gw-privacy' }, "The subtitle file is read on this device and never uploaded or saved. Each round's heard line and its answer go to the phones in this room over the room's live channel, for this game only, as in every game; Ryagram does not store them."));
       }
       const f = w.box.querySelector ? w.box.querySelector('#gw-file') : null;
       if (f) { if (s.phase === 'lobby') f.removeAttribute('disabled'); else f.setAttribute('disabled', ''); }

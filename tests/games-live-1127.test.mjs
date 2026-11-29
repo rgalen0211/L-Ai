@@ -778,7 +778,8 @@ test('WATCH-ALONG (S1 P0 on the web): offered with game-watch.js; Set before Dea
     b.host.mode('watch');
     assert.equal(b.host.state().mode, 'watch');
     assert.ok(b.root.querySelector('#gw-box') && b.root.querySelector('#gw-file'), 'the watch box with its file picker is on the lobby');
-    assert.match(t('#gw-privacy'), /stays on this device: it is read here and never uploaded or saved/);
+    assert.match(t('#gw-privacy'), /is read on this device and never uploaded or saved\. Each round's heard line and its answer go to the phones in this room/);
+    assert.ok(!/nothing leaves|no text is sent|stays on this device/.test(t('#gw-privacy')), 'RENDERER 11-29: the words never claim no text leaves the device (each round\'s line goes to the phones)');
     const [ana, ben] = await b.seat(['Ana', 'Ben']);
     assert.equal(b.root.querySelector('#gh-start').attrs.disabled != null, true, 'no Deal before a subtitle file is picked');
     assert.equal(b.host.watchFile('1\n00:00:01,000 --> 00:00:02,000\nOne line.\n', 'tiny.srt'), false);

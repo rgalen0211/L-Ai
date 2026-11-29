@@ -8,7 +8,7 @@
 (function () {
   const STOP_MARGIN_MS = 250, MAX_BREAK_MS = 2500, JOIN_MS = 1200, MIN_HEARD_WORDS = 3, MIN_ANSWER_WORDS = 2, MAX_ANSWER_WORDS = 8, MIN_CUES = 6;
   const PAUSE_WINDOW_MS = 1200, EDGE_MS = 120000, SPACING_MS = 150000, PAUSE_LEAD_MS = 150, WARN_MS = 5000;
-  const MIN_RATE = 0.97, MAX_RATE = 1.03, RATE_MIN_SPAN_MS = 300000;
+  const RESYNC_NOTE_MS = 1000;          // a Set while playing that moves the clock this much or more says how far off it was
   // guess_line.py's own numbers
   const STOP_TAIL_MS = 120, LEAD_IN_MS = 800, MIN_HEARD = 3, STOCK_COUNT = 10, MIN_RARITY = 0.4;
   const NOTE = '\u266a';
@@ -188,7 +188,7 @@
     const bad = () => new WatchError(`'${s.slice(0, 20)}' is not a time. Type the time your TV shows, like 12:30 or 1:02:03.`);
     const parts = s.split(':');
     if (!s || parts.length > 3 || parts.some(p => p.trim() === '')) throw bad();
-    if (!parts.every((p, i) => i === parts.length - 1 ? /^\s*\d+(\.\d*)?\s*$|^\s*\.\d+\s*$/.test(p) : /^\s*\d+\s*$/.test(p))) throw bad();
+    if (!parts.every((p, i) => i === parts.length - 1 ? /^\s*(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*$/.test(p) : /^\s*[0-9]+\s*$/.test(p))) throw bad();          // digits only, as the engine
     const sec = Number(parts[parts.length - 1]), mins = parts.length >= 2 ? Number(parts[parts.length - 2]) : 0, hours = parts.length === 3 ? Number(parts[0]) : 0;
     if ((parts.length >= 2 && sec >= 60) || (parts.length === 3 && mins >= 60)) throw bad();
     return Math.round(((hours * 60 + mins) * 60 + sec) * 1000);
@@ -198,32 +198,24 @@
     const two = n => String(n).padStart(2, '0');
     return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
   }
-  class WatchClock {
-    constructor(now) { this.now = now || (() => performance.now() / 1000); this.known = false; this.running = false; this.rate = 1.0; this._tv = 0; this._wall = 0; this._first = null; this._played = 0; this.note = ''; }
-    _playedS() { return this._played + (this.running ? this.now() - this._wall : 0); }
-    tvMs() { if (!this.known) return 0; if (!this.running) return Math.trunc(this._tv); return Math.trunc(this._tv + (this.now() - this._wall) * 1000 * this.rate); }
+  class WatchClock {          // no speed is ever guessed (GEO 11-29): a Set while playing re-syncs to the TV and says how far off it was
+    constructor(now) { this.now = now || (() => performance.now() / 1000); this.known = false; this.running = false; this.rate = 1.0; this._tv = 0; this._wall = 0; this.note = ''; }
+    tvMs() { if (!this.known) return 0; if (!this.running) return Math.trunc(this._tv); return Math.trunc(this._tv + (this.now() - this._wall) * 1000); }
     setTime(tvMs) {
       tvMs = Math.trunc(tvMs);
       if (tvMs < 0) throw new WatchError('A time on the TV is never below 0:00.');
       this.note = '';
-      if (this.running && this._first && Math.abs(tvMs - this._first[0]) >= RATE_MIN_SPAN_MS) {
-        const wallSpan = (this._playedS() - this._first[1]) * 1000;
-        if (wallSpan > 0) {
-          const rate = (tvMs - this._first[0]) / wallSpan;
-          if (MIN_RATE <= rate && rate <= MAX_RATE) { this.rate = rate; this.note = `Speed corrected: the TV runs ${(Math.abs(rate - 1) * 100).toFixed(1)}% ${rate > 1 ? 'fast' : 'slow'} against this device.`; }
-          else this.note = 'That time does not fit the clock (an ad, or a jump?). The clock now follows it; the speed is unchanged.';
-        }
+      if (this.running) {
+        const off = tvMs - this.tvMs();
+        if (Math.abs(off) >= RESYNC_NOTE_MS) this.note = `The clock was ${(Math.abs(off) / 1000).toFixed(1)} s ${off > 0 ? 'behind' : 'ahead of'} the TV. It now follows the TV.`;
       }
-      if (this.running) this._played = this._playedS();
       this._tv = tvMs; this._wall = this.now(); this.known = true;
-      if (!this.running) this._first = null;
-      else if (!this._first) this._first = [tvMs, this._played];
     }
     playing() {
       if (!this.known) throw new WatchError('Type the time your TV shows first (pause the TV, read the time, type it).');
-      if (!this.running) { this._wall = this.now(); this.running = true; if (!this._first) this._first = [Math.trunc(this._tv), this._played]; }
+      if (!this.running) { this._wall = this.now(); this.running = true; }
     }
-    paused() { if (this.running) { this._played = this._playedS(); this._tv = this.tvMs(); this.running = false; } }
+    paused() { if (this.running) { this._tv = this.tvMs(); this.running = false; } }
   }
   function view(clock, upcoming) {
     const tv = clock.tvMs();

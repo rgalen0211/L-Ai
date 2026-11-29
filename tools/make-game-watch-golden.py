@@ -86,7 +86,7 @@ def clean_cases():
 
 def time_cases():
     out = []
-    for s in ['12:30', '1:02:03', '754', ' 12:30.5 ', '0:05', '', '12:', 'ab', '12:75', '1:61:00', '-3', '1:2:3:4', '00:00', '59:59.999']:
+    for s in ['12:30', '1:02:03', '754', ' 12:30.5 ', '0:05', '', '12:', 'ab', '12:75', '1:61:00', '-3', '1:2:3:4', '00:00', '59:59.999', 'inf', 'nan', '1e2', '12:3e1', ' 12 : 30 ', '.5']:
         try:
             out.append({'text': s, 'ms': WA.parse_time(s)})
         except WA.WatchError as e:
@@ -108,7 +108,9 @@ def clock_steps():
     f = Fake()
     c = WA.WatchClock(now=f)
     script = [('view',), ('set', 150000), ('wait', 30), ('playing',), ('wait', 46), ('wait', 4.1), ('wait', 2), ('paused',), ('wait', 100), ('playing',),
-              ('wait', 396), ('set', 760000), ('wait', 50), ('set', 999000), ('wait', 1), ('paused',), ('set', 0), ('playing',), ('wait', 300), ('set', 400000)]
+              ('wait', 396), ('set', 760000), ('wait', 50), ('set', 999000), ('wait', 1), ('paused',), ('set', 0), ('playing',), ('wait', 300), ('set', 400000),
+              ('paused',), ('set', 150000), ('playing',), ('wait', 360), ('set', 520000), ('wait', 360), ('set', 870000), ('wait', 1200),          # GEO 11-29: a 10 s jump, then the true time
+              ('paused',), ('set', 150000), ('playing',), ('wait', 400), ('set', 550800), ('wait', 100)]          # a real 0.2% speed difference is still corrected
     out = []
     for step in script:
         if step[0] == 'set':
