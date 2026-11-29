@@ -1,5 +1,5 @@
 """Real-Chrome check of the Ryagram home panel page (CONNECT, 2026-11-13): the page the chat shows for open_ryagram_home, run inside a sandboxed iframe with a stand-in host that answers like an MCP Apps host.
-Needs Chrome and playwright, TEMP on D:. Offline: the stand-in host is in this file; nothing is fetched.   python tools/check-home-panel.py
+Needs playwright and its own chromium (playwright install chromium), TEMP on D:. Offline: the stand-in host is in this file; nothing is fetched.   python tools/check-home-panel.py
 What it proves: the departments are drawn from the tool's result as text (a hostile label stays text, a hostile page address gets no button), what works has its buttons and what is coming soon has none, a starting line goes
 to the host as a user message and a host that refuses it gets the line to say, the site page is opened only as the app address plus a plain fragment, nothing leaves the page, and a phone width does not scroll sideways.
 """
@@ -77,7 +77,7 @@ def open_page(b, width, structured, caps=None, reply=None):
     return cc, pg, pg.frames[1], reqs, errs
 
 with sync_playwright() as pw:
-    b = pw.chromium.launch(channel='chrome')
+    b = pw.chromium.launch()                  # playwright's own headless browser: the installed Chrome dies on this page's sandboxed iframe (srcdoc) on some PCs (site_instance_impl.cc has_site_), which says nothing about the page
     print('the Ryagram home panel: departments drawn from the tool result, buttons for what works, nothing to press for what is coming soon')
     cc, pg, fr, reqs, errs = open_page(b, 640, VIEW)
     heads = fr.eval_on_selector_all('h2', 'els => els.map(e => e.textContent)')
