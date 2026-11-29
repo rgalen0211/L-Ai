@@ -64,8 +64,16 @@ declare r ryagram_private.calibrate_rules; it ryagram_private.calibrate_items; w
 begin
   select * into r from ryagram_private.calibrate_rules where id;
   select * into it from ryagram_private.calibrate_items where id = p_item for update;
-  if it.id is null or it.consensus_state <> 'open' or it.is_gold then
+  if it.id is null or it.is_gold then
+    return null;
+  end if;
+  if it.consensus_state = 'agreed' then                                                       -- a stake made after the item was agreed is judged at once
+    update ryagram_private.calibrate_stakes set state = case when answer = it.consensus_answer then 'agreed' else 'disagreed' end where item_id = p_item and state = 'pending';
     return it.consensus_answer;
+  end if;
+  if it.consensus_state = 'retired' then                                                      -- and one on a retired item pays nobody
+    update ryagram_private.calibrate_stakes set state = 'retired' where item_id = p_item and state = 'pending';
+    return null;
   end if;
   select g.answer into win from (
     select st.answer, count(distinct st.owner_id) as people, count(distinct md5(lower(coalesce(u.email, st.owner_id::text)))) as addresses
@@ -82,6 +90,7 @@ begin
   end if;
   update ryagram_private.calibrate_items set consensus_state = 'agreed', consensus_answer = win, consensus_at = now() where id = p_item;
   update ryagram_private.calibrate_stakes set state = case when answer = win then 'agreed' else 'disagreed' end where item_id = p_item and state = 'pending';
+  perform ryagram_private.calibrate_settle(x.round_id) from (select distinct st.round_id from ryagram_private.calibrate_stakes st where st.item_id = p_item) x;   -- every round it decides
   return win;
 end $$;
 
