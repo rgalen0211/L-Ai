@@ -81,6 +81,8 @@ class CalibrateEarn(unittest.TestCase):
 
     def setUp(self):
         credits.Ledger.setUp(self)
+        if self.d().execute("select to_regclass('ryagram_private.free_render_ceiling') is not null").fetchone()[0]:   # 20261129000300: lift the one ceiling; its own suite tests it
+            self.d().execute("update ryagram_private.free_render_ceiling set lifetime_credits = 1000, week_credits = 100, day_credits = 50, everyone_week_credits = 500")
 
     # ------------------------------------------------------------------------------------------ helpers
     def d(self):

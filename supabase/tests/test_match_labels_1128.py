@@ -36,6 +36,11 @@ GOOD = dict(confirmed=12, rejected=4, total=18, repeat_total=2, repeat_agree=2, 
 
 
 class MatchLabels(comp.Compilations):
+    def setUp(self):
+        super().setUp()
+        if self.d().execute("select to_regclass('ryagram_private.free_render_ceiling') is not null").fetchone()[0]:   # 20261129000300: lift the one ceiling; its own suite tests it
+            self.d().execute("update ryagram_private.free_render_ceiling set lifetime_credits = 1000, week_credits = 100, day_credits = 50, everyone_week_credits = 500")
+
     def ex(self, sql, *args):
         self.d().execute(sql, args)
 
