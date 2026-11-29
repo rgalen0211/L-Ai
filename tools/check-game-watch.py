@@ -12,8 +12,9 @@ GOLD = json.loads((ROOT / 'tests/fixtures/game-watch-golden.json').read_text(enc
 EP = GOLD['cases'][0]['text']
 SHOTS = Path(sys.argv[sys.argv.index('--shots') + 1]) if '--shots' in sys.argv else None
 SCRIPTS = ['game-score.js', 'game-rounds.js', 'game-gap-rounds.js', 'game-watch.js', 'game-names.js', 'game-room.js', 'app-games.js']
+SHEETS = ''.join(re.findall(r'<link rel="stylesheet" href="/assets/[^"]+">', (ROOT / 'app/index.html').read_text(encoding='utf-8')))          # the page's own sheets (WEB 11-29)
 HARNESS = ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>watch check</title>'
-           '<link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/app-games.css"><body><main id="slot"></main>'
+           + SHEETS + '<body><main><div class="games-host" id="slot"></div></main>'
            + ''.join(f'<script src="/assets/{s}"></script>' for s in SCRIPTS) +
            '<script>function h(tag, attrs, ...kids){const el=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(v==null||v===false)continue;'
            'if(k.startsWith("on"))el.addEventListener(k.slice(2),v);else if(k==="class")el.className=v;else el.setAttribute(k,v===true?"":v);}'
@@ -93,6 +94,8 @@ try:
             if SHOTS:
                 SHOTS.mkdir(parents=True, exist_ok=True)
                 p.screenshot(path=str(SHOTS / f'watch-along-host-{width}.png'), full_page=True)
+            box = p.evaluate("(() => { const b = document.querySelector('#gw-box'); const cs = b && getComputedStyle(b); return cs ? [cs.borderTopStyle, getComputedStyle(document.querySelector('#gw-say')).fontSize] : null; })()")
+            check(bool(box) and box[0] != 'none', f'{width}px: the house styles reach the watch box (games-host and the page sheets are loaded): {box}')
             check(errors == [], f'{width}px: no console errors {errors[:2]}')
             check(outside == [], f'{width}px: no outside request {outside[:2]}')
             check(carried == [], f'{width}px: MUST-FAIL: no request carries the subtitle file\'s text')
