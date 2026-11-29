@@ -28,17 +28,21 @@ test('the person\'s OWN editor works for any signed-in account: its five functio
   assert.ok(!/connect_person_ok|connect_access/.test(s), 'and nothing about the invite list');
 });
 
-test('"invited" is ONE rule: enabled in the connect_access list, not an admin, not a worker; the departments helper and the consent page both use it, and the consent page says "invite-only for now" in words', () => {
+test('"invited" is ONE rule for the AI: enabled in the connect_access list, not an admin, not a worker; the consent page says "invite-only for now" in words; since 20261129000400 (Q690 option (b)) the departments helper is its OWN rule and never reads the invite list', () => {
   const ok = fn('ryagram_private', 'connect_person_ok').body;
   assert.ok(/connect_access a where a\.user_id = p_owner and a\.enabled/.test(ok), 'enabled in the list');
   assert.ok(/app_admins/.test(ok) && /public\.workers/.test(ok), 'an admin and a worker are never "invited"');
-  assert.ok(fn('ryagram_private', 'department_person_ok').body.includes('ryagram_private.connect_person_ok(p_owner)'), 'the departments helper IS the connect rule');
+  const dep = fn('ryagram_private', 'department_person_ok');
+  assert.equal(dep.file, '20261129000400_departments_for_everyone.sql', 'the departments helper is last defined by option (b)');
+  assert.ok(!/connect_person_ok|connect_access/.test(dep.body.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n')), 'the top bar never reads the AI invite list');
+  assert.ok(/account_active\(p_owner\)/.test(dep.body) && /public\.workers/.test(dep.body) && /public\.app_admins/.test(dep.body), 'an ACTIVE account, not a worker, not an admin');
+  assert.equal(fn('ryagram_private', 'connect_person_ok').file, '20261121000700_connect_ai_open_to_all.sql', 'and the AI rule itself is untouched by option (b)');
   const consent = ALL.find(({ f }) => f === '20261018000100_connect_ai.sql').t;
   assert.ok(consent.includes("not enabled for AI assistants yet (invite-only for now)."), 'a person who is not invited is told so on the consent page');
   assert.ok(consent.includes('Administrator accounts cannot be connected to an AI assistant.'), 'and an administrator is told that');
 });
 
-test('"Tell me when it\'s ready": for an account that is not invited the server answers [] for its departments and REFUSES to register interest with PT403 and the words "This is for invited accounts for now." (so a site button that offers it to such an account can never work)', () => {
+test('"Tell me when it\'s ready": for an account department_person_ok refuses (since 20261129000400: a worker, an administrator or a WAITING account; no longer a stranger) the server answers [] for its departments and REFUSES to register interest with PT403 and the words "This is for invited accounts for now." (words FOR RYAN\'S YES under option (b), CC1 18:34)', () => {
   const d = fn('ryagram_private', 'departments_for').body;
   assert.ok(/where ryagram_private\.department_person_ok\(p_owner\)/.test(d), 'no rows for an account that is not invited');
   const r = fn('public', 'register_department_interest').body;
