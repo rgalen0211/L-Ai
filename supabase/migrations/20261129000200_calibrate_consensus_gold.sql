@@ -1,15 +1,18 @@
 -- CALIBRATE: CONSENSUS OF 3 ACCOUNTS (T10) AND THE KNOWN-ANSWER BANK WITH ROTATION (T9) (BUILDER 2026-11-29, NOT APPLIED). On top of 20261127001100_calibrate_earn.sql.
 -- Designed in proposals/BUILDER-CALIBRATE-EARN-RULES-1127.md revision 3 ("designed, to build before the switch opens to anyone", RENDERER 13:14 hold). Every number is FOR RYAN'S YES.
 -- CONSENSUS (consensus_required, default ON): a plain answer earns nothing on its own. A round that passes the known-answer and pace bars STAKES each plain answer and closes as 'pending'.
---   An item is AGREED when consensus_accounts (3) eligible accounts give the same answer within consensus_days (14) of its first stake. Eligible: the account was at least
---   min_account_days old when it answered, is not paused, and the accounts' email addresses differ (compared as a hash, never stored). Agreed stakes count as right; a stake that
---   disagrees with the agreed answer counts as a known-answer MISS for that person (calibrate_gold_ok). An item nobody agrees on within 14 days is RETIRED and pays nobody.
+--   An item is decided only when its window, consensus_days (14) from its first stake, has CLOSED (RENDERER 15:40 b: the majority, not the first three): the winning answer needs
+--   at least consensus_accounts (3) eligible people AND at least consensus_margin (2) times the next answer's people. Eligible: the account was at least min_account_days old when it
+--   answered, is not paused, and the PEOPLE differ by a normalised address (RENDERER 15:40 a: lower case, the +tag dropped, Gmail dots dropped, googlemail = gmail; compared as a hash,
+--   never stored). Agreed stakes count as right. A stake that disagrees is NOT a known-answer miss (plain items have no real gold behind them), so a clique cannot mark honest people.
+--   An item with no clear majority when its window closes is RETIRED and pays nobody.
 --   A round SETTLES when every stake is decided (or 14 days pass): pay = round pay x (known-answer items right + agreed items) / items, never above the reservation; ONE award per round
 --   (held hold_hours as before); the unused reservation goes back to the week's budget then. This is simpler than revision 3's "gold share at close, the rest later": one award, later.
 -- KNOWN-ANSWER BANK (T9): an item in service at most gold_service_days (30); retired when gold_retire_pct (98) percent of at least gold_retire_min_answers (50) answers are right (too
 --   easy, or its answer is out); pulled for REVIEW when review_new_accounts (10) accounts younger than 14 days answer it right in one day. A person sees at most gold_per_person_30d (20)
 --   known-answer items in 30 days, from their own random draw; no round opens while fewer than min_gold_bank (100) are in service; then round_get says, in words,
 --   "No new tasks for you right now; check back in a few days." (RENDERER's LOW: never a bare 'none').
+-- Consequence, said plainly: a round with plain answers settles about 14 days after it closes (the hold then follows), never sooner.
 -- NOT BUILT, said plainly: a shared FIRST PAYMENT between accounts (no payment fingerprint is stored to compare); disposable-domain checks (T2); "reads stay reads" (round_get still
 --   releases due awards and closes timed-out rounds); per-answer too_fast refusals.
 -- Ryan's tick: ryagram_private.calibrate_consensus_tick() (retires items past 14 days, settles rounds, rotates the bank, then runs calibrate_release_due). No grant to any API role.
@@ -21,6 +24,7 @@ alter table ryagram_private.calibrate_rules
   add column consensus_required boolean not null default true,
   add column consensus_accounts int not null default 3 check (consensus_accounts between 2 and 20),
   add column consensus_days int not null default 14 check (consensus_days between 1 and 90),
+  add column consensus_margin int not null default 2 check (consensus_margin between 1 and 10),
   add column gold_per_person_30d int not null default 20 check (gold_per_person_30d between 1 and 500),
   add column min_gold_bank int not null default 100 check (min_gold_bank between 0 and 100000),
   add column gold_service_days int not null default 30 check (gold_service_days between 1 and 365),
@@ -57,6 +61,22 @@ create index calibrate_stakes_item_idx on ryagram_private.calibrate_stakes (item
 revoke all on ryagram_private.calibrate_stakes from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------------- consensus
+-- One person, one key (RENDERER 15:40 a): lower case, the +tag dropped, and for Gmail the dots dropped and googlemail.com made gmail.com. Only its hash is ever compared.
+create function ryagram_private.calibrate_person_key(p_email text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare e text := lower(btrim(coalesce(p_email, ''))); loc text; dom text;
+begin
+  if position('@' in e) = 0 then
+    return md5(e);
+  end if;
+  loc := split_part(e, '@', 1); dom := split_part(e, '@', 2);
+  loc := split_part(loc, '+', 1);
+  if dom in ('gmail.com', 'googlemail.com') then
+    dom := 'gmail.com'; loc := replace(loc, '.', '');
+  end if;
+  return md5(loc || '@' || dom);
+end $$;
+
 -- Decides ONE item if consensus_accounts eligible accounts agree on an answer inside consensus_days of its first stake. Returns the agreed answer or null.
 create function ryagram_private.calibrate_consensus_check(p_item uuid) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -75,15 +95,19 @@ begin
     update ryagram_private.calibrate_stakes set state = 'retired' where item_id = p_item and state = 'pending';
     return null;
   end if;
+  if now() < it.first_staked_at + make_interval(days => r.consensus_days) then
+    return null;                                                                              -- RENDERER 15:40 b: decided only when the window has closed
+  end if;
   select g.answer into win from (
-    select st.answer, count(distinct st.owner_id) as people, count(distinct md5(lower(coalesce(u.email, st.owner_id::text)))) as addresses
+    select h.answer, h.people, h.addresses, coalesce(lead(h.people) over (order by h.people desc, h.answer), 0) as next_people from (
+    select st.answer, count(distinct st.owner_id) as people, count(distinct ryagram_private.calibrate_person_key(coalesce(u.email, st.owner_id::text))) as addresses
       from ryagram_private.calibrate_stakes st join auth.users u on u.id = st.owner_id
      where st.item_id = p_item and st.state = 'pending'
        and st.created_at <= it.first_staked_at + make_interval(days => r.consensus_days)
        and u.created_at <= st.created_at - make_interval(days => r.min_account_days)        -- old enough WHEN it answered
        and not ryagram_private.calibrate_paused(st.owner_id)
-     group by st.answer) g
-   where g.people >= r.consensus_accounts and g.addresses >= r.consensus_accounts
+     group by st.answer) h) g
+   where g.people >= r.consensus_accounts and g.addresses >= r.consensus_accounts and g.people >= r.consensus_margin * g.next_people
    order by g.people desc, g.answer limit 1;
   if win is null then
     return null;
@@ -131,8 +155,10 @@ language plpgsql security definer set search_path = '' as $$
 declare r ryagram_private.calibrate_rules; n_ret int; n_set int := 0; n_age int; n_easy int; n_rev int; o uuid; given int;
 begin
   select * into r from ryagram_private.calibrate_rules where id;
+  perform ryagram_private.calibrate_consensus_check(i.id) from ryagram_private.calibrate_items i     -- the windows that closed: decide by majority first
+   where not i.is_gold and i.consensus_state = 'open' and i.first_staked_at <= now() - make_interval(days => r.consensus_days);
   with x as (update ryagram_private.calibrate_items set consensus_state = 'retired', consensus_at = now()
-              where not is_gold and consensus_state = 'open' and first_staked_at < now() - make_interval(days => r.consensus_days) returning id)
+              where not is_gold and consensus_state = 'open' and first_staked_at <= now() - make_interval(days => r.consensus_days) returning id)
   select count(*) into n_ret from x;
   update ryagram_private.calibrate_stakes st set state = 'retired'
    where st.state = 'pending' and exists (select 1 from ryagram_private.calibrate_items i where i.id = st.item_id and i.consensus_state = 'retired');
@@ -161,31 +187,6 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------- the three functions this file changes (their 001100 text, patched; the undo puts them back exactly)
-create or replace function ryagram_private.calibrate_gold_ok(p_owner uuid, p_round uuid) returns boolean
-language plpgsql stable security definer set search_path = '' as $$
-declare r ryagram_private.calibrate_rules; n int; ok int;
-begin
-  select * into r from ryagram_private.calibrate_rules where id;
-  -- 20261129000200: the window holds the known-answer items AND the plain items whose answer the consensus settled (agreed = right, disagreed = a miss)
-  select count(*), count(*) filter (where s.right_) into n, ok
-    from (select g.at_, g.pos, g.right_ from (
-            select ro.started_at as at_, x.position as pos, a.answer is not distinct from i.gold_answer as right_
-              from ryagram_private.calibrate_round_items x
-              join ryagram_private.calibrate_items i on i.id = x.item_id
-              join public.calibrate_rounds ro on ro.id = x.round_id
-              left join public.calibrate_answers a on a.round_id = x.round_id and a.item_id = x.item_id
-             where x.owner_id = p_owner and i.is_gold
-               and (ro.finished_at is not null or ro.expires_at <= now() or ro.id = p_round)
-            union all
-            select ro.started_at, x.position, st.state = 'agreed'
-              from ryagram_private.calibrate_stakes st
-              join ryagram_private.calibrate_round_items x on x.round_id = st.round_id and x.item_id = st.item_id
-              join public.calibrate_rounds ro on ro.id = st.round_id
-             where st.owner_id = p_owner and st.state in ('agreed', 'disagreed')) g
-           order by g.at_ desc, g.pos desc limit r.gold_window) s;
-  return n > 0 and ok * 100 >= r.gold_min_pct * n;
-end $$;
-
 create or replace function ryagram_private.calibrate_round_close(p_round uuid, p_expired boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r ryagram_private.calibrate_rules; o public.calibrate_rounds; g_round int; fast int; paid_ok int; pay int := 0; res text;
@@ -330,9 +331,9 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------------- grants
-revoke execute on function ryagram_private.calibrate_consensus_check(uuid), ryagram_private.calibrate_settle(uuid), ryagram_private.calibrate_consensus_tick()
-  from public, anon, authenticated, service_role;
-revoke execute on function ryagram_private.calibrate_gold_ok(uuid, uuid), ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
+revoke execute on function ryagram_private.calibrate_consensus_check(uuid), ryagram_private.calibrate_settle(uuid), ryagram_private.calibrate_consensus_tick(),
+  ryagram_private.calibrate_person_key(text) from public, anon, authenticated, service_role;
+revoke execute on function ryagram_private.calibrate_round_close(uuid, boolean) from public, anon, authenticated, service_role;
 revoke execute on function public.my_calibration_round_get() from public, anon, service_role;
 grant execute on function public.my_calibration_round_get() to authenticated;
 do $$

@@ -24,6 +24,7 @@ import test_calibrate_earn as cal  # noqa: E402
 RYAN, OTHER = core.RYAN, core.OTHER
 THIRD = "55555555-5555-5555-5555-555555555555"
 FOURTH = "66666666-6666-6666-6666-666666666666"
+FIFTH = "77777777-7777-7777-7777-777777777777"
 MIG = core.ROOT / "migrations" / "20261129000200_calibrate_consensus_gold.sql"
 RB = core.ROOT / "rollbacks" / "20261129000200_calibrate_consensus_gold_rollback.sql"
 SRC_0011 = core.ROOT / "migrations" / "20261127001100_calibrate_earn.sql"
@@ -38,7 +39,7 @@ class Consensus(cal.CalibrateEarn):
 
     def setUp(self):
         super().setUp()
-        self.d().execute("insert into auth.users (id, email) values (%s, 'third@x'), (%s, 'fourth@x')", (THIRD, FOURTH))
+        self.d().execute("insert into auth.users (id, email) values (%s, 'third@x'), (%s, 'fourth@x'), (%s, 'fifth@x')", (THIRD, FOURTH, FIFTH))
         self.rules(**CONSENSUS)
 
     def letter(self, task, gold):
@@ -62,6 +63,14 @@ class Consensus(cal.CalibrateEarn):
     def budget(self):
         return self.d().execute("select coalesce(sum(used_tenths), 0) from ryagram_private.calibrate_budget").fetchone()[0]
 
+    def close_window(self, tick=True):
+        """The 14 days since the first stake have passed (the dashboard moves the clock): every stake and its item's first stake go 15 days back; then Ryan's tick."""
+        self.d().execute("update ryagram_private.calibrate_items set first_staked_at = first_staked_at - interval '15 days' where not is_gold and first_staked_at is not null")
+        self.d().execute("update ryagram_private.calibrate_stakes set created_at = created_at - interval '15 days'")
+        self.d().execute("update auth.users set created_at = created_at - interval '15 days'")
+        if tick:
+            return self.d().execute(TICK).fetchone()[0]
+
     def plain_states(self):
         return sorted(r[0] for r in self.d().execute("select consensus_state from ryagram_private.calibrate_items where not is_gold").fetchall())
 
@@ -81,9 +90,12 @@ class Consensus(cal.CalibrateEarn):
         self.assertEqual(self.plain_states(), ["open"] * 4, "two accounts are not enough")
         self.assertEqual(self.round_row(r1)[0], "pending")
         r3 = self.as_player(THIRD)
-        self.assertEqual(self.plain_states(), ["agreed"] * 4)
-        self.assertEqual(self.round_row(r3), ("held", 6, 6), "the third round settles at its own close")
+        self.assertEqual(self.plain_states(), ["open"] * 4, "three agree, but the window is still open: no decision yet (RENDERER 15:40 b)")
+        self.assertEqual(self.round_row(r3)[0], "pending")
         self.d().execute(TICK)
+        self.assertEqual(self.plain_states(), ["open"] * 4, "the tick does not decide an open window either")
+        self.close_window()
+        self.assertEqual(self.plain_states(), ["agreed"] * 4)
         for rid in (r1, r2, r3):
             self.assertEqual(self.round_row(rid), ("held", 6, 6), rid)
             self.assertEqual(self.awards(rid), [(6,)], "ONE award per round: 6 x (2 known + 4 agreed) / 6")
@@ -92,49 +104,60 @@ class Consensus(cal.CalibrateEarn):
     def test_a_stake_after_agreement_is_judged_at_once(self):
         self.items(gold=6, plain=4)
         self.as_player(RYAN), self.as_player(OTHER), self.as_player(THIRD)
+        self.close_window()
+        self.assertEqual(self.plain_states(), ["agreed"] * 4)
         late_no = self.as_player(FOURTH, want="no")
         self.assertEqual(self.d().execute("select array_agg(distinct state) from ryagram_private.calibrate_stakes where round_id = %s::uuid", (late_no,)).fetchone()[0],
                          ["disagreed"], "the item was already agreed: the late answer is judged at its own close, never left waiting")
         self.assertEqual(self.round_row(late_no), ("held", 2, 6), "it pays its 2 known-answer items only")
 
-    def test_two_against_one_before_agreement_the_one_is_a_miss(self):
+    def test_the_majority_decides_when_the_window_closes_and_disagreeing_is_no_miss(self):
         self.items(gold=6, plain=4)
         self.as_player(RYAN)
         no = self.as_player(OTHER, want="no")
         self.as_player(THIRD)
-        self.assertEqual(self.plain_states(), ["open"] * 4, "two yes and one no: not yet")
         self.as_player(FOURTH)
-        self.assertEqual(self.plain_states(), ["agreed"] * 4, "three yes")
+        self.assertEqual(self.plain_states(), ["open"] * 4, "three yes and one no, the window open: not yet")
+        self.close_window()
+        self.assertEqual(self.plain_states(), ["agreed"] * 4, "3 yes against 1 no: 3 >= 3 and 3 >= 2 x 1")
         self.assertEqual(self.d().execute("select array_agg(distinct state) from ryagram_private.calibrate_stakes where round_id = %s::uuid", (no,)).fetchone()[0], ["disagreed"])
         self.assertEqual(self.round_row(no), ("held", 2, 6), "the no-sayer's round pays its 2 known-answer items only: 6 x 2 / 6")
-        self.assertFalse(self.d().execute("select ryagram_private.calibrate_gold_ok(%s, null)", (OTHER,)).fetchone()[0],
-                         "4 disagreements and 2 right in the window: under the 80 percent bar")
-        self.assertTrue(self.d().execute("select ryagram_private.calibrate_gold_ok(%s, null)", (RYAN,)).fetchone()[0])
+        self.assertTrue(self.d().execute("select ryagram_private.calibrate_gold_ok(%s, null)", (OTHER,)).fetchone()[0],
+                        "disagreeing with a consensus is NOT a known-answer miss (RENDERER 15:40 b): no clique can mark an honest person")
+
+    def test_no_clear_majority_when_the_window_closes_retires_the_item(self):
+        self.items(gold=6, plain=4)
+        r = [self.as_player(RYAN), self.as_player(OTHER), self.as_player(THIRD)]
+        r += [self.as_player(FOURTH, want="no"), self.as_player(FIFTH, want="no")]
+        out = self.close_window()
+        self.assertEqual(self.plain_states(), ["retired"] * 4, "3 yes against 2 no: 3 < 2 x 2, so no clear majority")
+        self.assertEqual(out["items_retired"], 4)
+        for rid in r:
+            self.assertEqual(self.round_row(rid), ("held", 2, 6), "every round pays its known-answer share only")
 
     def test_a_young_account_and_a_second_account_with_the_same_address_do_not_count(self):
         self.items(gold=6, plain=4)
-        self.as_player(RYAN)
-        self.as_player(OTHER)
-        self.d().execute("update auth.users set email = 'RYAN@x' where id = %s", (THIRD,))              # the same address as Ryan's, another case
-        self.as_player(THIRD)
-        self.assertEqual(self.plain_states(), ["open"] * 4, "the same address counts once")
-        self.as_player(FOURTH)
-        self.d().execute("update auth.users set created_at = now() - interval '3 days' where id = %s", (FOURTH,))   # younger than 7 days when it answered
-        self.d().execute("update ryagram_private.calibrate_items set consensus_state = 'open', consensus_answer = null, consensus_at = null where not is_gold")
-        self.d().execute("update ryagram_private.calibrate_stakes set state = 'pending'")
+        self.d().execute("update auth.users set email = 'ryan@gmail.com' where id = %s", (RYAN,))
+        self.d().execute("update auth.users set email = 'R.Y.A.N+second@GoogleMail.com' where id = %s", (THIRD,))   # one person: case, dots, a +tag, googlemail (RENDERER 15:40 a)
+        for who in (RYAN, OTHER, THIRD, FOURTH):
+            self.as_player(who)
+        self.close_window(tick=False)
+        self.d().execute("update auth.users set created_at = (select max(created_at) from ryagram_private.calibrate_stakes) - interval '3 days' where id = %s", (FOURTH,))   # 3 days old when it answered
         self.d().execute("select ryagram_private.calibrate_consensus_check(id) from ryagram_private.calibrate_items where not is_gold")
-        self.assertEqual(self.plain_states(), ["open"] * 4, "a 3-day-old account does not count")
-        self.d().execute("update auth.users set created_at = now() - interval '30 days' where id = %s", (FOURTH,))
+        self.assertEqual(self.plain_states(), ["open"] * 4, "Ryan twice (one normalised address) and a 3-day-old account: two people, not three")
+        self.assertEqual(self.d().execute("select ryagram_private.calibrate_person_key('ryan@gmail.com') = ryagram_private.calibrate_person_key('R.Y.A.N+second@GoogleMail.com')").fetchone()[0], True)
+        self.assertEqual(self.d().execute("select ryagram_private.calibrate_person_key('r.yan@example.test') = ryagram_private.calibrate_person_key('ryan@example.test')").fetchone()[0], False,
+                         "dots only fold for Gmail")
+        self.d().execute("update auth.users set created_at = now() - interval '90 days' where id = %s", (FOURTH,))
         self.d().execute("select ryagram_private.calibrate_consensus_check(id) from ryagram_private.calibrate_items where not is_gold")
-        self.assertEqual(self.plain_states(), ["agreed"] * 4, "the control: the same three, old enough, agree")
+        self.assertEqual(self.plain_states(), ["agreed"] * 4, "the control: once the fourth was old enough, three people agree")
 
     def test_no_agreement_in_14_days_retires_the_item_and_pays_the_known_answer_share(self):
         self.items(gold=6, plain=4)
         rid = self.as_player(RYAN)
         self.assertEqual(self.d().execute(TICK).fetchone()[0]["rounds_settled"], 0, "inside the 14 days: still waiting")
         self.replica("update public.calibrate_rounds set finished_at = now() - interval '15 days' where id = %s::uuid", rid)
-        self.d().execute("update ryagram_private.calibrate_items set first_staked_at = now() - interval '15 days' where not is_gold")
-        out = self.d().execute(TICK).fetchone()[0]
+        out = self.close_window()
         self.assertEqual((out["items_retired"], out["rounds_settled"]), (4, 1))
         self.assertEqual(self.plain_states(), ["retired"] * 4)
         self.assertEqual(self.round_row(rid), ("held", 2, 6), "6 x 2 known-answer / 6")
@@ -214,7 +237,7 @@ class Consensus(cal.CalibrateEarn):
         self.d().execute(TICK)
         self.d().execute(RB.read_text(encoding="utf-8"))
         src = SRC_0011.read_text(encoding="utf-8").replace("\r\n", "\n")
-        for sig, name in (("ryagram_private.calibrate_gold_ok(uuid,uuid)", "calibrate_gold_ok"), ("ryagram_private.calibrate_round_close(uuid,boolean)", "calibrate_round_close"),
+        for sig, name in (("ryagram_private.calibrate_gold_ok(uuid,uuid)", "calibrate_gold_ok (never changed now)"), ("ryagram_private.calibrate_round_close(uuid,boolean)", "calibrate_round_close"),
                           ("public.my_calibration_round_get()", "my_calibration_round_get")):
             body = self.fn_def(sig)
             self.assertIn(body.strip("\n"), src, f"{name} is back with 001100's exact text")
@@ -235,7 +258,8 @@ class Consensus(cal.CalibrateEarn):
         self.assertEqual([r[2] for r in rows[1:]], [False] * (len(rows) - 1), rows)
 
     def test_the_new_functions_are_closed_to_every_api_role(self):
-        for f in ("ryagram_private.calibrate_consensus_check(uuid)", "ryagram_private.calibrate_settle(uuid)", "ryagram_private.calibrate_consensus_tick()"):
+        for f in ("ryagram_private.calibrate_consensus_check(uuid)", "ryagram_private.calibrate_settle(uuid)", "ryagram_private.calibrate_consensus_tick()",
+                  "ryagram_private.calibrate_person_key(text)"):
             for role in ("anon", "authenticated", "service_role"):
                 self.assertFalse(self.d().execute("select has_function_privilege(%s, %s, 'execute')", (role, f)).fetchone()[0], (role, f))
         for role in ("anon", "authenticated", "service_role"):
