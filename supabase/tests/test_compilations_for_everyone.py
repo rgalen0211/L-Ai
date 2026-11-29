@@ -532,9 +532,6 @@ class Compilations(unittest.TestCase):
         self.refused(self.put, self.project(RYAN), REQ, RYAN, code="42501")
 
     def test_an_uninvited_account_with_the_switch_is_off(self):
-        rb_b = core.ROOT / "rollbacks" / "20261129000400_departments_for_everyone_rollback.sql"   # pins the top bar BEFORE 20261129000400 (Q690 option (b)): undo it first
-        if rb_b.exists() and "connect_person_ok" not in self.db.as_(None).one("select pg_get_functiondef('ryagram_private.department_person_ok(uuid)'::regprocedure)"):
-            self.db.as_(None).c.execute(rb_b.read_text(encoding="utf-8"))
         self.d().execute("delete from public.connect_access where user_id = %s", (THIRD,))
         self.switch_on(THIRD)
         self.assertFalse(self.admin("select ryagram_private.compilations_on(%s)", THIRD))
