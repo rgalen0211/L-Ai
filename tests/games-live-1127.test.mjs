@@ -794,6 +794,11 @@ test('WATCH-ALONG (S1 P0 on the web): offered with game-watch.js; Set before Dea
     assert.equal(b.host.state().phase, 'lobby', 'MUST-FAIL: no round before the TV\'s time is set');
     assert.match(t('#gw-note'), /Set the TV's time first/);
     assert.equal(b.host.watchSet('soon'), false); assert.match(t('#gw-note'), /is not a time/);
+    assert.equal(b.host.watchSet('0:30'), true); assert.equal(b.host.watchPlaying(), true);
+    b.host.next(); await b.host.settled();
+    assert.equal(b.host.state().phase, 'lobby', 'MUST-FAIL (GEO 11-29): no Deal long before the next pause');
+    assert.match(t('#gw-note'), /^Not yet: the next pause is at /);
+    b.host.watchPaused();
     const p0 = plan[0].pause_at_ms + 100, mmss = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
     assert.equal(b.host.watchSet(mmss(p0)), true);
     assert.equal(b.host.watchView().state, 'paused');

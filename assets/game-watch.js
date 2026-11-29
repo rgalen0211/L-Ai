@@ -8,7 +8,7 @@
 (function () {
   const STOP_MARGIN_MS = 250, MAX_BREAK_MS = 2500, JOIN_MS = 1200, MIN_HEARD_WORDS = 3, MIN_ANSWER_WORDS = 2, MAX_ANSWER_WORDS = 8, MIN_CUES = 6;
   const PAUSE_WINDOW_MS = 1200, EDGE_MS = 120000, SPACING_MS = 150000, PAUSE_LEAD_MS = 150, WARN_MS = 5000;
-  const RESYNC_NOTE_MS = 1000;          // a Set while playing that moves the clock this much or more says how far off it was
+  const RESYNC_NOTE_MS = 1000, DEAL_EARLY_MS = 10000;          // GEO 11-29: Deal is refused more than 10 s before the next pause          // a Set while playing that moves the clock this much or more says how far off it was
   // guess_line.py's own numbers
   const STOP_TAIL_MS = 120, LEAD_IN_MS = 800, MIN_HEARD = 3, STOCK_COUNT = 10, MIN_RARITY = 0.4;
   const NOTE = '\u266a';
@@ -232,12 +232,16 @@
     else Object.assign(out, { state: 'now', say: 'Pause the TV NOW, then press Deal the round.' });
     return out;
   }
+  function tooEarly(tv, pauseAt) {
+    if (tv >= pauseAt - DEAL_EARLY_MS) return null;
+    return `Not yet: the next pause is at ${showTime(pauseAt)}, in ${showTime(pauseAt - tv)}. Deal the round when this screen says Pause the TV NOW.`;
+  }
   function fromFile(text, opts) {
     const cues = cuesFromSubtitles(text, opts && opts.shift_ms);
     if (cues.length < MIN_CUES) throw new WatchError(`This subtitle file has only ${cues.length} spoken line(s). Pick another subtitle file (.srt or .vtt).`);
     return plan(cues, opts);
   }
 
-  window.ryagramGameWatch = Object.freeze({ parseSubtitles, cleanText, cuesFromSubtitles, cueWords, candidates, plan, tie, parseTime, showTime, WatchClock, WatchError, view, fromFile,
+  window.ryagramGameWatch = Object.freeze({ parseSubtitles, cleanText, cuesFromSubtitles, cueWords, candidates, plan, tie, parseTime, showTime, WatchClock, WatchError, view, fromFile, tooEarly,
     PAUSE_WINDOW_MS, EDGE_MS, SPACING_MS });
 })();

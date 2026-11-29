@@ -29,6 +29,7 @@ const PORT = [
 ];
 const HOST = [
   ['the watch-along goes to the room as its own mode (the room drops it)', "const wireMode = () => (s.mode === 'watch' ? 'line' : s.mode);", 'const wireMode = () => (s.mode);'],
+  ['a Deal long before the pause deals early (GEO 11-29)', '      if (early) { watchNote(early); return undefined; }', '      if (false) { watchNote(early); return undefined; }'],
   ['a round is dealt before the TV\'s time is set', '      if (!w.clock.known) {', '      if (false) {'],
   ['rounds the TV already played are still dealt', '      while (i < rounds.length && w.plan[i].answer_at_ms <= tv) i++;\n', ''],
   ['the clock keeps running after Deal', '      w.clock.paused();                          // the host has paused the TV for this round\n', ''],

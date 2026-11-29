@@ -360,6 +360,8 @@
       let i = s.round + 1;
       while (i < rounds.length && w.plan[i].answer_at_ms <= tv) i++;
       if (i >= rounds.length) return finish();
+      const early = Watch.tooEarly(tv, w.plan[i].pause_at_ms);
+      if (early) { watchNote(early); return undefined; }          // GEO 11-29: its heard line has not played on the TV yet
       startRound(i);
       w.clock.paused();                          // the host has paused the TV for this round
       watchUpdate();
