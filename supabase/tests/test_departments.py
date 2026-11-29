@@ -31,6 +31,9 @@ IDS = ["data_films", "compilations", "geo_intelligence", "games", "animation_stu
 class Departments(core.Base):
     def setUp(self):
         super().setUp()
+        rb_b = core.ROOT / "rollbacks" / "20261129000400_departments_for_everyone_rollback.sql"   # pins the top bar BEFORE 20261129000400 (Q690 option (b)): undo it first
+        if rb_b.exists() and "connect_person_ok" not in self.db.as_(None).one("select pg_get_functiondef('ryagram_private.department_person_ok(uuid)'::regprocedure)"):
+            self.db.as_(None).c.execute(rb_b.read_text(encoding="utf-8"))
         c = self.db.as_(None).c
         c.execute("insert into auth.users (id, email) values (%s,'a@x'),(%s,'b@x'),(%s,'t@x'),(%s,'adm@x'),(%s,'n@x')", (ALICE, BOB, TESTER, ADMIN, NOTINVITED))
         c.execute("insert into public.connect_access (user_id) values (%s),(%s),(%s),(%s)", (ALICE, BOB, TESTER, ADMIN))        # invited; NOTINVITED has no row

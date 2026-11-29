@@ -35,6 +35,18 @@ class DepartmentSwitches(unittest.TestCase):
         credits.Ledger.setUp(self)
         self.d().execute("insert into auth.users (id, email) values (%s, 'third@x')", (THIRD,))
         self.d().execute("insert into public.connect_access (user_id, enabled) values (%s, true), (%s, true)", (OTHER, THIRD))
+        rb_b = core.ROOT / "rollbacks" / "20261129000400_departments_for_everyone_rollback.sql"   # this suite pins the top bar BEFORE 20261129000400 (Q690 option (b)): undo it first
+        if rb_b.exists() and "connect_person_ok" not in self.admin("select pg_get_functiondef('ryagram_private.department_person_ok(uuid)'::regprocedure)"):
+            self.d().execute(rb_b.read_text(encoding="utf-8"))
+
+    def undo_later(self):
+        """The files written AFTER 000250 that sit on it go first, newest first: progress (20261128000100), then compilations (20261127000300), whose own rule
+        is "undo me before 000250". This suite was written before 000300 existed (red on the train since 11-27)."""
+        rb = core.ROOT / "rollbacks"
+        if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'percent')"):
+            self.d().execute((rb / "20261128000100_compilation_progress_rollback.sql").read_text(encoding="utf-8"))
+        if self.admin("select to_regprocedure('ryagram_private.compilations_on(uuid)') is not null"):
+            self.d().execute((rb / "20261127000300_compilations_for_everyone_rollback.sql").read_text(encoding="utf-8"))
 
     def d(self):
         return self.db.as_(None).c
@@ -76,6 +88,7 @@ class DepartmentSwitches(unittest.TestCase):
         self.assertEqual(self.admin("select x.status from ryagram_private.departments_for(%s) x where x.id = 'games'", THIRD), "soon")
 
     def test_opening_for_everyone_and_the_undo(self):
+        self.undo_later()                                                             # this test pins 82a's STOP before 000300 is applied
         self.switches(OTHER, "games")
         self.assertEqual(self.step("82b_open_games_for_everyone.sql"), [("opened for everyone: games is working",)])
         self.assertEqual(self.bar(THIRD)["games"], "working")
@@ -98,6 +111,7 @@ class DepartmentSwitches(unittest.TestCase):
 
     def test_the_bar_is_exactly_as_before_for_an_ordinary_account_an_admin_and_a_worker(self):
         self.d().execute("insert into public.app_admins (user_id, note) values (%s, 'test')", (RYAN,))
+        self.undo_later()
         self.d().execute(RB.read_text(encoding="utf-8"))
         before = [self.db.as_(w).one("select my_departments()") for w in (OTHER, RYAN, WORKER)]
         self.d().execute(MIG.read_text(encoding="utf-8"))
@@ -116,6 +130,7 @@ class DepartmentSwitches(unittest.TestCase):
     def test_step_82_pass_after_stop_before_and_the_rollback(self):
         rows = self.step("82_department_switches_check.sql")
         self.assertTrue(rows[0][1].startswith("PASS") and all(r[2] for r in rows), rows)
+        self.undo_later()
         self.d().execute(RB.read_text(encoding="utf-8"))
         rows = self.step("82_department_switches_check.sql")
         self.assertEqual([r[2] for r in rows], [False, False, False, True], rows)
@@ -126,6 +141,7 @@ class DepartmentSwitches(unittest.TestCase):
         self.assertEqual(self.bar(OTHER)["games"], "working", "forward again")
 
     def test_a_hand_changed_departments_for_is_refused_and_nothing_changes(self):
+        self.undo_later()
         self.d().execute(RB.read_text(encoding="utf-8"))
         d0 = self.admin("select pg_get_functiondef('ryagram_private.departments_for(uuid)'::regprocedure)")
         self.d().execute(d0.replace("d.status = 'working' and d.needs_local_compute", "d.needs_local_compute and d.status = 'working'"))
