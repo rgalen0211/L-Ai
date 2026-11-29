@@ -96,8 +96,11 @@
   const nearAway = (x) => (km1(x) === '0.00' ? 'right at this spot (under 10 m)' : `${km1(x)} km away`);      // never 'the nearest 0.00 km away' (GEO 11-27)
   // The Census top-codes median household income at 250001, meaning "$250,000 or more"; its margin is then not a real figure (WORKER 10:17)
   const TOP_INCOME = 250001;
+  // ...and bottom-codes it at 2499, meaning "$2,500 or less"; that margin is not a real figure either (RENDERER 11-27: 2,499 printed bare)
+  const BOTTOM_INCOME = 2499;
   const incomeText = (inc) => (!inc ? 'not published for this block group'
     : inc[0] >= TOP_INCOME ? '$250,000 or more (the survey does not publish higher; no margin of error is given for it)'
+      : inc[0] <= BOTTOM_INCOME ? '$2,500 or less (the survey does not publish lower; no margin of error is given for it)'
       : '$' + fmt(inc[0]) + (inc[1] ? ` (plus or minus $${fmt(inc[1])}, the survey's 90% margin of error)` : ''));
   // the spot sent to the server: 4 decimals (about 11 m), like perfect_city_summary_for; half away from zero, as Postgres round() does
   const r4 = (x) => Math.sign(x) * Math.round(Math.abs(x) * 1e4) / 1e4;
@@ -278,7 +281,7 @@
         place(P.inv(pt), state.compare ? state.target : 'A').then((drawn) => { if (drawn) document.getElementById('pc-results-head')?.focus(); });
       });
       const legendTitle = SHADES[state.shade] + (state.shade === 'density' ? ' (calculated)' : ' (estimated)');
-      const lab = (v) => (state.shade === 'income' ? (v >= TOP_INCOME ? '$250,000' : '$' + fmt(v)) : fmt(v));
+      const lab = (v) => (state.shade === 'income' ? (v >= TOP_INCOME ? '$250,000' : v <= BOTTOM_INCOME ? '$2,500' : '$' + fmt(v)) : fmt(v));
       // no break points (no published figure at all, or too few): one plain swatch line, never "under NaN" (WORKER 10:17)
       const keys = !br.length ? [h('li', {}, h('span', { class: 'pc-swatch', 'data-fill': FILL[0] }), ' ', 'every block group with a published figure (too few figures to band)')]
         : FILL.map((f, i) => h('li', {}, h('span', { class: 'pc-swatch', 'data-fill': f }), ' ',
@@ -591,5 +594,5 @@
       h('p', { class: 'form-note', role: 'note' }, 'Draft wording, not yet approved.')];
   }
 
-  window.ryagramPerfectCityPage = Object.freeze({ view, COUNTIES, KINDS, KIND_LIMITS, KIND_DEFS, KIND_OVERLAP, WORDS, OFFICIAL_PLAIN, notKnownFor, creditLinked: (c) => OSM_CREDIT.test(String(c || '')) });
+  window.ryagramPerfectCityPage = Object.freeze({ view, COUNTIES, KINDS, KIND_LIMITS, KIND_DEFS, KIND_OVERLAP, WORDS, OFFICIAL_PLAIN, notKnownFor, incomeText, creditLinked: (c) => OSM_CREDIT.test(String(c || '')) });
 })();
