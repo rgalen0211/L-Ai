@@ -30,6 +30,7 @@ import test_compilations_for_everyone as comp  # noqa: E402
 OTHER, THIRD = core.OTHER, comp.THIRD
 MIG = core.ROOT / "migrations" / "20261128000400_compilation_match_labels.sql"
 RB = core.ROOT / "rollbacks" / "20261128000400_compilation_match_labels_rollback.sql"
+NOCAP_RB = core.ROOT / "rollbacks" / "20261130000100_training_rewards_no_account_cap_rollback.sql"   # undone in setUp (see there)
 STEP88 = core.ROOT / "live-steps" / "88_match_labels_check.sql"
 setUpModule = comp.setUpModule
 GOOD = dict(confirmed=12, rejected=4, total=18, repeat_total=2, repeat_agree=2, gold=[])     # 18 own clips, 12 confirmed, 2 repeats agreed: earns
@@ -40,6 +41,8 @@ class MatchLabels(comp.Compilations):
         super().setUp()
         if self.d().execute("select to_regclass('ryagram_private.free_render_ceiling') is not null").fetchone()[0]:   # 20261129000300: lift the one ceiling; its own suite tests it
             self.d().execute("update ryagram_private.free_render_ceiling set lifetime_credits = 1000, week_credits = 100, day_credits = 50, everyone_week_credits = 500")
+        if NOCAP_RB.exists() and (core.ROOT / "migrations" / "20261130000100_training_rewards_no_account_cap.sql").exists():   # 20261130000100 lifts every per-account cap: this suite pins
+            self.d().execute(NOCAP_RB.read_text(encoding="utf-8"))                                                                  # the caps, so it runs on the text before it (its own suite: the new rule)
 
     def ex(self, sql, *args):
         self.d().execute(sql, args)
