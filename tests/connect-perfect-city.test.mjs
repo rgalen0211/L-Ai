@@ -278,7 +278,7 @@ test('perfect_city_summary: an answer that breaks a rule is refused whole, and n
     'no credits': (d) => { d.credits = []; },
     'nearest places out of order': (d) => { d.nearest[0].km = 5; },
     'a negative distance': (d) => { d.nearest[0].km = -1; },
-    'more than five nearest places': (d) => { d.nearest = [1, 2, 3, 4, 5, 6].map((k) => ({ name: 'Example ' + k, km: k / 10, basis: 'calculated' })); },
+    'more than five nearest places': (d) => { d.nearest = [1, 2, 3, 4, 5, 6].map((k) => ({ rank: k, km: k / 10, basis: 'calculated' })); },   // nameless: the five-place rule alone
     'a ring of the wrong size': (d) => { d.rings[1].km = 3; },
     'only two rings': (d) => { d.rings.pop(); },
     'a fractional place count': (d) => { d.rings[0].places.count = 2.5; },
