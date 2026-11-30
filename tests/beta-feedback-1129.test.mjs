@@ -172,7 +172,8 @@ test('COMPILATIONS: each Requests-tab build gets its own control (subject: its o
 
 test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the old rows next to the new ones; the new files are loaded before the page that uses them; the CSP stays self only', () => {
   const idx = read('app/index.html');
-  for (const f of ['app-compilations.js', 'app-library.js', 'app-data.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261129a`));
+  assert.match(idx, /\/assets\/app-data\.js\?v=20261129a/);
+  for (const f of ['app-compilations.js', 'app-library.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261130d1`));      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
   assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261129b/);
   assert.match(idx, /\/assets\/beta-feedback\.css\?v=20261129a/);
   assert.ok(idx.indexOf('beta-feedback.js') < idx.indexOf('app-compilations.js'));

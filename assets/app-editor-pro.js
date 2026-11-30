@@ -171,14 +171,22 @@
       const ok = await c.applyMany([trim, add], true);
       say(ok ? `Split at ${mmss(at)}. Undo takes it back in one step.` : '');
     }
+    let backBusy = false;
     async function undoBack(i) {
-      for (let guard = 0; guard < 60 && ed.log.length > i; guard += 1) {
-        const before = ed.log.length;
-        const r = c.draft ? await c.draft.undo() : ed.undo();
-        if (r && r.ok === false) { say(r.reason || 'That could not be undone.'); break; }
-        if (ed.log.length >= before) { say('That could not be undone.'); break; }
-      }
-      c.markUnsaved(); c.paint();
+      // the same guard as the Undo button: not while an undo runs, not behind 'What will render', not while locked, and one at a time
+      if (backBusy || (c.histBusy && c.histBusy())) { say('Wait for the last change to finish.'); return; }
+      if (c.locked()) { say('The film is locked, so nothing can be undone now.'); return; }
+      if (c.commitOpen && c.commitOpen()) { say('Close What will render first, then undo.'); return; }
+      try {
+        backBusy = true; if (c.setHistBusy) c.setHistBusy(true);
+        for (let guard = 0; guard < 60 && ed.log.length > i; guard += 1) {
+          const before = ed.log.length;
+          const r = c.draft ? await c.draft.undo() : ed.undo();
+          if (r && r.ok === false) { say(r.reason || 'That could not be undone.'); break; }
+          if (ed.log.length >= before) { say('That could not be undone.'); break; }
+        }
+      } catch (e) { say('Could not undo. Try again.'); }
+      finally { backBusy = false; if (c.setHistBusy) c.setHistBusy(false); c.markUnsaved(); c.paint(); }
     }
     let histSig = null;                                              // null = never painted (an empty history still has to say 'No changes yet.')
     function paintHist() {
