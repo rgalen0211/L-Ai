@@ -168,8 +168,8 @@ test('the look: the connector\'s newer one (Georgia wordmark, 18px card, orange 
   for (const x of ['font:400 24px/1 Georgia', 'border-radius:18px', 'background:#ff8a3d', 'color:#14141a', 'border-radius:999px', 'min-height:44px', 'max-width:640px', 'min-width:0', 'overflow-wrap:anywhere', '@media (max-width:360px)']) assert.ok(STYLE.includes(x), x);
   assert.ok(!/overflow-x\s*:\s*scroll|[;{]width:\s*\d{3,}px|min-width:\s*[1-9]\d{2,}px/.test(STYLE), 'nothing fixed wide');
   assert.ok(STYLE.includes('.row{display:grid;grid-template-columns:96px minmax(0,1fr)'), 'a long value can shrink');
-  assert.ok(STYLE.includes('.tr{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1.3fr)'), 'the ring table columns can shrink');
-  assert.ok(STYLE.includes('.tr{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr)'), 'and also in the phone-width rule');
+  assert.ok(STYLE.includes('.tr{display:grid;grid-template-columns:52px minmax(0,1fr)'), 'the ring table columns (ring, places) can shrink');
+  assert.ok(STYLE.includes('.tr{grid-template-columns:44px minmax(0,1fr)'), 'and also in the phone-width rule');
   assert.ok(STYLE.includes('.row{grid-template-columns:76px minmax(0,1fr)'));
   assert.ok(!/\bpx\s*;?\s*white-space\s*:\s*nowrap|white-space\s*:\s*nowrap/.test(STYLE), 'no line that cannot wrap');
 });
@@ -227,7 +227,7 @@ test('the page starts the handshake with its host, says it is ready after the an
 });
 
 // ------------------------------------------------------------------------------------------------ a full answer, drawn from what the TOOL returns
-test('a full answer with places loaded: place, kind, spot, the count, the nearest places, a three-row ring table, the method once, what is not known, the credits, and one button', async () => {
+test('a full answer with places loaded: place, kind, spot, the count, the nearest places, a three-row ring table (places only), what is not known, the credits, and one button', async () => {
   const s = server(ON);
   const r = await s.call('perfect_city_summary');
   assert.equal(r.isError, undefined, r.text);
@@ -239,33 +239,33 @@ test('a full answer with places loaded: place, kind, spot, the count, the neares
   const [near, notKnown, credits] = lists(p.root);
   assert.deepEqual(near, ['1. 0.41 km (calculated)', '2. 0.93 km (calculated)', '3. 1.7 km (calculated)']);
   assert.deepEqual(tableRows(p.root), [
-    ['Ring', 'Similar places', 'People about'],
-    ['1 km', '2 (calculated)', 'not given for this ring (estimated)'],
-    ['2 km', '3 (calculated)', 'not given for this ring (estimated)'],
-    ['5 km', '9 (calculated)', 'about 61200 people (estimated)'],
+    ['Ring', 'Similar places'],
+    ['1 km', '2 (calculated)'],
+    ['2 km', '3 (calculated)'],
+    ['5 km', '9 (calculated)'],
   ]);
-  assert.deepEqual(hints(p.root).filter((t) => /^How the people/.test(t)), ['How the people are estimated: ' + r.data.rings[2].people_about.method], 'the method sentence once');
+  assert.ok(!/people|People/.test(p.root.textContent.replace(r.data.not_known.join(''), '')), 'GEO v2 1: no people figure or column is drawn');
   assert.deepEqual(notKnown, r.data.not_known); assert.deepEqual(credits, r.data.credits);
   assert.deepEqual(heads(p.root), ['Nearest places (straight line)', 'Within each ring around the spot', 'What this does not know', 'Where the data comes from']);
   assert.ok(hints(p.root).includes(PERFECT_CITY_CARD_WORDS.noscore));
   assert.deepEqual(buttons(p.root).map((b) => b.textContent), ['Open on the site']);
   assert.ok(p.root.all().every((n) => TAGS.includes(n.tag)), 'only the page\'s own kinds of element');
   // the panel is the tool's own answer: every number it draws is in the tool's text, next to the same word
-  for (const piece of ['1. 0.41 km', '2. 0.93 km', '3. 1.7 km', '2 similar places (calculated)', '3 similar places (calculated)', '9 similar places (calculated)', 'about 61200 people (estimated)', 'Places of this kind loaded for Montgomery County, Ohio (Dayton): 12', '39.7589, -84.1916']) assert.ok(r.text.includes(piece), piece);
+  for (const piece of ['1. 0.41 km', '2. 0.93 km', '3. 1.7 km', '2 similar places (calculated)', '3 similar places (calculated)', '9 similar places (calculated)', 'Places of this kind loaded for Montgomery County, Ohio (Dayton): 12', '39.7589, -84.1916']) assert.ok(r.text.includes(piece), piece);
 });
 
-test('every number is drawn next to its basis word, and the word is the one the tool returned (calculated for counts and distances, estimated for people)', async () => {
+test('every number is drawn next to its basis word, and the word is the one the tool returned (calculated for counts and distances)', async () => {
   const { r } = await answer();
   const p = drawn(r.data);
   const numbered = [loadedLine(p.root), ...lists(p.root)[0], ...tableRows(p.root).slice(1).flatMap((x) => x.slice(1))];
-  assert.equal(numbered.length, 1 + 3 + 6);
+  assert.equal(numbered.length, 1 + 3 + 3);
   for (const t of numbered) assert.match(t, /\((calculated|estimated|observed)\)$/, t);
   assert.ok(lists(p.root)[0].every((t) => /\(calculated\)$/.test(t)));
-  assert.ok(tableRows(p.root).slice(1).every((x) => /\(calculated\)$/.test(x[1]) && /\(estimated\)$/.test(x[2])));
+  assert.ok(tableRows(p.root).slice(1).every((x) => x.length === 2 && /\(calculated\)$/.test(x[1])));
   // the word follows the data, never a fixed word: a word the tool did not return is not invented, and a word outside the three is not drawn
-  const d = JSON.parse(JSON.stringify(r.data)); d.rings[2].people_about.basis = 'observed'; d.nearest[0].basis = 'estimated'; d.rings[0].places.basis = 'observed'; d.rings[1].places.basis = 'estimated';
+  const d = JSON.parse(JSON.stringify(r.data)); d.nearest[0].basis = 'estimated'; d.rings[0].places.basis = 'observed'; d.rings[1].places.basis = 'estimated';
   const q = drawn(d);
-  assert.equal(tableRows(q.root)[3][2], 'about 61200 people (observed)'); assert.equal(lists(q.root)[0][0], '1. 0.41 km (estimated)');
+  assert.equal(lists(q.root)[0][0], '1. 0.41 km (estimated)');
   assert.deepEqual(tableRows(q.root).slice(1, 3).map((x) => x[1]), ['2 (observed)', '3 (estimated)'], 'the places word follows the data too');
 });
 
@@ -277,8 +277,8 @@ test('the rings are the tool\'s three (1, 2 and 5 km), in order, as rows of a ta
   const tbl = p.root.all().find((n) => n.getAttribute('role') === 'table');
   assert.ok(tbl && tbl.getAttribute('aria-label'), 'a labelled table');
   assert.deepEqual(tbl.children.map((row) => row.getAttribute('role')), ['row', 'row', 'row', 'row']);
-  assert.deepEqual(tbl.children[0].children.map((c) => c.getAttribute('role')), ['columnheader', 'columnheader', 'columnheader']);
-  assert.deepEqual(tbl.children[1].children.map((c) => c.getAttribute('role')), ['cell', 'cell', 'cell']);
+  assert.deepEqual(tbl.children[0].children.map((c) => c.getAttribute('role')), ['columnheader', 'columnheader']);
+  assert.deepEqual(tbl.children[1].children.map((c) => c.getAttribute('role')), ['cell', 'cell']);
 });
 
 test('the place and kind are the tool\'s own labels, for every place and kind the tool covers', async () => {
@@ -291,29 +291,30 @@ test('the place and kind are the tool\'s own labels, for every place and kind th
   }
 });
 
-test('nothing is rounded, summed or repaired: a spot with many decimals, a distance, a people figure with a fraction, and a big count are drawn exactly as returned', () => {
+test('nothing is rounded, summed or repaired: a spot with many decimals, a distance and a big count are drawn exactly as returned', () => {
   const D = { ok: true, looked_up: true, place: 'greene_oh', business_type: 'pizza', spot: { lat: 39.123456789, lon: -83.987654321 }, places_loaded: 1234567,
     nearest: [{ rank: 1, km: 0.4123456, basis: 'calculated' }, { rank: 2, km: 999.5, basis: 'calculated' }],
-    rings: [{ km: 1, places: { value: 7, basis: 'calculated' }, people_about: { value: null, basis: 'estimated', note: 'n' } }, { km: 2, places: { value: 1234567, basis: 'calculated' }, people_about: { value: 0, basis: 'estimated', method: 'm' } },
-      { km: 5, places: { value: 0, basis: 'calculated' }, people_about: { value: 61250.5, basis: 'estimated', method: 'm' } }], not_known: ['a'], credits: ['b'], score_given: false, ranking_given: false };
+    rings: [{ km: 1, places: { value: 7, basis: 'calculated' } }, { km: 2, places: { value: 1234567, basis: 'calculated' } },
+      { km: 5, places: { value: 0, basis: 'calculated' } }], not_known: ['a'], credits: ['b'], score_given: false, ranking_given: false, names_given: false, people_given: false };
   const p = drawn(D);
   assert.equal(rowOf(p.root, 'Spot'), '39.123456789, -83.987654321');
   assert.equal(loadedLine(p.root), 'Places of this kind loaded: 1234567 (calculated)');
   assert.deepEqual(lists(p.root)[0], ['1. 0.4123456 km (calculated)', '2. 999.5 km (calculated)']);
-  assert.deepEqual(tableRows(p.root).slice(1), [['1 km', '7 (calculated)', 'not given for this ring (estimated)'], ['2 km', '1234567 (calculated)', 'about 0 people (estimated)'], ['5 km', '0 (calculated)', 'about 61250.5 people (estimated)']]);
-  assert.deepEqual(hints(p.root).filter((t) => /^How the/.test(t)), ['How the people are estimated: m'], 'the same method on two rings is said once');
+  assert.deepEqual(tableRows(p.root).slice(1), [['1 km', '7 (calculated)'], ['2 km', '1234567 (calculated)'], ['5 km', '0 (calculated)']]);
 });
 
-test('two different methods are each said once', () => {
+test('places loaded but none near the spot is said so; and data with a people figure or a name is never drawn (GEO v2 1 and 5)', () => {
   const D = { ok: true, looked_up: true, place: 'greene_oh', business_type: 'pizza', spot: { lat: 39.5, lon: -83.9 }, places_loaded: 3, nearest: [],
-    rings: [{ km: 1, places: { value: 1, basis: 'calculated' }, people_about: { value: 10, basis: 'estimated', method: 'first way' } }, { km: 2, places: { value: 2, basis: 'calculated' }, people_about: { value: 20, basis: 'estimated', method: 'second way' } },
-      { km: 5, places: { value: 3, basis: 'calculated' }, people_about: { value: 30, basis: 'estimated', method: 'first way' } }], not_known: ['a'], credits: ['b'], score_given: false, ranking_given: false };
+    rings: [{ km: 1, places: { value: 1, basis: 'calculated' } }, { km: 2, places: { value: 2, basis: 'calculated' } },
+      { km: 5, places: { value: 3, basis: 'calculated' } }], not_known: ['a'], credits: ['b'], score_given: false, ranking_given: false, names_given: false, people_given: false };
   const p = drawn(D);
-  assert.deepEqual(hints(p.root).filter((t) => /^How the/.test(t)), ['How the people are estimated: first way', 'How the people are estimated: second way']);
   assert.deepEqual(hints(p.root).filter((t) => /^No nearest/.test(t)), [PERFECT_CITY_CARD_WORDS.nonear], 'places are loaded but none came back near the spot: said so');
+  const withPeople = JSON.parse(JSON.stringify(D)); withPeople.rings[2].people_about = { value: 30, basis: 'estimated', method: 'a way' };
+  const withName = JSON.parse(JSON.stringify(D)); withName.nearest = [{ rank: 1, name: 'Example', km: 0.4, basis: 'calculated' }];
+  for (const d of [withPeople, withName, { ...D, people_given: true }, { ...D, names_given: true }]) assert.deepEqual(leaves(drawn(d).root).slice(2), [PERFECT_CITY_CARD_WORDS.none]);
 });
 
-test('no places of this kind loaded: the count says 0, the plain sentence is the tool\'s, there is no nearest list and no count of places, and the people numbers are still drawn', async () => {
+test('no places of this kind loaded: the count says 0, the plain sentence is the tool\'s, there is no nearest list and no count of places', async () => {
   const { r } = await answer(noPlaces);
   assert.equal(r.isError, undefined, r.text); assert.equal(r.data.places_loaded, 0);
   const p = drawn(r.data);
@@ -323,7 +324,6 @@ test('no places of this kind loaded: the count says 0, the plain sentence is the
   assert.ok(!heads(p.root).includes('Nearest places (straight line)'));
   assert.equal(lists(p.root).length, 2, 'only what is not known and the credits');
   assert.deepEqual(tableRows(p.root).slice(1).map((x) => x[1]), ['businesses not loaded', 'businesses not loaded', 'businesses not loaded']);
-  assert.equal(tableRows(p.root)[3][2], 'about 61200 people (estimated)');
   assert.deepEqual(buttons(p.root).map((b) => b.textContent), ['Open on the site']);
   assert.ok(!/similar places/.test(p.root.textContent) && !/\(calculated\)\s*$/.test(lists(p.root)[0].join('')), 'no place count or distance is drawn');
   assert.ok(!p.root.textContent.includes('(calculated)') || /^Places of this kind loaded: 0 \(calculated\)/.test(loadedLine(p.root)));
@@ -337,7 +337,7 @@ test('no places loaded but a nearest place or a count in the data: not drawn at 
 });
 
 // ------------------------------------------------------------------------------------------------ refused states, said in plain words
-test('the switch is off: the tool\'s own owner-only sentence, nothing else, and no button', async () => {
+test('the switch is off: the tool\'s own off sentence, nothing else, and no button', async () => {
   const s = server(ON, { switches: ['compilations'] });
   const r = await s.call('perfect_city_summary');
   assert.equal(r.isError, true); assert.equal(r.code, 'not_available'); assert.equal(r.text, PC_OFF_WORDS);
@@ -358,7 +358,7 @@ test('the account\'s switches cannot be read just now: the tool\'s sentence, no 
 test('the daily cap (the database\'s 54000): a plain sentence for the person, none of the database\'s numbers, no button', async () => {
   const s = server(ON);
   const r = await s.call('perfect_city_summary', SUM, { perfectCitySummary: async () => { throw err('Perfect City has answered 300 questions for this account today, the most it gives in a day. Try again tomorrow.', '54000'); } });
-  assert.equal(r.code, 'rate'); assert.equal(r.data.retry_after_seconds, 86400);
+  assert.equal(r.code, 'daily_limit'); assert.equal(r.data.retry, false);
   const p = drawn(r.data);
   assert.deepEqual(leaves(p.root).slice(2), [PERFECT_CITY_CARD_WORDS.daily]);
   assert.match(PERFECT_CITY_CARD_WORDS.daily, /^Perfect City has answered all it gives this account for today\./);
@@ -413,12 +413,12 @@ async function broken() {
     mut((d) => { delete d.not_known; }), mut((d) => { d.not_known = []; }), mut((d) => { d.not_known = ['']; }), mut((d) => { d.not_known = 'x'; }), mut((d) => { d.not_known = new Array(13).fill('x'); }), mut((d) => { d.not_known = [7]; }),
     mut((d) => { delete d.credits; }), mut((d) => { d.credits = []; }),
     mut((d) => { d.rings = d.rings.slice(0, 2); }), mut((d) => { d.rings[1].km = 3; }), mut((d) => { d.rings.reverse(); }), mut((d) => { d.rings = null; }), mut((d) => { d.rings[0] = 'x'; }),
-    mut((d) => { d.rings[0].places.basis = 'guess'; }), mut((d) => { d.rings[0].places.basis = 'constructor'; }), mut((d) => { delete d.rings[0].places.basis; }), mut((d) => { d.rings[2].people_about.basis = 'sure'; }),
+    mut((d) => { d.rings[0].places.basis = 'guess'; }), mut((d) => { d.rings[0].places.basis = 'constructor'; }), mut((d) => { delete d.rings[0].places.basis; }),
     mut((d) => { d.rings[0].places.value = 2.5; }), mut((d) => { d.rings[0].places.value = -1; }), mut((d) => { d.rings[0].places.value = '2'; }), mut((d) => { d.rings[0].places.value = null; }), mut((d) => { d.rings[0].places.value = 1e8; }), mut((d) => { d.rings.push(JSON.parse(JSON.stringify(d.rings[2]))); }), mut((d) => { d.rings[0].places = null; }),
-    mut((d) => { d.rings[2].people_about.value = '61200'; }), mut((d) => { d.rings[2].people_about.value = -5; }), mut((d) => { d.rings[2].people_about.value = 1e11; }), mut((d) => { delete d.rings[2].people_about.method; }), mut((d) => { d.rings[2].people_about = null; }),
-    mut((d) => { delete d.rings[2].people_about.value; }),
+    mut((d) => { d.rings[2].people_about = { value: 61200, basis: 'estimated', method: 'm' }; }), mut((d) => { d.rings[0].people_about = { value: null, basis: 'estimated', note: 'n' }; }), mut((d) => { d.rings[2].people_about = null; }),
+    mut((d) => { d.people_given = true; }), mut((d) => { delete d.people_given; }), mut((d) => { d.names_given = true; }), mut((d) => { delete d.names_given; }),
     mut((d) => { d.nearest[0].basis = 'maybe'; }), mut((d) => { d.nearest.reverse(); }), mut((d) => { d.nearest[0].rank = 2; }), mut((d) => { delete d.nearest[0].rank; }), mut((d) => { d.nearest = new Array(6).fill(0).map((_, i) => ({ rank: i + 1, km: i, basis: 'calculated' })); }),
-    mut((d) => { d.nearest[0].km = '0.4'; }), mut((d) => { d.nearest[0].km = -1; }), mut((d) => { d.nearest[0].name = 5; }), mut((d) => { d.nearest = 'x'; }), mut((d) => { d.nearest[1] = null; }),
+    mut((d) => { d.nearest[0].km = '0.4'; }), mut((d) => { d.nearest[0].km = -1; }), mut((d) => { d.nearest[0].name = 5; }), mut((d) => { d.nearest[0].name = 'Example Burgers'; }), mut((d) => { d.nearest[0].name = ''; }), mut((d) => { d.nearest = 'x'; }), mut((d) => { d.nearest[1] = null; }),
     mut((d) => { d.score_given = true; }), mut((d) => { d.ranking_given = true; }), mut((d) => { delete d.score_given; }), mut((d) => { delete d.ranking_given; }),
     mut((d) => { d.place = 'nowhere_xx'; }), mut((d) => { d.place = 'toString'; }), mut((d) => { d.business_type = 'constructor'; }), mut((d) => { delete d.business_type; }),
     mut((d) => { d.spot.lat = 91; }), mut((d) => { d.spot.lon = -181; }), mut((d) => { d.spot.lon = 'x'; }), mut((d) => { delete d.spot; }), mut((d) => { d.spot = []; }),
@@ -449,7 +449,7 @@ test('data that is not an object, and results with no data, are "Numbers not ava
 
 test('a refusal shape the panel does not know is never turned into a stronger claim: ok false alone, or a switch word that is not ours, says nothing about the switch', () => {
   assert.deepEqual(leaves(drawn({ ok: false }).root).slice(2), [PERFECT_CITY_CARD_WORDS.none]);
-  for (const sc of [{ ok: false, looked_up: false, switch: 'games', on: false, owner_only: true }, { ok: false, looked_up: false, on: false }, { ok: false, looked_up: false, owner_only: true }, { ok: false, looked_up: false, retry_after_seconds: 5 }, { ok: false, looked_up: false, switch: 'perfectCity' }, { ok: false, looked_up: false, switch: 'perfectCity', on: false }, { ok: false, looked_up: false, switch: 'perfectCity', owner_only: true }]) {
+  for (const sc of [{ ok: false, looked_up: false, switch: 'games', on: false, open_to_everyone: false }, { ok: false, looked_up: false, on: false }, { ok: false, looked_up: false, open_to_everyone: false }, { ok: false, looked_up: false, retry_after_seconds: 5 }, { ok: false, looked_up: false, retry: true }, { ok: false, looked_up: false, switch: 'perfectCity' }, { ok: false, looked_up: false, switch: 'perfectCity', on: false }, { ok: false, looked_up: false, switch: 'perfectCity', open_to_everyone: false }, { ok: false, looked_up: false, switch: 'perfectCity', on: false, owner_only: true }]) {
     const t = leaves(drawn(sc).root).slice(2);
     assert.deepEqual(t, [PERFECT_CITY_CARD_WORDS.other], JSON.stringify(sc));
   }
@@ -457,49 +457,27 @@ test('a refusal shape the panel does not know is never turned into a stronger cl
 });
 
 // ------------------------------------------------------------------------------------------------ hostile words stay text
-test('a business name that comes through the real tool stays text, in quotes, with one line that says names are plain text; a name the tool itself refuses to pass on is drawn as the tool says', async () => {
+test('a business name never reaches the panel (GEO v2 5, G11): the tool refuses an answer that carries one, so the panel has nothing to draw', async () => {
   const odd = 'Joe\'s "onerror=alert(1)" &lt;b&gt; {x} ${x}';
-  const { r } = await answer((d) => ({ ...d, nearest: d.nearest.map((n, i) => (i === 0 ? { ...n, name: odd } : i === 1 ? { ...n, name: '<img src=x onerror=alert(1)>' } : n)) }));
-  assert.equal(r.isError, undefined, r.text);
-  const p = drawn(r.data);
-  assert.equal(lists(p.root)[0][0], '1. ' + Q1 + odd + Q2 + ': 0.41 km (calculated)', 'an entity is not decoded: it stays the characters it was');
-  assert.equal(lists(p.root)[0][1], '2. ' + Q1 + '(name not shown)' + Q2 + ': 0.93 km (calculated)', 'the tool passes on no markup: it says the name is not shown');
-  assert.equal(lists(p.root)[0][2], '3. 1.7 km (calculated)', 'a place with no name is drawn with rank and km only');
-  assert.ok(hints(p.root).includes(PERFECT_CITY_CARD_WORDS.names));
-  assert.ok(p.root.all().every((n) => TAGS.includes(n.tag)), 'only the page\'s own kinds of element');
-  assert.equal(buttons(p.root).length, 1);
-  const none = (await answer()).r; assert.ok(!hints(drawn(none.data).root).includes(PERFECT_CITY_CARD_WORDS.names), 'no names, no line about names');
+  const { r } = await answer((d) => ({ ...d, nearest: d.nearest.map((n, i) => (i === 0 ? { ...n, name: odd } : n)) }));
+  assert.equal(r.code, 'bad_report'); assert.equal(r.data, undefined);
+  const p = load(); p.fire({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [{ type: 'text', text: r.text }] } });
+  assert.deepEqual(leaves(p.root).slice(2), [PERFECT_CITY_CARD_WORDS.none]); assert.ok(!p.root.textContent.includes('Joe'));
+  assert.ok(!('names' in PERFECT_CITY_CARD_WORDS), 'no line about names any more');
 });
 
-test('names, sentences and credits from the data are only ever TEXT: control and direction characters are removed, a name is cut at 80, a sentence at 600, and nothing becomes an element', async () => {
+test('sentences and credits from the data are only ever TEXT: control and direction characters are removed, a sentence is cut at 600, and nothing becomes an element', async () => {
   const { r } = await answer();
   const d = JSON.parse(JSON.stringify(r.data));
-  d.nearest[0].name = 'a\u0000b\u202ec\u2066d\u200fe\u009ff\ng' + 'z'.repeat(500);
-  d.not_known = ['<b>bold</b> & &lt;i&gt;', 'k\u202ex'.repeat(2) + 'y'.repeat(900)];
+  d.not_known = ['<b>bold</b> & &lt;i&gt;', 'a\u0000b\u202ec\u2066d\u200fe\u009ff\ng', 'k\u202ex'.repeat(2) + 'y'.repeat(900)];
   d.credits = ['<img src=x onerror=alert(1)>'];
-  d.rings[2].people_about.method = '<script>alert(3)</script> ' + 'm'.repeat(900);
   const p = drawn(d);
-  const near = lists(p.root)[0][0];
-  assert.ok(near.includes('a b c d e f g'), near); assert.ok(near.includes('z'.repeat(67)) && !near.includes('z'.repeat(68)), 'cut at 80 characters');
   assert.ok(!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f]/.test(p.root.textContent), 'no control or direction character is drawn');
   const [notKnown, credits] = lists(p.root).slice(1);
   assert.equal(notKnown[0], '<b>bold</b> & &lt;i&gt;', 'markup and entities stay the characters they were');
-  assert.equal(notKnown[1].length, 600); assert.equal(credits[0], '<img src=x onerror=alert(1)>');
-  const m = hints(p.root).find((t) => /^How the people/.test(t));
-  assert.equal(m, 'How the people are estimated: ' + ('<script>alert(3)</script> ' + 'm'.repeat(900)).slice(0, 600));
+  assert.equal(notKnown[1], 'a b c d e f g');
+  assert.equal(notKnown[2].length, 600); assert.equal(credits[0], '<img src=x onerror=alert(1)>');
   assert.ok(p.root.all().every((n) => TAGS.includes(n.tag)));
-});
-
-test('a name that is empty or not text in the data is drawn the way the tool draws it: an empty one as "no name in the map data", markup planted in the data as plain text', async () => {
-  const { r } = await answer((d) => ({ ...d, nearest: d.nearest.map((n, i) => (i === 0 ? { ...n, name: 'Caf\u00e9 One' } : i === 1 ? { ...n, name: '' } : n)) }));
-  assert.equal(r.isError, undefined, r.text);
-  const p = drawn(r.data);
-  assert.equal(lists(p.root)[0][0], '1. ' + Q1 + 'Caf\u00e9 One' + Q2 + ': 0.41 km (calculated)');
-  assert.equal(lists(p.root)[0][1], '2. ' + Q1 + '(no name in the map data)' + Q2 + ': 0.93 km (calculated)');
-  const d = JSON.parse(JSON.stringify(r.data)); d.nearest[0].name = '<img src=x onerror=alert(1)><script>alert(2)</script>';
-  const q = drawn(d);
-  assert.equal(lists(q.root)[0][0], '1. ' + Q1 + '<img src=x onerror=alert(1)><script>alert(2)</script>' + Q2 + ': 0.41 km (calculated)');
-  assert.ok(q.root.all().every((n) => TAGS.includes(n.tag)));
 });
 
 // ------------------------------------------------------------------------------------------------ messages
@@ -508,7 +486,7 @@ test('only the host is listened to, and only proper messages', async () => {
   const p = load();
   p.fire(RESULT(r.data));
   const first = p.root.textContent;
-  const other = JSON.parse(JSON.stringify(r.data)); other.rings[2].people_about.value = 999;
+  const other = JSON.parse(JSON.stringify(r.data)); other.rings[2].places.value = 999;
   p.fire(RESULT(other), p.other); p.fire({ ...RESULT(other), jsonrpc: '1.0' }); p.fire('a string'); p.fire(null); p.fire([RESULT(other)]); p.fire({ jsonrpc: '2.0', method: 7 });
   assert.equal(p.root.textContent, first);
   const before = p.sent.length; p.fire({ jsonrpc: '2.0', id: 99, result: {} }, p.other); assert.equal(p.sent.length, before);
@@ -535,7 +513,7 @@ test('the one button opens exactly the app address plus the fixed Perfect City f
   assert.equal(open.length, 1); assert.deepEqual(open[0].m.params, { url: APP + '#/d/geo_intelligence' });
   assert.equal(open[0].target, '*');
   const steer = { ...JSON.parse(JSON.stringify(r.data)), url: 'https://evil.example/', page: '#/evil', link: 'https://evil.example/', open_url: 'https://evil.example/', app_url: 'https://evil.example/' };
-  steer.nearest[0].name = 'https://evil.example/x'; steer.nearest[0].url = 'https://evil.example/'; steer.credits = ['https://evil.example/', '#/d/games'];
+  steer.nearest[0].url = 'https://evil.example/'; steer.credits = ['https://evil.example/', '#/d/games'];
   const q = drawn(steer);
   buttons(q.root).forEach((x) => x.listeners.click[0]());
   assert.deepEqual(q.sent.filter((s) => s.m.method === 'ui/open-link').map((s) => s.m.params), [{ url: APP + '#/d/geo_intelligence' }]);
@@ -562,7 +540,7 @@ test('a host that will not open the link: the address is said in words, once, as
 });
 
 test('the page asks its host for nothing but the handshake, its size and that one link; no message carries a name, a number or a sentence from the answer', async () => {
-  const { r } = await answer((d) => ({ ...d, nearest: d.nearest.map((n, i) => (i === 0 ? { ...n, name: 'secret-name' } : n)), credits: ['secret-credit'] }));
+  const { r } = await answer((d) => ({ ...d, not_known: [...d.not_known, 'secret-name'], credits: [...d.credits, 'secret-credit'] }));
   const p = load();
   p.setRect({ height: 700, width: 400 });
   p.fire(RESULT(r.data));

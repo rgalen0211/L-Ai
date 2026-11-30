@@ -225,7 +225,7 @@
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
-      "justification": "Read-only; spends no credits. Reads the Perfect City numbers for one spot the person names: nearest similar places, counts and people within 1, 2 and 5 km, each labelled calculated or estimated with its method, what is not known and its sources. Gives no score or ranking. Works only for an account with the department switched on."
+      "justification": "Read-only; spends no credits. Reads the Perfect City numbers for one spot the person names: the nearest similar places and how many lie within 1, 2 and 5 km, each labelled calculated, with what is not known and its sources. Gives no count of people, no business names, no score and no ranking. Works only for an account with the department switched on."
     },
     {
       "name": "list_games",
