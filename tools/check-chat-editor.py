@@ -633,6 +633,8 @@ def main():
                     p.evaluate('(r) => { window.__openLink = r; }', reply)
                 p.wait_for_function("window.__log.some(m => m.method === 'ui/notifications/initialized')", timeout=8000)
                 p.evaluate("(sc) => openWith(sc)", {'project_id': project, 'mode': mode, 'title': 'A data film', 'site_editor': site_editor})
+                try: p.frames[1].wait_for_selector('.le-panel', timeout=8000)   # the panel is drawn BEFORE a button is asserted absent: a fixed wait alone let a slow headless run read 'no button yet' as 'no button' (one mutant slipped)
+                except Exception: pass
                 p.wait_for_timeout(900)
                 return c, p
             SEE = 'See the real frames on the site'
