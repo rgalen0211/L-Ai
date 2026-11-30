@@ -452,5 +452,135 @@ else:
 
 check("v13 F5.19 the page makes the control once, puts it under the list, and asks for it only while the card is showing (hides it when the card hides)",
       "const FB = feedbackView();" in js and "$('airq-fb').replaceChildren(FB.node)" in js and "if (box.hidden) FB.hide(); else FB.ensureLoaded();" in js, None)
+
+# ================= F6 (v15): the part is one of a closed set, fixed by the app's own code, never by a page =================
+import inspect  # noqa: E402
+
+GAMES_NOTE = "The invented night ended before the last round."
+bodyg = {"part": "games", "subject_kind": "none", "subject_id": None, "choice": "too_slow", "note": GAMES_NOTE}
+check("v15 F6.1 the closed set of parts is exactly compilations_app and games, the default is compilations_app, and PART is still the default", F.PARTS == ("compilations_app", "games") and F.DEFAULT_PART == "compilations_app" and F.PART == F.DEFAULT_PART, F.PARTS)
+clock6, si6 = Clock(), SignIn()
+fg = F.Feedback(si6, clock=clock6, part="games")
+fg.open()
+clock6.t += F.MIN_OPEN_S + 0.1
+rg = fg.send("too_slow", GAMES_NOTE)
+check("v15 F6.2 a games form sends ONE call to the same route with part games, kind none, no subject, the choice and the note: exactly the five keys and nothing new",
+      len(si6.calls) == 1 and si6.calls[0][0] == "POST" and si6.calls[0][1] == "/node/beta-feedback" and si6.calls[0][2] == bodyg and tuple(si6.calls[0][2]) == F.BODY_KEYS, si6.calls)
+check("v15 F6.3 a games report is answered with the same words as any other (the thanks and the number left)", rg == {"result": "ok", "words": "Sent. Thank you. 29 left today.", "sent": True, "left_today": 29}, rg)
+clock6b, si6b = Clock(), SignIn()
+fd = F.Feedback(si6b, clock=clock6b)
+fd.open()
+clock6b.t += 3
+fd.send("broke", NOTE)
+check("v15 F6.4 a form made with no part still reports for compilations_app, as in v13 (the body is unchanged)", len(si6b.calls) == 1 and si6b.calls[0][2] == good and fd.part == "compilations_app", si6b.calls)
+outside = ["geo_intelligence", "compilations", "editor", "Games", "games ", "", None, 5, ["games"], {"games": 1}]
+made = []
+for pv_ in outside:
+    try:
+        F.Feedback(SignIn(), part=pv_)
+        made.append(pv_)
+    except ValueError:
+        pass
+    except Exception as e_:  # noqa: BLE001
+        made.append(repr(e_))
+check("v15 F6.5 a form for a part outside the closed set cannot be made (a closed ValueError, however the part is written)", made == [], made)
+sx = SignIn()
+resx = [F.send_feedback(sx, "broke", NOTE, part=pv_) for pv_ in outside]
+check("v15 F6.6 send_feedback with a part outside the closed set is refused by the app ('app_refused') and the sign-in is never called", all(r_["result"] == "app_refused" and r_["sent"] is False for r_ in resx) and sx.calls == [], (resx[:2], sx.calls))
+check("v15 F6.7 the app's own body check refuses a games body at the compilations door, a compilations body at the games door, and a part outside the set even when the body and the door agree on it",
+      F.check_body(bodyg) != [] and F.check_body(good, "games") != [] and F.check_body(bodyg, "games") == [] and F.check_body({**good, "part": "editor"}, "editor") != [] and F.check_body({**good, "part": None}, None) != [], None)
+check("v15 F6.8 the form has NO way to be told a part after it is made: send, open and close take no part, the page's door words are the only inputs",
+      list(inspect.signature(F.Feedback.send).parameters) == ["self", "choice", "note"] and list(inspect.signature(F.Feedback.open).parameters) == ["self"] and list(inspect.signature(F.Feedback.close).parameters) == ["self"], None)
+try:
+    fg.send("broke", NOTE, "compilations_app")
+    extra_ok = False
+except TypeError:
+    extra_ok = True
+check("v15 F6.9 a third argument to Send (a part) is a TypeError: it cannot be passed", extra_ok, None)
+vg, vc = F.Feedback(SignIn(), part="games").view(), F.Feedback(SignIn()).view()
+check("v15 F6.10 the view never names the part, and carries the same keys and the same words for both parts except the open button and the heading",
+      "games" not in json.dumps(vg).replace("Game", "") and "compilations_app" not in json.dumps(vc) and set(vg) == set(vc) and {k for k in vg if vg[k] != vc[k]} == {"open_label", "heading"}, {k for k in vg if vg[k] != vc[k]})
+check("v15 F6.11 the games words are the two new ones, and the compilations words are as in v13", vg["open_label"] == "Rate tonight or tell us what broke" and vg["heading"] == "Tell us what broke / rate tonight"
+      and vc["open_label"] == "Tell us what broke or rate this" and vc["heading"] == "Tell us what broke / rate this result" and vg["means"] == vc["means"] and vg["choices"] == vc["choices"], (vg["open_label"], vg["heading"]))
+# the same press-only rules for games
+clock7, si7 = Clock(), SignIn()
+fg7 = F.Feedback(si7, clock=clock7, part="games")
+r7 = [refused(fg7.send, "broke", GAMES_NOTE)]
+fg7.open()
+r7.append(refused(fg7.send, "broke", GAMES_NOTE))
+clock7.t += F.MIN_OPEN_S + 0.1
+r7.append(refused(fg7.send, "great", GAMES_NOTE))
+r7.append(refused(fg7.send, "broke", "x" * 301))
+check("v15 F6.12 for games: no open press, or the form just opened, a choice outside the four, and a note over 300 are each refused in the same words and send nothing", r7 == [F.W_OPEN_FIRST, F.W_WAIT, F.W_BAD, F.S_LONG] and si7.calls == [], (r7, si7.calls))
+check("v15 F6.13 for games: a good send goes once; the form is then closed (one report per opening); a new opening does not skip the 5 s gap", refused(fg7.send, "broke", GAMES_NOTE) is None and len(si7.calls) == 1 and refused(fg7.send, "broke", GAMES_NOTE) == F.W_OPEN_FIRST
+      and (fg7.open() and refused(fg7.send, "broke", GAMES_NOTE) == F.W_WAIT) and len(si7.calls) == 1, si7.calls)
+clock8, si8 = Clock(), SignIn(delay=0.4)
+fg8 = F.Feedback(si8, clock=clock8, part="games")
+fg8.open()
+clock8.t += 3
+res8 = []
+ts8 = [threading.Thread(target=lambda: res8.append(refused(fg8.send, "broke", GAMES_NOTE))) for _ in range(2)]
+[t.start() for t in ts8]
+[t.join() for t in ts8]
+check("v15 F6.14 for games: two presses at the same moment send ONE report", len(si8.calls) == 1 and sorted(map(str, res8)) == sorted([str(None), F.W_WAIT]) or (len(si8.calls) == 1 and F.W_OPEN_FIRST in res8), (si8.calls, res8))
+# the 5 s gap is kept PER PART (each card's own form): one part's report does not hold the other's back, and neither can skip its own gap
+clock9 = Clock()
+si9 = SignIn()
+fa9, fb9 = F.Feedback(si9, clock=clock9, part="compilations_app"), F.Feedback(si9, clock=clock9, part="games")
+fa9.open()
+fb9.open()
+clock9.t += 3
+ra9 = refused(fa9.send, "broke", NOTE)
+rb9 = refused(fb9.send, "broke", GAMES_NOTE)
+fa9.open()
+rc9 = refused(fa9.send, "broke", NOTE)
+check("v15 F6.15 the gap is per part: a report for one part does not stop the other part's report in the same second, and the same part still waits for its own gap",
+      ra9 is None and rb9 is None and rc9 == F.W_WAIT and [c[2]["part"] for c in si9.calls] == ["compilations_app", "games"], (ra9, rb9, rc9, si9.calls))
+src_f = Path(F.__file__).read_text(encoding="utf-8")
+check("v15 F6.16 the module still has ONE outside call site (the sign-in) and the part is read from one place per send (the form's own, never a argument of a page's door)", src_f.count("signin.api(") == 1 and src_f.count("send_feedback(self.signin, choice, cleaned, self.part)") == 1, None)
+new_lines = [ln for ln in src_f.splitlines() if "v15" in ln or "PARTS" in ln or "PART_WORDS" in ln or "_GAMES" in ln]
+check("v15 F6.17 the new lines of the module are plain ASCII (no hidden or look-alike character)", bool(new_lines) and all(all(ord(ch) < 128 for ch in ln) for ln in new_lines), [ln[:60] for ln in new_lines if any(ord(ch) >= 128 for ch in ln)])
+
+# ================= F7 (v15): the Compilations door names its own part; the page cannot change it =================
+if D is not None:
+    dm_src = Path(D.__file__).read_text(encoding="utf-8")
+    check("v15 F7.1 the app makes the Compilations form with its own fixed part, in one place", dm_src.count('_feedback_mod().Feedback(STATE["signin"], part="compilations_app")') == 1 and dm_src.count("_feedback_mod().Feedback(") >= 1, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        clock, si = Clock(), SignIn()
+        saved7 = {k: D.STATE.get(k) for k in ("feedback", "port", "token", "activity", "job", "out")}
+        D.STATE.update(feedback=F.Feedback(si, clock=clock, part="compilations_app"), token="tok-v15", job=None, activity=D.ActivityLog(tmp, enabled=False), out=Path(tmp) / "films")
+        srv = D.LocalServer(("127.0.0.1", 0), D.Handler)
+        port = srv.server_address[1]
+        D.STATE["port"] = port
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def http7(method, path, body=None):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                c.request(method, path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json", "X-Maker-Token": "tok-v15"})
+                r = c.getresponse()
+                data = r.read()
+            except (OSError, http.client.HTTPException):
+                return -1, {}
+            finally:
+                c.close()
+            try:
+                return r.status, json.loads(data or b"{}")
+            except ValueError:
+                return r.status, {}
+        try:
+            http7("POST", "/api/feedback-open", {})
+            clock.t += 3
+            tries = [{"choice": "broke", "note": None, "part": "games"}, {"choice": "broke", "note": None, "part": "compilations_app"}, {"part": "games", "choice": "broke", "note": None, "subject_kind": "none"}, {"choice": "broke", "note": None, "kind": "games"}]
+            codes7 = [http7("POST", "/api/feedback-send", t_)[0] for t_ in tries]
+            check("v15 F7.2 the Compilations send door refuses a part from the page, whatever it says (400), and sends nothing", codes7 == [400, 400, 400, 400] and si.calls == [], (codes7, si.calls))
+            http7("POST", "/api/feedback-send", {"choice": "broke", "note": NOTE})
+            check("v15 F7.3 a good send from the Compilations door goes with part compilations_app and the closed body, nothing else", len(si.calls) == 1 and si.calls[0][2] == good, si.calls)
+            qs = [http7("GET", "/api/feedback?part=games")[1], http7("GET", "/api/feedback")[1]]
+            check("v15 F7.4 a part in the query of the words door changes nothing: the words are the Compilations words", qs[0] == qs[1] and qs[0].get("open_label") == "Tell us what broke or rate this", qs[0].get("open_label"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            D.STATE.update(saved7)
 print(f"\n{'FAILED: ' + str(len(FAILS)) if FAILS else 'ALL PASSED'}")
 sys.exit(1 if FAILS else 0)

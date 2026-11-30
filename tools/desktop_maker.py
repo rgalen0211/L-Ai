@@ -3080,7 +3080,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
-        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"])      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in
+        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"], part="compilations_app")      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in. v15: this card's part is fixed HERE (the page never names one)
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())
