@@ -1140,6 +1140,14 @@ while _cv0 >= 0 and _i < len(page_src):
     if _d == 0 and _i > _cv0 + 30:
         break
 func = (page_src[_cv0:_i] + chr(10) if _cv0 >= 0 else "") + func           # v11: and with calibrateView, the matches card
+_fp0, _d, _i = page_src.find("function filmPlayer(pid) {"), 0, 0
+_i = _fp0
+while _fp0 >= 0 and _i < len(page_src):
+    _d += (page_src[_i] == "{") - (page_src[_i] == "}")
+    _i += 1
+    if _d == 0 and _i > _fp0 + 30:
+        break
+func = (page_src[_fp0:_i] + chr(10) if _fp0 >= 0 else "") + func           # v17: and with filmPlayer, the Play-it-here player in the film card
 JS_TEST = r"""
 const pending = []; const delays = [];
 global.setTimeout = (fn, ms) => { delays.push(ms); pending.push(fn); return pending.length; };
@@ -2201,7 +2209,7 @@ if D is not None:
             if depth == 0 and i > s0 + 30:
                 break
         return src[s0:i] if s0 >= 0 else ""
-    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too
+    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too; v17: and the film card's player
     JS_PROG = r"""
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
 const el = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat(); } });
@@ -2293,7 +2301,7 @@ check("v10 2 videos not known: only the numbers that are known", mc(7, 7, None)[
 check("v10 2 not a number (None, text, true, negative, nan) -> no count at all, never a made-up zero", [mc(x, 1, 1) for x in (None, "7", True, -3, float("nan"))] == [None] * 5, [mc(x, 1, 1) for x in (None, "7", True, -3, float("nan"))])
 check("v10 2 the view holds numbers and one sentence only (no name, no path)", set(mc(7, 7, 3)) == {"places", "videos", "words", "shown"} and mc(7, 7, 3)["places"] == 7 and mc(7, 7, 3)["videos"] == 3 and mc(7, 7, 3)["shown"] == "", mc(7, 7, 3))
 check("v10 2 a 'Showing' line of any other shape (extra words, a path) is dropped, never shown", mc(7, 7, 3, "Showing 6 of 41 places, 28 s of 3 min 12 s; C:\\Users\\Ana\\a.mp4")["shown"] == "" and mc(7, 7, 3, "C:\\Users\\Ana\\a.mp4")["shown"] == "" and mc(0, 0, 0, "Showing 6 of 41 places, 28 s of 3 min 12 s")["shown"] == "", None)
-check("v10 2 the engine's 'Showing' line is kept word for word when it has the fixed shape", mc(7, 7, 3, "Showing 6 of 41 places, 28 s of 3 min 12 s")["shown"] == "Showing 6 of 41 places, 28 s of 3 min 12 s", mc(7, 7, 3, "Showing 6 of 41 places, 28 s of 3 min 12 s"))
+check("v10 2 the engine's 'Showing' line, when it has the fixed shape, is shown in plain words with the same numbers (v14)", mc(7, 7, 3, "Showing 6 of 41 places, 28 s of 3 min 12 s")["shown"] == "The short preview uses 6 of the 41 places, 28 s of the 3 min 12 s.", mc(7, 7, 3, "Showing 6 of 41 places, 28 s of 3 min 12 s"))
 sl = RR.showing_line
 good = ["Showing 6 of 41 places, 28 s of 3 min 12 s", "Showing 1 of 1 place, 5 s of 5 s", "Showing 3 of 3 places, 1 min of 2 min 5 s"]
 check("v10 2 the preview line is found among the engine's other lines (the last one wins) and trimmed", sl(["drafted 6 clip(s) from 41 place(s)", good[0] + "  ", "x"]) == good[0] and sl([good[1], good[0]]) == good[0] and all(sl([g]) == g for g in good), [sl([g]) for g in good])
@@ -2331,7 +2339,7 @@ with tempfile.TemporaryDirectory() as tmp:
     wait(run)
     st = run.status()
     check("v10 3 after Plan the card has the count in plain words, from the draft this computer already has", st["state"] == "drafted" and st.get("found", {}).get("words") == "Found 5 places across 2 videos." and st["found"]["places"] == 5 and st["found"]["videos"] == 2, st)
-    check("v10 3 ... and the engine's own preview line, word for word", st["found"]["shown"] == SHOWING, st.get("found"))
+    check("v10 3 ... and the engine's preview line, in plain words with its numbers (v14)", st["found"]["shown"] == "The short preview uses all 5 places, all 12 s.", st.get("found"))
     check("v10 3 ... the sentence holds no file name, folder or phrase (this page's words are counts only)", not any(x in json.dumps(st["found"]) for x in ("a.mp4", "b.mp4", "Holiday", PHRASE, "Private_", str(tmp))), st["found"])
     check("v10 3 what goes to the site is still the same counts: matches and clips only", [b.get("matches") for b in si.reports()][-1] == 7 and all(set(b) <= set(RR.REPORT_KEYS) for b in si.reports()), si.reports())
     run.build(PID)
@@ -2381,7 +2389,7 @@ with tempfile.TemporaryDirectory() as tmp:
     si, run, dirs, seen = setup10(tmp, found=41, clips=3, files=("Holiday Clips/a.mp4",), stdout="Showing 3 of 41 places, 6 s of 1 min 2 s\n")
     run.plan(PID)
     wait(run)
-    check("v10 3 more places than the draft holds: the card says both", run.status()["found"]["words"] == "Found 41 places. The draft holds the first 3 places, from 1 video." and run.status()["found"]["shown"] == "Showing 3 of 41 places, 6 s of 1 min 2 s", run.status().get("found"))
+    check("v10 3 more places than the draft holds: the card says both", run.status()["found"]["words"] == "Found 41 places. The draft holds the first 3 places, from 1 video." and run.status()["found"]["shown"] == "The short preview uses 3 of the 41 places, 6 s of the 1 min 2 s.", run.status().get("found"))
 
 with tempfile.TemporaryDirectory() as tmp:
     si, run, dirs, seen = setup10(tmp, found=0, clips=0, stdout="")
@@ -2414,10 +2422,10 @@ except Exception as e:  # noqa: BLE001
 if D10 is not None:
     import http.client
     argv_win = P10.reveal_argv(r"D:\Films\purple elephant 2026-10-09.mp4", P10.WINDOWS)
-    check("v10 4 the Windows command is an argument list: explorer and one '/select,<path>' argument (no shell string)", argv_win == ["explorer", r"/select,D:\Films\purple elephant 2026-10-09.mp4"] and isinstance(argv_win, list), argv_win)
+    check("v10 4 the Windows command is an argument list: explorer, '/select,' and the path as its own argument (no shell string) (v14)", argv_win == ["explorer", "/select,", r"D:\Films\purple elephant 2026-10-09.mp4"] and isinstance(argv_win, list), argv_win)
     got_kw = {}
     P10.reveal(r"D:\x\y.mp4", system=P10.WINDOWS, popen=lambda *a, **k: got_kw.update(a=a, k=k))
-    check("v10 4 it is started from that list, never with shell=True", got_kw.get("a") == (["explorer", r"/select,D:\x\y.mp4"],) and not got_kw.get("k", {}).get("shell"), got_kw)
+    check("v10 4 it is started from that list, never with shell=True", got_kw.get("a") == (["explorer", "/select,", r"D:\x\y.mp4"],) and not got_kw.get("k", {}).get("shell"), got_kw)
     src_plat, src_dm = Path(P10.__file__).read_text(encoding="utf-8"), Path(D10.__file__).read_text(encoding="utf-8")
     check("v10 4 neither the platform file nor the app asks for a shell, os.system or os.startfile anywhere", not re.search(r"shell\s*=\s*True|os\.system|os\.startfile|\bcmd /c\b", src_plat + src_dm), re.findall(r"shell\s*=\s*True|os\.system|os\.startfile|\bcmd /c\b", src_plat + src_dm))
     check("v10 4 the endpoint is in the activity log's closed list of endpoints", "request-open-folder" in D10.ENDPOINTS, None)
@@ -2544,7 +2552,7 @@ function find(n, pred, out) { out = out || []; if (n && typeof n === 'object') {
     if not (pv_src and rb_src) or not _sh.which("node"):
         print("SKIPPED  v10 5 the finished-film block run in node (no node on PATH, or the functions were not found): NOT RUN, not a pass")
     else:
-        found = {"places": 7, "videos": 3, "words": "Found 7 places across 3 videos.", "shown": "Showing 6 of 41 places, 28 s of 3 min 12 s"}
+        found = {"places": 7, "videos": 3, "words": "Found 7 places across 3 videos.", "shown": "The short preview uses 6 of the 41 places, 28 s of the 3 min 12 s."}
         runs = {"drafted": {"project_id": "p", "state": "drafted", "found": found},
                 "built": {"project_id": "p", "state": "built", "found": found, "film": "purple elephant 2026-10-09.mp4", "words": "Your film is on this computer.", "next": "Open the folder to see it. It was never sent anywhere."},
                 "planning": {"project_id": "p", "state": "planning", "found": found},
@@ -2560,7 +2568,7 @@ function find(n, pred, out) { out = out || []; if (n && typeof n === 'object') {
                 except Exception:  # noqa: BLE001
                     outs[k] = {"error": (r.stdout + r.stderr)[-300:]}
         check("v10 5 no stray 'null' word is drawn in any state (replaceChildren writes a null as the word)", not [k for k, v in outs.items() if "null" in v.get("all", "")], {k: v.get("all", "")[-120:] for k, v in outs.items() if "null" in v.get("all", "")})
-        check("v10 5 a drafted plan shows the count and the preview line, and no film block", "Found 7 places across 3 videos." in outs["drafted"].get("all", "") and "Showing 6 of 41 places, 28 s of 3 min 12 s" in outs["drafted"]["all"] and not outs["drafted"]["hasBtn"], outs["drafted"])
+        check("v10 5 a drafted plan shows the count and the preview line, and no film block", "Found 7 places across 3 videos." in outs["drafted"].get("all", "") and "The short preview uses 6 of the 41 places, 28 s of the 3 min 12 s." in outs["drafted"]["all"] and not outs["drafted"]["hasBtn"], outs["drafted"])
         check("v10 5 a built film shows its file name and the Open the folder button; the button posts the project id and nothing else", "purple elephant 2026-10-09.mp4" in outs["built"].get("all", "") and outs["built"].get("hasBtn") is True and outs["built"]["clicked"] and outs["built"]["clicked"][0] == ["/api/request-open-folder", {"project_id": "p"}], outs["built"])
         check("v10 5 the count stays on the card once the film is built", "Found 7 places across 3 videos." in outs["built"].get("all", ""), outs["built"])
         check("v10 5 while it is still planning, or for another request's run, there is no count and no button", "Found 7" not in outs["planning"].get("all", "") and not outs["planning"].get("hasBtn") and "x.mp4" not in outs["other"].get("all", "") and "Found 7" not in outs["other"].get("all", "") and not outs["other"].get("hasBtn"), (outs["planning"], outs["other"]))
@@ -2814,6 +2822,96 @@ else:
             bad = [sys.executable, "-B", "-m", "ryagram.local", "build-edit", f"--work-dir={tmp}/cut", f"--out={tmp}/film.mp4", f"--media={tmp}/a.mp4", f"--progress-file={tmp}/{tgt}", "--", f"{tmp}/edit.json"]
             r = subprocess.run(bad, cwd=tmp, env=eenv12, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
             check(f"v12 F3 control: the real engine refuses a progress file that is the {nm} (exit 2, in words) and leaves it as it was", r.returncode == 2 and "progress-file" in r.stderr and (Path(tmp) / tgt).read_bytes() == before, (r.returncode, r.stderr[-200:]))
+
+# ---- (v14) the Open-the-folder button in an INSTALLED app (the films folder has a space in it: "Ryagram files" + films), and the preview line in plain words
+# Walk of the first installed setup: the button opened the person's Documents folder. Cause: "explorer" was given ONE argument, "/select,<path>"; when the path has a space the whole argument is put in
+# quotes, Explorer cannot read it and shows Documents. The folder names here are invented; the layout is the one the setup writes (a settings file naming films and work folders, read by chosen_folders).
+if D10 is not None:
+    import os
+    import subprocess as _subp
+    BSL = chr(92)
+    cmdline = _subp.list2cmdline
+    a_space = P10.reveal_argv(BSL.join(["D:", "Studio Reels", "Ryagram files", "films", "purple elephant 2026-10-09.mp4"]), P10.WINDOWS)
+    check("v14 1 a path with a space: the command line Windows is given quotes the PATH alone, and '/select,' stays outside any quote", cmdline(a_space) == "explorer /select, " + chr(34) + BSL.join(["D:", "Studio Reels", "Ryagram files", "films", "purple elephant 2026-10-09.mp4"]) + chr(34) and (chr(34) + "/select") not in cmdline(a_space), cmdline(a_space))
+    a_slash = P10.reveal_argv("D:/Studio Reels/Ryagram files/films/a.mp4", P10.WINDOWS)
+    check("v14 1 a path written with forward slashes is handed over with backslashes (Explorer does not read the other kind)", a_slash[2] == BSL.join(["D:", "Studio Reels", "Ryagram files", "films", "a.mp4"]) and "/" not in a_slash[2], a_slash)
+    check("v14 1 the macOS and Linux commands are as they were", P10.reveal_argv("/Users/a b/film.mp4", P10.MAC) == ["open", "-R", "/Users/a b/film.mp4"] and P10.reveal_argv("/home/a/film.mp4", P10.LINUX) == ["xdg-open", "/home/a"], None)
+
+    saved14 = {k: D10.STATE.get(k) for k in ("runner", "out", "port", "token", "activity", "job")}
+    saved_reveal14 = P10.reveal
+    real_reveal14 = P10.reveal
+    cwd14 = os.getcwd()
+    argvs, launch_fail = [], []
+
+    def stub_reveal(path, **kw):
+        if launch_fail:
+            raise launch_fail[0]
+        return real_reveal14(path, system=P10.WINDOWS, popen=lambda argv, **k: argvs.append(list(argv)))
+    P10.reveal = stub_reveal                                                         # the real command is built, only the launch is a stand-in: no window is ever opened
+    srv14 = None
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prog = root / "Program here"
+            prog.mkdir()
+            sdir = root / "Studio Reels" / "Ryagram files"                          # the shape the setup writes: X, with films and work inside
+            (prog / D10.SETTINGS_NAME).write_text(json.dumps({"schema": D10.SETTINGS_SCHEMA, "films": str(sdir / "films"), "work": str(sdir / "work")}), encoding="utf-8")
+            work_d, films_d = D10.chosen_folders(prog / D10.SETTINGS_NAME, root / "default-work", root / "default-films", prog)
+            check("v14 2 the setup's file is read the way the installed app reads it: films and work are folders with a space in their path", films_d == sdir / "films" and " " in str(films_d) and not (root / "default-films").exists(), (films_d, work_d))
+            si, run, dirs, seen = setup10(tmp)
+            run.out_dir, run.work_dir = films_d, work_d
+            D10.STATE.update(runner=run, out=films_d, token="tok-v14-test", job=None, activity=D10.ActivityLog(tmp, enabled=False))
+            srv14 = D10.LocalServer(("127.0.0.1", 0), D10.Handler)
+            port14 = srv14.server_address[1]
+            D10.STATE["port"] = port14
+            threading.Thread(target=srv14.serve_forever, daemon=True).start()
+            URL, body = "/api/request-open-folder", {"project_id": PID}
+            run.plan(PID)
+            wait(run)
+            run.build(PID)
+            wait(run)
+            film = Path(run.job["film"]).resolve()
+            check("v14 2 Build wrote the film inside the chosen films folder", run.status()["state"] == "built" and film.is_file() and film.parent == films_d.resolve(), (run.status().get("state"), film))
+            s1, a1 = post(port14, URL, body, "tok-v14-test")
+            check("v14 2 the button opens exactly one window command, for the finished film", s1 == 200 and a1.get("opened") is True and len(argvs) == 1, (s1, a1, argvs))
+            got = argvs[0] if argvs else ["", "", ""]
+            check("v14 2 the command is explorer, '/select,', and the film's full path as its own argument", len(got) == 3 and got[0] == "explorer" and got[1] == "/select," and Path(got[2]) == film and os.path.isabs(got[2]), got)
+            check("v14 2 the folder it points into is the one that holds the film (the chosen films folder), never the user's Documents or any default", Path(got[2]).parent == films_d.resolve() and "Documents" not in cmdline(got), cmdline(got))
+            check("v14 2 as Windows reads the command line, only the path is quoted ('/select,' is not inside any quote)", cmdline(got) == "explorer /select, " + chr(34) + str(film) + chr(34), cmdline(got))
+            opened_before = len(argvs)
+            launch_fail.append(FileNotFoundError(2, "no explorer"))
+            s2, a2 = post(port14, URL, body, "tok-v14-test")
+            msg2 = a2.get("error", "")
+            check("v14 3 when the window cannot be started the page gets one plain sentence (400), not a crash and not another folder", s2 == 400 and msg2.endswith(".") and "Errno" not in msg2 and "Traceback" not in msg2 and str(root) not in msg2 and len(argvs) == opened_before, (s2, a2, len(argvs)))
+            launch_fail.clear()
+            os.chdir(root)                                                               # a relative films folder (as a start file with a relative name would give): the command still holds a FULL path
+            D10.STATE["out"] = Path("Studio Reels") / "Ryagram files" / "films"
+            run.job["film"] = Path("Studio Reels") / "Ryagram files" / "films" / film.name
+            s3, a3 = post(port14, URL, body, "tok-v14-test")
+            check("v14 3 a relative films folder and film name: the command still holds the full path of the same film", s3 == 200 and len(argvs) == opened_before + 1 and Path(argvs[-1][2]) == film and os.path.isabs(argvs[-1][2]), (s3, a3, argvs[-1:]))
+            os.chdir(cwd14)
+            D10.STATE["out"] = films_d
+            run.job["film"] = film
+            import shutil as _sh
+            _sh.rmtree(films_d)
+            before = len(argvs)
+            s4, a4 = post(port14, URL, body, "tok-v14-test")
+            check("v14 3 the films folder is gone: a plain sentence, and no window command at all (no guessed folder)", s4 == 400 and a4.get("error", "").endswith(".") and len(argvs) == before, (s4, a4, len(argvs)))
+    finally:
+        os.chdir(cwd14)
+        if srv14 is not None:
+            srv14.shutdown()
+            srv14.server_close()
+        P10.reveal = saved_reveal14
+        D10.STATE.update(saved14)
+
+sw = RR.showing_words
+check("v14 4 the engine's preview line in plain words, same numbers: 6 of 41 places, 28 s of 3 min 12 s", sw("Showing 6 of 41 places, 28 s of 3 min 12 s") == "The short preview uses 6 of the 41 places, 28 s of the 3 min 12 s.", sw("Showing 6 of 41 places, 28 s of 3 min 12 s"))
+check("v14 4 the line Ryan saw (2 of 2 places, 1 s of 2 s) says all places, and the two lengths", sw("Showing 2 of 2 places, 1 s of 2 s") == "The short preview uses all 2 places, 1 s of the 2 s.", sw("Showing 2 of 2 places, 1 s of 2 s"))
+check("v14 4 one place, and a preview as long as everything", sw("Showing 1 of 1 place, 5 s of 5 s") == "The short preview uses the 1 place, all 5 s." and sw("Showing 3 of 3 places, 1 min of 2 min 5 s") == "The short preview uses all 3 places, 1 min of the 2 min 5 s.", (sw("Showing 1 of 1 place, 5 s of 5 s"), sw("Showing 3 of 3 places, 1 min of 2 min 5 s")))
+check("v14 4 the preview's own count of places is never the larger number (1 of 41 reads as 1 of the 41)", sw("Showing 1 of 41 places, 5 s of 9 s") == "The short preview uses 1 of the 41 places, 5 s of the 9 s.", sw("Showing 1 of 41 places, 5 s of 9 s"))
+check("v14 4 a line of any other shape (a path, markup, extra words, not a string) gives no words at all", all(sw(x) == "" for x in ("Showing 6 of 41 places, 28 s of 3 min 12 s; C:" + BSL + "Users" + BSL + "Ana" + BSL + "a.mp4", "Showing 6 of 41 places, 28 s of <b>3 min</b>", "x Showing 6 of 41 places, 28 s of 3 min 12 s", None, 5, "")), None)
+check("v14 4 the words hold no old 'Showing' wording and no file or folder name, only the fixed sentence and numbers", "Showing" not in sw("Showing 6 of 41 places, 28 s of 3 min 12 s") and re.fullmatch(r"The short preview uses [0-9a-z ]+, [0-9a-z ]+\.", sw("Showing 6 of 41 places, 28 s of 3 min 12 s")) is not None, None)
 
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed")
