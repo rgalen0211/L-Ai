@@ -11,7 +11,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Download the Ryagram app for Windows | L'Ai</title>
-<link rel="canonical" href="https://uselai.com/download/">
+<link rel="canonical" href="/download/">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,12 +46,13 @@
     <h2 id="td-steps">Steps</h2>
     <p class="td-intro"><strong>Windows may warn you before it opens the Ryagram setup, because the file is new and not yet widely downloaded. Check that the file name and size are the ones on this page, then go on.</strong></p>
     <ol class="td-steps">
-      <li>Download the setup from this page. Its file name and its SHA-256 are shown next to the button. To check them, open PowerShell in the folder you downloaded to and paste: <code data-record="hashline">Get-FileHash Ryagram-Setup-&lt;version&gt;.exe -Algorithm SHA256</code>. The 64 characters must match the ones on this page. If they do not, delete the file and do not run it.</li>
+      <li>Download the setup from this page. Its file name and its SHA-256 are shown next to the button.</li>
       <li>When you open it, Windows may show a blue window, "Windows protected your PC". Press <strong>More info</strong>. It then shows the file name and "Publisher: Unknown publisher". If the file name is the one on this page, press <strong>Run anyway</strong>.</li>
       <li>If anyone else, anywhere else, ever asks you to press Run anyway for a different file, say no.</li>
       <li>Windows 11 has a feature called Smart App Control. If it is on, Windows may refuse to open the setup at all and show no Run anyway button. We do not ask you to turn a security feature off. If you see that message, write to us at the address on the Help page and we will help you another way.</li>
-      <li>The setup puts Ryagram in a folder you choose (it suggests a D: drive if you have one), adds one Start-menu entry, and adds an entry to Windows' list of installed apps. You can remove it from there at any time; the setup asks whether to keep your films.</li>
-      <li>The first time you open Ryagram it shows a short code. You approve the code on uselai.com while signed in there. No password is typed into the app. It then offers to download the listening model (about 464 MB, once).</li>
+      <li>The setup puts Ryagram in a folder of its own in your user account (you can choose another), adds one Start-menu entry, and adds an entry to Windows' list of installed apps. You can remove it from there at any time; the setup asks whether to keep your films.</li>
+      <li>The first time you open Ryagram it shows a short code. You approve the code on the Ryagram website while signed in there. No password is typed into the app. It then offers to download the listening model (about 464 MB, once). After you approve, go back to the Ryagram tab (it says Desktop maker).</li>
+      <li>Optional: to check the file was not damaged, open PowerShell in the folder you downloaded to and paste: <code data-record="hashline">Get-FileHash Ryagram-Setup-&lt;version&gt;.exe -Algorithm SHA256</code>. The 64 characters should match the ones on this page. If they do not, delete the file and do not run it.</li>
     </ol>
   </section>
 
@@ -80,7 +81,6 @@
         </svg></div>
       <figcaption>An illustration of the Windows window, drawn by us. It is not a screenshot, and your Windows may look a little different.</figcaption>
     </figure>
-    <p class="td-note">Films from your own clips need nothing more. Films you order on the website and make on this computer also need Google Chrome installed and about 5 GB of free memory (Edge is untested).</p>
     <p class="td-note">Ryagram does not update itself and does not download new program code. To update it, install a newer setup from this page; it upgrades the Ryagram you already have in place.</p>
   </section>
 
@@ -94,7 +94,7 @@
     <p><a class="td-help" href="/help/">Questions? Go to the Help page.</a></p>
   </section>
 </main>
-<footer class="rg-foot"><div class="rg-wrap rg-foot-row"><span>Ryagram is operated by L'Ai, LLC.</span><a href="mailto:ryagram@uselai.com">ryagram@uselai.com</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a><a href="/help/">Need help? Get help</a></div></footer>
+<footer class="rg-foot"><div class="rg-wrap rg-foot-row"><span>Ryagram is operated by L'Ai, LLC.</span><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a><a href="/help/">Need help? Get help</a></div></footer>
 <script src="/assets/windows-release.js?v=20261128a"></script>
 <script src="/assets/tester-download.js?v=20261128a"></script>
 </body>

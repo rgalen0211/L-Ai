@@ -102,3 +102,13 @@ test('the file record is filled only from a setup exe record, from the same reco
   assert.equal(ok.file.child.textContent, 'Ryagram-Setup-9.exe'); assert.equal(ok.size.textContent, 'about 185 MB.'); assert.equal(ok.sha256.child.textContent, 'c'.repeat(64));
   assert.equal(ok.hashline.textContent, 'Get-FileHash Ryagram-Setup-9.exe -Algorithm SHA256');
 });
+
+test("Ryan's 11-29 changes: the SHA check is optional and the last step, no D: drive, no Chrome/5 GB line, no email or domain written, go-back sentence present", () => {
+  const lis = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+  assert.ok(/^Optional: to check the file was not damaged/.test(lis[lis.length - 1]), 'the SHA check is the last step, marked optional');
+  assert.ok(!lis.slice(0, -1).some(t => /Get-FileHash/.test(t)), 'no earlier step asks for the check');
+  assert.ok(!/D: drive|Chrome|(?<![.\d])5 GB/.test(html) && !lines.some(l => /D: drive|Chrome|(?<![.\d])5 GB/.test(l.text)), 'no D: drive, Chrome or 5 GB line');
+  assert.ok(!/[\w.]+@[\w-]+\.|mailto:|uselai\.com/.test(html), 'no email address or domain written on the page');
+  assert.ok(html.includes('After you approve, go back to the Ryagram tab (it says Desktop maker).'));
+  assert.ok(html.includes('Needs about 1.5 GB free.'));
+});
