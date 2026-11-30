@@ -414,30 +414,127 @@ begin
     Result := '';
 end;
 
+{ the two tick boxes of the uninstaller (Ryan 11-29): films UNticked, work files and the listening model ticked. Result: 1 = the person pressed OK (DelFilms and DelWork say what is ticked), 2 = the window was closed another way (keep everything), 0 = the form could not be made (the caller asks two plain questions instead) }
+function AskDeleteBoxes(FilesFolder: String; var DelFilms, DelWork: Boolean): Integer;
+var
+  Form: TSetupForm;
+  Head, FilmsNote, WorkNote, Foot: TNewStaticText;
+  BoxFilms, BoxWork: TNewCheckBox;
+  Ok: TNewButton;
+begin
+  Result := 0;
+  Form := CreateCustomForm(ScaleX(520), ScaleY(300), False, True);
+  try
+    Form.Caption := 'Remove Ryagram';
+    Form.Position := poScreenCenter;
+    Head := TNewStaticText.Create(Form);
+    Head.Parent := Form;
+    Head.Left := ScaleX(16);
+    Head.Top := ScaleY(16);
+    Head.Width := ScaleX(488);
+    Head.AutoSize := True;
+    Head.WordWrap := True;
+    Head.Caption := 'Ryagram has been removed from this computer. Choose what else to delete.';
+    BoxFilms := TNewCheckBox.Create(Form);
+    BoxFilms.Parent := Form;
+    BoxFilms.Left := ScaleX(16);
+    BoxFilms.Top := Head.Top + Head.Height + ScaleY(14);
+    BoxFilms.Width := ScaleX(488);
+    BoxFilms.Caption := 'Delete the films I made';
+    BoxFilms.Checked := False;
+    FilmsNote := TNewStaticText.Create(Form);
+    FilmsNote.Parent := Form;
+    FilmsNote.Left := ScaleX(36);
+    FilmsNote.Top := BoxFilms.Top + BoxFilms.Height + ScaleY(2);
+    FilmsNote.Width := ScaleX(468);
+    FilmsNote.AutoSize := True;
+    FilmsNote.WordWrap := True;
+    if FilesFolder <> '' then
+      FilmsNote.Caption := 'Everything in this folder is deleted: ' + AddBackslash(FilesFolder) + 'films'
+    else
+      FilmsNote.Caption := 'Everything in the films folder is deleted.';
+    BoxWork := TNewCheckBox.Create(Form);
+    BoxWork.Parent := Form;
+    BoxWork.Left := ScaleX(16);
+    BoxWork.Top := FilmsNote.Top + FilmsNote.Height + ScaleY(14);
+    BoxWork.Width := ScaleX(488);
+    BoxWork.Caption := 'Delete Ryagram''s work files and the listening model';
+    BoxWork.Checked := True;
+    WorkNote := TNewStaticText.Create(Form);
+    WorkNote.Parent := Form;
+    WorkNote.Left := ScaleX(36);
+    WorkNote.Top := BoxWork.Top + BoxWork.Height + ScaleY(2);
+    WorkNote.Width := ScaleX(468);
+    WorkNote.AutoSize := True;
+    WorkNote.WordWrap := True;
+    WorkNote.Caption := 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.';
+    Foot := TNewStaticText.Create(Form);
+    Foot.Parent := Form;
+    Foot.Left := ScaleX(16);
+    Foot.Top := WorkNote.Top + WorkNote.Height + ScaleY(14);
+    Foot.Width := ScaleX(488);
+    Foot.AutoSize := True;
+    Foot.WordWrap := True;
+    Foot.Caption := 'Anything you leave unticked is kept.';
+    Ok := TNewButton.Create(Form);
+    Ok.Parent := Form;
+    Ok.Caption := 'OK';
+    Ok.ModalResult := mrOk;
+    Ok.Width := ScaleX(88);
+    Ok.Height := ScaleY(28);
+    Ok.Left := ScaleX(416);
+    Ok.Top := Foot.Top + Foot.Height + ScaleY(16);
+    Form.ClientHeight := Ok.Top + Ok.Height + ScaleY(16);
+    Form.ActiveControl := Ok;
+    if Form.ShowModal = mrOk then
+    begin
+      DelFilms := BoxFilms.Checked;
+      DelWork := BoxWork.Checked;
+      Result := 1;
+    end
+    else
+      Result := 2;
+  finally
+    Form.Free;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   App, Q1, Q2, Last, Ask: String;
   DelFilms, DelWork, Unattended: Boolean;
+  Shown: Integer;
 begin
   App := ExpandConstant('{app}');
   if CurUninstallStep = usUninstall then
     FilesAtUninstall := RecordedFilesFolder(App);                   { read before anything is removed }
   if CurUninstallStep = usPostUninstall then
   begin
-    { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both questions at once); otherwise the person is asked two questions }
+    { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both at once); otherwise the person sees the two tick boxes }
     Ask := ExpandConstant('{param:DELETEFILES|ask}');
     Unattended := (Ask = 'yes') or (Ask = 'no');
     DelFilms := (Ask = 'yes');
     DelWork := (Ask = 'yes');
     if not Unattended then
     begin
-      Q1 := 'Delete the films you made?' + #13#10 + #13#10;
-      if FilesAtUninstall <> '' then
-        Q1 := Q1 + 'Everything in this folder is deleted: ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10 + #13#10;
-      Q1 := Q1 + 'Choose No to keep them.';
-      DelFilms := (MsgBox(Q1, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);          { the answer on the keyboard is No: films are kept unless the person says Yes }
-      Q2 := 'Delete Ryagram''s work files and the downloaded listening model?' + #13#10 + #13#10 + 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.' + #13#10 + #13#10 + 'Choose No to keep them.';
-      DelWork := (MsgBox(Q2, mbConfirmation, MB_YESNO) = IDYES);
+      DelFilms := False;
+      DelWork := False;
+      Shown := 0;
+      try
+        Shown := AskDeleteBoxes(FilesAtUninstall, DelFilms, DelWork);
+      except
+        Shown := 0;                                                  { the form could not be made on this computer: two plain questions instead, never a crash }
+      end;
+      if Shown = 0 then
+      begin
+        Q1 := 'Delete the films you made?' + #13#10 + #13#10;
+        if FilesAtUninstall <> '' then
+          Q1 := Q1 + 'Everything in this folder is deleted: ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10 + #13#10;
+        Q1 := Q1 + 'Choose No to keep them.';
+        DelFilms := (MsgBox(Q1, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);        { the answer on the keyboard is No: films are kept unless the person says Yes }
+        Q2 := 'Delete Ryagram''s work files and the downloaded listening model?' + #13#10 + #13#10 + 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.' + #13#10 + #13#10 + 'Choose No to keep them.';
+        DelWork := (MsgBox(Q2, mbConfirmation, MB_YESNO) = IDYES);
+      end;
     end;
     if DelFilms and (FilesAtUninstall <> '') then
       DeleteIfOurs(FilesAtUninstall, 'films');

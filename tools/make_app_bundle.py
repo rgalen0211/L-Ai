@@ -378,7 +378,7 @@ def finder_bat_text(app_bat: str) -> str:
 SETTINGS_NAME = "RYAGRAM-SETTINGS.json"       # written next to the start file by the Windows setup (tools/make_app_installer.py); the app itself reads it (desktop_maker.chosen_folders). Not a listed file: the self-check never sees it.
 
 
-def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, support_text: str) -> str:
+def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, support_text: str, help_url: str = "") -> str:
     """DRAFT WORDS FOR RYAN'S YES (CONNECT 11-28): the START-HERE.txt of a folder the Windows SETUP put on the person's computer. Nothing about unpacking a zip, no promise about what is or is not known of the file,
     nothing about Windows' warning (that is read BEFORE the setup runs, on the download page). Plain ASCII."""
     t = ("RYAGRAM\r\n\r\nThis folder holds Ryagram's program, put here by the Ryagram setup. Please leave the files in it as they are: Ryagram checks them every time it starts.\r\n\r\n"
@@ -392,9 +392,10 @@ def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, 
         t += "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models\\yunet.onnx, that only finds where faces are. It never says who anyone is. The Start check makes sure it is the exact file this folder was built with.\r\n"
     t += (f"{n}. Your films and your work files are in the folder you chose in the setup. Each time Ryagram starts, the black window says where. Ryagram changes nothing outside that folder, this folder and the sign-in Windows keeps for you.\r\n"
           f"{n + 1}. Ryagram never updates itself and never fetches new program code. To update, run a newer Ryagram setup file from the page you got this one from: it replaces the program files in this folder and keeps your films and work files.\r\n"
-          f"{n + 2}. To remove Ryagram, use Windows' list of installed apps (Settings, then Apps) and choose Ryagram. It asks two questions, in words: whether to delete the films you made, and whether to delete Ryagram's work files and the listening model. Anything you do not choose to delete is kept.\r\n"
-          "   The licences of the software written by others that this folder contains are in docs\\THIRD-PARTY-NOTICES.txt.\r\n"
-          f"{n + 3}. If something goes wrong, write to: " + (support_text or "the person or company that gave you this app") + ".\r\n")
+          f"{n + 2}. To remove Ryagram, use Windows' list of installed apps (Settings, then Apps) and choose Ryagram. It shows two tick boxes: Delete the films I made (not ticked) and Delete Ryagram's work files and the listening model (ticked). Anything you leave unticked is kept.\r\n"
+          "   The licences of the software written by others that this folder contains are in docs\\THIRD-PARTY-NOTICES.txt.\r\n" +
+          (f"{n + 3}. Questions? See the Help page on the Ryagram website: {help_url}\r\n" if help_url else
+           f"{n + 3}. If something goes wrong, write to: " + (support_text or "the person or company that gave you this app") + ".\r\n"))
     if word_builder:
         t += "   Optional, to let Ryagram build a word nobody said from your own sounds: open  Get word builder.bat  once. It says the size (about 378 MB), and downloads only after you type YES; every file is checked before it is kept.\r\n"
     t += ("To find a phrase in your own videos: double-click  Open phrase finder.bat  in this folder. It checks the folder the same way, then "
@@ -402,7 +403,7 @@ def start_here_for_setup(has_model: bool, face_model: bool, word_builder: bool, 
     return t
 
 
-def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_bat: bool = False, word_builder: bool = False, face_model: bool = False, signin: str = "", for_setup: bool = False, support_text: str = "") -> None:
+def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_bat: bool = False, word_builder: bool = False, face_model: bool = False, signin: str = "", for_setup: bool = False, support_text: str = "", help_url: str = "") -> None:
     # The file is called "Open Ryagram.bat" and not "Start ...": from a command line, cmd /c "Start X.bat" runs cmd's own START command instead of the file.
     def bat_text(extra: str) -> str:
       return "\r\n".join([
@@ -446,7 +447,7 @@ def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_b
     txt += ("To find a phrase in your own videos: double-click  Open phrase finder.bat  in this folder. It checks the folder the same way, then "
             "opens the phrase finder in your browser. It uses the same listening model as the app.\r\n")
     if for_setup:
-        txt = start_here_for_setup(has_model, face_model, word_builder, support_text)
+        txt = start_here_for_setup(has_model, face_model, word_builder, support_text, help_url)
     (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
 
 
@@ -502,6 +503,18 @@ def write_notices(a, out: Path, ffd: Path) -> dict:
 
 
 SUPPORT_OK = re.compile(r"^[A-Za-z0-9 .,@:/_\-]{1,120}$")      # the maker's own rule (desktop_maker.SUPPORT_OK): nothing a .bat or a page reads specially
+
+
+HELP_URL_OK = re.compile(r"^https://[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?\.[a-z]{2,}(/[A-Za-z0-9._/-]{0,60})?$")
+
+
+def check_help_url(url: str) -> str:
+    """Ryan 11-29: the contacts are the website's Help page, never an email address (the domain will change, so the address of the page is a build argument, not a constant): a plain https address, nothing a .bat or a page reads specially"""
+    if not url:
+        return ""
+    if not HELP_URL_OK.match(url):
+        raise Refused("--help-url must be a plain https address of the website's Help page, like https://example.com/help/ (letters, digits, dots, dashes and slashes only).")
+    return url
 
 
 def check_support(text: str) -> str:
@@ -589,7 +602,7 @@ def build(a) -> dict:
         word_builder = bool(getattr(a, "word_builder", False))
         signin = " ".join(x for x in (signin, support) if x)        # the support words ride in the same slot of the start file
         write_start_files(out, has_model=bool(model), maker_extra=maker_extra, forge_bat=bool(getattr(a, "forge_bat", False)), word_builder=word_builder, face_model=bool(face_model), signin=signin,
-                          for_setup=bool(getattr(a, "for_setup", False)), support_text=getattr(a, "support_contact", "") or "")
+                          for_setup=bool(getattr(a, "for_setup", False)), support_text=getattr(a, "support_contact", "") or "", help_url=check_help_url(getattr(a, "help_url", "") or ""))
         if word_builder:
             write_word_builder(out, app_repo)
         early = leak_scan(out, house=False)
@@ -660,6 +673,7 @@ def main(argv=None) -> int:
     ap.add_argument("--ffmpeg-readme", default="", help="the ffmpeg build's README (default: README.txt next to its bin folder)")
     ap.add_argument("--forge-bat", action="store_true", help="also write the second start file, which starts the song page WITH --song-forge (words built from the person's own sounds); the normal start file never passes it")
     ap.add_argument("--word-builder", action="store_true", help="put the word-builder add-on INSIDE the folder (one zip): Get word builder.bat at the root, tools\\get_word_builder.py; the 378 MB model is still fetched later, on a YES, by that file")
+    ap.add_argument("--help-url", default="", help="the https address of the website's Help page, named in START-HERE of a setup build (Ryan 11-29: no email address is hard-coded; the domain will change)")
     ap.add_argument("--support-contact", default="", help="who a customer contacts when something goes wrong, shown by the app (plain characters; "
                                                        "default: the person or company that gave you this app)")
     ap.add_argument("--maker-extra", default="", help="page switches the start file turns on unless the tester sets MAKER_EXTRA himself; only --song --song-forge --edit are allowed (for example \"--song --song-forge\")")

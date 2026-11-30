@@ -666,6 +666,20 @@ for _t in mab.RUNTIME_TOOLS:
 _allowed_absent = {"get_word_builder"}                                       # travels only with --word-builder (a flag, tested above)
 check(not {m: v for m, v in _missing.items() if m not in _allowed_absent}, "every tool module that a shipped tool imports (even inside a function) is shipped too" + (": MISSING " + str(_missing) if _missing else ""))
 
+# Ryan 11-29: the contacts are the website's Help page, never an email address
+check(mab.check_help_url("https://uselai.com/help/") == "https://uselai.com/help/" and mab.check_help_url("") == "", "the Help page address is accepted when it is a plain https address, and empty means none")
+for _bad in ("http://uselai.com/help/", "https://uselai.com/help/?a=1", "https://uselai.com/he lp", "mailto:help@example.com", "help@example.com", "https://user@uselai.com/help/", "https://uselai.com/help/\"& calc", "javascript:alert(1)"):
+    try:
+        mab.check_help_url(_bad)
+        _ok = False
+    except mab.Refused:
+        _ok = True
+    check(_ok, "MUST-FAIL: a Help page address that is not a plain https address is refused: " + _bad[:30])
+_t = mab.start_here_for_setup(True, False, False, "the Ryagram Help page at https://uselai.com/help/", "https://uselai.com/help/")
+check("Questions? See the Help page on the Ryagram website: https://uselai.com/help/" in _t and "@" not in _t and "write to:" not in _t, "START-HERE of a setup names the Help page with its link, hard-codes no email address, and no longer says write to")
+_t2 = mab.start_here_for_setup(True, False, False, "somebody", "")
+check("write to: somebody" in _t2, "without a Help page address the old line is unchanged (the zip route)")
+
 print()
 if FAILS:
     print(f"FAILED: {len(FAILS)}")
