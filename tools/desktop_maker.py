@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick")
+ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1169,7 +1169,7 @@ PAGE = """<!doctype html>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1>Desktop maker</h1>
 <!--SONG-->
-<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><p id="gn-msg" class="note" role="status"></p></section>
+<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
 <section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
 <p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
 <label class="logswitch" for="log-on"><input id="log-on" type="checkbox" checked> Keep this log</label><p id="log-state" class="note" role="status"></p></section>
@@ -1626,6 +1626,52 @@ JS = r"""(function () {
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/feedback'); } catch (e) { r = null; } v = r; paint(); }
     return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
   }
+  // v15 (FACES 11-29): the Game night card's copy of the control above: the same words and rules, its own door (/api/gamenight-feedback...) and element names (gn-feedback-...). The part is never on the page.
+  function gameNightFeedbackView() {
+    const node = el('div', { class: 'feedback-card', role: 'group', 'aria-label': 'Tell us what broke or rate this' });
+    node.hidden = true;
+    let v = null, loaded = false, open = false, choice = '', note = '', msg = '', busy = false;
+    async function call(path, body) { try { const r = await api(path, body || {}); return r; } catch (e) { msg = e.message; return null; } }
+    function hintFor() {
+      if (note.length > v.note_max) return v.hint_long;
+      if (/[^\s@]+@[^\s@]+/.test(note)) return v.hint_email;
+      if (/[a-z]:[\\/]|\\|\/[\w.-]*\/|(^|\s)~?\/[\w.-]+|\.(mp4|mov|mkv|avi|webm|m4v|wmv|mpg|mpeg|flv|rmvb|mp3|wav|jpg|png|txt|json|py|exe)\b|\w+:\/\/|\bwww\./i.test(note)) return v.hint_place;
+      return '';
+    }
+    async function openForm() { const r = await call('/api/gamenight-feedback-open'); if (r) { open = true; msg = ''; } paint(); }
+    async function closeForm() { await call('/api/gamenight-feedback-close'); open = false; choice = ''; note = ''; msg = ''; paint(); }
+    async function send() {
+      if (busy || !choice) return;
+      busy = true; msg = v.sending_label; paint();
+      const r = await call('/api/gamenight-feedback-send', { choice, note });
+      busy = false;
+      if (r) { msg = r.words || ''; if (r.sent) { open = false; choice = ''; note = ''; } }
+      paint();
+    }
+    function paint() {
+      if (!v || !v.available) { node.hidden = true; return; }
+      node.hidden = false;
+      const tag = el('span', { class: 'beta-tag' }, v.tag);
+      if (!open) {
+        const openBtn = el('button', { type: 'button', class: 'button secondary', onclick: ev => { if (!ev.isTrusted) return; openForm(); } }, v.open_label);
+        node.replaceChildren(el('p', { class: 'note' }, tag, ' ', v.means), el('div', { class: 'actions' }, openBtn), el('p', { class: 'note', role: 'status' }, msg));
+        return;
+      }
+      const radios = v.choices.map(c => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'gn-feedback-choice', value: c.key, checked: choice === c.key, disabled: busy, onchange: ev => { if (!ev.isTrusted) return; choice = c.key; paint(); } }), ' ' + c.label));
+      const sendBtn = el('button', { type: 'button', class: 'button primary', disabled: !choice || busy || note.length > v.note_max, onclick: ev => { if (!ev.isTrusted) return; send(); } }, busy ? v.sending_label : v.send_label);
+      const area = el('textarea', { id: 'gn-feedback-note', maxlength: String(v.note_max), rows: '3', 'aria-describedby': 'gn-feedback-counter', disabled: busy, oninput: ev => { note = ev.currentTarget.value; const cnt = $('gn-feedback-counter'); if (cnt) cnt.textContent = note.length + ' of ' + v.note_max; const h = $('gn-feedback-hint'); if (h) h.textContent = hintFor(); sendBtn.disabled = !choice || busy || note.length > v.note_max; } });
+      area.value = note;
+      const closeBtn = el('button', { type: 'button', class: 'button quiet', disabled: busy, onclick: ev => { if (!ev.isTrusted) return; closeForm(); } }, v.close_label);
+      node.replaceChildren(el('h3', {}, v.heading, ' ', tag), el('p', { class: 'note' }, v.means),
+        el('fieldset', {}, el('legend', {}, v.choices_label), ...radios),
+        el('label', { for: 'gn-feedback-note' }, v.note_label), area,
+        el('p', { class: 'note', id: 'gn-feedback-counter' }, note.length + ' of ' + v.note_max),
+        el('p', { class: 'note' }, v.note_help), el('p', { class: 'note', id: 'gn-feedback-hint', role: 'status' }, hintFor()),
+        el('div', { class: 'actions' }, sendBtn, closeBtn), el('p', { class: 'note', role: 'status' }, msg));
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/gamenight-feedback'); } catch (e) { r = null; } v = r; paint(); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
+  }
   // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
   function runBlock(x) {
     const box = el('div', { class: 'runreq' });
@@ -1744,12 +1790,14 @@ JS = r"""(function () {
   api('/api/signin').then(r => { drawSignin(r); refreshNode(); refreshLinks(); refreshRequests(); }).catch(() => {});
   // GAMES 11-29: Game night from one video on this computer (tools/ryagram_gamenight.py). The page never gets the room's host key.
   let gnTimer = null;
+  const GFB = gameNightFeedbackView();      // v15 (FACES 11-29): rate tonight / tell us what broke, after the night has ended; part games is fixed by the app
+  if ($('gn-fb')) $('gn-fb').replaceChildren(GFB.node);
   function drawGameNight(v) {
     const body = $('gn-body'); if (!body) return;
     const msg = t => { $('gn-msg').textContent = t || ''; };
     const btn = (label, cls, fn) => el('button', { type: 'button', class: 'button ' + cls, onclick: async ev => { ev.currentTarget.disabled = true; try { drawGameNight(await fn()); } catch (e) { msg(e.message); refreshGameNight(); } } }, label);
     const kids = [];
-    if (!v.ready) { kids.push(el('p', { class: 'note' }, v.why_not)); body.replaceChildren(...kids); return; }
+    if (!v.ready) { kids.push(el('p', { class: 'note' }, v.why_not)); body.replaceChildren(...kids); GFB.hide(); return; }
     if (v.state === 'idle' || v.state === 'ended' || v.state === 'failed') {
       kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it (your library is only read). The clips play on the TV screen; phones on your home Wi-Fi join with the code, and the code is the only lock: anyone on your Wi-Fi who has it can join. Nothing is uploaded, and the clips are deleted when the night ends.'));
       kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
@@ -1768,6 +1816,7 @@ JS = r"""(function () {
     if (v.words) kids.push(el('p', { class: 'note', role: 'status' }, v.words));
     if (v.lines && v.lines.length) kids.push(el('details', { open: v.state === 'failed' }, el('summary', {}, 'What the game night says'), el('pre', { id: 'gn-lines' }, v.lines.join('\n'))));
     body.replaceChildren(...kids);
+    if (v.ready && v.state === 'ended') GFB.ensureLoaded(); else GFB.hide();      // v15: asked for once, only while the card says the night has ended
     clearTimeout(gnTimer); if (['starting', 'running', 'ending'].includes(v.state)) gnTimer = setTimeout(refreshGameNight, 2000);
   }
   async function refreshGameNight() { try { drawGameNight(await api('/api/gamenight')); } catch (e) { /* the card keeps what it had */ } }
@@ -2202,6 +2251,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/gamenight":
             if self._auth():
                 self._json(200, gamenight_view())
+        elif path == "/api/gamenight-feedback":
+            if self._auth():
+                try:
+                    self._json(200, gamenight_feedback_view())
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
         elif path == "/api/feedback":
             if self._auth():
                 try:
@@ -2422,6 +2477,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, gamenight_end(body))
             elif path == "/api/gamenight-open-tv":
                 self._json(200, gamenight_open_tv(body))
+            elif path == "/api/gamenight-feedback-open":
+                self._json(200, gamenight_feedback_open(body))
+            elif path == "/api/gamenight-feedback-close":
+                self._json(200, gamenight_feedback_close(body))
+            elif path == "/api/gamenight-feedback-send":
+                self._json(200, gamenight_feedback_send(body))
             elif path == "/api/feedback-open":
                 self._json(200, feedback_open(body))
             elif path == "/api/feedback-close":
@@ -2698,8 +2759,8 @@ def calibrate_send(body: dict) -> dict:
     return {**res, "view": calibrate_view(pid)}
 
 
-def _fb():
-    f = STATE.get("feedback")
+def _fb(key="feedback"):
+    f = STATE.get(key)
     if f is None:
         raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
     return f
@@ -2736,6 +2797,30 @@ def feedback_send(body: dict) -> dict:
     if set(body) != {"choice", "note"}:
         raise Problem("Bad request.")
     return _fb_call(_fb().send, body["choice"], body["note"])
+
+
+# v15 (FACES 11-29): the Game night card's own four doors. Each takes exactly what the Compilations ones take (no part, no key), and reaches ONLY the form made with part games.
+def gamenight_feedback_view() -> dict:
+    return _fb("feedback_games").view()
+
+
+def gamenight_feedback_open(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").open)
+
+
+def gamenight_feedback_close(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").close)
+
+
+def gamenight_feedback_send(body: dict) -> dict:
+    """ONE report about the night, on the person's press: only {choice, note}; the app adds part games and nothing else."""
+    if set(body) != {"choice", "note"}:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").send, body["choice"], body["note"])
 
 
 def save_answers(answers) -> str:
@@ -3159,6 +3244,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["runner"] = None
     STATE["calib"] = None
     STATE["feedback"] = None
+    STATE["feedback_games"] = None
     if STATE.get("signin") is not None:              # r9 M4: "this computer renders my site films". OFF until the person switches it on; no renderer yet = it takes no jobs.
         STATE["node"] = _node_mod().NodeLoop(STATE["signin"], STATE["work"], renderer=node_renderer, datasets=node_datasets, validate=node_validate, engine_commit=node_engine_commit,
                                                 cannot_render_reason=node_cannot_render, log=lambda ev: act(ev))
@@ -3169,9 +3255,10 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
                                             kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME)
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
+        STATE["feedback_games"] = _feedback_mod().Feedback(STATE["signin"], part="games")      # FACES 11-29 (v15): the Game night card's own form; part games is fixed HERE, the page never names one; its open press and 5 s gap are its own
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
-        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"])      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in
+        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"], part="compilations_app")      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in. v15: this card's part is fixed HERE (the page never names one)
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())

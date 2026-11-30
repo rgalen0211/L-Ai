@@ -10,6 +10,9 @@ What this module does, in plain words:
   * The SERVER decides what a note may hold. The app only shows a hint on the page. When the site refuses, its one fixed sentence is shown word for word (after a plain-sentence check); when the route is not
     there yet (404) or the site cannot be reached, the person sees one of this module's own closed sentences. No error text, no path, no stack ever reaches the page.
   * Nothing is kept on this computer: the note is not written to any file.
+  * v15: the PART is one of a small closed set (PARTS: compilations_app, games). It is chosen by the app's own code when a card's form is made (Feedback(signin, part=...)), once, and cannot be changed
+    after that; a page never names it, never sends it, and is never told it. A part outside the set is refused when the form is made, and again by check_body before anything is sent. Each card has its OWN
+    form, so the open press, the 2 s wait and the 5 s gap between reports are kept per part, not shared.
 
 FEEDBACK_ROUTE is a PLACEHOLDER until BUILDER's branch (builder-beta-feedback-1129) is live. Every sentence below is FOR RYAN'S YES (listed in FACES-APP-V13-1129.md); most are WEB's words from
 docs/beta-feedback-words-1129.md so the site and the app say the same things.
@@ -22,7 +25,9 @@ import time
 import unicodedata
 
 FEEDBACK_ROUTE = "/node/beta-feedback"          # PLACEHOLDER until builder-beta-feedback-1129 is live; before that the site answers 404 and the person sees W_NOT_OPEN
-PART = "compilations_app"                       # one of BUILDER's closed parts: the desktop app's Compilations
+PARTS = ("compilations_app", "games")           # v15: the closed set of BUILDER's parts this app may report for (the desktop app's Compilations, and its Game night); adding one is a code change here, never a page's choice
+DEFAULT_PART = "compilations_app"               # the part when a card does not name one
+PART = DEFAULT_PART                             # kept for older callers and tests: the default part
 SUBJECT_KIND = "none"                           # the app does not know the site's run id (see above), so a report is never about one run
 CHOICES = ("worked", "wrong_result", "broke", "too_slow")
 NOTE_MAX = 300                                  # the site's own limit; counted after hidden characters are removed, as the site does
@@ -37,6 +42,9 @@ W_TAG = "Beta"
 W_MEANS = "Beta means it works but is not finished. It can be wrong or break. Please tell us when it does."
 W_OPEN = "Tell us what broke or rate this"
 W_HEADING = "Tell us what broke / rate this result"
+W_OPEN_GAMES = "Rate tonight or tell us what broke"          # v15, NEW WORDS (FOR RYAN'S YES): the Game night card's open button (GAMES' ask: "Rate tonight / Tell us what broke")
+W_HEADING_GAMES = "Tell us what broke / rate tonight"        # v15, NEW WORDS (FOR RYAN'S YES): the Game night card's heading
+PART_WORDS = {"compilations_app": {"open_label": W_OPEN, "heading": W_HEADING}, "games": {"open_label": W_OPEN_GAMES, "heading": W_HEADING_GAMES}}      # every other word is the same for every part
 W_CHOICES_LABEL = "How did it go?"
 CHOICE_WORDS = {"worked": "It worked", "wrong_result": "The result is wrong", "broke": "It broke", "too_slow": "It was too slow"}
 W_NOTE_LABEL = "Say what happened (optional)"
@@ -88,13 +96,15 @@ def note_hint(text):
     return ""
 
 
-def check_body(p) -> list:
-    """Problems with a body, in words; [] means it may be sent. Exactly the five keys the site takes, the part and kind fixed, the subject empty, a choice from the closed four, a note of text only
-    (at most 300 characters, no hidden characters)."""
+def check_body(p, part=DEFAULT_PART) -> list:
+    """Problems with a body, in words; [] means it may be sent. Exactly the five keys the site takes, the part one of PARTS and the one this door was made for, the kind fixed, the subject empty, a choice
+    from the closed four, a note of text only (at most 300 characters, no hidden characters)."""
     if not isinstance(p, dict) or set(p) != set(BODY_KEYS):
         return ["The body has missing or extra fields."]
     bad = []
-    if p["part"] != PART:
+    if part not in PARTS:
+        bad.append("The part is not one this app reports for.")
+    if p["part"] != part:
         bad.append("The part is not this app's.")
     if p["subject_kind"] != SUBJECT_KIND or p["subject_id"] is not None:
         bad.append("The report must not be about a run.")
@@ -112,13 +122,14 @@ def plain_sentence(m) -> bool:
             and "://" not in m and "\\" not in m and "@" not in m and "www." not in m.lower() and "/" not in m)
 
 
-def send_feedback(signin, choice, note):
-    """Send ONE report through the app's own sign-in. Returns {result, words, sent, left_today}; never raises and never returns an error text of the system's. `result` is one word of RESULTS."""
+def send_feedback(signin, choice, note, part=DEFAULT_PART):
+    """Send ONE report through the app's own sign-in, for ONE part chosen by the app's own code (never by a page). Returns {result, words, sent, left_today}; never raises and never returns an error text
+    of the system's. `result` is one word of RESULTS. A part outside PARTS is refused before the sign-in is touched."""
     def out(res, words, left=None):
         return {"result": res, "words": words, "sent": res == "ok", "left_today": left}
     try:
-        body = {"part": PART, "subject_kind": SUBJECT_KIND, "subject_id": None, "choice": choice, "note": clean_note(note)}
-        if check_body(body):
+        body = {"part": part, "subject_kind": SUBJECT_KIND, "subject_id": None, "choice": choice, "note": clean_note(note)}
+        if check_body(body, part):
             return out("app_refused", W_APP_REFUSED)
         status, obj = signin.api("POST", FEEDBACK_ROUTE, body)
         if status == 200 and isinstance(obj, dict) and obj.get("saved") is True:
@@ -148,15 +159,18 @@ class Refused(ValueError):
 class Feedback:
     """The one open form and the sends. Nothing is stored: the note lives only in the request that carries it."""
 
-    def __init__(self, signin, *, clock=time.time):
-        self.signin, self.clock = signin, clock
+    def __init__(self, signin, *, clock=time.time, part=DEFAULT_PART):
+        if part not in PARTS:
+            raise ValueError("This part is not one the app reports for.")
+        self.signin, self.clock, self.part = signin, clock, part      # v15: the part is fixed here, by the door that makes the form (never by a page); there is no way to change it afterwards
         self._lock = threading.Lock()
         self._opened = None           # the time of the press that opened the form (None: not open)
-        self._last_sent = None        # the time of the last report that went out and the site answered (any answer)
+        self._last_sent = None        # the time of the last report that went out and the site answered (any answer). One form per part (one per card), so the 5 s gap is kept PER PART
 
     def view(self) -> dict:
-        """What the page needs: the words and the closed choices. Nothing about this person."""
-        return {"available": True, "tag": W_TAG, "means": W_MEANS, "open_label": W_OPEN, "heading": W_HEADING, "choices_label": W_CHOICES_LABEL,
+        """What the page needs: the words and the closed choices. Nothing about this person, and not the part (the page never names it)."""
+        w = PART_WORDS[self.part]
+        return {"available": True, "tag": W_TAG, "means": W_MEANS, "open_label": w["open_label"], "heading": w["heading"], "choices_label": W_CHOICES_LABEL,
                 "choices": [{"key": k, "label": CHOICE_WORDS[k]} for k in CHOICES], "note_label": W_NOTE_LABEL, "note_help": W_NOTE_HELP, "note_max": NOTE_MAX,
                 "send_label": W_SEND, "sending_label": W_SENDING, "close_label": W_CLOSE, "hint_long": S_LONG, "hint_place": S_PLACE, "hint_email": S_EMAIL}
 
@@ -185,7 +199,7 @@ class Feedback:
             if now - self._opened < MIN_OPEN_S or (self._last_sent is not None and now - self._last_sent < MIN_GAP_S):
                 raise Refused(W_WAIT)
             self._last_sent = now                    # taken before the call: two presses at once cannot both go
-        res = send_feedback(self.signin, choice, cleaned)
+        res = send_feedback(self.signin, choice, cleaned, self.part)
         if res["sent"]:
             with self._lock:
                 self._opened = None                  # one report per opening: another needs a new press on the open button
