@@ -36,9 +36,6 @@ class StrangerWalk(comp.Compilations):
     def setUp(self):
         super().setUp()
         self.d().execute("insert into auth.users (id, email) values (%s, 'stranger@example.test')", (STRANGER,))
-        rb = core.ROOT / "rollbacks" / "20261129000400_departments_for_everyone_rollback.sql"   # this walk proves the world BEFORE 20261129000400 (option (b)): undo it first
-        if rb.exists() and "connect_person_ok" not in self.admin("select pg_get_functiondef('ryagram_private.department_person_ok(uuid)'::regprocedure)"):
-            self.d().execute(rb.read_text(encoding="utf-8"))
         # the stranger has NO connect_access invite, NO account_settings switch, NO local_compute tester flag and is not in app_admins
 
     def open_for_everyone(self):
