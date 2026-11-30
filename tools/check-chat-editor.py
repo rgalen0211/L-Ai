@@ -1,6 +1,6 @@
 """The live editor INSIDE THE AI CHAT (supabase/functions/connect-core/editor_page.ts, built by tools/build-chat-editor.mjs) in real Chrome, desktop and phone, inside a stand-in for an MCP App host.
 
-    py -I tools/check-chat-editor.py [outdir]     (needs node and Chrome; run with TEMP/TMP on D:; nothing here talks to a live host or server)
+    py -I tools/check-chat-editor.py [outdir]     (needs node, playwright and its own chromium (playwright install chromium); run with TEMP/TMP on D:; nothing here talks to a live host or server)
 
 The stand-in host is the view-facing half of the MCP Apps bridge, written for this check: a sandboxed iframe, ui/initialize answered, the opening tool result handed over, tools/call forwarded to CONNECT's
 stand-in for the editor functions (tests/fake-editor-rpcs.js) and refused for any tool that is not one of the five app-only names, ui/update-model-context and ui/request-display-mode recorded.
@@ -84,7 +84,7 @@ def main():
     check(len(doc.encode()) <= 300 * 1024, 'the page is within its 300 KB budget (%d bytes)' % len(doc.encode()))
     check('http://' not in doc.replace('http://www.w3.org', '') and 'https://' not in doc, 'the page names no web address (except the SVG namespace)')
     with sync_playwright() as pw:
-        b = pw.chromium.launch(channel='chrome')
+        b = pw.chromium.launch()                  # playwright's own headless browser: the installed Chrome dies on a sandboxed iframe srcdoc on some PCs (site_instance_impl.cc has_site_), which says nothing about the page
         try:
             for name, opts, fullscreen in (('desktop', dict(viewport={'width': 1280, 'height': 900}), True),
                                            ('phone', dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True), False)):
@@ -633,6 +633,8 @@ def main():
                     p.evaluate('(r) => { window.__openLink = r; }', reply)
                 p.wait_for_function("window.__log.some(m => m.method === 'ui/notifications/initialized')", timeout=8000)
                 p.evaluate("(sc) => openWith(sc)", {'project_id': project, 'mode': mode, 'title': 'A data film', 'site_editor': site_editor})
+                try: p.frames[1].wait_for_selector('.le-panel', timeout=8000)   # the panel is drawn BEFORE a button is asserted absent: a fixed wait alone let a slow headless run read 'no button yet' as 'no button' (one mutant slipped)
+                except Exception: pass
                 p.wait_for_timeout(900)
                 return c, p
             SEE = 'See the real frames on the site'
