@@ -531,5 +531,6 @@ test('BETA: the tag and the line come from the shared control\'s words; the feed
   }
   // the box is rebuilt only when the subject changes, and stays empty while mount() returns null (the switch off)
   assert.match(src, /if \(key === feedbackKey\) return;/);
+  assert.match(src, /WORDS\.usHint\)\); drawFeedback\(\); return; \}/, 'the whole map draws the control too (the early return once skipped it)');
   assert.match(src, /feedbackBox\.replaceChildren\(\.\.\.\(el \? \[el\] : \[\]\)\);/);
 });

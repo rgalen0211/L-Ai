@@ -228,7 +228,7 @@
       const y = year();
       const s = state.fp && byId.get(state.fp);
       // the whole map: the year is said here, in the one live region, so a change of year is announced on this view too
-      if (!s) { detail.replaceChildren(h('p', { class: 'form-intro', id: 'zm-us-year' }, WORDS.usYear(y)), h('p', { class: 'form-intro' }, WORDS.usHint)); return; }
+      if (!s) { detail.replaceChildren(h('p', { class: 'form-intro', id: 'zm-us-year' }, WORDS.usYear(y)), h('p', { class: 'form-intro' }, WORDS.usHint)); drawFeedback(); return; }
       const w = areaWords(s.id);
       const out = [h('h2', { id: 'zm-place' }, s.name),
         h('ul', { class: 'zm-facts', id: 'zm-state-facts' },
