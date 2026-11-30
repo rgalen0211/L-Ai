@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1167,6 +1167,7 @@ PAGE = """<!doctype html>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1>Desktop maker</h1>
+<section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
 <section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
 <p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
@@ -1382,6 +1383,7 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .feedback-card .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
 .calibrate-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .calibrate-card h3{margin:0 0 var(--s2)}
+.play-video{display:block;width:100%;max-height:70vh;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
 .calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
 .calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list .calibrate-list{padding:0}
@@ -1490,10 +1492,12 @@ JS = r"""(function () {
   }
   const FB = feedbackView();
   if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
+  let reqSig = '';
   function drawRequests(r) {
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
-    $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
+    const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
+    if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
       const what = (x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
       const kids = [what + (x.title ? ' (project: ' + x.title + ')' : '') + (x.note ? ' \u2014 ' + x.note : '')];
       if ((x.checklist || []).length) {
@@ -1510,7 +1514,7 @@ JS = r"""(function () {
       }
       if (x.project_id && (x.folders || []).length) kids.push(runBlock(x));
       return el('li', {}, ...kids);
-    }));
+    })); }
     $('airq-msg').textContent = (r && r.message) || '';
     if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
   }
@@ -1537,6 +1541,30 @@ JS = r"""(function () {
       hide() { node.hidden = true; },
     };
   }
+  // PLAY IT HERE (v17): the finished film plays in this page, from this computer. The page names only the request (its id); the app finds the film it built and serves only a file inside its own films folder.
+  function filmPlayer(pid) {
+    const node = el('div', { class: 'play-box' });
+    node.hidden = true;
+    async function open() {
+      node.hidden = false;
+      node.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Getting your film ready...'));
+      let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
+      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'metadata', 'aria-label': 'Your film' });
+      v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
+      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T);
+      node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
+    }
+    return { node, open };
+  }
+  // a link to this page that names a film (/?film=<the request's id>): the card at the top plays it, or says in one sentence that it is not on this computer. Nothing starts and nothing is sent.
+  (function () {
+    const q = new URLSearchParams(location.search).get('film') || (location.hash.match(/^#film=([0-9A-Za-z-]{1,64})$/) || [])[1] || '';
+    if (!q || !$('play-card')) return;
+    const fp = filmPlayer(q.slice(0, 64));
+    $('play-body').replaceChildren(fp.node);
+    $('play-card').hidden = false;
+    fp.open();
+  })();
   // CHECK YOUR MATCHES (v11): after a Plan, the person's own matches, one row each: Play, Confirm, Reject. The clips are played from this computer. The buttons act only on a press the browser says a person made
   // (isTrusted); the app refuses an answer for a clip that was not played here. The rows carry a phrase and an answer, never a file name. Nothing is sent until the person ticks the box and presses Send.
   function calibrateView(x) {
@@ -1649,7 +1677,9 @@ JS = r"""(function () {
       const found = run.found && (st === 'drafted' || st === 'building' || st === 'built') ? run.found : null;       // st is 'none' for another request's run
       const foundBox = found ? el('div', { class: 'found-card', role: 'group', 'aria-label': 'What was found' }, el('p', {}, el('strong', {}, found.words)), found.shown ? el('p', { class: 'note' }, found.shown) : null) : null;
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn)) : null;
+      const fp = filmPlayer(x.project_id);
+      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play it here');
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
       top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
@@ -2078,7 +2108,9 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in (f"127.0.0.1:{STATE['port']}", f"localhost:{STATE['port']}")
 
-    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None):
+    _head = False                       # v17: a HEAD request to the film door: the same answer, no body
+
+    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -2086,8 +2118,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", csp or CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in extra:
+            self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if not self._head:
+            self.wfile.write(body)
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -2129,6 +2164,8 @@ class Handler(BaseHTTPRequestHandler):
             if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
         if path == "/":
+            if self._film_landing(u):
+                return
             if self._auth(query_ok=True):
                 act("page_opened")
                 self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
@@ -2182,6 +2219,17 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": str(e)})
                 else:
                     self._send_ranged(f)
+        elif path == "/api/play-check":
+            if self._auth():
+                q = parse_qs(u.query)
+                try:
+                    if set(q) - {"project"}:
+                        raise Problem("Bad request.")
+                    self._json(200, play_check((q.get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        elif path == "/api/film-play":
+            self._film_play()
         elif path == "/api/downloads":
             if self._auth():
                 self._json(200, downloads_get())
@@ -2214,6 +2262,52 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": "Not found."})
 
+    def _film_play(self):
+        """Play it here (v17). Query token, as the clip door has it (a video element cannot send a header). The address holds the request's id and the token, nothing else: no path, no file name. Every request finds
+        the film again and checks it is inside the films folder, so a film that was deleted or moved is not served from any memory."""
+        if not self._auth(query_ok=True):
+            return
+        q = parse_qs(urlparse(self.path).query)
+        try:
+            if set(q) - {"project", "t"} or len(q.get("project") or []) != 1:
+                raise Problem("Bad request.")
+            f = play_film_file(q["project"][0])
+            f.stat()
+        except Problem as e:
+            self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        except OSError:
+            self._json(404, {"error": PLAY_NOT_HERE})
+        else:
+            self._send_ranged(f)
+
+    def do_HEAD(self):  # noqa: N802
+        if urlparse(self.path).path == "/api/film-play":
+            self._head = True
+            self._film_play()
+        else:
+            self.send_error(501, "Unsupported method ('HEAD')")        # as before v17: nothing else answers HEAD
+
+    def _film_landing(self, u) -> bool:
+        """A link from the Ryagram site or an AI chat, /?film=<id>, has no token (the site cannot know it). Only that exact shape, only on 127.0.0.1's own address, and only for a well-formed id, gets an answer:
+        a film this app can play gets a page that moves on to the app's own page with the token (a response another website cannot read: no CORS headers, same-origin only); anything else gets one sentence and no token.
+        Both answers look alike from outside (200, a small page). It starts nothing and sends nothing."""
+        q = parse_qs(u.query)
+        if set(q) != {"film"} or len(q["film"]) != 1 or self.headers.get("X-Maker-Token") or not self._host_ok() or not PLAY_ID.match(q["film"][0]):
+            return False
+        try:
+            play_film_file(q["film"][0])
+            here = True
+        except Problem:
+            here = False
+        head = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ryagram</title>'
+        if here:
+            go = "/?t=" + STATE["token"] + "&film=" + q["film"][0]
+            html = head + '<meta http-equiv="refresh" content="0;url=' + go + '"></head><body><p>' + PLAY_OPENING_WORDS + '</p><p><a href="' + go + '">Open your film</a></p></body></html>'
+        else:
+            html = head + "</head><body><p>" + PLAY_NOT_HERE + "</p></body></html>"
+        self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra=(("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin")))
+        return True
+
     def _film(self):
         """Play the last built film in the page: only that one file, with Range so the player can seek. The token is in the address because a video element cannot send a header."""
         if not self._auth(query_ok=True):
@@ -2239,6 +2333,7 @@ class Handler(BaseHTTPRequestHandler):
             if start > end:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
             code = 206
@@ -2251,7 +2346,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
+        if self._head:
+            return
         with open(f, "rb") as fh:
             fh.seek(start)
             left = end - start + 1
@@ -2584,6 +2682,33 @@ def request_open_folder(body: dict) -> dict:
     open_in_folder(s[4:] if s.startswith("\\\\?\\") and s[5:6] == ":" else s)          # an argument list, never a shell string (ryagram_platform.reveal_argv)
     act("folder_opened")
     return {"opened": True}
+
+
+PLAY_NOT_HERE = "This film is not on this computer. A film plays only on the computer that made it."
+PLAY_OK_WORDS = "This plays from this computer only. Nothing is sent anywhere."
+PLAY_FAILED_WORDS = "Your computer could not play this film here. It is still in your films folder: use Open the folder."
+PLAY_OPENING_WORDS = "Opening your film in Ryagram..."
+PLAY_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def play_film_file(project_id) -> Path:
+    """The file the Play-it-here door may send for this request, or a Problem in one plain sentence. The page names only the request's id (the site's project id); the film is the one this app recorded when it built
+    that request's film, and it must be a real .mp4 that resolves (links and '..' followed) to a place inside the films folder, checked again on every request."""
+    if not isinstance(project_id, str) or not PLAY_ID.match(project_id):
+        raise Problem("Bad request.")
+    r = STATE.get("runner")
+    if r is None:
+        raise Problem(PLAY_NOT_HERE)
+    try:
+        rec = r.film_to_play(project_id)
+    except _requests_mod().RunRefused:
+        raise Problem(PLAY_NOT_HERE) from None
+    return film_inside(rec, STATE["out"])
+
+
+def play_check(project_id) -> dict:
+    f = play_film_file(project_id)
+    return {"playable": True, "name": f.name, "words": PLAY_OK_WORDS, "failed_words": PLAY_FAILED_WORDS}
 
 
 def _calib():

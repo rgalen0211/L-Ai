@@ -604,7 +604,7 @@ def grab(src, marker):
     return src[s0:i] if s0 >= 0 else ""
 
 
-cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")
+cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")       # v17: runBlock builds the film card with filmPlayer
 check("v11 C12 the page script has the matches card, the progress card and the request block", bool(cv_src and pv_src and rb_src), (len(cv_src), len(pv_src), len(rb_src)))
 check("v11 C12 the page writes no markup (no innerHTML, no inline style) in the new code", ".innerHTML" not in js and "setAttribute('style'" not in js and ".style.cssText" not in js and "outerHTML" not in js and "insertAdjacentHTML" not in js, None)
 

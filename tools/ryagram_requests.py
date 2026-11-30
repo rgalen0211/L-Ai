@@ -693,6 +693,14 @@ DRAFT_MAX_S = 6000         # 100 minutes: well before the site's 2 hours after w
 HEARTBEAT_S = 600          # a long run says "still going" every 10 minutes, so the site's 2 hour stale rule never trips while the film is still being made here
 RECOVER_MAX_AGE_S = 3 * 86400
 OPEN_NAME = "request-open-run.json"
+FILMS_NAME = "request-films.json"      # v17: which film file (its name only, inside the films folder) each finished request made on THIS computer; read by the Play-it-here door, never sent
+FILMS_KEEP = 300
+NOT_HERE_WORDS = "This film is not on this computer. A film plays only on the computer that made it."
+
+
+def plain_film_name(v) -> bool:
+    """A film file name as the app writes one: letters and the like, no folder part of any kind, ends in .mp4."""
+    return isinstance(v, str) and 0 < len(v) <= 200 and v == Path(v).name and not any(c in v for c in "/:" + chr(92)) and v.lower().endswith(".mp4") and v not in (".mp4", "..mp4")
 PLAN_KEEP = 3              # a request keeps this many Plan work folders (the newest); older ones are removed when a new Plan starts
 
 
@@ -873,6 +881,7 @@ class RequestRunner:
         self._burnt: set = set()        # work folders of runs that were cancelled: a killed engine may still hold them, so the next Plan never reuses one
         self.last_seen = clock()
         self.job = None                 # the one run now (or last)
+        self._flock = threading.Lock()  # v17: the file of finished films
         self.last_rep = None            # the last run's reporter, so a NEW plan can close it as cancelled
 
     # --- what the page shows
@@ -1352,6 +1361,7 @@ class RequestRunner:
                 job["film_seconds"] = round(float(found.group(1)), 2)
             rep.step("done", matches=job.get("matches"), clips=job.get("clips"), film_seconds=job.get("film_seconds"))
             job.update(state="built", error_code=None)
+            self._remember_film(job["project_id"], job["film"])
             job["words"], job["next"] = "Your film is on this computer.", "Open the folder to see it. It was never sent anywhere."
             return
         rep.fail("build_failed")
@@ -1379,6 +1389,44 @@ class RequestRunner:
             if not j or j["project_id"] != project_id or j["state"] != "built" or not j.get("film"):
                 raise RunRefused("There is no finished film for this request on this computer yet. Build it first.")
             return Path(j["film"])
+
+    # --- v17: Play it here. The page names only the request; the film is the one this app recorded when it built that request's film.
+    def _read_films(self) -> dict:
+        try:
+            d = json.loads((self.work_dir / FILMS_NAME).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in d.items() if isinstance(k, str) and _UUID.match(k) and plain_film_name(v)} if isinstance(d, dict) else {}
+
+    def _remember_film(self, project_id: str, film) -> None:
+        name = Path(film).name
+        if not (isinstance(project_id, str) and _UUID.match(project_id) and plain_film_name(name)):
+            return
+        with self._flock:
+            d = self._read_films()
+            d.pop(project_id.lower(), None)
+            d[project_id.lower()] = name
+            d = dict(list(d.items())[-FILMS_KEEP:])
+            try:
+                self.work_dir.mkdir(parents=True, exist_ok=True)
+                tmp = self.work_dir / (FILMS_NAME + ".tmp")
+                tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
+                os.replace(tmp, self.work_dir / FILMS_NAME)
+            except OSError:
+                pass                                    # the film is still shown by this session's own run; only a later start would not know it
+
+    def film_to_play(self, project_id: str) -> Path:
+        """The film this app built for this request: the run it holds now, else the name it wrote down when that film was built. The path is inside the films folder as the app wrote it; the maker still checks it (film_inside) before anything is served."""
+        if not (isinstance(project_id, str) and _UUID.match(project_id)):
+            raise RunRefused(NOT_HERE_WORDS)
+        with self._lock:
+            j = self.job
+            if j and j["project_id"].lower() == project_id.lower() and j["state"] == "built" and j.get("film"):
+                return Path(j["film"])
+        name = self._read_films().get(project_id.lower())
+        if not name:
+            raise RunRefused(NOT_HERE_WORDS)
+        return self.out_dir / name
 
     def calibration_source(self, project_id: str):
         """What the Check-your-matches card needs from this request's draft, or None when this computer holds no draft for it: {sha, phrase, clips, have}. `clips` are the draft's clips as written
