@@ -1,0 +1,16 @@
+{
+  "_what": "What GAMES' Games page will say about its room code once Games v2 (BUILDER's server rooms) is on, copied by GAMES (11-30 02:2x) from its own code on L-Ai origin/games-v2-rooms-1129 ede9c9e7: assets/game-room-server.js (LETTERS, CODE_LEN, CODE_RE, showCode), assets/game-phone-live.js (the code hint and the code problem words), assets/app-games.js (the host shows the server's code). With cfg.gameRoomsServer OFF (the default on that head) nothing here applies and games-page-facts-1127.json stays true. 'landed' stays false until the step that turns the switch on; flip it in that same step, with games_tools.ts's words.",
+  "source_branch": "games-v2-rooms-1129",
+  "source_head": "ede9c9e7",
+  "lands_with": "BUILDER's rooms migration 20261127001000_game_rooms applied (Ryan's step 83) and cfg.gameRoomsServer set true",
+  "landed": false,
+  "code_from_server": true,
+  "code_len": 12,
+  "code_alphabet": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
+  "code_has_digits": true,
+  "code_never_uses": ["I", "L", "O", "0", "1"],
+  "code_shown_as": "three groups of four with dashes (made-up example K7QM-2XHD-9PWT)",
+  "code_typed": "in any case, with or without spaces or dashes",
+  "phone_code_hint": "The 12 letters and numbers on the host's screen.",
+  "phone_code_problem": "A room code is 12 letters and numbers from the host's screen. It never uses I, L, O, 0 or 1."
+}
