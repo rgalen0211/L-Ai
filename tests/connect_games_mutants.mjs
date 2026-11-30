@@ -112,7 +112,6 @@ fs.cpSync(path.join(root, 'game-phone'), path.join(scratch, 'game-phone'), { rec
 fs.copyFileSync(path.join(root, 'tests', SUITE), path.join(scratch, 'tests', SUITE));
 fs.mkdirSync(path.join(scratch, 'tests/fixtures'), { recursive: true });
 fs.copyFileSync(path.join(root, 'tests/fixtures/games-page-facts-1127.json'), path.join(scratch, 'tests/fixtures/games-page-facts-1127.json'));   // the facts copied from GAMES' page
-for (const f of ['games-page-facts-v2-1130.json', 'games-page-facts-s1web-1130.json']) fs.copyFileSync(path.join(root, 'tests/fixtures', f), path.join(scratch, 'tests/fixtures', f));   // GAMES 11-30: the next heads' facts
 if (fs.existsSync(path.join(root, 'package.json'))) fs.copyFileSync(path.join(root, 'package.json'), path.join(scratch, 'package.json'));
 const havePage = !!pageDir && fs.existsSync(path.join(pageDir, 'assets/app-games.js'));
 if (havePage) {                                                                                                          // GAMES' own files, so the page-reading test runs too

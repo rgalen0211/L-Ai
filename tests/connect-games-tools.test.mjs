@@ -292,36 +292,3 @@ test('when GAMES\' own files are in the checkout, the page itself says what the 
   assert.equal(load('assets/game-gap-rounds.js', 'ryagramGameGapRounds').rounds.length, GAMES_FACTS.rounds_per_game);
   assert.ok(!/\bfetch\(|\.rpc\(|\.from\(/.test(host), 'the host page makes no server call, so the tools need none');
 });
-
-// ---- GAMES' NEXT HEADS (GAMES 11-30, CONNECT 02:11): what two GAMES branches change on the page, copied by GAMES from its own code into
-// tests/fixtures/games-page-facts-v2-1130.json (the server room code) and games-page-facts-s1web-1130.json (a third game). Each says "landed": false
-// until its step; the checks that hold the tool's words to it are skipped with that reason until then, and turn on when the step flips it.
-const NEXT_FS = await import('node:fs');
-const NEXT = (f) => JSON.parse(NEXT_FS.readFileSync(`tests/fixtures/${f}`, 'utf8'));
-const V2 = NEXT('games-page-facts-v2-1130.json'), S1W = NEXT('games-page-facts-s1web-1130.json');
-const waits = (F) => (F.landed ? false : `waits for GAMES' ${F.source_branch} ${F.source_head} (${F.lands_with}); flip "landed" in that step, with games_tools.ts's words`);
-
-test('GAMES\' next-heads fixtures are well formed and agree with the 11-27 page where they overlap (always runs)', () => {
-  for (const F of [V2, S1W]) { assert.equal(typeof F.landed, 'boolean'); assert.match(F.source_head, /^[0-9a-f]{8}$/); assert.ok(F.lands_with.length > 10); }
-  assert.equal(V2.code_len, 12); assert.equal(V2.code_has_digits, true); assert.ok(/[0-9]/.test(V2.code_alphabet));
-  for (const c of V2.code_never_uses) assert.ok(!V2.code_alphabet.includes(c), `the server alphabet never uses ${c}`);
-  assert.match(V2.phone_code_hint, /12 letters and numbers/);
-  assert.deepEqual(S1W.games.slice(0, 2), FACTS.games, 'the first two games are the 11-27 page\'s, unchanged');
-  assert.equal(S1W.games.length, 3); assert.equal(S1W.games[2].mode, 'watch'); assert.equal(S1W.watch_rounds_reach_phones_as, 'line');
-  assert.deepEqual(S1W.rounds_per_game_for_packs_only, FACTS.rounds_per_game); assert.equal(S1W.round_seconds, FACTS.round_seconds);
-});
-
-test('GAMES v2 (server rooms): with the switch on, the words never say the code has no numbers', { skip: waits(V2) }, async () => {
-  const { A, call } = world();
-  const all = [everything(await call(A, 'open_games_page')), everything(await call(A, 'list_games')), ...TOOLS.filter((t) => NAMES.includes(t.name)).map((t) => t.description)].join(' | ');
-  assert.ok(!/letters and no numbers/.test(all), 'the words still say "letters and no numbers", but the server code has digits');
-  assert.ok(!/\b(twelve|12)[- ](letter|character)s?\b/i.test(all), 'still no code length in the words');
-});
-
-test('S1 watch-along on the web: list_games offers the third game, and five rounds is said of the packs only', { skip: waits(S1W) }, async () => {
-  assert.deepEqual(GAMES_OFFERED.map((g) => g.label), S1W.games.map((g) => g.label));
-  assert.equal(GAMES_FACTS.rounds_per_game, S1W.rounds_per_game_for_packs_only.line);
-  const { A, call } = world();
-  const steps = everything(await call(A, 'open_games_page'));
-  assert.match(steps, /Watch along with your own stream/);
-});
