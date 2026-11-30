@@ -26,6 +26,7 @@ import test_2b_credits as credits  # noqa: E402
 RYAN, OTHER, WORKER = core.RYAN, core.OTHER, core.WORKER
 MIG = core.ROOT / "migrations" / "20261127001100_calibrate_earn.sql"
 RB = core.ROOT / "rollbacks" / "20261127001100_calibrate_earn_rollback.sql"
+NOCAP_RB = core.ROOT / "rollbacks" / "20261130000100_training_rewards_no_account_cap_rollback.sql"   # undone in setUp (see there)
 RB_CONSENSUS = core.ROOT / "rollbacks" / "20261129000200_calibrate_consensus_gold_rollback.sql"   # the later file on top (consensus, the known-answer bank): its undo goes first
 STEP = core.ROOT / "live-steps" / "84_calibrate_check.sql"
 WORDS_ID = "calibrate-consent-1"
@@ -83,6 +84,8 @@ class CalibrateEarn(unittest.TestCase):
         credits.Ledger.setUp(self)
         if self.d().execute("select to_regclass('ryagram_private.free_render_ceiling') is not null").fetchone()[0]:   # 20261129000300: lift the one ceiling; its own suite tests it
             self.d().execute("update ryagram_private.free_render_ceiling set lifetime_credits = 1000, week_credits = 100, day_credits = 50, everyone_week_credits = 500")
+        if NOCAP_RB.exists() and (core.ROOT / "migrations" / "20261130000100_training_rewards_no_account_cap.sql").exists():   # 20261130000100 lifts every per-account cap: this suite pins
+            self.d().execute(NOCAP_RB.read_text(encoding="utf-8"))                                                                  # the caps, so it runs on the text before it (its own suite: the new rule)
 
     # ------------------------------------------------------------------------------------------ helpers
     def d(self):
