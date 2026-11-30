@@ -66,8 +66,7 @@ test('the pages that do NOT wear the look are exactly the ones left out on purpo
   const left = pages.filter(f => !wearing.includes(f)).sort();
   assert.deepEqual(left, [
     'index.html', 'privacy-policy.html', 'thank-you.html', 'workflow-audit-thanks.html', 'workflow-audit/index.html',   // the L'Ai consulting pages: a brand decision for Ryan
-    'download/index.html',                                                  // the tester download page (branch only): dressed by ryagram.css itself, like the waiting page
-    'ryagram/index.html',                                               // the waiting page: the reference the look is taken from
+    'ryagram/index.html',                                                   // the waiting page: the reference the look is taken from
     'preview-demo/index.html',                                              // saved for offline use by name: a new sheet needs the saved list changed too
   ].sort());
 });
