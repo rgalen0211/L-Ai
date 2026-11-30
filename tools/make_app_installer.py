@@ -3,13 +3,13 @@ compiler (ISCC.exe) must already be on this PC (a Ryan-approved download, kept o
 
     python tools/make_app_installer.py --bundle D:/Ryagram-bundles/app-N --iscc "D:/Ryagram-tools/InnoSetup/ISCC.exe" --out D:/Ryagram-installers/setup-N --version N
 
-THE SETUP EXE: per-user (no administrator prompt); installs the program into D:\\Ryagram when D: is a ready drive with room, else %LOCALAPPDATA%\\Ryagram (the person can choose another folder); ONE EXTRA PAGE
+THE SETUP EXE: per-user (no administrator prompt); installs the program into a NEW folder under the person's own user folder (%LOCALAPPDATA%\\Programs\\Ryagram, then Ryagram 2, 3 ... when a name already holds files), or into the folder of its own earlier install (Inno's uninstall record for this AppId), never into a drive folder such as D:\\Ryagram (the person can choose another folder, and a folder that holds files is refused unless that record says an earlier Ryagram setup made it); ONE EXTRA PAGE
 asks where the films and the work files go (CONNECT 11-28, RENDERER's item 1): a folder on a disk inside this computer, by default on the first other fixed disk with room, else a folder in the person's own
 user folder; a plain warning when the choice is on C:, and a Browse button to choose another folder or drive. The choice is written to RYAGRAM-SETTINGS.json inside the program folder, in plain ASCII (non-ASCII
 letters as \\uXXXX), and the APP reads it itself (tools/desktop_maker.py chosen_folders): no folder name ever goes through the start file or a command line. A Start menu entry "Ryagram" (it runs Open Ryagram.bat,
 minimized) and, on the last page, a ticked "Open Ryagram now" box for the first start; an uninstaller in Windows' Apps list. No auto-start, no service, no file association, no registry entry beyond Inno's own
-uninstall record. The program files are the bundle's, unchanged, so the start-time self-check (tools/verify_bundle.py) works in the installed folder exactly as in the zip. The uninstaller asks, in plain words,
-whether to keep the films, the work files and the downloaded listening model; if the person keeps them, they stay and everything else goes. A newer setup (same AppId) upgrades in place and keeps the films.
+uninstall record. The program files are the bundle's, unchanged, so the start-time self-check (tools/verify_bundle.py) works in the installed folder exactly as in the zip. The uninstaller asks two questions, in plain words,
+whether to delete the films, and whether to delete the work files and the downloaded listening model (the films default to being kept); what the person does not delete stays and everything else goes, and a last message says which. A newer setup (same AppId) upgrades in place and keeps the films.
 Ryagram never updates itself and never fetches program code.
 
 IT REFUSES, and leaves nothing behind in --out, when: the bundle is missing its manifest or its own start-time self-check fails (a damaged bundle is never wrapped); the bundle's start file does not read the
