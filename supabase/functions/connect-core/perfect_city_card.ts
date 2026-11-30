@@ -1,14 +1,14 @@
 // The Perfect City PANEL in the AI chat (CONNECT, 2026-11-27; the same pattern as the Compilations status panel, compilation_card.ts).
 // What it is: one small page (an MCP App resource) that draws what the tool perfect_city_summary returned for ONE spot: the place and the kind of business, the spot, how many places of that kind are loaded, the nearest places (rank and
-// straight-line km), a three-row table for the rings (1, 2 and 5 km: how many places, about how many people), the method sentence once, what is not known and where the data comes from, and ONE button, "Open on the site", that asks the host
+// straight-line km), a three-row table for the rings (1, 2 and 5 km: how many places; no count of people, GEO v2 1), what is not known and where the data comes from, and ONE button, "Open on the site", that asks the host
 // to open the app's Perfect City page. The tool, its text and its data are not changed by it.
-// It never works anything out: every number is drawn exactly as the tool returned it (no rounding, no sum, no ranking, no score), next to the basis word the tool returned with it (calculated, estimated or observed).
+// It never works anything out: every number is drawn exactly as the tool returned it (no rounding, no sum, no ranking, no score), next to the basis word the tool returned with it (calculated). An answer carrying a business name or a people figure is not drawn (GEO v2 1 and 5).
 // A refused answer (the switch is off, the daily cap, the checks could not be read) is drawn as the plain sentence for it, and has no button.
 // It is shown under the connector's ONE panel switch (CONNECT_MCP_APP, exactly like the account card): with the switch off nothing about it is listed or served.
 // The page makes NO network request, is ES5 with no library, uses textContent only (a business name is always text, never markup), draws only the structuredContent the tool itself returned (its shape is checked in the page: anything
 // else is "Numbers not available"), and opens ONLY the configured app address plus the fixed fragment below.
 // The look is the connector's newer one (home_panel.ts, compilation_card.ts): Georgia wordmark, 18px card, orange pill button with dark ink, buttons at least 44px.
-// Words and ids come from perfect_city.ts (the label of every place and kind, the switch word, the owner-only sentence, the page fragment); this file adds only what is said around them. All new words are drafts for Ryan's yes.
+// Words and ids come from perfect_city.ts (the label of every place and kind, the switch word, the off sentence, the page fragment); this file adds only what is said around them. All new words are drafts for Ryan's yes.
 import { PC_BUSINESS_TYPES, PC_OFF_WORDS, PC_PLACES, PC_RINGS_KM, PERFECT_CITY_PAGE, PERFECT_CITY_SWITCH } from "./perfect_city.ts";
 
 export const PERFECT_CITY_MAX_BYTES = 20 * 1024;
@@ -23,10 +23,9 @@ export const PERFECT_CITY_CARD_WORDS = Object.freeze({
   hourly: "The hourly limit of Perfect City checks is reached. Try again later. Nothing was looked up.",
   other: "Perfect City could not give numbers for this question just now. Nothing was looked up. The reason is in the conversation above.",
   none: "Numbers not available. The answer is in the conversation above.",
-  noload: "The businesses for this place and kind are not loaded yet, so there is no distance and no count of businesses. The people numbers below do not depend on them.",
+  noload: "The businesses for this place and kind are not loaded yet, so there is no distance and no count of businesses.",
   nonear: "No nearest places came back for this spot.",
   noscore: "Counts and distances only: no score and no ranking.",
-  names: "Names come from the map data and are shown as plain text.",
 });
 
 const STYLE = [
@@ -42,14 +41,14 @@ const STYLE = [
   ".stat{margin:12px 0 0;padding-top:10px;border-top:1px solid #2c2c36}",
   ".loaded{margin:0 0 6px;font-size:15px;font-weight:650;overflow-wrap:anywhere}",
   ".tbl{border-top:1px solid #2c2c36}",
-  ".tr{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:6px 0;border-bottom:1px solid #2c2c36}",
+  ".tr{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #2c2c36}",
   ".th{color:#b6b5ae;font-size:12px;font-weight:700}", ".td{min-width:0;overflow-wrap:anywhere}",
   "ul{margin:0;padding:0 0 0 18px}", "li{margin:0 0 4px;overflow-wrap:anywhere}",
   ".hint{margin:8px 0 0;color:#b6b5ae;font-size:13px;overflow-wrap:anywhere}", ".openfail{overflow-wrap:anywhere}",
   ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}",
   "button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ff8a3d;background:#ff8a3d;color:#14141a;font:inherit;font-weight:800;cursor:pointer}",
   "button:focus-visible{outline:2px solid #ff8a3d;outline-offset:2px}",
-  "@media (max-width:360px){.cc{padding:12px}.row{grid-template-columns:76px minmax(0,1fr);gap:8px}.tr{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr);gap:6px;font-size:13px}}",
+  "@media (max-width:360px){.cc{padding:12px}.row{grid-template-columns:76px minmax(0,1fr);gap:8px}.tr{grid-template-columns:44px minmax(0,1fr);gap:6px;font-size:13px}}",
 ].join("");
 
 const LABELS = (list: readonly { id: string; label: string }[]) => Object.fromEntries(list.map((x) => [x.id, x.label]));
@@ -74,13 +73,12 @@ const SCRIPT = [
   "function whole(v,max){var n=num(v,0,max);return n!==null&&Math.floor(n)===n?n:null;}",
   "function basis(v){return typeof v==='string'&&has(BASIS,v)?v:null;}",
   "function lines(v){if(!Array.isArray(v)||v.length<1||v.length>12)return null;var o=[];for(var i=0;i<v.length;i++){if(typeof v[i]!=='string'||!v[i])return null;o.push(clean(v[i],600));}return o;}",
-  "var Q1=String.fromCharCode(8220),Q2=String.fromCharCode(8221);",
   // a refused answer: the sentence for it, or null when the data is not a refusal this panel knows
   "function refusal(sc){",
-  " if(sc.looked_up===false&&sc.switch===SW&&sc.on===false&&sc.owner_only===true)return {kind:'refused',text:W.off};",
+  " if(sc.looked_up===false&&sc.switch===SW&&sc.on===false&&sc.open_to_everyone===false)return {kind:'refused',text:W.off};",
   " if(sc.available===false&&sc.switch===SW)return {kind:'refused',text:W.gate};",
   " if(sc.looked_up!==false)return null;",
-  " if(sc.retry_after_seconds===86400)return {kind:'refused',text:W.daily};",
+  " if(sc.retry===false)return {kind:'refused',text:W.daily};",
   " if(sc.retry_after_seconds===3600)return {kind:'refused',text:W.hourly};",
   " return {kind:'refused',text:W.other};",
   "}",
@@ -88,39 +86,34 @@ const SCRIPT = [
   "function view(sc){",
   " if(!isObj(sc))return null;",
   " if(sc.ok===false)return refusal(sc);",
-  " if(sc.ok!==true||sc.looked_up!==true||sc.score_given!==false||sc.ranking_given!==false)return null;",
+  " if(sc.ok!==true||sc.looked_up!==true||sc.score_given!==false||sc.ranking_given!==false||sc.names_given!==false||sc.people_given!==false)return null;",
   " if(typeof sc.place!=='string'||!has(PLACES,sc.place)||typeof sc.business_type!=='string'||!has(KINDS,sc.business_type))return null;",
   " if(!isObj(sc.spot))return null;",
   " var lat=num(sc.spot.lat,-90,90),lon=num(sc.spot.lon,-180,180),loaded=whole(sc.places_loaded,10000000);",
   " if(lat===null||lon===null||loaded===null)return null;",
-  " var v={kind:'answer',place:PLACES[sc.place],biz:KINDS[sc.business_type],lat:lat,lon:lon,loaded:loaded,nearest:[],rings:[],notKnown:null,credits:null,hasNames:false};",
+  " var v={kind:'answer',place:PLACES[sc.place],biz:KINDS[sc.business_type],lat:lat,lon:lon,loaded:loaded,nearest:[],rings:[],notKnown:null,credits:null};",
   " if(!Array.isArray(sc.nearest)||sc.nearest.length>5||(loaded===0&&sc.nearest.length>0))return null;",
   " var prev=0;",
   " for(var i=0;i<sc.nearest.length;i++){",
   "  var n=sc.nearest[i],b=isObj(n)?basis(n.basis):null,km=isObj(n)?num(n.km,0,1000):null;",
-  "  if(b===null||km===null||km<prev||n.rank!==i+1)return null;",
-  "  prev=km;var nm=null;",
-  "  if(has(n,'name')){if(typeof n.name!=='string')return null;nm=clean(n.name,80);v.hasNames=true;}",
-  "  v.nearest.push({rank:n.rank,name:nm,km:km,basis:b});",
+  "  if(b===null||km===null||km<prev||n.rank!==i+1||has(n,'name'))return null;",
+  "  prev=km;",
+  "  v.nearest.push({rank:n.rank,km:km,basis:b});",
   " }",
   " if(!Array.isArray(sc.rings)||sc.rings.length!==RINGS.length)return null;",
   " for(var j=0;j<RINGS.length;j++){",
-  "  var r=sc.rings[j];if(!isObj(r)||r.km!==RINGS[j]||!isObj(r.people_about))return null;",
-  "  var pa=r.people_about,pb=basis(pa.basis),pv=pa.value===null?null:num(pa.value,0,10000000000);",
-  "  if(pb===null||(pa.value!==null&&pv===null))return null;",
+  "  var r=sc.rings[j];if(!isObj(r)||r.km!==RINGS[j]||has(r,'people_about'))return null;",
   "  var places=null;",
   "  if(loaded===0){if(r.places!==null)return null;}",
   "  else{if(!isObj(r.places))return null;var c=whole(r.places.value,10000000),cb=basis(r.places.basis);if(c===null||cb===null)return null;places={value:c,basis:cb};}",
-  "  var m=typeof pa.method==='string'&&pa.method?clean(pa.method,600):null;",
-  "  if(pv!==null&&m===null)return null;",
-  "  v.rings.push({km:r.km,places:places,people:pv,pbasis:pb,method:pv!==null?m:null});",
+  "  v.rings.push({km:r.km,places:places});",
   " }",
   " v.notKnown=lines(sc.not_known);v.credits=lines(sc.credits);",
   " if(v.notKnown===null||v.credits===null)return null;",
   " return v;",
   "}",
   "function list(items){var u=el('ul','');for(var i=0;i<items.length;i++)u.appendChild(el('li','',items[i]));return u;}",
-  "function cells(cls,a,b,c){var t=el('div','tr');t.setAttribute('role','row');var x=[a,b,c];for(var i=0;i<3;i++){var d=el('div',cls+' td',x[i]);d.setAttribute('role',cls==='th'?'columnheader':'cell');t.appendChild(d);}return t;}",
+  "function cells(cls,a,b){var t=el('div','tr');t.setAttribute('role','row');var x=[a,b];for(var i=0;i<2;i++){var d=el('div',cls+' td',x[i]);d.setAttribute('role',cls==='th'?'columnheader':'cell');t.appendChild(d);}return t;}",
   "function btn(label,fn){var b=el('button','',label);b.type='button';b.addEventListener('click',fn);return b;}",
   "function refused(r){return !!(r&&(r.error||(r.result&&r.result.isError===true)));}",
   // a host that will not open a link says so; the address is then given in words, once, to open by hand (the home panel does the same)
@@ -138,18 +131,15 @@ const SCRIPT = [
   "  else{",
   "   st.appendChild(el('h2','','Nearest places (straight line)'));",
   "   if(!v.nearest.length)st.appendChild(el('p','hint',W.nonear));",
-  "   else{var ns=[];for(var i=0;i<v.nearest.length;i++){var n=v.nearest[i];ns.push(n.rank+'. '+(n.name===null?'':Q1+n.name+Q2+': ')+n.km+' km ('+n.basis+')');}st.appendChild(list(ns));if(v.hasNames)st.appendChild(el('p','hint',W.names));}",
+  "   else{var ns=[];for(var i=0;i<v.nearest.length;i++){var n=v.nearest[i];ns.push(n.rank+'. '+n.km+' km ('+n.basis+')');}st.appendChild(list(ns));}",
   "  }",
   "  kids.push(st);",
   "  var tb=el('div','tbl');tb.setAttribute('role','table');tb.setAttribute('aria-label','Within each ring around the spot');",
-  "  tb.appendChild(cells('th','Ring','Similar places','People about'));",
-  "  var seen=[];",
+  "  tb.appendChild(cells('th','Ring','Similar places'));",
   "  for(var k=0;k<v.rings.length;k++){var g=v.rings[k];",
-  "   tb.appendChild(cells('tc',g.km+' km',g.places===null?'businesses not loaded':g.places.value+' ('+g.places.basis+')',g.people===null?'not given for this ring ('+g.pbasis+')':'about '+g.people+' people ('+g.pbasis+')'));",
-  "   if(g.method!==null&&seen.indexOf(g.method)<0)seen.push(g.method);",
+  "   tb.appendChild(cells('tc',g.km+' km',g.places===null?'businesses not loaded':g.places.value+' ('+g.places.basis+')'));",
   "  }",
   "  kids.push(el('h2','','Within each ring around the spot'));kids.push(tb);",
-  "  for(var q=0;q<seen.length;q++)kids.push(el('p','hint','How the people are estimated: '+seen[q]));",
   "  kids.push(el('h2','','What this does not know'));kids.push(list(v.notKnown));",
   "  kids.push(el('h2','','Where the data comes from'));kids.push(list(v.credits));",
   "  kids.push(el('p','hint',W.noscore));",
