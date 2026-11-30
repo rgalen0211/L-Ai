@@ -382,7 +382,7 @@
       my_switches() {
         if (typeof location !== 'undefined' && /[?&]switcherr/.test(location.search || '')) return fail('no');
         const extra = typeof location !== 'undefined' && /[?&]gameson/.test(location.search || '') ? ['games'] : [];      // ?gameson (GAMES 11-27): this account is on the games list too
-        return { data: (typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]compon/.test(location.search || '') ? ['myFilms', 'compilations', ...extra] : typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor', ...extra] : ['myFilms', ...extra])).concat(typeof location !== 'undefined' && /[?&]zoommap/.test(location.search || '') ? ['zoomMap'] : []), error: null };      // ?editoron: this account is on the live-editor list too
+        return { data: typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]compon/.test(location.search || '') ? ['myFilms', 'compilations', ...extra] : typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor', ...extra] : ['myFilms', ...extra]), error: null };      // ?editoron: this account is on the live-editor list too
       },
       my_access() {
         if (typeof location !== 'undefined' && /[?&]accesserr/.test(location.search || '')) return fail('no');
@@ -787,15 +787,13 @@
       // Mock of BUILDER's my_beta_feedback_add / my_beta_feedback_list (builder-beta-feedback-1129, 11-29; nothing applied): the same closed lists, the same fixed refusal sentences, 30 a day. ?betafbfail makes the add fail with an unknown error; ?betafbfull answers as the 31st today.
       my_beta_feedback_add({ p_part, p_subject_kind, p_subject_id, p_choice, p_note }) {
         const q = typeof location !== 'undefined' ? (location.search || '') : '';
-        const parts = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map'];      // zoom_map: BUILDER 081b734b (GEO 11-30)
+        const parts = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films'];
         if (/[?&]betafbfail/.test(q)) return fail('internal error 12345');
         if (!parts.includes(p_part)) return fail('That part of Ryagram is not taking feedback.');
         if (!['worked', 'wrong_result', 'broke', 'too_slow'].includes(p_choice)) return fail('Pick one: it worked, the result is wrong, it broke, or it was too slow.');
-        const kinds = ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view'];      // BUILDER 081b734b
+        const kinds = ['none', 'compilation_run', 'project', 'game_room'];
         if (!kinds.includes(p_subject_kind) || (p_subject_kind === 'none') !== (p_subject_id == null)) return fail('That is not something feedback can be about.');
         if (p_subject_kind === 'game_room' && !/^[A-Z0-9]{4,8}$/.test(p_subject_id)) return fail('That is not a game room code.');
-        if (p_subject_kind === 'map_view' && !/^[0-9]{2}-[0-9]{5}-[0-9]{4}$/.test(p_subject_id)) return fail('That is not something feedback can be about.');      // the server's shape (081b734b)
-        if (p_subject_kind === 'geo_spot' && !/^[a-z0-9_]{1,40}-[a-z_]{1,30}-n?[0-9]{1,6}-n?[0-9]{1,6}$/.test(p_subject_id)) return fail('That is not something feedback can be about.');
         if (p_subject_kind === 'project' && !db.projects.some(x => x.id === p_subject_id)) return fail('That project is not one of yours.');
         if (p_subject_kind === 'compilation_run' && !/^run-/.test(String(p_subject_id))) return fail('That build is not one of yours.');
         const note = p_note == null ? '' : String(p_note).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
