@@ -41,10 +41,10 @@ const mutants = [
   // address
   ['address: an email in a description', G, GAMES_USE, GAMES_USE + ' Write to alice@example.test.'],
   ['address: a web address in a description', T, 'To ask for a compilation, use set_compilation_request first.', 'To ask for a compilation, use set_compilation_request first. See https://example.test/x.'],
-  ['address: an IP number in a refusal', P, 'Perfect City is not switched on for this Ryagram account, and', 'Perfect City is not switched on for this Ryagram account (10.0.0.1), and'],   // GEO v2 4: the off words changed
+  ['address: an IP number in a refusal', P, 'Perfect City is not switched on for this Ryagram account.', 'Perfect City is not switched on for this Ryagram account (10.0.0.1).'],
   // names
   ['names: the old product name in a description', G, GAMES_USE, GAMES_USE + ' Made by ' + OLD + '.'],
-  ['names: the other old name in a refusal', P, 'Perfect City is not switched on for this Ryagram account, and', 'Perfect City is not switched on for this MindWise account, and'],   // GEO v2 4
+  ['names: the other old name in a refusal', P, 'Perfect City is not switched on for this Ryagram account.', 'Perfect City is not switched on for this MindWise account.'],
   // refusal words
   ['refusal: a price in the closed words of Perfect City', P, 'Nothing was looked up.";', 'Nothing was looked up. It will cost $9.";'],
   ['refusal: a promised date in the closed words of Compilations', T, 'a data film made in the website works for them.";', 'a data film made in the website works for them. It opens tomorrow.";'],

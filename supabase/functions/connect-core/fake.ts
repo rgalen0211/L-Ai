@@ -269,7 +269,7 @@ export class FakeWorld {
         if (!(user.switches ?? []).includes("perfectCity")) throw err("Perfect City is not switched on for this account.", "42501");
         const box: Record<string, [number, number, number, number]> = { montgomery_oh: [-84.4857, 39.5782, -84.051, 39.923], greene_oh: [-84.1, 39.5, -83.7, 39.85] };
         if (!box[q.county]) throw err("Choose a county: montgomery_oh or greene_oh.", "22023");
-        if (!["fast_food", "restaurant", "grocery", "chicken", "burger", "pizza", "sandwich", "mexican", "asian", "bank"].includes(q.kind) || (q.kind === "grocery" && q.county !== "montgomery_oh")) throw err("Choose a kind this county has: fast_food, restaurant, chicken, burger, pizza, sandwich, mexican, asian or bank (grocery in montgomery_oh only).", "22023");
+        if (!["fast_food", "restaurant", "grocery", "chicken", "burger", "pizza"].includes(q.kind) || (q.kind === "grocery" && q.county !== "montgomery_oh")) throw err("Choose a kind this county has: fast_food, restaurant, chicken, burger or pizza (grocery in montgomery_oh only).", "22023");
         const r4 = (x: number) => Math.round(x * 1e4) / 1e4, lat = r4(q.lat), lon = r4(q.lon), [w, s2, e, n2] = box[q.county];
         if (lon < w || lon > e || lat < s2 || lat > n2) throw err("That spot is outside the county.", "22023");
         const asked = { owner: userId, county: q.county, kind: q.kind, lat, lon };
@@ -405,25 +405,20 @@ export class FakeWorld {
 }
 export { ALL as ALL_SCOPES };
 
-/** A made-up answer of the REAL shape GEO's helper returns (ryagram_private.perfect_city_summary_for, L-Ai geo-pc-income-floor-1129 2aac6861; schema ryagram.perfect-city-summary/0): rank and distance only (no business names),
- *  rings with a count of places only (no people figure: GEO v2 1). The not_known and credits sentences are the helper's own, word for word; the places and numbers are invented, for tests only. */
+/** A made-up answer of the REAL shape GEO's helper returns (ryagram_private.perfect_city_summary_for, branch geo-perfect-city-1127 a2abdeb1; schema ryagram.perfect-city-summary/0): rank and distance only (no business names),
+ *  people at 5 km only, the 1 km and 2 km rings with value null and a note. Invented places and numbers, for tests only. */
 export function madeUpPerfectCityAnswer(q: { county: string; kind: string; lat: number; lon: number }): Record<string, unknown> {
-  const bank = q.kind === "bank";
+  const NOT_GIVEN = "not given for rings under 5 km: too rough from block-group centres; the Perfect City page shows an area-weighted figure";
   return {
     schema: "ryagram.perfect-city-summary/0", place: q.county, business_type: q.kind, spot: { lat: q.lat, lon: q.lon, is_default: false }, places_loaded: { count: 12, basis: "calculated" },
     nearest: [{ rank: 1, km: 0.41, basis: "calculated" }, { rank: 2, km: 0.93, basis: "calculated" }, { rank: 3, km: 1.7, basis: "calculated" }],
     rings: [
-      { km: 1, places: { count: 2, basis: "calculated" } },
-      { km: 2, places: { count: 3, basis: "calculated" } },
-      { km: 5, places: { count: 9, basis: "calculated" } },
+      { km: 1, places: { count: 2, basis: "calculated" }, people_about: { value: null, basis: "estimated", note: NOT_GIVEN } },
+      { km: 2, places: { count: 3, basis: "calculated" }, people_about: { value: null, basis: "estimated", note: NOT_GIVEN } },
+      { km: 5, places: { count: 9, basis: "calculated" }, people_about: { value: 61200, basis: "estimated", method: "block groups whose centre is inside the ring, counted in full, rounded to the nearest 100; typically within about 10 percent at 5 km" } },
     ],
-    not_known: ["Distances are straight lines, not drive or walk times.",
-      bank ? "The bank branches come from the FDIC Summary of Deposits, a yearly list as of June 30: FDIC-insured banks only, so credit unions are not included, and a branch opened or closed since then can be missing or still listed."
-        : "The business points come from OpenStreetMap, made by volunteers: a place can be missing, closed or out of date.",
-      "No count of people is given here. The Perfect City page shows an estimate of the people around the spot, made with an area method this summary does not have.",
-      "There is no success score and no prediction. This shows what is there, not whether a business would do well."],
-    credits: ["U.S. Census Bureau, 2020 Census block groups (used to check that the spot is inside the county).",
-      "The block groups come from U.S. Census Bureau files saved earlier, not asked of the Census Bureau live. This product is not endorsed or certified by the Census Bureau.",
-      bank ? "Bank branches: FDIC Summary of Deposits, June 30, 2026" : "Map data (c) OpenStreetMap contributors (ODbL)"],
+    not_known: ["Distances are straight lines, not drive or walk times.", "The business points come from OpenStreetMap, made by volunteers: a place can be missing, closed or out of date.",
+      "People are given for the 5 km ring only, as an estimate from block-group centres.", "There is no success score and no prediction. This shows what is there, not whether a business would do well."],
+    credits: ["U.S. Census Bureau, 2020 Census, table P1 (total population), block groups.", "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.", "Map data (c) OpenStreetMap contributors (ODbL)"],
   };
 }

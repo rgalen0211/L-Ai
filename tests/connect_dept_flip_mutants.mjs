@@ -28,7 +28,7 @@ const mutants = [
   [FLIP, 'Perfect City: a switch list that is a string still opens it', P, 'switches = Array.isArray(s) ? s : null;', 'switches = s as unknown as string[];'],
   [FLIP, 'Perfect City: a working department row opens it without the switch (the base moved the gate: switch only)', P, 'if (switches.includes(PERFECT_CITY_SWITCH)) return { on: true };', 'if (switches.includes(PERFECT_CITY_SWITCH) || ((await ctx.data.departments().catch(() => [])) as { status: string }[]).some((r) => r.status === "working")) return { on: true };'],
   [FLIP, 'Perfect City: an unreadable switch list counts as an empty one that opens', P, 'if (switches === null) return { on: false,', 'if (switches === null) return { on: true } as Gate; if (false) return { on: false,'],
-  [FLIP, 'Perfect City: the closed answer names a place', P, 'Perfect City is not switched on for this Ryagram account, and', 'Perfect City is not switched on for this Ryagram account (Dayton), and'],   // GEO v2 4: the off words changed
+  [FLIP, 'Perfect City: the closed answer names a place', P, 'Perfect City is not switched on for this Ryagram account.', 'Perfect City is not switched on for this Ryagram account (Dayton).'],
   [FLIP, 'Perfect City: list_perfect_city_options needs write permission', P, 'title: "What Perfect City can look at today", scope: "read"', 'title: "What Perfect City can look at today", scope: "write"'],
   // ---- Compilations
   [FLIP, 'Compilations: any switch at all opens it', T, 'if (Array.isArray(switches) && switches.includes("compilations")) return true;', 'if (Array.isArray(switches) && switches.length > 0) return true;'],
