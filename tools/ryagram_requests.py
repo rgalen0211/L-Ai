@@ -802,6 +802,22 @@ def showing_line(lines):
     return got
 
 
+_SHOWING_PARTS = re.compile(r"Showing ([0-9]+) of ([0-9]+) places?, ([0-9]+(?: min(?: [0-9]+ s)?| s)) of ([0-9]+(?: min(?: [0-9]+ s)?| s))")
+
+
+def showing_words(line):
+    """The engine's fixed preview line in plain words, from its four numbers only: 'Showing 6 of 41 places, 28 s of 3 min 12 s' -> 'The short preview uses 6 of the 41 places, 28 s of the 3 min 12 s.'
+    The preview is the first places of the draft, trimmed, at most 30 s; the second pair is the length of ALL the places the draft holds. '' when the line is not of that fixed shape."""
+    line = showing_line([line])
+    m = _SHOWING_PARTS.fullmatch(line) if line else None
+    if not m:
+        return ""
+    n, total, secs, secs_total = int(m.group(1)), int(m.group(2)), m.group(3), m.group(4)
+    places = ("the 1 place" if total == 1 else f"all {total} places") if n == total else f"{n} of the {total} places"
+    time_ = f"all {secs_total}" if secs == secs_total else f"{secs} of the {secs_total}"
+    return f"The short preview uses {places}, {time_}."
+
+
 def count_videos(edit):
     """How many different videos a draft's clips come from (by the file names in the draft, each once), or None when it cannot say."""
     clips = edit.get("clips") if isinstance(edit, dict) else None
@@ -825,7 +841,7 @@ def match_count_view(places, clips, videos, showing=None):
         words = f"Found {p} places. The draft holds {held}" + (f", from {v} {s(v, 'video', 'videos')}." if v else ".")
     else:
         words = f"Found {p} {s(p, 'place', 'places')}" + ((" in 1 video" if v == 1 else f" across {v} videos") if v else "") + "."
-    return {"places": p, "videos": v, "words": words, "shown": (showing_line([showing]) or "") if p else ""}
+    return {"places": p, "videos": v, "words": words, "shown": showing_words(showing) if p else ""}
 
 
 class RequestRunner:

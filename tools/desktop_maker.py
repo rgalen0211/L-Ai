@@ -2556,7 +2556,10 @@ def last_film():
 
 def open_in_folder(path) -> None:
     """Show the film in the computer's own file window (only ever the last built film; the page sends no path)."""
-    _plat().reveal(path)
+    try:
+        _plat().reveal(path)
+    except OSError:
+        raise Problem("This computer would not open the folder window. Your films are in the films folder you chose when you set Ryagram up.") from None
 
 
 def film_inside(film, out_dir) -> Path:
@@ -2572,7 +2575,7 @@ def film_inside(film, out_dir) -> Path:
 
 
 def request_open_folder(body: dict) -> dict:
-    """Show this request's finished film in the computer's own file window (explorer with the file selected). The page names only the request: the film is the one the app itself built, and it must be inside --out-dir."""
+    """Show this request's finished film in the computer's own file window (the file window with the file selected). The page names only the request: the film is the one the app itself built, and it must be inside --out-dir."""
     if set(body) - {"project_id"}:
         raise Problem("Bad request.")                               # the page never names a path or a file
     r, pid = _runner(), _run_project(body)
@@ -3077,7 +3080,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
-        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"])      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in
+        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"], part="compilations_app")      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in. v15: this card's part is fixed HERE (the page never names one)
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())
