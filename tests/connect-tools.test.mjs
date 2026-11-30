@@ -423,12 +423,9 @@ test('the app opens no private realtime channel (a private channel is authorised
   // GAMES 11-27: ONE more channel is allowed, the game room (assets/game-room.js), a PUBLIC broadcast channel named by channelName(code), self false, never private:
   // it needs no policy on realtime.messages, so the live check above stays exactly as it is. Every other channel is still the per-film jobs channel.
   const room = channels.filter(({ f }) => f === 'assets/game-room.js');
-  // GAMES 11-29 (Games v2): the same ONE channel call may take the server room's channel name (server ? opts.channel : channelName(code)), still public broadcast,
-  // self false, never private; and the name must be the exact shape BUILDER's server makes (ryagram-game- and 64 hex), so no other channel can ride in.
-  assert.ok(room.length <= 1 && room.every(({ c }) => c === 'channelName(code' || c === 'server ? opts.channel : channelName(code'), `the game room opens one channel, by channelName(code) or the server's channel (found ${room.map(x => x.c).join(' | ')})`);
+  assert.ok(room.length <= 1 && room.every(({ c }) => c === 'channelName(code'), `the game room opens one channel, by channelName(code) (found ${room.map(x => x.c).join(' | ')})`);
   const roomSrc = fs.readFileSync('assets/game-room.js', 'utf8');
-  assert.match(roomSrc, /client\.channel\((?:server \? opts\.channel : )?channelName\(code\), \{ config: \{ broadcast: \{ self: false, ack: false \} \} \}\)/, 'the game room channel is public broadcast, self false');
-  assert.ok(!/client\.channel\(opts\.channel/.test(roomSrc) && roomSrc.includes("const SERVER_CHANNEL = /^ryagram-game-[0-9a-f]{64}$/;"), 'a server channel name is checked against its exact shape before it is used');
+  assert.match(roomSrc, /client\.channel\(channelName\(code\), \{ config: \{ broadcast: \{ self: false, ack: false \} \} \}\)/, 'the game room channel is public broadcast, self false');
   const others = channels.filter(({ f }) => f !== 'assets/game-room.js');
   assert.ok(others.length >= 1 && others.every(({ c }) => /^`jobs:/.test(c)), `the only other channel is the per-film jobs channel (found ${others.map(x => `${x.f}: ${x.c}`).join(' | ')})`);
 });

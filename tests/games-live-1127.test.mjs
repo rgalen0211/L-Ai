@@ -148,10 +148,7 @@ test('MODES: the room accepts mode line or gap only; the host offers Fill the ga
   assert.equal(Room.validate({ ...base, mode: 'quiz' }), null); assert.equal(Room.validate(base).mode, undefined);
   const host = read('assets/app-games.js');
   assert.match(host, /gap: GapRounds \|\| \(typeof window !== 'undefined' && window\.ryagramGameGapRounds\) \|\| null/);
-  assert.match(host, /\(MODE_ROUNDS\.gap \|\| MODE_ROUNDS\.watch\) \? h\('fieldset'/);
-  assert.match(host, /\]\.filter\(\(\[v\]\) => MODE_ROUNDS\[v\]\)\.map\(/, 'each game is offered only when its rounds can be loaded');
-  assert.match(host, /const wireMode = \(\) => \(s\.mode === 'watch' \? 'line' : s\.mode\);/, 'the watch-along goes to the room and the phones as line (the room accepts line or gap only)');
-  assert.equal((host.match(/mode: s\.mode[,}]/g) || []).length, 0, 'no state message carries the host-only mode name');
+  assert.match(host, /MODE_ROUNDS\.gap \? h\('fieldset'/);
   assert.match(host, /const setMode = m => \{ if \(s\.phase !== 'lobby' \|\| !MODE_ROUNDS\[m\]\) return;/, 'the mode changes only in the lobby');
   assert.match(host, /heard_text: s\.mode === 'gap' \? r\.shown_text : r\.heard_text/);
   const html = read('app/index.html'); assert.ok(html.indexOf('/assets/game-gap-rounds.js?v=') > 0 && html.indexOf('/assets/game-gap-rounds.js?v=') < html.indexOf('/assets/app-games.js?v='));
@@ -193,12 +190,12 @@ test('FAILED ROOM: the status line is an alert BEFORE its words are set, so a sc
 // with fake, countable signatures, a fake clock and fake timers. So these tests do not wait for the real library and can count every signature check and every signed message.
 // MUST FAIL: each scenario is also run on an in-memory copy of app-games.js with one check taken out, and the key it guards must turn false. All names are invented.
 const HOST_SRC = 'assets/app-games.js';
-const loadHost = (extra, edits = [], more = []) => {
+const loadHost = (extra, edits = []) => {
   let src = read(HOST_SRC).replace(/\r\n/g, '\n');
   for (const [from, to] of edits) { assert.ok(src.includes(from), `mutant text is in ${HOST_SRC}: ${from}`); src = src.split(from).join(to); }
   const ctx = { console, URLSearchParams, location: { hostname: '127.0.0.1', search: '?relay=http://127.0.0.1:9', hash: '#/d/games', origin: 'http://127.0.0.1:1' }, addEventListener() {}, removeEventListener() {}, ...extra };
   ctx.window = ctx; vm.createContext(ctx);
-  for (const f of ['assets/game-score.js', 'assets/game-rounds.js', ...more]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ['assets/game-score.js', 'assets/game-rounds.js']) vm.runInContext(read(f), ctx, { filename: f });
   vm.runInContext(src, ctx, { filename: HOST_SRC });
   return ctx;
 };
@@ -264,10 +261,9 @@ const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(r => 
 async function bench(o = {}) {
   const ft = fakeTime(); ft.advance(1e6);
   const { Room, calls, conns } = stubRoom(ft.now);
-  const W = loadHost({ ...(o.names ? { ryagramGameNames: o.names } : {}), TextEncoder, ...(o.server ? { ryagramGameRoomTestRpc: o.server } : {}) }, o.edits,
-    [...(o.watch ? ['assets/game-watch.js'] : []), ...(o.server ? ['assets/game-room-server.js'] : [])]);
+  const W = loadHost(o.names ? { ryagramGameNames: o.names } : {}, o.edits);
   const root = new Node1('div');
-  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: o.cfg || {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds });
+  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds });
   await flush();
   const conn = () => conns[conns.length - 1];
   const b = { ft, Room, calls, conns, conn, root, host, W,
@@ -764,161 +760,4 @@ for (const mu of HOST_MUTANTS) {
 
 test('plain ASCII in the host script, its stylesheet and this test (no invisible or typographic characters typed in; escapes only)', () => {
   for (const f of [HOST_SRC, 'tests/games-live-1127.test.mjs', 'assets/app-games.css']) assert.ok(!/[^\x00-\x7f]/.test(read(f)), f);
-});
-
-// GAMES 11-29: S1 WATCH-ALONG on the host screen (assets/game-watch.js loaded): the mode is offered, the subtitle file is held in memory, no round is dealt before the
-// TV's time is set, a dealt round pauses the clock, the phones get mode 'line' and the same fields as every round (never a pause time), a round the TV went past is
-// passed over, a bad time is refused in words, and the tick stops with the room.
-test('WATCH-ALONG (S1 P0 on the web): offered with game-watch.js; Set before Deal; the clock pauses at Deal; nothing host-only goes out; a round the TV went past is passed over', async () => {
-  const b = await bench({ watch: true });
-  const t = sel => (b.root.querySelector(sel) || { textContent: '' }).textContent;
-  const G = JSON.parse(read('tests/fixtures/game-watch-golden.json'));
-  const ep = G.cases[0];
-  try {
-    assert.ok(b.root.querySelector('#gh-mode-watch'), 'the lobby offers the watch-along when game-watch.js is loaded');
-    b.host.mode('watch');
-    assert.equal(b.host.state().mode, 'watch');
-    assert.ok(b.root.querySelector('#gw-box') && b.root.querySelector('#gw-file'), 'the watch box with its file picker is on the lobby');
-    assert.match(t('#gw-privacy'), /is read on this device and never uploaded or saved\. Each round's heard line and its answer go to the phones in this room/);
-    assert.ok(!/nothing leaves|no text is sent|stays on this device/.test(t('#gw-privacy')), 'RENDERER 11-29: the words never claim no text leaves the device (each round\'s line goes to the phones)');
-    const [ana, ben] = await b.seat(['Ana', 'Ben']);
-    assert.equal(b.root.querySelector('#gh-start').attrs.disabled != null, true, 'no Deal before a subtitle file is picked');
-    assert.equal(b.host.watchFile('1\n00:00:01,000 --> 00:00:02,000\nOne line.\n', 'tiny.srt'), false);
-    assert.match(t('#gw-note'), /only 1 spoken line/);
-    assert.equal(b.host.watchFile(ep.text, 'Made Up S03E07.srt'), true);
-    const plan = b.host.state().watch.plan;
-    const want = b.W.ryagramGameWatch.fromFile(ep.text, { rounds: 12, seed: 'Made Up S03E07.srt', file: 'Made Up S03E07.srt' });          // the port, proven equal to the engine by tests/game-watch.test.mjs
-    assert.ok(plan.length >= 5); assert.deepEqual(plan.map(p => [p.pause_at_ms, p.answer_at_ms]), want.map(p => [p.pause_at_ms, p.answer_at_ms]));
-    assert.match(t('#gw-plan'), new RegExp(`^${plan.length} rounds in this episode\\. The first pause is at `));
-    const before = b.sent('state').length;
-    b.host.next(); await b.host.settled();
-    assert.equal(b.host.state().phase, 'lobby', 'MUST-FAIL: no round before the TV\'s time is set');
-    assert.match(t('#gw-note'), /Set the TV's time first/);
-    assert.equal(b.host.watchSet('soon'), false); assert.match(t('#gw-note'), /is not a time/);
-    assert.equal(b.host.watchSet('0:30'), true); assert.equal(b.host.watchPlaying(), true);
-    b.host.next(); await b.host.settled();
-    assert.equal(b.host.state().phase, 'lobby', 'MUST-FAIL (GEO 11-29): no Deal long before the next pause');
-    assert.match(t('#gw-note'), /^Not yet: the next pause is at /);
-    b.host.watchPaused();
-    const p0 = plan[0].pause_at_ms + 100, mmss = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
-    assert.equal(b.host.watchSet(mmss(p0)), true);
-    assert.equal(b.host.watchView().state, 'paused');
-    assert.equal(b.host.watchPlaying(), true);
-    assert.equal(b.host.watchView().state, 'now');
-    b.host.next(); await b.host.settled();
-    assert.equal(b.host.state().phase, 'question'); assert.equal(b.host.state().round, 0);
-    assert.equal(b.host.watchView().running, false, 'the clock paused with the TV at Deal');
-    const states = b.sent('state').slice(before);
-    for (const m of states) {
-      assert.equal(m.mode, 'line', 'the phones and the room get mode line');
-      assert.ok(!/pause_at|answer_at/.test(JSON.stringify(m)), 'MUST-FAIL: no pause time ever leaves the host screen');
-    }
-    const q = states.filter(m => m.phase === 'question').pop();
-    assert.equal(q.heard_text, plan[0].round.public.heard_text); assert.equal(q.words_left, plan[0].round.answer.length);
-    for (const w of plan[0].round.answer.map(x => x.norm).filter(x => x.length > 3 && !plan[0].round.public.heard_text.toLowerCase().includes(x))) assert.ok(!JSON.stringify(q).toLowerCase().includes(w), 'no answer word before the reveal');
-    await ana.send({ t: 'guess', round: 0, text: plan[0].round.answer.map(x => x.word).join(' ') });
-    await ben.send({ t: 'guess', round: 0, text: 'nothing like it' });
-    assert.equal(b.host.state().phase, 'reveal');
-    assert.equal(b.root.querySelector('#gh-next').textContent, 'Deal the round');
-    const p2 = plan[2].pause_at_ms + 100;
-    b.host.watchSet(mmss(p2)); b.host.watchPlaying();
-    assert.equal(b.host.watchView().missed, 1, 'the TV went past round 2');
-    b.host.next(); await b.host.settled();
-    assert.equal(b.host.state().round, 2, 'MUST-FAIL: Deal deals round 3, never the round the TV already played');
-    b.host.close(); await flush();
-    assert.equal(b.host.state().watch.tick, null, 'the watch tick stops with the room');
-  } finally { b.host.close(); }
-});
-
-// GAMES 11-29: Find by words on the host screen (the engine's watch_sync, ported in game-watch.js): it sets and pauses the clock; a refused Find leaves it alone.
-test('WATCH-ALONG FIND: the last words heard set the paused clock a second after them; a phrase that cannot be placed is refused and the clock stays', async () => {
-  const b = await bench({ watch: true });
-  const t = sel => (b.root.querySelector(sel) || { textContent: '' }).textContent;
-  const G = JSON.parse(read('tests/fixtures/game-watch-golden.json'));
-  try {
-    b.host.mode('watch');
-    assert.ok(b.root.querySelector('#gw-heard') && b.root.querySelector('#gw-find'), 'the Find box is on the watch panel');
-    assert.equal(b.host.watchFind('the walrus borrowed my umbrella'), false);
-    assert.match(t('#gw-note'), /Pick the episode's subtitle file first/);
-    assert.equal(b.host.watchFile(G.sync.text, 'Made Up S06E01.srt'), true);
-    const ok = G.sync.cases.find(c => c.got.ok && c.hint_ms === null && c.text.split(' ').length >= 8);
-    b.host.watchSet('0:10'); b.host.watchPlaying();
-    const before = b.sent('state').length;
-    assert.equal(b.host.watchFind(ok.text), true);
-    const v = b.host.watchView();
-    assert.equal(v.running, false, 'Find pauses the clock (the host paused the TV)');
-    assert.equal(v.tv_ms, ok.got.tv_ms, 'the clock is where the engine puts it: a second after the words');
-    assert.match(t('#gw-note'), /^Found it: the TV is at \d+:\d\d \(a second after the words you typed\)/);
-    const bad = G.sync.cases.find(c => !c.got.ok && /said more than once/.test(c.got.why));
-    assert.equal(b.host.watchFind(bad.text), false);
-    assert.equal(t('#gw-note'), bad.got.why);
-    assert.equal(b.host.watchView().tv_ms, ok.got.tv_ms, 'MUST-FAIL: a refused Find does not move the clock');
-    for (const m of b.sent('state').slice(before)) assert.ok(!JSON.stringify(m).includes(ok.text.split(' ').slice(2, 6).join(' ')), 'the typed words never go to the room');
-  } finally { b.host.close(); }
-});
-
-// GAMES 11-29 (Games v2): the host on BUILDER's server rooms (cfg.gameRoomsServer, assets/game-room-server.js), against an in-memory stand-in for the server's
-// game_room_* calls. The page opens on the server, takes ONLY player ids the server seated (before any signature check), asks the server at most once a 1.5 s for
-// an unknown id, sends its buttons to the server, and closes when the server says the room is gone.
-function fakeServer() {
-  const calls = [], seated = new Set(), removed = new Set();
-  let open = true;
-  const rpc = async (name, p) => {
-    calls.push([name, JSON.parse(JSON.stringify(p))]);
-    if (name === 'game_room_open') return { data: { room_id: 'room-1', code: 'K7QM-2XHD-9PWT', channel: 'ryagram-game-' + 'c'.repeat(64), seats: 12, locked: false, beat_seconds: 60, idle_minutes: 15 }, error: null };
-    if (!open) return { data: null, error: { message: 'That room is closed.' } };
-    if (name === 'game_room_beat') return { data: { players: [...seated].map(id => ({ player_id: id, name: id })), removed: [...removed].map(id => ({ player_id: id })) }, error: null };
-    if (name === 'game_room_kick') { seated.delete(p.p_player_id); removed.add(p.p_player_id); return { data: {}, error: null }; }
-    if (name === 'game_room_allow') { removed.delete(p.p_player_id); return { data: {}, error: null }; }
-    return { data: {}, error: null };
-  };
-  return { rpc: { rpc }, calls, seated, close: () => { open = false; } };
-}
-
-test('GAMES V2 HOST (switch on): opens on the server, seats ONLY player ids the server seated, sends its buttons there, and closes when the server says the room is gone', async () => {
-  const srv = fakeServer();
-  const b = await bench({ cfg: { gameRoomsServer: true }, server: srv.rpc });
-  try {
-    const st = b.host.state();
-    assert.equal(st.code, 'K7QM2XHD9PWT', 'the code is the server\'s, never made from the key');
-    assert.equal(b.root.querySelector('#gh-code').textContent, 'K7QM-2XHD-9PWT');
-    assert.equal(b.conn().o.channel, 'ryagram-game-' + 'c'.repeat(64), 'the room is the channel the server named');
-    assert.deepEqual(srv.calls[0], ['game_room_open', { p_host_key: st.pair.pub }]);
-    assert.ok(srv.calls.some(c => c[0] === 'game_room_seats' && c[1].p_seats === 8), 'the page\'s 8 seats on the server too');
-    const ana = await b.phone('Ana');
-    const verifies = b.calls.verify;
-    await ana.join();
-    assert.equal(b.welcomes(ana.pid).length, 0, 'MUST-FAIL: a correctly signed join from a player id the server did not seat is not taken');
-    assert.equal(b.calls.verify, verifies, 'MUST-FAIL: ...and costs no signature check');
-    assert.equal(srv.calls.filter(c => c[0] === 'game_room_beat').length, 1, 'the server was asked once');
-    const beatsBefore = srv.calls.filter(c => c[0] === 'game_room_beat').length;
-    for (let i = 0; i < 20; i++) { const x = await b.phone('X' + i); await x.join(); }
-    assert.ok(srv.calls.filter(c => c[0] === 'game_room_beat').length - beatsBefore <= 1, 'MUST-FAIL: a flood of unknown player ids costs at most one more beat in 1.5 s');
-    b.ft.advance(60000); await flush();          // the flood above also spent the host's own new-player bucket (16 a minute): a minute later it is full again
-    srv.seated.add(ana.pid);                       // as after a good game_room_join on the server
-    await ana.join();
-    const first = b.welcomes(ana.pid).filter(m => m.ok).length;
-    b.ft.advance(3000); await flush();          // the phone's own retry, 3 s later (JOIN_RETRY_MS): the 1.5 s window has passed
-    if (!first) await ana.join();
-    assert.equal(b.welcomes(ana.pid).filter(m => m.ok).length, 1, 'a player id the server seated is welcomed (at once, or at the phone retry when it came just after a beat)');
-    b.host.lock(true);
-    assert.ok(srv.calls.some(c => c[0] === 'game_room_lock' && c[1].p_locked === true), 'Lock goes to the server');
-    b.host.lock(false);
-    b.host.kick(ana.pid); await flush();
-    assert.ok(srv.calls.some(c => c[0] === 'game_room_kick' && c[1].p_player_id === ana.pid), 'Remove goes to the server');
-    b.host.allow(ana.pid); await flush();
-    assert.ok(srv.calls.some(c => c[0] === 'game_room_allow' && c[1].p_player_id === ana.pid), 'Allow again goes to the server');
-    srv.close();
-    b.ft.advance(61000); await flush();
-    assert.equal(b.host.state().closed, true, 'MUST-FAIL: a beat the server refuses (an idle or closed room) closes the page\'s room');
-  } finally { b.host.close(); }
-});
-
-test('GAMES V2 HOST (switch OFF): nothing reaches the server and the code is the one made from the key, as before', async () => {
-  const srv = fakeServer();
-  const b = await bench({ cfg: {}, server: srv.rpc });
-  try {
-    assert.equal(srv.calls.length, 0);
-    assert.equal(b.host.state().code, await b.Room.codeOf(b.host.state().pair.pub));
-  } finally { b.host.close(); }
 });

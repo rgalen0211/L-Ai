@@ -100,27 +100,7 @@
     const unevery = id => { if (id != null) (T.clearInterval || clearInterval)(id); };
     const Names = () => opts.Names || (typeof window !== 'undefined' && window.ryagramGameNames) || null;          // assets/game-names.js when it is loaded
     const nameKey = n => { const N = Names(); return N && typeof N.nameKey === 'function' ? N.nameKey(n) : fold(n); };
-    // GAMES 11-29 (Games v2, proposals/GAMES-V2-SERVER-ROOMS-CLIENT-1129.md): with cfg.gameRoomsServer true (only after Ryan's step 83 PASS) the room is opened on
-    // BUILDER's server (assets/game-room-server.js): the code and the channel come from it, it is beaten every 60 s, and ONLY a player id it seated is taken (before
-    // any signature check). The host's buttons call it too. With the switch off nothing here runs: the room is exactly as before.
-    const RS = cfg && cfg.gameRoomsServer === true && typeof window !== 'undefined' && window.ryagramGameRoomServer ? window.ryagramGameRoomServer : null;
-    const srv = { rpc: null, room: null, seated: new Set(), last: 0, inflight: null, tick: null };
-    const shownCode = () => (RS ? RS.showCode(s.code) : typeof Room.showCode === 'function' ? Room.showCode(s.code) : s.code);
-    function srvSeats(r) { if (r && r.ok && Array.isArray(r.players)) srv.seated = new Set(r.players.map(p => String(p.player_id))); return r; }
-    function srvBeat() {
-      if (!RS || !srv.room) return Promise.resolve(null);
-      if (!srv.inflight) srv.inflight = RS.beat(srv.rpc, srv.room).then(r => { srv.last = now(); srv.inflight = null; if (r && !r.ok && !s.closed) idleClose(); return srvSeats(r); }, () => { srv.inflight = null; return null; });
-      return srv.inflight;
-    }
-    // a pid the server seated. An unknown pid asks the server at most once a 1.5 s; inside that window it is DROPPED, never waited for (waiting would let a flood of
-    // unknown ids stall the room's one message queue). A phone that joined on the server just after a beat is taken at its own retry 3 s later (JOIN_RETRY_MS).
-    async function serverSeated(pid) {
-      if (srv.seated.has(pid)) return true;
-      if (!srv.inflight && now() - srv.last < 1500) return false;
-      await srvBeat();
-      return srv.seated.has(pid);
-    }
-    const srvDo = (call, ...a) => { if (RS && srv.room) RS[call](srv.rpc, srv.room, ...a).then(r => { if (r && !r.ok) live.textContent = r.words; }, () => {}); };
+    const shownCode = () => (typeof Room.showCode === 'function' ? Room.showCode(s.code) : s.code);
     const q = sel => (stage.querySelector ? stage.querySelector(sel) : null);
     const show = (el, kids) => { el.replaceChildren(...kids); if (kids.length) { if (typeof el.removeAttribute === 'function') el.removeAttribute('hidden'); } else el.setAttribute('hidden', ''); };
 
@@ -135,22 +115,12 @@
     // GAMES 11-27: two modes. 'line' = Guess the next line (assets/game-rounds.js); 'gap' = Fill the gap (assets/game-gap-rounds.js: a line with ONE word hidden, scored by the
     // same engine rules on a one-word answer). The gap mode is offered only when its rounds are loaded.
     const MODE_ROUNDS = { line: Rounds, gap: GapRounds || (typeof window !== 'undefined' && window.ryagramGameGapRounds) || null };
-    // GAMES 11-29 (S1 watch-along, P0 on the web): 'watch' = the host plays the episode in their own streaming app on the TV; this screen holds the episode's subtitle
-    // file IN MEMORY ONLY (picked from this device, never uploaded or saved), counts down to each pause (assets/game-watch.js, proven equal to the engine by
-    // tests/game-watch.test.mjs) and deals the round. The pause times never leave this screen: the phones get only what every round sends (heard_text, words_left).
-    const Watch = opts.Watch || (typeof window !== 'undefined' && window.ryagramGameWatch) || null;
-    if (Watch) MODE_ROUNDS.watch = { rounds: [] };
-    s.watch = Watch ? { clock: new Watch.WatchClock(() => now() / 1000), plan: [], file: '', tick: null } : null;
     s.mode = 'line';
     let rounds = Rounds.rounds;
-    const NOTE_SAMPLE = 'Five sample rounds made from a made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
-    const NOTE_WATCH = 'Watch-along: your episode plays on your TV, and its subtitle file is read on this device, never uploaded. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
-    const topNote = h('p', { class: 'form-note', role: 'note', id: 'gh-note' }, NOTE_SAMPLE);
-    const wireMode = () => (s.mode === 'watch' ? 'line' : s.mode);          // a watch-along round IS a Guess the next line round: the phones and the room know only line and gap
-    const setMode = m => { if (s.phase !== 'lobby' || !MODE_ROUNDS[m]) return; s.mode = m; rounds = MODE_ROUNDS[m].rounds; watchTicking(m === 'watch'); topNote.textContent = m === 'watch' ? NOTE_WATCH : NOTE_SAMPLE; draw(); const r = stage.querySelector && stage.querySelector(`#gh-mode-${m}`); if (r) r.focus(); broadcast(); };        // focus back on the chosen radio (verify M1)
+    const setMode = m => { if (s.phase !== 'lobby' || !MODE_ROUNDS[m]) return; s.mode = m; rounds = MODE_ROUNDS[m].rounds; draw(); const r = stage.querySelector && stage.querySelector(`#gh-mode-${m}`); if (r) r.focus(); broadcast(); };        // focus back on the chosen radio (verify M1)
 
     const publicState = () => {
-      const base = { t: 'state', mode: wireMode(), phase: s.phase, round: Math.max(0, s.round), of: rounds.length, players: s.players.map(p => p.name) };
+      const base = { t: 'state', mode: s.mode, phase: s.phase, round: Math.max(0, s.round), of: rounds.length, players: s.players.map(p => p.name) };
       if (s.phase === 'question') { const r = rounds[s.round].public; return { ...base, heard_text: s.mode === 'gap' ? r.shown_text : r.heard_text, words_left: r.words_left, left_s: s.left, answered: s.players.filter(p => s.guesses.has(p.pid)).map(p => p.name) }; }
       if (s.phase === 'reveal') return { ...base, reveal: { answer_text: rounds[s.round].public && rounds[s.round].answer.map(w => w.word).join(' '), results: s.results.map(({ name, points, verdict, text }) => ({ name, points, verdict, text })) }, totals: totalsList() };
       if (s.phase === 'final') return { ...base, totals: totalsList() };
@@ -276,7 +246,6 @@
         const why = s.phase !== 'lobby' ? 'started' : s.locked ? 'locked' : s.players.length >= MAX_PLAYERS ? 'full' : '';
         if (why) { strike(); await refuseUnknown(m, why); return; }   // 6. no seat for a stranger: no verify unless the refusal is answered
       }
-      if (RS && m.t === 'join' && !(await serverSeated(m.pid))) return;          // Games v2: only a player id the SERVER seated (a good game_room_join there); before any verify
       let pub;
       if (m.t === 'join') {
         if (!m.pub || (known && known.pub !== m.pub)) return;
@@ -363,102 +332,13 @@
 
     function startRound(i) {
       if (s.closed) return;
-      if (s.phase === 'lobby') { s.lockedByHost = s.locked; s.locked = true; srvDo('lock', true); s.removedNames.clear(); hideStrikes(); }          // the room locks itself when the game starts; the lobby's name ban ends with the lobby
+      if (s.phase === 'lobby') { s.lockedByHost = s.locked; s.locked = true; s.removedNames.clear(); hideStrikes(); }          // the room locks itself when the game starts; the lobby's name ban ends with the lobby
       s.phase = 'question'; s.round = i; s.guesses = new Map(); s.results = null; s.left = secs; s.gotPending = new Set(); s.guessTimes = new Map();          // the guess limit and the one waiting got are per round
       stopTimer();
       s.timer = every(() => { s.left = Math.max(0, s.left - 1); if (!s.left) { reveal(); return; } const c = stage.querySelector('#gh-clock'); if (c) c.textContent = `${s.left} seconds left`; if (s.left % 5 === 0) broadcast(); }, 1000);
       live.textContent = `Round ${i + 1} of ${rounds.length}.`;
       armIdle();
       draw(true); broadcast();
-    }
-    // S1 watch-along: Deal deals the next round whose answer the TV has not played yet (a round the TV went past is passed over), and only once the TV's time is set.
-    function dealNext() {
-      if (s.mode !== 'watch') return s.round + 1 >= rounds.length ? finish() : startRound(s.round + 1);
-      const w = s.watch;
-      if (!rounds.length) { watchNote('Pick the episode\'s subtitle file first.'); return undefined; }
-      if (!w.clock.known) { watchNote('Set the TV\'s time first: pause the TV, type the time it shows, press Set.'); return undefined; }
-      const tv = w.clock.tvMs();
-      let i = s.round + 1;
-      while (i < rounds.length && w.plan[i].answer_at_ms <= tv) i++;
-      if (i >= rounds.length) return finish();
-      const early = Watch.tooEarly(tv, w.plan[i].pause_at_ms);
-      if (early) { watchNote(early); return undefined; }          // GEO 11-29: its heard line has not played on the TV yet
-      startRound(i);
-      w.clock.paused();                          // the host has paused the TV for this round
-      watchUpdate();
-      return undefined;
-    }
-    function watchView() { return Watch.view(s.watch.clock, s.watch.plan.slice(s.round + 1).map(p => [p.pause_at_ms, p.answer_at_ms])); }
-    function watchNote(text) { const n = q('#gw-note'); if (n) n.textContent = text; live.textContent = text; }
-    function watchUpdate() {
-      if (!s.watch || s.mode !== 'watch') return;
-      const v = watchView(), say = q('#gw-say'), tv = q('#gw-tv');
-      if (say && say.textContent !== v.say) say.textContent = v.say;
-      if (tv) tv.textContent = v.known ? `${v.tv} ${v.running ? '(playing)' : '(paused)'}` : 'not set';
-      if (stage.setAttribute) stage.setAttribute('data-watch', v.state);
-    }
-    function watchTicking(on) { const w = s.watch; if (!w) return; if (w.tick != null) { unevery(w.tick); w.tick = null; } if (on && !s.closed) w.tick = every(watchUpdate, 500); }
-    function watchDo(what, text) {
-      const c = s.watch.clock;
-      try {
-        if (what === 'heard') {                  // Find by words (the engine's watch_sync): the host paused the TV and typed the last words heard
-          if (!s.watch.cues) throw new Watch.WatchError('Pick the episode\'s subtitle file first.');
-          const got = Watch.match(text, s.watch.cues, { words: s.watch.words, hint_ms: c.known ? c.tvMs() : null });
-          if (!got.ok) throw new Watch.WatchError(got.why);
-          c.paused(); c.setTime(got.tv_ms);
-          watchNote(`Found it: the TV is at ${Watch.showTime(got.tv_ms)} (a second after the words you typed). Press Playing as you press play. If the next Pause NOW comes late, pause and type the time the TV shows.`);
-          watchUpdate();
-          return true;
-        }
-        if (what === 'set') c.setTime(Watch.parseTime(text)); else if (what === 'playing') c.playing(); else c.paused();
-        watchNote(c.note || (what === 'set' ? `The TV is at ${Watch.showTime(c.tvMs())}.` : what === 'playing' ? 'Playing.' : 'Paused.'));
-        watchUpdate();
-        return true;
-      } catch (e) { watchNote(e.message); return false; }
-    }
-    function loadSubs(text, name) {
-      const w = s.watch;
-      if (!w || s.phase !== 'lobby') return false;
-      try {
-        w.plan = Watch.fromFile(text, { rounds: 12, seed: String(name || 'episode'), file: String(name || '') });
-        w.cues = Watch.cuesFromSubtitles(text); w.words = Watch.timeline(w.cues);          // for Find by words; held in this page only
-      } catch (e) { w.plan = []; MODE_ROUNDS.watch.rounds = []; if (s.mode === 'watch') rounds = []; draw(); watchNote(e.message); return false; }
-      w.file = String(name || '');
-      MODE_ROUNDS.watch.rounds = w.plan.map(p => p.round);
-      if (s.mode === 'watch') rounds = MODE_ROUNDS.watch.rounds;
-      draw();
-      const pl = q('#gw-plan'); if (pl) pl.textContent = planLine();
-      watchNote(planLine());
-      return true;
-    }
-    const planLine = () => (s.watch.plan.length ? `${s.watch.plan.length} rounds in this episode. The first pause is at ${Watch.showTime(s.watch.plan[0].pause_at_ms)} (TV time).` : 'No subtitle file yet.');
-    function watchBox() {
-      const w = s.watch;
-      if (!w.box) {
-        const pick = h('input', { type: 'file', id: 'gw-file', accept: '.srt,.vtt,text/vtt,application/x-subrip', onchange: e => {
-          const f = e && e.target && e.target.files && e.target.files[0]; if (!f || !f.text) return;
-          f.text().then(t => { loadSubs(t, f.name); touch(); }, () => watchNote('That file could not be read. Pick a .srt or .vtt subtitle file.'));
-        } });
-        const heard = h('input', { id: 'gw-heard', type: 'text', autocomplete: 'off', size: '40', placeholder: 'the last few words, as they were said', 'aria-label': 'The last words you heard' });
-        const time = h('input', { id: 'gw-time', type: 'text', inputmode: 'decimal', autocomplete: 'off', size: '8', placeholder: '12:30', 'aria-label': 'The time your TV shows' });
-        w.box = h('section', { class: 'gw-box', id: 'gw-box', 'aria-label': 'Watch-along' },
-          h('label', { for: 'gw-file' }, 'The episode\'s subtitle file (.srt or .vtt) from this device: '), pick,
-          h('p', { class: 'meta', id: 'gw-plan' }, planLine()),
-          h('p', { class: 'gw-say', id: 'gw-say', role: 'status' }, ''),
-          h('p', {}, 'The TV is at ', h('strong', { id: 'gw-tv' }, 'not set')),
-          h('p', {}, h('label', { for: 'gw-time' }, 'Time on the TV '), time, ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-set', onclick: act(() => watchDo('set', time.value)) }, 'Set'), ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-play', onclick: act(() => watchDo('playing')) }, 'Playing'), ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-pause', onclick: act(() => watchDo('paused')) }, 'Paused')),
-          h('p', {}, h('label', { for: 'gw-heard' }, 'Or pause the TV and type the last words you heard '), heard, ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-find', onclick: act(() => watchDo('heard', heard.value)) }, 'Find')),
-          h('p', { class: 'meta', id: 'gw-note', role: 'status' }, ''),
-          h('p', { class: 'meta', id: 'gw-privacy' }, "The subtitle file is read on this device and never uploaded or saved. Each round's heard line and its answer go to the phones in this room over the room's live channel, for this game only, as in every game; Ryagram does not store them."));
-      }
-      const f = w.box.querySelector ? w.box.querySelector('#gw-file') : null;
-      if (f) { if (s.phase === 'lobby') f.removeAttribute('disabled'); else f.setAttribute('disabled', ''); }
-      watchUpdate();
-      return w.box;
     }
     function reveal(prefix) {
       if (s.phase !== 'question') return;
@@ -478,7 +358,7 @@
     function kick(pid) {
       if (s.closed) return false;
       const who = s.players.find(p => p.pid === pid); if (!who) return false;
-      s.banned.add(pid); s.removed.set(pid, who.name); s.removedNames.add(nameKey(who.name)); srvDo('kick', pid); srv.seated.delete(pid);
+      s.banned.add(pid); s.removed.set(pid, who.name); s.removedNames.add(nameKey(who.name));
       s.players = s.players.filter(p => p.pid !== pid); s.totals.delete(pid); s.guesses.delete(pid); unseat(pid);
       welcome(pid, false, KICKED_TEXT, null, true);
       live.textContent = `${who.name} was removed.`;
@@ -490,13 +370,13 @@
     function allow(pid) {
       if (!s.removed.has(pid)) return false;
       const name = s.removed.get(pid);
-      s.banned.delete(pid); s.removed.delete(pid); s.removedNames.delete(nameKey(name)); srvDo('allow', pid);
+      s.banned.delete(pid); s.removed.delete(pid); s.removedNames.delete(nameKey(name));
       live.textContent = `${name} is allowed again.`;
       refresh(); return true;
     }
     function setLock(on) {
       if (s.closed) return;
-      s.locked = !!on; srvDo('lock', s.locked);
+      s.locked = !!on;
       if (s.locked) hideStrikes();
       const b = q('#gh-lock'); if (b) b.textContent = s.locked ? 'Unlock the room' : 'Lock the room';
       const n = q('#gh-lock-note'); if (n) n.textContent = lockNoteText(s.locked);
@@ -578,7 +458,7 @@
       const removed = q('#gh-removed'); if (removed) show(removed, removedRows());
       if (s.phase === 'lobby') {
         const st = q('#gh-start');
-        if (st) { if (s.players.length && rounds.length) st.removeAttribute('disabled'); else st.setAttribute('disabled', ''); }          // a watch-along waits for its subtitle file too
+        if (st) { if (s.players.length) st.removeAttribute('disabled'); else st.setAttribute('disabled', ''); }
       } else if (s.phase === 'question') {
         const an = q('#gh-answered'); if (an) an.textContent = `Guesses in: ${active().filter(x => s.guesses.has(x.pid)).length} of ${active().length}`;
       }
@@ -593,20 +473,14 @@
           h('p', { class: 'gh-statement', id: 'gh-statement' }, STATEMENT, ' ', PUBLIC_TEXT),
           h('p', {}, 'On a phone, open ', h('strong', {}, joinUrl), ' and type the room code.'),
           ...panel(),
-          (MODE_ROUNDS.gap || MODE_ROUNDS.watch) ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
-            ...[['line', 'Guess the next line', 'A line stops partway; type what comes next.'], ['gap', 'Fill the gap', 'A line has one word missing; type the missing word.'],
-              ['watch', 'Watch along with your own stream', 'Play the episode on your TV; this screen tells you when to pause, and the players guess the next line.']].filter(([v]) => MODE_ROUNDS[v]).map(([v, label, hint]) =>
+          MODE_ROUNDS.gap ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
+            ...[['line', 'Guess the next line', 'A line stops partway; type what comes next.'], ['gap', 'Fill the gap', 'A line has one word missing; type the missing word.']].map(([v, label, hint]) =>
               h('label', { class: 'gh-mode', for: `gh-mode-${v}` }, h('input', { type: 'radio', name: 'gh-mode', id: `gh-mode-${v}`, value: v, checked: s.mode === v ? true : null, onchange: act(() => setMode(v)) }), ' ', h('strong', {}, label), h('span', { class: 'meta' }, ` ${hint}`)))) : null,
-          ...(s.mode === 'watch' ? [watchBox()] : []),
-          h('button', { class: 'button primary', type: 'button', id: 'gh-start', disabled: s.players.length && rounds.length ? null : true, onclick: act(() => dealNext()) },
-            s.mode === 'watch' ? 'Deal the first round' : 'Start the game')];
+          h('button', { class: 'button primary', type: 'button', id: 'gh-start', disabled: s.players.length ? null : true, onclick: act(() => startRound(0)) }, 'Start the game')];
       } else if (s.phase === 'question') {
         const r = rounds[s.round].public;
         kids = [h('h2', { tabindex: '-1' }, `Round ${s.round + 1} of ${rounds.length}`), h('p', { class: 'meta', id: 'gh-clock' }, `${s.left} seconds left`),
-          ...(s.mode === 'watch'
-            ? [h('p', { class: 'meta' }, 'Keep the TV paused: the players guess the line that comes next.'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.heard_text} \u2026\u201d`),
-               h('p', { class: 'meta' }, `${r.words_left} word${r.words_left === 1 ? ' is' : 's are'} left to guess.`)]
-            : s.mode === 'gap'
+          ...(s.mode === 'gap'
             ? [h('p', { class: 'meta' }, 'Read this line aloud and say "blank" for the gap: the players type the missing word.'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.shown_text}\u201d`), h('p', { class: 'meta' }, 'One word is missing.')]
             : [h('p', { class: 'meta' }, 'Read this line aloud, then stop: the players guess what comes next. (These sample rounds have no video.)'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.heard_text} \u2026\u201d`),
                h('p', { class: 'meta' }, `${r.words_left} word${r.words_left === 1 ? ' is' : 's are'} left to guess.`)]),
@@ -617,8 +491,7 @@
         kids = [h('h2', { tabindex: '-1' }, `Round ${s.round + 1}: the answer`), h('p', { class: 'gh-heard', id: 'gh-answer' }, `\u201c${round.answer.map(w => w.word).join(' ')}\u201d`),
           h('ul', { class: 'gh-results', id: 'gh-results' }, s.results.map(r => h('li', {}, h('strong', {}, r.name), ` ${r.points} points (${r.verdict})`, r.text ? h('span', { class: 'meta' }, ` \u201c${r.text}\u201d`) : h('span', { class: 'meta' }, ' no guess'),
             r.text ? h('span', { class: 'gh-marks' }, ' ', r.marks.map(markWord)) : null))),
-          ...(s.mode === 'watch' ? [h('p', { class: 'meta', id: 'gw-resume' }, 'Press play on the TV and Playing below. This screen tells you when to pause for the next round.'), watchBox()] : []),
-          h('button', { class: 'button primary', type: 'button', id: 'gh-next', onclick: act(() => dealNext()) }, last ? 'See the final scores' : (s.mode === 'watch' ? 'Deal the round' : 'Next round')), ...panel()];
+          h('button', { class: 'button primary', type: 'button', id: 'gh-next', onclick: act(() => (last ? finish() : startRound(s.round + 1))) }, last ? 'See the final scores' : 'Next round'), ...panel()];
       } else {
         const rk = ranks(totalsList());
         kids = [h('h2', { tabindex: '-1' }, 'Final scores'), h('ul', { id: 'gh-final', class: 'gh-final' }, rk.map(t => h('li', {}, `${t.place}. ${t.name}: ${t.total}`))),
@@ -648,12 +521,11 @@
     function closeRoom(why) {
       if (s.closed) return Promise.resolve();
       s.closed = true;
-      stopTimer(); unevery(s.beat); s.beat = null; unlater(s.warnT); unlater(s.idleT); s.warnT = s.idleT = null; watchTicking(false);
-      if (RS) { unevery(srv.tick); srv.tick = null; if (srv.room && why !== 'newcode') srvDo('close'); if (why !== 'newcode') srv.room = null; }          // New room code: the server closes the old room when it opens the new one
+      stopTimer(); unevery(s.beat); s.beat = null; unlater(s.warnT); unlater(s.idleT); s.warnT = s.idleT = null;
       s.idleShown = false; show(idleBox, []); hideStrikes();
       if (s.off) { try { s.off(); } catch { /* already gone */ } s.off = null; }
       const conn = s.conn;
-      const last = conn ? post({ t: 'state', phase: 'closed', why, mode: wireMode(), round: Math.max(0, s.round), of: rounds.length, players: [] }).catch(() => {}) : Promise.resolve();
+      const last = conn ? post({ t: 'state', phase: 'closed', why, mode: s.mode, round: Math.max(0, s.round), of: rounds.length, players: [] }).catch(() => {}) : Promise.resolve();
       s.conn = null;
       return last.then(() => { if (conn) { try { conn.close(); } catch { /* already gone */ } } });
     }
@@ -692,17 +564,9 @@
         const failed = text => { status.setAttribute('role', 'alert'); status.textContent = text;        // role first, then the words, so a screen reader announces them (WEB web-games-final-1127 0087b3a8)
           const again = h('button', { class: 'button primary', type: 'button', id: 'gh-retry', onclick: () => location.reload() }, 'Try again');
           stage.replaceChildren(again); if (again.focus) again.focus(); };
-        try { s.pair = await Room.keyPair(); s.code = RS ? 'SERVER' : await Room.codeOf(s.pair.pub); if (!s.code) throw new Error('no code'); } catch { s.pair = null; failed('This browser cannot sign the game\u2019s messages, so it cannot open a room. Open this page on a secure (https) address in an up-to-date browser.'); return; }
-        let opts = roomOptions(cfg, RS ? 'ABCDEFGH' : s.code);
+        try { s.pair = await Room.keyPair(); s.code = await Room.codeOf(s.pair.pub); if (!s.code) throw new Error('no code'); } catch { s.pair = null; failed('This browser cannot sign the game\u2019s messages, so it cannot open a room. Open this page on a secure (https) address in an up-to-date browser.'); return; }
+        const opts = roomOptions(cfg, s.code);
         if (!opts) { failed('This page could not open a game room. Try again.'); return; }
-        if (RS) {          // Games v2: the server makes the code and the channel; the old code is never used
-          srv.rpc = opts.client || (local() && typeof window !== 'undefined' && window.ryagramGameRoomTestRpc) || null;
-          const o = srv.rpc ? await RS.open(srv.rpc, s.pair.pub) : { ok: false, words: 'This page could not open a game room. Try again.' };
-          if (!o.ok || !o.room_id || !RS.isCode(o.code)) { failed(o.words || 'This page could not open a game room. Try again.'); return; }
-          srv.room = o.room_id; srv.seated = new Set(); srv.last = 0; s.code = RS.normCode(o.code);
-          opts = opts.kind === 'relay' ? { kind: 'relay', base: opts.base, channel: o.channel } : { kind: 'realtime', client: opts.client, channel: o.channel };
-          srvDo('seats', MAX_PLAYERS);          // the page's 8 seats, on the server too
-        }
         let conn;
         try { conn = await Room.connect(opts); } catch { failed('This page could not open a game room. Check your connection and try again.'); return; }
         if (s.unmounted) { conn.close(); return; }
@@ -710,22 +574,18 @@
         s.off = s.conn.onMessage(take);
         status.textContent = openText();
         draw(focus); broadcast();
-        s.beat = every(() => { if (!s.closed && s.phase !== 'question' && active().length) broadcast(); }, 5000);
-        if (RS) srv.tick = every(() => { if (!s.closed) srvBeat(); }, 60000);          // Games v2: the server's beat (it closes a room nobody beats for 15 minutes)        // the question phase sends every 5 s from its own clock; a room with no ACTIVE player (none, or all gone) sends nothing
+        s.beat = every(() => { if (!s.closed && s.phase !== 'question' && active().length) broadcast(); }, 5000);        // the question phase sends every 5 s from its own clock; a room with no ACTIVE player (none, or all gone) sends nothing
         armIdle();
       } finally { s.opening = false; }
     }
     openRoom(false);
 
-    root.replaceChildren(topNote,
+    root.replaceChildren(h('p', { class: 'form-note', role: 'note' }, 'Five sample rounds made from a made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.'),
       status, strikeBox, idleBox, live, stage);        // honest privacy words (CC1 09:33); the stage stays empty until the room is open (WEB polish)
     // the same functions the host's buttons call (tests drive a whole game through them)
     return { close, state: () => s, settled: async () => { for (let i = 0; i < 4; i++) { await s.inQ; await s.outQ; } }, start: act(() => startRound(0)), reveal: act(() => reveal()), kick: pid => { const r = kick(pid); touch(); return r; },
       allow: pid => { const r = allow(pid); touch(); return r; }, lock: on => { setLock(on); touch(); }, newCode: () => { const p = newCode(); return p; }, keepOpen, idleClose,
-      next: act(() => dealNext()),
-      watchFile: (text, name) => { const r = loadSubs(text, name); touch(); return r; }, watchSet: t => { const r = watchDo('set', t); touch(); return r; },
-      watchPlaying: () => { const r = watchDo('playing'); touch(); return r; }, watchPaused: () => { const r = watchDo('paused'); touch(); return r; },
-      watchView: () => (s.watch ? watchView() : null), watchFind: text => { const r = watchDo('heard', text); touch(); return r; }, mode: m => setMode(m) };
+      next: act(() => (s.round + 1 >= rounds.length ? finish() : startRound(s.round + 1))) };
   }
 
   window.ryagramGamesHost = Object.freeze({ on, roomOptions, nameProblem, ranks, scoreRound, mount, MAX_PLAYERS, ROUND_SECONDS, IDLE_MS, WARN_MS });

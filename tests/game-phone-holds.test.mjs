@@ -63,7 +63,7 @@ function stubRoom() {
 }
 
 // One browser world: game-phone.js and the (maybe mutated) live phone script in one context, a session store, fake intervals, faster timeouts.
-function world({ edits = [], names = null, store = new Map(), server = null } = {}) {
+function world({ edits = [], names = null, store = new Map() } = {}) {
   const intervals = new Map(), clock = { off: 0 }; let iid = 0;
   const ctx = { console, URLSearchParams, URL, Date: class extends Date { static now() { return Date.now() + clock.off; } }, crypto: globalThis.crypto,
     setTimeout: (fn, ms) => setTimeout(fn, Math.max(0, (ms || 0) / SCALE)), clearTimeout,
@@ -74,10 +74,8 @@ function world({ edits = [], names = null, store = new Map(), server = null } = 
     addEventListener() {}, removeEventListener() {} };
   ctx.window = ctx;
   if (names) ctx.ryagramGameNames = names;
-  if (server) ctx.ryagramGameRoomTestRpc = server;
   vm.createContext(ctx);
   vm.runInContext(read('assets/game-phone.js'), ctx, { filename: 'game-phone.js' });
-  if (server) vm.runInContext(read('assets/game-room-server.js'), ctx, { filename: 'game-room-server.js' });
   let src = read(PHONE);
   for (const [from, to] of edits) { assert.ok(src.includes(from), `mutant text is in ${PHONE}: ${from}`); src = src.split(from).join(to); }
   vm.runInContext(src, ctx, { filename: PHONE });
@@ -92,7 +90,7 @@ async function setup(opts = {}) {
   let hseq = opts.hseq || 0;
   const P = w.W.ryagramGamePhone, H = { ...P, codeProblem: v => P.codeProblem(v, R.CODE_LEN) };          // as assets/game-phone.js passes it in live mode
   const root = new El('div');
-  const api = w.W.ryagramGamePhoneLive.mount(root, H, R, { games: 'account', ...(opts.cfg || {}) });
+  const api = w.W.ryagramGamePhoneLive.mount(root, H, R, { games: 'account' });
   const t = {
     w, R, host, Eve, root, api, text: () => root.textContent, q: sel => root.querySelector(sel), tx: sel => { const e = root.querySelector(sel); return e ? e.textContent : null; },
     hostSigned: async m => R.sign(host, CODE, { ...m, seq: ++hseq }),
@@ -403,7 +401,7 @@ test('two-press leave and the silent-host notice are still there', () => {
 
 test('the phone page loads the new phone script and stylesheet versions', () => {
   const html = read('game-phone/index.html');
-  assert.match(html, /\/assets\/game-phone-live\.js\?v=20261129v1"/); assert.match(html, /\/assets\/game-phone\.css\?v=20261127g4"/);
+  assert.match(html, /\/assets\/game-phone-live\.js\?v=20261127p1d"/); assert.match(html, /\/assets\/game-phone\.css\?v=20261127g4"/);
 });
 
 test('the 11-27 holds lines added to the phone script are plain ASCII', () => {
@@ -445,45 +443,4 @@ test('WEB WALK 13:28: the guess box stops at the limit the counter shows, Enter 
   assert.match(src, /el\('textarea', \{ rows: '3', maxlength: String\(H\.ANSWER_MAX\),/);
   assert.match(src, /ev\.key === 'Enter' && !ev\.shiftKey && !ev\.isComposing\) \{ ev\.preventDefault\(\); const f = guess\.input\.form; if \(f && f\.requestSubmit\) f\.requestSubmit\(\);/);
   assert.match(src, /if \(s\.phase === 'final'\) live\.textContent = 'Back in the lobby\. Wait for the host to start the next game\.';/);
-});
-
-// GAMES 11-29 (Games v2): the phone on BUILDER's server rooms (cfg.gameRoomsServer, assets/game-room-server.js). It joins through the server FIRST (nothing is
-// subscribed before ok:true), shows the server's refusal words, subscribes to the channel the server names, takes only a welcome signed by the host key the SERVER
-// gave (the code-to-key check is not used), and keeps the seat token out of storage and every message.
-test('GAMES V2 PHONE (switch on): the server join first, its words on a refusal, the server\'s channel and host key, and no seat token anywhere it must not be', async () => {
-  const calls = [];
-  let answer = { ok: false, problem: 'wrong_code', words: "No open room has that code. Check the letters on the host's screen." };
-  const rpc = { rpc: async (name, p) => { calls.push([name, JSON.parse(JSON.stringify(p))]); return { data: answer, error: null }; } };
-  const R = stubRoom();
-  const opened = [], realConnect = R.connect;
-  R.connect = async o => { opened.push(o); return realConnect(o); };
-  let codeOfCalls = 0;
-  const realCodeOf = R.codeOf;
-  R.codeOf = async pub => { codeOfCalls++; return realCodeOf(pub); };
-  const t = await setup({ R, server: rpc, cfg: { gameRoomsServer: true } });
-  const SRV = 'K7QM2XHD9PWT', TOKEN = 'S'.repeat(60);
-  try {
-    assert.equal(t.tx('#ph-code-hint'), "The 12 letters and numbers on the host's screen.");
-    t.type('k7qm-2xhd-9pwt', 'Ana');
-    await t.submit();
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], 'game_room_join');
-    assert.equal(calls[0][1].p_code, SRV); assert.equal(calls[0][1].p_name, 'Ana');
-    assert.ok(!('p_seat_token' in calls[0][1]), 'MUST-FAIL: a first join sends no seat token');
-    assert.equal(opened.length, 0, 'MUST-FAIL: nothing is subscribed before the server says yes');
-    assert.equal(t.R.from('join').length, 0);
-    assert.ok(t.text().includes("No open room has that code. Check the letters on the host's screen."), 'the server\'s words are shown');
-    answer = { ok: true, channel: 'ryagram-game-' + 'd'.repeat(64), host_key: t.host.pub, seats: 8, name: 'Ana', rejoined: false, seat_token: TOKEN };
-    const { going, join } = await startJoin(t, 'Ana', 'k7qm 2xhd 9pwt');
-    assert.equal(opened.length, 1); assert.equal(opened[0].channel, 'ryagram-game-' + 'd'.repeat(64), 'the channel the server named');
-    t.R.deliver(await t.R.sign(t.Eve, SRV, { t: 'welcome', pid: join.pid, ok: true, name: 'Ana', nonce: join.nonce, pub: t.Eve.pub, seq: 1 }));
-    await sleep(20);
-    assert.ok(!/You joined room/.test(t.text()), 'MUST-FAIL: a welcome from a key the server did not name is ignored');
-    t.R.deliver(await t.R.sign(t.host, SRV, { t: 'welcome', pid: join.pid, ok: true, name: 'Ana', nonce: join.nonce, pub: t.host.pub, seq: 5 }));
-    await going;
-    assert.match(t.text(), /You joined room/);
-    assert.equal(codeOfCalls, 0, 'MUST-FAIL: the code-to-key check is never used with the server');
-    assert.ok(![...t.w.store.values()].join('').includes(TOKEN), 'MUST-FAIL: the seat token is never in storage');
-    assert.ok(!JSON.stringify(t.R.sent).includes(TOKEN), 'MUST-FAIL: the seat token is never in a message to the room');
-  } finally { if (t.api && t.api.close) t.api.close(); }
 });

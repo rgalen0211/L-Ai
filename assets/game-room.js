@@ -324,14 +324,12 @@
     return { api, deliver };
   }
 
-  // GAMES 11-29 (Games v2): a room opened on the server (assets/game-room-server.js) names its own secret channel; only that exact shape is taken.
-  const SERVER_CHANNEL = /^ryagram-game-[0-9a-f]{64}$/;
   function connectRealtime(opts) {
-    const client = opts.client, code = normCode(opts.code), server = typeof opts.channel === 'string';
+    const client = opts.client, code = normCode(opts.code);
     if (!client || typeof client.channel !== 'function') return Promise.reject(new Error('The live room needs the Supabase connection, and it is missing.'));
-    if (server ? !SERVER_CHANNEL.test(opts.channel) : !codeOk(code)) return Promise.reject(new Error(server ? 'That game room channel is not one the game room server makes.' : `A room code is ${CODE_LEN} letters with no I, no O and no numbers.`));
+    if (!codeOk(code)) return Promise.reject(new Error(`A room code is ${CODE_LEN} letters with no I, no O and no numbers.`));
     return new Promise((resolve, reject) => {
-      const channel = client.channel(server ? opts.channel : channelName(code), { config: { broadcast: { self: false, ack: false } } });
+      const channel = client.channel(channelName(code), { config: { broadcast: { self: false, ack: false } } });
       const { api, deliver } = wrap(
         async payload => {
           const r = await channel.send({ type: 'broadcast', event: 'msg', payload });
@@ -359,8 +357,8 @@
     if (!LOCAL_HOSTS.includes(pageHost) || !LOCAL_HOSTS.includes(baseUrl.hostname) || !/^https?:$/.test(baseUrl.protocol)) {
       return Promise.reject(new Error('The test relay runs only on this computer: both the page and the relay must be on 127.0.0.1, localhost or [::1].'));
     }
-    const server = typeof opts.channel === 'string', code = server ? opts.channel : normCode(opts.code);
-    if (server ? !SERVER_CHANNEL.test(code) : !codeOk(code)) return Promise.reject(new Error(server ? 'That game room channel is not one the game room server makes.' : `A room code is ${CODE_LEN} letters with no I, no O and no numbers.`));
+    const code = normCode(opts.code);
+    if (!codeOk(code)) return Promise.reject(new Error(`A room code is ${CODE_LEN} letters with no I, no O and no numbers.`));
     const base = String(opts.base).replace(/\/+$/, '');
     const sid = randomFrom(SID_LETTERS, 16);
     const q = `room=${encodeURIComponent(code)}&sid=${encodeURIComponent(sid)}`;
