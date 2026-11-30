@@ -116,10 +116,23 @@
     return el;
   }
 
+  // CC1 step E (GEO 11-30): the Beta tag beside the title and the "What Beta means" line. The words are the shared control's (assets/beta-feedback.js WORDS,
+  // FOR RYAN'S YES in docs/beta-feedback-words-1129.md), so the Beta wording lives in one place; with that script missing the page says the same plain words.
+  const BETA = () => {
+    const w = (window.ryagramBetaFeedback && window.ryagramBetaFeedback.WORDS) || {};
+    return { tag: w.tag || 'Beta', means: w.means || 'Beta means it works but is not finished. It can be wrong or break. Please tell us when it does.' };
+  };
+  const head = (h) => [h('h1', { tabindex: '-1' }, 'Zoom map (prototype) ', h('span', { class: 'bfb-tag zm-beta', id: 'zm-beta' }, BETA().tag)),
+    h('p', { class: 'form-note', id: 'zm-beta-means' }, BETA().means)];
+  // The feedback subject (BUILDER's table 081b734b): a county on screen is map_view 'state-county-year' (2 + 5 + 4 digits, built here, never typed); the whole map
+  // or a state alone is the part with no subject, because a map_view needs a county.
+  const feedbackSubject = (fp, county, y) => (fp && county && /^[0-9]{2}$/.test(fp) && /^[0-9]{5}$/.test(county) && /^[0-9]{4}$/.test(String(y))
+    ? { part: 'zoom_map', subject_kind: 'map_view', subject_id: `${fp}-${county}-${y}` } : { part: 'zoom_map', subject_kind: 'none', subject_id: null });
+
   async function view({ h }) {
     const status = h('p', { class: 'form-note', id: 'zm-status', role: 'status' }, 'Loading...');
     let us;
-    try { us = await loadStates(); } catch { status.textContent = WORDS.loadError; return [h('h1', { tabindex: '-1' }, 'Zoom map (prototype)'), status]; }
+    try { us = await loadStates(); } catch { status.textContent = WORDS.loadError; return [...head(h), status]; }
     status.textContent = '';
     const YEARS = us.value.years;
     const byId = new Map(us.states.map((s) => [s.id, s]));
@@ -234,6 +247,20 @@
       // no hint while the counties load (the loading line says what is happening) or for a place of one county equivalent (it is picked already)
       if (state.yi === 0) out.push(h('p', { class: 'meta', id: 'zm-2020' }, WORDS.year2020));
       detail.replaceChildren(...out);
+      drawFeedback();
+    }
+
+    // the shared Beta feedback control (off unless the 'betaFeedback' switch or mock mode: mount() then returns null and nothing is drawn or sent)
+    const feedbackBox = h('div', { id: 'zm-feedback' });
+    let feedbackKey = null;
+    function drawFeedback() {
+      const s = state.fp && byId.get(state.fp);
+      const sub = feedbackSubject(s ? s.id : null, state.county, year());
+      const key = sub.subject_kind + ':' + (sub.subject_id || '');
+      if (key === feedbackKey) return;
+      feedbackKey = key;
+      const el = window.ryagramBetaFeedback ? window.ryagramBetaFeedback.mount(sub) : null;
+      feedbackBox.replaceChildren(...(el ? [el] : []));
     }
 
     function drawCaption() {
@@ -336,12 +363,12 @@
     backOut();
 
     const src = us.sources;
-    return [h('h1', { tabindex: '-1' }, 'Zoom map (prototype)'), h('p', { class: 'form-intro' }, WORDS.intro), controls, status, retry, caption, mapBox,
-      h('p', { class: 'meta', id: 'zm-small' }, WORDS.smallStates), detail,
+    return [...head(h), h('p', { class: 'form-intro' }, WORDS.intro), controls, status, retry, caption, mapBox,
+      h('p', { class: 'meta', id: 'zm-small' }, WORDS.smallStates), detail, feedbackBox,
       h('h2', {}, 'What this prototype does not do'), h('ul', { class: 'soon-more', id: 'zm-not-done' }, WORDS.notDone.map((t) => h('li', {}, t))),
       h('p', { class: 'meta', id: 'zm-sources' }, `Sources: ${src.boundaries}; ${src.values}. ${src.calculated} Map projection: ${us.projection}.`),
       h('p', { class: 'form-note', role: 'note' }, 'Prototype. Draft wording, not yet approved.')];
   }
 
-  window.ryagramZoomMap = Object.freeze({ view, breaks, levelBreaks, legendKeys, band, change, fitBox, areaWords, FILL, NO_DATA, VERSION, WORDS });
+  window.ryagramZoomMap = Object.freeze({ view, breaks, levelBreaks, legendKeys, band, change, fitBox, areaWords, feedbackSubject, FILL, NO_DATA, VERSION, WORDS });
 })();

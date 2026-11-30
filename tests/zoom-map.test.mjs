@@ -82,7 +82,7 @@ test('the page is gated by the per-account switch zoomMap and nothing links to i
   assert.match(read('assets/ryagram-config.js'), /^\s*zoomMap: 'account',/m);
   const lib = read('assets/app-library.js');
   assert.match(lib, /const zoomMapOn = \(\) => window\.ryagramSwitches\?\.featureOn\('zoomMap'\) === true && !!window\.ryagramZoomMap;/);
-  assert.match(lib, /else if \(zoomMapOn\(\) && hash === '#\/labs\/map'\) view = await window\.ryagramZoomMap\.view\(\{ h \}\);/);
+  assert.match(lib, /else if \(zoomMapOn\(\) && hash === '#\/labs\/map'\) \{ if \(window\.ryagramBetaFeedback\) window\.ryagramBetaFeedback\.init\(\{ h, data \}\); view = await window\.ryagramZoomMap\.view\(\{ h \}\); \}/);      // CC1 step E: the Beta feedback control is set up first
   assert.match(lib, /else if \(!zoomMapOn\(\) && hash === '#\/labs\/map'\) view = zoomMapOffView\(\);/);     // without the switch: one plain line, never the library
   assert.equal((lib.match(/#\/labs\/map/g) || []).length, 3);         // the comment, the route and the off route, never a link
   for (const f of fs.readdirSync(path.join(root, 'assets')).filter((x) => x.endsWith('.js') && !['app-library.js', 'app-zoom-map.js', 'ryagram-config.js'].includes(x))) {     // the config names it in a comment only
@@ -514,4 +514,22 @@ test('while a state\'s counties load: the loading line only, no pick hint; the h
   const from = 'else if (state.counties && state.counties.counties.length > 1)';
   assert.equal(real.split(from).length, 2);
   assert.equal((await hintWhileLoading(real.replace(from, 'else'))).hint, true, 'must-fail: the planted mid-load hint is caught');
+});
+
+// CC1 step E (GEO 11-30): the Beta tag beside the title, the "What Beta means" line, and the shared feedback control under the map (off unless betaFeedback)
+test('BETA: the tag and the line come from the shared control\'s words; the feedback subject is built from what is on screen, never typed', () => {
+  const src = read('assets/app-zoom-map.js');
+  assert.match(src, /h\('span', \{ class: 'bfb-tag zm-beta', id: 'zm-beta' \}, BETA\(\)\.tag\)/);
+  assert.match(src, /h\('p', \{ class: 'form-note', id: 'zm-beta-means' \}, BETA\(\)\.means\)/);
+  assert.match(src, /window\.ryagramBetaFeedback\.WORDS/, 'one place for the Beta words');
+  const w = { ryagramSwitches: { featureOn: () => false } };
+  vm.runInNewContext(src, { window: w, document: {}, console });
+  const f = w.ryagramZoomMap.feedbackSubject;
+  assert.deepEqual(JSON.parse(JSON.stringify(f('39', '39113', 2024))), { part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024' });
+  for (const [fp, c, y] of [[null, null, 2024], ['39', null, 2024], ['39', '3911', 2024], ['ohio', '39113', 2024], ['39', '39113', 'x']]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(f(fp, c, y))), { part: 'zoom_map', subject_kind: 'none', subject_id: null }, JSON.stringify([fp, c, y]));
+  }
+  // the box is rebuilt only when the subject changes, and stays empty while mount() returns null (the switch off)
+  assert.match(src, /if \(key === feedbackKey\) return;/);
+  assert.match(src, /feedbackBox\.replaceChildren\(\.\.\.\(el \? \[el\] : \[\]\)\);/);
 });
