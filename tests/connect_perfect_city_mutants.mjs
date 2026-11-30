@@ -84,7 +84,8 @@ const mutants = [
   ['the county-line sentence is gone from the options (GEO v2 3)', [[P, '  "One county at a time: places and people across the county line are not counted, even inside a ring.",\n', '']]],
   ['the old "will confirm" status is back (GEO v2 c)', [[P, 'export const PERFECT_CITY_ANNOUNCED = "These are GEO\'s page words for Perfect City, confirmed by GEO on 2026-11-29.";', 'export const PERFECT_CITY_ANNOUNCED = "GEO owns these values and will confirm them.";']]],
   ['an answer without its not-known sentences is shown', [[P, 'const notKnown = words(doc.not_known, 1)', 'const notKnown = words(doc.not_known, 0)']]],
-  ['an answer without its credits is shown', [[P, 'credits = words(doc.credits, 1);', 'credits = words(doc.credits, 0);']]],
+  // 'an answer without its credits is shown' (credits = words(doc.credits, 0)) is no longer planted: the per-kind credit check (GEO v2 3) refuses an empty list as well,
+  // so the "at least one" floor is a second guard no test can tell apart; 'the per-kind credit check is gone' below is the fault for it.
   ['nearest places out of order are shown', [[P, 'if (km === null || km < prev || km > 1000) return null;', 'if (km === null || km > 1000) return null;']]],
   ['more than five nearest places are shown', [[P, 'doc.nearest.length > 5 || ', '']]],
   ['a ring of another size is shown', [[P, 'if (!isObj(r) || r.km !== PC_RINGS_KM[i] || ', 'if (!isObj(r) || ']]],

@@ -62,7 +62,7 @@ const mutants = [
   ['the spot is drawn the wrong way round', K, "v.lat+', '+v.lon", "v.lon+', '+v.lat"],
   ['a spot outside the earth is drawn', K, 'num(sc.spot.lat,-90,90)', 'num(sc.spot.lat,-9000,9000)'],
   ['a result that scored or ranked is drawn', K, "||sc.score_given!==false||sc.ranking_given!==false", ''],
-  ['a ranking flag is not checked', K, "||sc.ranking_given!==false)return null;", ')return null;'],
+  ['a ranking flag is not checked', K, "||sc.ranking_given!==false||", '||'],
   ['a result that is not the tool\'s is drawn', K, "if(sc.ok!==true||sc.looked_up!==true", "if(false"],
   ['a basis word that is not one of the three is drawn', K, "typeof v==='string'&&has(BASIS,v)?v:null", "typeof v==='string'?v:null"],
   ['a basis word that is an inherited name is drawn', K, 'function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}', 'function has(o,k){return o[k]!==undefined;}'],
