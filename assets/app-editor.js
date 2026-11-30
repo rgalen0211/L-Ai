@@ -46,7 +46,7 @@
     return target || null;
   }
 
-  function create({ h, data = null, feedback = null }) {
+  function create({ h, data = null }) {
     const btn = (label, cls, onclick, attrs = {}) => h('button', { type: 'button', class: `button ${cls || 'secondary'}`.trim(), onclick, ...attrs }, label);
 
     function editorView(kind, onStop, routeProject) {
@@ -80,15 +80,6 @@
       let saved = true, message = '';
       const status = h('p', { class: 'form-note le-status', role: 'status' });
       const say = t => { message = t; status.textContent = t; };
-      const plainSecs = v => String(Math.round((Number(v) || 0) * 10) / 10);   // 12.4, 46: plain words for a screen reader (no 0:12 clock)
-      // What a trim or a move did, in words, for the polite status line (a screen-reader person gets no other confirmation). The clip is read after the change, so the numbers are the new ones.
-      const doneWords = (op, before) => {
-        const c = ed.state.clips.find(x => x.id === op.id); if (!c) return '';
-        if (op.op === 'trim_clip') return `Trimmed the clip to ${plainSecs(c.len)} seconds.`;
-        if (op.op === 'move_clip') return `Moved the clip to start at ${plainSecs(c.start)} seconds.`;
-        if (op.op === 'reorder_clip') { const vs = ed.state.clips.filter(x => x.track === 'video'), at = vs.indexOf(c); return before >= 0 && at >= 0 && at !== before ? `Moved the clip ${at > before ? 'later' : 'earlier'}, now number ${at + 1} of ${vs.length}.` : ''; }
-        return '';
-      };
 
       // ---- the film's own look card (Editor Step A, CONNECT 11-09; contract proposals/CONNECT-EDITOR-STEP-A-CONTRACT-1109.md). In the AI chat the Ryagram computer draws the film's REAL colours and one real still from its SAVED story; the connector checks the
       // card and the chat host rebuilds the picture element by element (host.drawCard) before anything is shown. The panel asks once, then asks again while it waits (never faster than every 15 s, at most 40 times). The person's own changes always win.
@@ -330,7 +321,7 @@
       const setPos = v => { position = v; paintPreview();
         const shown = bundleMode ? (tl ? tl.label(position) : '') : String(Math.round(position));
         posText.textContent = isData ? shown : `${mmss(position)} / ${mmss(ed.state.duration)}`;
-        range.setAttribute('aria-valuetext', isData ? (bundleMode ? shown : `Year ${Math.round(position)}`) : `${plainSecs(position)} seconds of ${plainSecs(ed.state.duration)}`); paintHead();
+        range.setAttribute('aria-valuetext', isData ? (bundleMode ? shown : `Year ${Math.round(position)}`) : `${mmss(position)} of ${mmss(ed.state.duration)}`); paintHead();
         if (whyOn && whyState === 'ready') { const c = WHY.clipAt(whyReport, position), n = c ? c.n : null; if (n !== whyNowN) paintWhy(); } };      // the panel is redrawn only when the clip at the playhead changes
       const paintPreview = () => (isData ? drawData() : hostPreview ? drawHost() : drawClips());
       const endDrag = () => { if (!dragging) return; dragging = false; if (bundleMode && bundleState === 'ready') paintPreview(); };
@@ -386,32 +377,10 @@
 
       // ---- the controls
       const pill = h('span', { class: 'le-pill' });
-      let histBusy = false;
-      const commitOpen = () => !renderBox.hidden;                                  // the 'What will render' panel: no undo or redo behind it
-      const histRun = async fn => { if (histBusy || commitOpen() || locked) return; histBusy = true; paint(); try { stopPlay(); await fn(); saved = false; } catch (e) { say('Could not undo. Try again.'); } finally { histBusy = false; paint(); } };
-      const undoBtn = btn('Undo', 'secondary', () => histRun(async () => { if (draft) { const r = await draft.undo(); say(r.ok ? (r.note || 'Undone.') : (r.reason || '')); } else { ed.undo(); say('Undone.'); } }));
-      const redoBtn = btn('Redo', 'secondary', () => histRun(async () => { if (draft) { const r = await draft.redo(); say(r.ok ? 'Redone.' : (r.reason || '')); } else { const r = ed.redoStep(); say(r.ok ? 'Redone.' : (r.reason || '')); } }));
-      const revertBtn = btn('Revert', 'secondary', () => { if (histBusy || commitOpen()) return; ed.revert(); saved = true; say('Back to the last save.'); paint(); });
+      const undoBtn = btn('Undo', 'secondary', async () => { stopPlay(); if (draft) { const r = await draft.undo(); say(r.ok ? 'Undone.' : (r.reason || '')); } else { ed.undo(); say('Undone.'); } saved = false; paint(); });
+      const revertBtn = btn('Revert', 'secondary', () => { ed.revert(); saved = true; say('Back to the last save.'); paint(); });
       const saveBtn = btn('Save', 'secondary', () => { ed.base = ed.state; ed.log = []; ed.redo = []; saved = true; say(realFilm ? 'Your changes are already kept in this film’s draft.' : 'Saved as this film’s working version (mock: nothing is stored yet).'); paint(); });
       const aiBtn = btn('Ask my AI', 'secondary', () => { aiBox.hidden = !aiBox.hidden; if (!aiBox.hidden) { paintChips(); note.focus(); } }, { class: 'button secondary le-ai-btn' });
-      // The shortcuts list (?): only keys that exist. Undo and redo work anywhere on the page except while typing in a field.
-      const shortcutsBox = h('div', { class: 'le-keys', role: 'region', 'aria-label': 'Keyboard shortcuts', hidden: true });
-      shortcutsBox.append(h('h2', {}, 'Shortcuts'), h('ul', {},
-        h('li', {}, h('kbd', {}, 'Ctrl+Z'), ' undo'), h('li', {}, h('kbd', {}, 'Ctrl+Y'), ' or ', h('kbd', {}, 'Ctrl+Shift+Z'), ' redo (on a Mac, Cmd instead of Ctrl)'),
-        h('li', {}, 'On the picture slider: ', h('kbd', {}, 'Space'), ' or ', h('kbd', {}, 'K'), ' play and pause; ', h('kbd', {}, '←'), ' ', h('kbd', {}, '→'), ' one step; ', h('kbd', {}, 'Shift'), ' with an arrow, or ', h('kbd', {}, 'J'), ' ', h('kbd', {}, 'L'), ', a tenth of the film'),
-        h('li', {}, 'In Pro: ', h('kbd', {}, 'J'), ' ', h('kbd', {}, 'K'), ' ', h('kbd', {}, 'L'), ' shuttle; ', h('kbd', {}, ','), ' ', h('kbd', {}, '.'), ' one frame; ', h('kbd', {}, '['), ' ', h('kbd', {}, ']'), ' previous or next cut or marker; ', h('kbd', {}, 'M'), ' add a marker; ', h('kbd', {}, 'S'), ' split a clip (clip films)'),
-        h('li', {}, h('kbd', {}, '?'), ' shows or hides this list')));
-      const shortcutsBtn = btn('Shortcuts', 'secondary small le-keys-btn', () => { shortcutsBox.hidden = !shortcutsBox.hidden; shortcutsBtn.setAttribute('aria-expanded', String(!shortcutsBox.hidden)); }, { 'aria-label': 'Keyboard shortcuts (?)', 'aria-expanded': 'false' });
-      const typingIn = el => el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'button', 'checkbox', 'radio', 'color'].includes(el.type)) || el.isContentEditable);
-      const onEditorKey = ev => {
-        if (typingIn(ev.target) || ev.altKey) return;
-        const mod = ev.ctrlKey || ev.metaKey, k = String(ev.key).toLowerCase();
-        if (mod && (k === 'z' || k === 'y') && (ev.repeat || histBusy || commitOpen() || locked)) { ev.preventDefault(); return; }
-        if (mod && k === 'z' && !ev.shiftKey) { if (!undoBtn.disabled) { ev.preventDefault(); undoBtn.click(); } }
-        else if (mod && (k === 'y' || (k === 'z' && ev.shiftKey))) { if (!redoBtn.disabled) { ev.preventDefault(); redoBtn.click(); } }
-        else if (!mod && ev.key === '?') { ev.preventDefault(); shortcutsBtn.click(); }
-      };
-      document.addEventListener('keydown', onEditorKey); onStop(() => document.removeEventListener('keydown', onEditorKey));
       const finalBtn = btn(isData ? 'Render final film' : 'Build final film', 'primary', () => { stopPlay(); showCommit(); });
       const renderBox = h('div', { class: 'le-render', hidden: true });
       let locked = false;                                                       // locked: a render is using what was committed
@@ -422,7 +391,7 @@
         const vids = ed.state.clips.filter(c => c.track === 'video');
         return [`${vids.length} video clips in this order: ${vids.map(c => c.label).join(', ')}.`, `${ed.state.clips.length - vids.length} pictures, text lines and music tracks, ${mmss(ed.state.duration)} long.`];
       }
-      const closeRender = () => { renderBox.hidden = true; renderBox.replaceChildren(); if (typeof paint === 'function') paint(); };
+      const closeRender = () => { renderBox.hidden = true; renderBox.replaceChildren(); };
       // Which render path is real HERE: the person's own computer (host.render), or nothing yet. startJob() below is a MADE-UP job (2,820 invented frames, then 'Your film is ready'): it runs ONLY in mock mode
       // (the test mock, ?mock on localhost), never for a real account on the website (WEB dead-end sweep row 4, 11-21). With no real path the panel says so in plain words and offers no Start button.
       const renderPath = () => (host && typeof host.render === 'function' ? 'host' : window.ryagramMock ? 'mock' : null);
@@ -437,7 +406,6 @@
           ...(path ? [] : [h('p', { class: 'form-note', id: 'le-render-soon', role: 'status' }, RENDER_SOON)]),
           h('div', { class: 'le-actions' }, ...(path === 'host' ? [btn('Start the render', 'primary', startHostBuild)] : path === 'mock' ? [btn('Start the render', 'primary', startJob)] : []), btn(path ? 'Not yet' : 'Close', 'secondary', closeRender)));
         renderBox.querySelector('button').focus();
-        if (typeof paint === 'function') paint();                           // Undo and Redo go grey behind this panel
       }
       // On the person's own computer the maker builds the film itself (POST /api/live/render, one at a time) and answers when it is made: there is no job row and no per-frame numbers to
       // read, so the panel says what is happening and how long it has been, and never invents a percentage or a time left.
@@ -557,21 +525,6 @@
       const lookPanel = h('section', { class: 'le-panel', 'aria-labelledby': 'le-look-h' });
       // Bundle mode: the rows the engine's drawer honours (it names the ones it does not), the six presets, and the keys still waiting for the worker. A colour dragged in a chooser
       // is only previewed; releasing it makes the op. Nothing here uses credits: 'Render final film' is the only button that does.
-      // ---- Colour tools (WEB 11-27): a Background choice and "Use the film's own colours", made ONLY of ops the core already has (set_look page.background, unset_look). They never touch data, only colours.
-      const BACKGROUNDS = [['Black', '#000000'], ['Dark', '#0d0d11'], ['White', '#ffffff']];
-      const COLOUR_KEYS = ['network.color', 'network.base_color', 'network.context_color', 'state.fill', 'page.background', 'choropleth.low', 'choropleth.high'];
-      function colourTools(keys) {
-        const cur = ed.state.look['page.background'], out = [];
-        if (keys.includes('page.background')) {
-          out.push(h('div', { class: 'le-group', role: 'group', 'aria-labelledby': 'le-bg-h' }, h('h3', { id: 'le-bg-h' }, 'Background'),
-            h('div', { class: 'le-bgchoices' }, BACKGROUNDS.map(([label, hex]) => btn(label, 'secondary', () => { if (cur === hex) { say('That background is already chosen.'); return; } apply({ op: 'set_look', key: 'page.background', value: hex }); }, { 'aria-pressed': cur === hex ? 'true' : 'false', 'data-bg': hex, disabled: locked }))),
-            h('p', { class: 'meta' }, 'Only the page colour changes. Your data does not. Undo takes it back.')));
-        }
-        const set = COLOUR_KEYS.filter(k => keys.includes(k) && ed.state.look[k] !== undefined);
-        out.push(h('div', { class: 'le-group', role: 'group', 'aria-labelledby': 'le-pal-h' }, h('h3', { id: 'le-pal-h' }, 'Colour palette'),
-          btn('Use the film’s own colours', 'secondary', async () => { if (await applyMany(set.map(key => ({ op: 'unset_look', key })), true)) say('The film’s own colours are back. Undo takes your colours back.'); }, { 'data-reset-colours': '1', disabled: locked || set.length === 0 })));
-        return out;
-      }
       function paintBundleLook() {
         const touched = new Set(ed.aiTouched()), look = ed.state.look, dflt = DD.defaults(bundle, look), cur = DD.presetOf(look, bundle);
         const rows = DD.rowsFor(RL, bundle).map(([key, label, kind]) => {
@@ -604,7 +557,7 @@
             DD.barsPartial(bundle) ? h('p', { class: 'meta' }, `This preview holds only the first ${Math.round(bundle.frames / bundle.fps * 10) / 10} seconds of the film.`) : null)] : []),
           ...(DD.isBanded(bundle) ? [h('div', { class: 'le-bands', 'data-key': 'bands' }, h('p', { class: 'meta' }, DD.hasRamp(bundle) ? 'This film colours its areas in solid bands. The bands follow the low and high colours below; the swatches show the film’s own bands, and the picture shows yours.' : 'This film colours its areas in solid bands, so the low and high colours do not apply. The bands are shown here; changing them waits for the worker, and the moving dots keep their colour.'),
             h('div', { class: 'le-band-row' }, DD.bandColours(bundle).map((c, i) => { const sw = h('span', { class: 'le-swatch', role: 'img', 'aria-label': `Band ${i + 1}: ${c}` }); sw.style.background = c; return sw; })))] : []),
-          ...colourTools(DD.rowsFor(RL, bundle).map(r => r[0])), h('h3', {}, 'Colours'), ...rows, ...DD.WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the worker'))),
+          ...rows, ...DD.WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the worker'))),
           h('p', { class: 'le-free' }, 'Free. Nothing here uses credits. Only the final button does.'));
       }
       // The Look rows a person's own film on the website can really change (WEB 11-20, from ENGINE's LOOK-OPTIONS-1120): every row below is a key the shared draft ACCEPTS (edit_look_keys: sequence.theme, state.outline_width,
@@ -642,7 +595,6 @@
         if (bundleMode) { paintBundleLook(); return; }
         const touched = new Set(ed.aiTouched());
         lookPanel.replaceChildren(h('h2', { id: 'le-look-h' }, 'Look'),
-          ...colourTools(LOOK_ROWS.map(r => r[0])), h('h3', {}, 'Colours'),
           ...LOOK_ROWS.map(([key, label]) => {
             const input = h('input', { type: 'color', value: ed.state.look[key] !== undefined ? ed.state.look[key] : DATA_BASE().look[key], id: `le-look-${key}`, 'aria-label': label, disabled: locked });
             input.addEventListener('input', () => { preview = { [key]: input.value }; paintPreview(); });
@@ -719,10 +671,9 @@
       async function apply(op) {
         stopPlay();
         if (locked) { say('A render is using what you committed. Cancel it to edit.'); return false; }
-        const before = op.op === 'reorder_clip' ? ed.state.clips.filter(x => x.track === 'video').findIndex(x => x.id === op.id) : -1;
         const r = draft ? await draft.send([op]) : ed.do(op);                    // with a draft the server decides first; the screen follows only an accepted change
         if (r.ok) saved = false;
-        say(r.ok ? doneWords(op, before) : r.reason);
+        say(r.ok ? '' : r.reason);
         paint();
         return r.ok;
       }
@@ -893,7 +844,7 @@
         const empty = onPc && !isData && !ed.state.clips.length;
         emptyNote.hidden = !empty;
         if (!isData && position > ed.state.duration) position = Math.max(0, ed.state.duration);   // never 0:04.4 of 0:01.1
-        undoBtn.disabled = locked || histBusy || commitOpen() || ed.log.length === 0; redoBtn.disabled = locked || histBusy || commitOpen() || ed.redo.length === 0; revertBtn.disabled = locked || histBusy || commitOpen() || (ed.log.length === 0 && saved); finalBtn.disabled = locked; saveBtn.disabled = locked;
+        undoBtn.disabled = locked || ed.log.length === 0; revertBtn.disabled = locked || (ed.log.length === 0 && saved); finalBtn.disabled = locked; saveBtn.disabled = locked;
         if (bundleMode) { range.min = '0'; range.max = String(tl ? tl.frames - 1 : 0); range.step = '1'; range.value = String(tl ? tl.frame(position) : 0); range.disabled = !tl; playBtn.disabled = !tl; if (bundleState === 'ready') paintLook(); }
         else if (isData) { range.min = String(FIRST); range.max = String(LAST); range.step = '1'; range.value = String(Math.round(position)); paintLook(); }
         else { range.min = '0'; range.max = String(Math.round(ed.state.duration * 10)); range.step = '1'; range.value = String(Math.round(position * 10)); paintLanes(); paintList(); paintClipPanel(); paintRules(); paintFilmLook(); }
@@ -934,21 +885,13 @@
       if (filmEd) filmEd.ready.then(ok => { if (ok && !destroyedEditor) { standin.hidden = true; filmEd.el.hidden = false; } });         // the film opened for real: its own picture takes the place of the stand-in; if it did not, the stand-in stays
       const root = h('div', { class: 'le' },
         host ? null : h('p', {}, h('a', { href: '#/' }, '← All projects')),
-        h('div', { class: 'le-top' }, title, pill, undoBtn, redoBtn, revertBtn, aiBtn, saveBtn, finalBtn, shortcutsBtn),
-        shortcutsBox,
+        h('div', { class: 'le-top' }, title, pill, undoBtn, revertBtn, aiBtn, saveBtn, finalBtn),
         status, emptyNote, aiBox, banner, renderBox,
         h('div', { class: 'le-cols' },
           h('div', { class: 'le-main' }, ...(filmEd ? [filmEd.el] : []), standin, warns, fcOn ? fcHolder : null, isData ? null : [rulerHolder, lanes, list, ...(paceOn ? [paceHolder] : []), ...(whyOn ? [whyHolder] : [])]),
           isData ? lookPanel : h('div', { class: 'le-side' }, clipPanel, filmLookPanel, rulesPanel)),
         mockAi ? h('p', { class: 'meta' }, mockAi) : null,
         host ? h('p', { class: 'meta' }, 'Everything here is drawn and kept on your computer. Nothing uses credits until you press the final button.') : h('p', { class: 'meta' }, routeProject ? (realFilm ? 'No drawing is made up for your film. ' : 'The picture is a stand-in: the drawing data of your own film is not available here yet. ') + 'The changes you make are saved to this film’s draft, which your AI can see, and nothing uses credits until you press the final button. ' : bundleMode ? 'The picture is drawn by the engine’s own drawer from a made-up sample film; nothing here is stored or sent, and nothing uses credits. ' : 'Stand-in preview for the design; nothing here is stored or sent, and nothing uses credits. ', routeProject ? null : h('a', { href: isData ? '#/editor/compilation' : '#/editor/data' }, isData ? 'See the compilation editor' : 'See the data film editor')));
-      // The shared Beta tag and the one-tap feedback control (assets/beta-feedback.js; Site Beta D, WEB 11-30), part 'editor'. Only on the website (the maker's PC page and the chat page pass no feedback), and only when the 'betaFeedback' switch is on
-      // (or mock mode): otherwise mount() returns null and nothing is drawn or sent. About the film when the address names its project (the server checks it is the person's own), else about nothing in particular.
-      if (!host && feedback && typeof feedback.mount === 'function') {
-        const fbId = typeof routeProject === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(routeProject) ? routeProject : null;
-        const fbEl = feedback.mount(fbId ? { part: 'editor', subject_kind: 'project', subject_id: fbId } : { part: 'editor', subject_kind: 'none', subject_id: null });
-        if (fbEl) root.appendChild(fbEl);
-      }
       paint();
       paintForecast();
       if (cardOn) setTimeout(() => loadCard(true), 0);
@@ -991,7 +934,7 @@
           if (!isData) return { fps: 10, total: () => ed.state.duration, pos: () => position, seek: sec => { range.value = String(Math.round(sec * 10)); range.dispatchEvent(new Event('input', { bubbles: true })); } };
           return null;
         };
-        window.ryagramEditorPro.mount({ h, root, ed, isData, project, transport: proTransport, lanes, rulerHolder, stopPlay, applyMany, draft, paint, selected: () => selected, locked: () => locked, histBusy: () => histBusy, commitOpen, setHistBusy: v => { histBusy = v; paint(); },
+        window.ryagramEditorPro.mount({ h, root, ed, isData, project, transport: proTransport, lanes, rulerHolder, stopPlay, applyMany, draft, paint, selected: () => selected, locked: () => locked,
           markUnsaved: () => { saved = false; }, onPaint: f => { proPaint = f; }, onStop, filmEl: () => (filmEd ? filmEd.el : null) });
       }
       return root;

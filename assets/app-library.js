@@ -376,11 +376,7 @@
     let connectCache = null;
     let startCache = null;
     let editorCache = null;
-    const editorUi = () => {
-      if (editorCache) return editorCache;
-      if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data });      // the Beta feedback control under the editor (off unless the 'betaFeedback' switch or mock mode)
-      return (editorCache = window.ryagramEditorPage.create({ h, data, feedback: window.ryagramBetaFeedback }));
-    };
+    const editorUi = () => editorCache || (editorCache = window.ryagramEditorPage.create({ h, data }));
     let deptCache = null;
     let compCache = null;      // the Compilations page (assets/app-compilations.js), built once; the department module shows it only behind the 'compilations' account switch
     const compUi = () => {
