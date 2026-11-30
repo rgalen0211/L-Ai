@@ -77,7 +77,13 @@
   }
   const writeSeat = seat => { try { if (seat) sessionStorage.setItem(SEAT_KEY, JSON.stringify(seat)); else sessionStorage.removeItem(SEAT_KEY); } catch { /* storage blocked: no rejoin, nothing else changes */ } };
 
+  // GAMES 11-29 (Games v2, proposals/GAMES-V2-SERVER-ROOMS-CLIENT-1129.md): with cfg.gameRoomsServer true (only after Ryan's step 83 PASS) the phone joins through
+  // BUILDER's server rooms FIRST (assets/game-room-server.js): it subscribes only after ok:true, to the channel the server names, and pins the host key the SERVER
+  // gives (the code-to-key check is not used: the 12-letter code is a server secret, not made from the key). The seat token lives in page memory only. Off: as before.
+  const serverOn = cfg => !!(cfg && cfg.gameRoomsServer === true && typeof window !== 'undefined' && window.ryagramGameRoomServer);
   function mount(root, H, Room, cfg) {
+    const RS = serverOn(cfg) ? window.ryagramGameRoomServer : null;
+    let seatToken = null, seatFor = '';          // page memory only (never storage, a URL, the channel or a log): the token for this pid in this room
     const el = (tag, attrs, ...kids) => {
       const n = document.createElement(tag);
       for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'class') n.className = v; else n.setAttribute(k, v === true ? '' : String(v)); }
@@ -165,7 +171,7 @@
     // The join form. note: a line above the form; keep: { code, name } to fill in (a closed room keeps the typed name). Returns { submit }.
     function join(note, keep) {
       s.round = -1; s.phase = ''; live.textContent = ''; banner.hidden = false; setTitle(null, false);          // the page title back to the default, not the last game's
-      const code = field('ph-code', 'Room code', `The ${Room.CODE_LEN} letters on the host's screen.`, el('input', { type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: String(Room.CODE_LEN + 3), class: 'ph-input ph-code' }));          // room for 'ABCD EFGH' or 'ABCD - EFGH'
+      const code = field('ph-code', 'Room code', RS ? `The ${RS.CODE_LEN} letters and numbers on the host's screen.` : `The ${Room.CODE_LEN} letters on the host's screen.`, el('input', { type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: String(RS ? RS.CODE_LEN + 4 : Room.CODE_LEN + 3), class: 'ph-input ph-code' }));          // room for 'ABCD EFGH' or 'ABCD - EFGH'
       const name = field('ph-name', 'Your name', `For the scoreboard, at most ${H.NAME_MAX} letters.`, el('input', { type: 'text', autocomplete: 'nickname', maxlength: String(H.NAME_MAX + 8), class: 'ph-input' }));
       const button = el('button', { type: 'submit', class: 'ph-btn' }, 'Join the room');
       const joinNote = el('p', { class: 'ph-meta ph-join-note', role: 'alert', id: 'ph-join-note', hidden: true });
@@ -176,14 +182,15 @@
       const attempt = async () => {
         if (s.missWaitUntil && Date.now() < s.missWaitUntil) { tooMany(); return; }          // still waiting after too many wrong codes
         joinNote.hidden = true; joinNote.textContent = '';
-        const cp = H.codeProblem(code.input.value), np = H.nameProblem(name.input.value, []) || namesProblem(H.clean(name.input.value));
+        const cp = RS ? (RS.isCode(code.input.value) ? null : 'A room code is 12 letters and numbers from the host' + "'" + 's screen. It never uses I, L, O, 0 or 1.') : H.codeProblem(code.input.value);
+        const np = H.nameProblem(name.input.value, []) || namesProblem(H.clean(name.input.value));
         showErr(code, cp); showErr(name, np);
         if (cp) return code.input.focus();
         if (np) return name.input.focus();
-        s.code = Room.normCode(code.input.value); s.name = H.clean(name.input.value);
+        s.code = RS ? RS.normCode(code.input.value) : Room.normCode(code.input.value); s.name = H.clean(name.input.value);
         const seat = readSeat();
         s.welcomed = false;
-        const opts = roomOptions(cfg, s.code);
+        let opts = roomOptions(cfg, s.code);
         if (!opts) { showErr(code, 'This page could not reach the game rooms. Reload the page and try again.'); return code.input.focus(); }
         button.disabled = true; button.textContent = 'Joining\u2026';
         // the same room and name in this tab: the same player (the same key, so the same pid); otherwise a new key and so a new pid
@@ -199,7 +206,23 @@
           showErr(code, 'This browser cannot sign the game\u2019s messages. Open this page on a secure (https) address in an up-to-date browser.'); return code.input.focus();
         }
         s.sentSeq = s.seq; s.hostSeq = s.kept && s.hostPub && Number.isInteger(seat.hostSeq) ? seat.hostSeq : -1; s.leaveMsg = null; s.outQ = Promise.resolve(); s.inQ = Promise.resolve();
-        const pinned = s.hostPub, tried = new Map();          // pub -> Promise: does this key give the typed code?
+        let pinned = s.hostPub;
+        const tried = new Map();          // pub -> Promise: does this key give the typed code?
+        if (RS) {          // Games v2: the server first; nothing is subscribed before it says yes
+          const rpc = opts.client || (local() && typeof window !== 'undefined' && window.ryagramGameRoomTestRpc) || null;
+          if (!rpc) { idle(); showErr(code, 'This page could not reach the game rooms. Reload the page and try again.'); return code.input.focus(); }
+          const res = await RS.join(rpc, { code: s.code, pid: s.pid, name: s.name, seatToken: seatFor === s.code + '|' + s.pid ? seatToken : null });
+          if (!res.ok) {
+            idle(res.problem === 'full' ? 'Try again' : null);
+            if (res.problem === 'removed') { drop(); return removedScreen(); }
+            if (res.problem === 'code_letters' || res.problem === 'wrong_code') { showErr(code, res.words); return code.input.focus(); }
+            if (res.problem === 'name' || res.problem === 'name_taken') { showErr(name, res.words); return name.input.focus(); }
+            joinNote.textContent = res.words; joinNote.hidden = false; return button.focus();          // locked, full, slow_down, door, network: above the form
+          }
+          if (res.seat_token) { seatToken = String(res.seat_token); seatFor = s.code + '|' + s.pid; }
+          pinned = String(res.host_key);          // the host key FROM THE SERVER, over HTTPS: only a welcome signed by it is taken
+          opts = opts.kind === 'relay' ? { kind: 'relay', base: opts.base, channel: res.channel } : { kind: 'realtime', client: opts.client, channel: res.channel };
+        }
         try {
           s.conn = await Room.connect(opts);
         } catch {
@@ -216,8 +239,10 @@
             if (!Number.isInteger(m.seq) || m.seq <= s.hostSeq) return;          // a rejoin takes only a welcome newer than every host message it took before (a replay is old)
             if (!ourNonce(m.nonce)) return;          // FACES 4: a welcome to a join this phone did not send in the last 10 s (a recorded one) is dropped before any signature work
             if (!(await Room.verify(m.pub, s.code, m)) || done) return;          // the cheap check first
-            if (!tried.has(m.pub)) { if (tried.size >= MAX_CANDIDATES) return; tried.set(m.pub, Room.codeOf(m.pub).then(c => c === s.code, () => false)); }
-            if (!(await tried.get(m.pub)) || done) return;          // the key must be the one the typed code names: a stranger's welcome (ok or not, any problem text) is ignored
+            if (!RS) {          // Games v2: the server already named the host key (pinned above); without it the key must be the one the typed code names
+              if (!tried.has(m.pub)) { if (tried.size >= MAX_CANDIDATES) return; tried.set(m.pub, Room.codeOf(m.pub).then(c => c === s.code, () => false)); }
+              if (!(await tried.get(m.pub)) || done) return;          // a stranger's welcome (ok or not, any problem text) is ignored
+            } else if (m.pub !== pinned || done) return;
             if (m.ok) { s.hostPub = m.pub; s.hostSeq = m.seq; s.seatNonce = m.nonce; s.welcomed = true; if (m.name) s.name = m.name; }          // the name the host seated this phone under (a rejoin typed in another case)
             finish(m);
           };

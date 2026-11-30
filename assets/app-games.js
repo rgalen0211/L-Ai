@@ -100,7 +100,27 @@
     const unevery = id => { if (id != null) (T.clearInterval || clearInterval)(id); };
     const Names = () => opts.Names || (typeof window !== 'undefined' && window.ryagramGameNames) || null;          // assets/game-names.js when it is loaded
     const nameKey = n => { const N = Names(); return N && typeof N.nameKey === 'function' ? N.nameKey(n) : fold(n); };
-    const shownCode = () => (typeof Room.showCode === 'function' ? Room.showCode(s.code) : s.code);
+    // GAMES 11-29 (Games v2, proposals/GAMES-V2-SERVER-ROOMS-CLIENT-1129.md): with cfg.gameRoomsServer true (only after Ryan's step 83 PASS) the room is opened on
+    // BUILDER's server (assets/game-room-server.js): the code and the channel come from it, it is beaten every 60 s, and ONLY a player id it seated is taken (before
+    // any signature check). The host's buttons call it too. With the switch off nothing here runs: the room is exactly as before.
+    const RS = cfg && cfg.gameRoomsServer === true && typeof window !== 'undefined' && window.ryagramGameRoomServer ? window.ryagramGameRoomServer : null;
+    const srv = { rpc: null, room: null, seated: new Set(), last: 0, inflight: null, tick: null };
+    const shownCode = () => (RS ? RS.showCode(s.code) : typeof Room.showCode === 'function' ? Room.showCode(s.code) : s.code);
+    function srvSeats(r) { if (r && r.ok && Array.isArray(r.players)) srv.seated = new Set(r.players.map(p => String(p.player_id))); return r; }
+    function srvBeat() {
+      if (!RS || !srv.room) return Promise.resolve(null);
+      if (!srv.inflight) srv.inflight = RS.beat(srv.rpc, srv.room).then(r => { srv.last = now(); srv.inflight = null; if (r && !r.ok && !s.closed) idleClose(); return srvSeats(r); }, () => { srv.inflight = null; return null; });
+      return srv.inflight;
+    }
+    // a pid the server seated. An unknown pid asks the server at most once a 1.5 s; inside that window it is DROPPED, never waited for (waiting would let a flood of
+    // unknown ids stall the room's one message queue). A phone that joined on the server just after a beat is taken at its own retry 3 s later (JOIN_RETRY_MS).
+    async function serverSeated(pid) {
+      if (srv.seated.has(pid)) return true;
+      if (!srv.inflight && now() - srv.last < 1500) return false;
+      await srvBeat();
+      return srv.seated.has(pid);
+    }
+    const srvDo = (call, ...a) => { if (RS && srv.room) RS[call](srv.rpc, srv.room, ...a).then(r => { if (r && !r.ok) live.textContent = r.words; }, () => {}); };
     const q = sel => (stage.querySelector ? stage.querySelector(sel) : null);
     const show = (el, kids) => { el.replaceChildren(...kids); if (kids.length) { if (typeof el.removeAttribute === 'function') el.removeAttribute('hidden'); } else el.setAttribute('hidden', ''); };
 
@@ -256,6 +276,7 @@
         const why = s.phase !== 'lobby' ? 'started' : s.locked ? 'locked' : s.players.length >= MAX_PLAYERS ? 'full' : '';
         if (why) { strike(); await refuseUnknown(m, why); return; }   // 6. no seat for a stranger: no verify unless the refusal is answered
       }
+      if (RS && m.t === 'join' && !(await serverSeated(m.pid))) return;          // Games v2: only a player id the SERVER seated (a good game_room_join there); before any verify
       let pub;
       if (m.t === 'join') {
         if (!m.pub || (known && known.pub !== m.pub)) return;
@@ -342,7 +363,7 @@
 
     function startRound(i) {
       if (s.closed) return;
-      if (s.phase === 'lobby') { s.lockedByHost = s.locked; s.locked = true; s.removedNames.clear(); hideStrikes(); }          // the room locks itself when the game starts; the lobby's name ban ends with the lobby
+      if (s.phase === 'lobby') { s.lockedByHost = s.locked; s.locked = true; srvDo('lock', true); s.removedNames.clear(); hideStrikes(); }          // the room locks itself when the game starts; the lobby's name ban ends with the lobby
       s.phase = 'question'; s.round = i; s.guesses = new Map(); s.results = null; s.left = secs; s.gotPending = new Set(); s.guessTimes = new Map();          // the guess limit and the one waiting got are per round
       stopTimer();
       s.timer = every(() => { s.left = Math.max(0, s.left - 1); if (!s.left) { reveal(); return; } const c = stage.querySelector('#gh-clock'); if (c) c.textContent = `${s.left} seconds left`; if (s.left % 5 === 0) broadcast(); }, 1000);
@@ -457,7 +478,7 @@
     function kick(pid) {
       if (s.closed) return false;
       const who = s.players.find(p => p.pid === pid); if (!who) return false;
-      s.banned.add(pid); s.removed.set(pid, who.name); s.removedNames.add(nameKey(who.name));
+      s.banned.add(pid); s.removed.set(pid, who.name); s.removedNames.add(nameKey(who.name)); srvDo('kick', pid); srv.seated.delete(pid);
       s.players = s.players.filter(p => p.pid !== pid); s.totals.delete(pid); s.guesses.delete(pid); unseat(pid);
       welcome(pid, false, KICKED_TEXT, null, true);
       live.textContent = `${who.name} was removed.`;
@@ -469,13 +490,13 @@
     function allow(pid) {
       if (!s.removed.has(pid)) return false;
       const name = s.removed.get(pid);
-      s.banned.delete(pid); s.removed.delete(pid); s.removedNames.delete(nameKey(name));
+      s.banned.delete(pid); s.removed.delete(pid); s.removedNames.delete(nameKey(name)); srvDo('allow', pid);
       live.textContent = `${name} is allowed again.`;
       refresh(); return true;
     }
     function setLock(on) {
       if (s.closed) return;
-      s.locked = !!on;
+      s.locked = !!on; srvDo('lock', s.locked);
       if (s.locked) hideStrikes();
       const b = q('#gh-lock'); if (b) b.textContent = s.locked ? 'Unlock the room' : 'Lock the room';
       const n = q('#gh-lock-note'); if (n) n.textContent = lockNoteText(s.locked);
@@ -628,6 +649,7 @@
       if (s.closed) return Promise.resolve();
       s.closed = true;
       stopTimer(); unevery(s.beat); s.beat = null; unlater(s.warnT); unlater(s.idleT); s.warnT = s.idleT = null; watchTicking(false);
+      if (RS) { unevery(srv.tick); srv.tick = null; if (srv.room && why !== 'newcode') srvDo('close'); if (why !== 'newcode') srv.room = null; }          // New room code: the server closes the old room when it opens the new one
       s.idleShown = false; show(idleBox, []); hideStrikes();
       if (s.off) { try { s.off(); } catch { /* already gone */ } s.off = null; }
       const conn = s.conn;
@@ -670,9 +692,17 @@
         const failed = text => { status.setAttribute('role', 'alert'); status.textContent = text;        // role first, then the words, so a screen reader announces them (WEB web-games-final-1127 0087b3a8)
           const again = h('button', { class: 'button primary', type: 'button', id: 'gh-retry', onclick: () => location.reload() }, 'Try again');
           stage.replaceChildren(again); if (again.focus) again.focus(); };
-        try { s.pair = await Room.keyPair(); s.code = await Room.codeOf(s.pair.pub); if (!s.code) throw new Error('no code'); } catch { s.pair = null; failed('This browser cannot sign the game\u2019s messages, so it cannot open a room. Open this page on a secure (https) address in an up-to-date browser.'); return; }
-        const opts = roomOptions(cfg, s.code);
+        try { s.pair = await Room.keyPair(); s.code = RS ? 'SERVER' : await Room.codeOf(s.pair.pub); if (!s.code) throw new Error('no code'); } catch { s.pair = null; failed('This browser cannot sign the game\u2019s messages, so it cannot open a room. Open this page on a secure (https) address in an up-to-date browser.'); return; }
+        let opts = roomOptions(cfg, RS ? 'ABCDEFGH' : s.code);
         if (!opts) { failed('This page could not open a game room. Try again.'); return; }
+        if (RS) {          // Games v2: the server makes the code and the channel; the old code is never used
+          srv.rpc = opts.client || (local() && typeof window !== 'undefined' && window.ryagramGameRoomTestRpc) || null;
+          const o = srv.rpc ? await RS.open(srv.rpc, s.pair.pub) : { ok: false, words: 'This page could not open a game room. Try again.' };
+          if (!o.ok || !o.room_id || !RS.isCode(o.code)) { failed(o.words || 'This page could not open a game room. Try again.'); return; }
+          srv.room = o.room_id; srv.seated = new Set(); srv.last = 0; s.code = RS.normCode(o.code);
+          opts = opts.kind === 'relay' ? { kind: 'relay', base: opts.base, channel: o.channel } : { kind: 'realtime', client: opts.client, channel: o.channel };
+          srvDo('seats', MAX_PLAYERS);          // the page's 8 seats, on the server too
+        }
         let conn;
         try { conn = await Room.connect(opts); } catch { failed('This page could not open a game room. Check your connection and try again.'); return; }
         if (s.unmounted) { conn.close(); return; }
@@ -680,7 +710,8 @@
         s.off = s.conn.onMessage(take);
         status.textContent = openText();
         draw(focus); broadcast();
-        s.beat = every(() => { if (!s.closed && s.phase !== 'question' && active().length) broadcast(); }, 5000);        // the question phase sends every 5 s from its own clock; a room with no ACTIVE player (none, or all gone) sends nothing
+        s.beat = every(() => { if (!s.closed && s.phase !== 'question' && active().length) broadcast(); }, 5000);
+        if (RS) srv.tick = every(() => { if (!s.closed) srvBeat(); }, 60000);          // Games v2: the server's beat (it closes a room nobody beats for 15 minutes)        // the question phase sends every 5 s from its own clock; a room with no ACTIVE player (none, or all gone) sends nothing
         armIdle();
       } finally { s.opening = false; }
     }

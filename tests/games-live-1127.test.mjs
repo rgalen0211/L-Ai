@@ -264,9 +264,10 @@ const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(r => 
 async function bench(o = {}) {
   const ft = fakeTime(); ft.advance(1e6);
   const { Room, calls, conns } = stubRoom(ft.now);
-  const W = loadHost({ ...(o.names ? { ryagramGameNames: o.names } : {}), TextEncoder }, o.edits, o.watch ? ['assets/game-watch.js'] : []);
+  const W = loadHost({ ...(o.names ? { ryagramGameNames: o.names } : {}), TextEncoder, ...(o.server ? { ryagramGameRoomTestRpc: o.server } : {}) }, o.edits,
+    [...(o.watch ? ['assets/game-watch.js'] : []), ...(o.server ? ['assets/game-room-server.js'] : [])]);
   const root = new Node1('div');
-  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds });
+  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: o.cfg || {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds });
   await flush();
   const conn = () => conns[conns.length - 1];
   const b = { ft, Room, calls, conns, conn, root, host, W,
@@ -853,5 +854,71 @@ test('WATCH-ALONG FIND: the last words heard set the paused clock a second after
     assert.equal(t('#gw-note'), bad.got.why);
     assert.equal(b.host.watchView().tv_ms, ok.got.tv_ms, 'MUST-FAIL: a refused Find does not move the clock');
     for (const m of b.sent('state').slice(before)) assert.ok(!JSON.stringify(m).includes(ok.text.split(' ').slice(2, 6).join(' ')), 'the typed words never go to the room');
+  } finally { b.host.close(); }
+});
+
+// GAMES 11-29 (Games v2): the host on BUILDER's server rooms (cfg.gameRoomsServer, assets/game-room-server.js), against an in-memory stand-in for the server's
+// game_room_* calls. The page opens on the server, takes ONLY player ids the server seated (before any signature check), asks the server at most once a 1.5 s for
+// an unknown id, sends its buttons to the server, and closes when the server says the room is gone.
+function fakeServer() {
+  const calls = [], seated = new Set(), removed = new Set();
+  let open = true;
+  const rpc = async (name, p) => {
+    calls.push([name, JSON.parse(JSON.stringify(p))]);
+    if (name === 'game_room_open') return { data: { room_id: 'room-1', code: 'K7QM-2XHD-9PWT', channel: 'ryagram-game-' + 'c'.repeat(64), seats: 12, locked: false, beat_seconds: 60, idle_minutes: 15 }, error: null };
+    if (!open) return { data: null, error: { message: 'That room is closed.' } };
+    if (name === 'game_room_beat') return { data: { players: [...seated].map(id => ({ player_id: id, name: id })), removed: [...removed].map(id => ({ player_id: id })) }, error: null };
+    if (name === 'game_room_kick') { seated.delete(p.p_player_id); removed.add(p.p_player_id); return { data: {}, error: null }; }
+    if (name === 'game_room_allow') { removed.delete(p.p_player_id); return { data: {}, error: null }; }
+    return { data: {}, error: null };
+  };
+  return { rpc: { rpc }, calls, seated, close: () => { open = false; } };
+}
+
+test('GAMES V2 HOST (switch on): opens on the server, seats ONLY player ids the server seated, sends its buttons there, and closes when the server says the room is gone', async () => {
+  const srv = fakeServer();
+  const b = await bench({ cfg: { gameRoomsServer: true }, server: srv.rpc });
+  try {
+    const st = b.host.state();
+    assert.equal(st.code, 'K7QM2XHD9PWT', 'the code is the server\'s, never made from the key');
+    assert.equal(b.root.querySelector('#gh-code').textContent, 'K7QM-2XHD-9PWT');
+    assert.equal(b.conn().o.channel, 'ryagram-game-' + 'c'.repeat(64), 'the room is the channel the server named');
+    assert.deepEqual(srv.calls[0], ['game_room_open', { p_host_key: st.pair.pub }]);
+    assert.ok(srv.calls.some(c => c[0] === 'game_room_seats' && c[1].p_seats === 8), 'the page\'s 8 seats on the server too');
+    const ana = await b.phone('Ana');
+    const verifies = b.calls.verify;
+    await ana.join();
+    assert.equal(b.welcomes(ana.pid).length, 0, 'MUST-FAIL: a correctly signed join from a player id the server did not seat is not taken');
+    assert.equal(b.calls.verify, verifies, 'MUST-FAIL: ...and costs no signature check');
+    assert.equal(srv.calls.filter(c => c[0] === 'game_room_beat').length, 1, 'the server was asked once');
+    const beatsBefore = srv.calls.filter(c => c[0] === 'game_room_beat').length;
+    for (let i = 0; i < 20; i++) { const x = await b.phone('X' + i); await x.join(); }
+    assert.ok(srv.calls.filter(c => c[0] === 'game_room_beat').length - beatsBefore <= 1, 'MUST-FAIL: a flood of unknown player ids costs at most one more beat in 1.5 s');
+    b.ft.advance(60000); await flush();          // the flood above also spent the host's own new-player bucket (16 a minute): a minute later it is full again
+    srv.seated.add(ana.pid);                       // as after a good game_room_join on the server
+    await ana.join();
+    const first = b.welcomes(ana.pid).filter(m => m.ok).length;
+    b.ft.advance(3000); await flush();          // the phone's own retry, 3 s later (JOIN_RETRY_MS): the 1.5 s window has passed
+    if (!first) await ana.join();
+    assert.equal(b.welcomes(ana.pid).filter(m => m.ok).length, 1, 'a player id the server seated is welcomed (at once, or at the phone retry when it came just after a beat)');
+    b.host.lock(true);
+    assert.ok(srv.calls.some(c => c[0] === 'game_room_lock' && c[1].p_locked === true), 'Lock goes to the server');
+    b.host.lock(false);
+    b.host.kick(ana.pid); await flush();
+    assert.ok(srv.calls.some(c => c[0] === 'game_room_kick' && c[1].p_player_id === ana.pid), 'Remove goes to the server');
+    b.host.allow(ana.pid); await flush();
+    assert.ok(srv.calls.some(c => c[0] === 'game_room_allow' && c[1].p_player_id === ana.pid), 'Allow again goes to the server');
+    srv.close();
+    b.ft.advance(61000); await flush();
+    assert.equal(b.host.state().closed, true, 'MUST-FAIL: a beat the server refuses (an idle or closed room) closes the page\'s room');
+  } finally { b.host.close(); }
+});
+
+test('GAMES V2 HOST (switch OFF): nothing reaches the server and the code is the one made from the key, as before', async () => {
+  const srv = fakeServer();
+  const b = await bench({ cfg: {}, server: srv.rpc });
+  try {
+    assert.equal(srv.calls.length, 0);
+    assert.equal(b.host.state().code, await b.Room.codeOf(b.host.state().pair.pub));
   } finally { b.host.close(); }
 });
