@@ -373,6 +373,9 @@ class Ops(core.Base):
                            "my_calibration_answer_set(text,text,text)", "my_calibration_earned_get()", "my_calibration_undo(uuid)",
                            # free renders for labelled matches (20261128000400): a person reads their OWN totals (require_app_session, own rows only, a read); the app sends its counts-only report through node_runner only
                            "my_match_labels_get()",
+                           # the shared Beta feedback (20261129000100): a person sends and reads their OWN rows (require_app_session, a worker refused, checked inside);
+                           # Ryan's view refuses everyone but an admin inside (require_admin)
+                           "my_beta_feedback_add(text,text,text,text,text)", "my_beta_feedback_list()", "admin_beta_feedback_list(text,integer)",
                            # and the visitors' door, join_waitlist: executable by anon ON PURPOSE (the same answer for a new and a repeat address; limits and fixed words inside), never by a signed-in person
                            "join_waitlist(text,text,text)",
                            # geo requests (20261104000300): the house worker's three functions, each starting with require_worker()

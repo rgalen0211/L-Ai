@@ -1,7 +1,7 @@
 // The real database layer: every call is a node_* function, run as the role node_runner, which can execute NOTHING else (WORKER's r9_node_draft.sql).
 // No function takes an owner id; the person is resolved inside the database from the token's SHA-256 hash, on every call. The query function is injected
 // (index.ts wires npm:postgres), so this mapping is plain TypeScript and unit-testable. The function names marked REQUESTED are not in the 49033a5 draft yet.
-import type { CalibrateAnswersResult, CalibrateReport, CompilationProgress, CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
+import type { BetaFeedback, CalibrateAnswersResult, CalibrateReport, CompilationProgress, CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
 
 export type Query = (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -59,6 +59,11 @@ export class NodeSql implements NodeDb {
   calibrateAnswers(accessHash: string, r: CalibrateReport) {
     return this.scalar<CalibrateAnswersResult>("node_calibrate_answers", ["text", "uuid", "text", "int", "int", "int", "int", "int", "jsonb"],
       [accessHash, r.projectId, r.requestSha256, r.confirmed, r.rejected, r.total, r.repeatTotal, r.repeatAgree, JSON.stringify(r.gold)]);
+  }
+  // migrations/20261129000100_beta_feedback.sql (NOT APPLIED until Ryan applies it, live step 89)
+  betaFeedback(accessHash: string, f: BetaFeedback) {
+    return this.scalar<{ saved: boolean; id: number; left_today: number }>("node_beta_feedback", ["text", "text", "text", "text", "text", "text"],
+      [accessHash, f.part, f.subjectKind, f.subjectId, f.choice, f.note]);
   }
   compilationStatus(accessHash: string) { return this.scalar<CompilationStatus>("node_compilation_status", ["text"], [accessHash]); }
   compilationBegin(accessHash: string, title: string, bytes: number, sha256: string, rights: boolean, durationS: number | null, width: number | null, height: number | null) {
