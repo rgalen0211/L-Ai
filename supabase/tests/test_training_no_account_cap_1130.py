@@ -155,6 +155,35 @@ class NoCapSteps(NoCapMatches):
         self.d().execute(MIG.read_text(encoding="utf-8"))
         self.assertTrue(self.d().execute(step).fetchone()[1].startswith("PASS"), "forward again")
 
+    def test_step_93_sees_each_per_account_limit_on_its_own(self):
+        """One limit put back at a time (the rest of the change in place): its own row reads false. A row that checks several things must see each one."""
+        mig = MIG.read_text(encoding="utf-8").replace("\r\n", "\n")
+        step = STEP93.read_text(encoding="utf-8")
+
+        def fn(head):
+            i = mig.index(head)
+            return mig[i:mig.index("\nend $$;\n", i) + len("\nend $$;\n")]
+        room = fn("create or replace function ryagram_private.free_render_room(")
+        answers = fn("create or replace function public.node_calibrate_answers(")
+        room_mark = "  -- 20261130000100 (Ryan 11-30 07:52): NO per-account cap on the training rewards; only the ONE weekly budget for everyone below\n"
+        ans_mark = "  elsif ryagram_private.free_render_room(me, r.credits_per_earn * 10) is not null then"
+        backs = [
+            (2, room, room_mark, "  if ryagram_private.free_render_used(p_owner, '-infinity') + p_tenths > c.lifetime_credits * 10 then return 'lifetime'; end if;\n"),
+            (2, room, room_mark, "  if ryagram_private.free_render_used(p_owner, now() - interval '7 days') + p_tenths > c.week_credits * 10 then return 'week'; end if;\n"),
+            (2, room, room_mark, "  if ryagram_private.free_render_used(p_owner, now() - interval '24 hours') + p_tenths > c.day_credits * 10 then return 'day'; end if;\n"),
+            (5, answers, ans_mark, "  elsif ryagram_private.match_label_counted(me, '-infinity', true) + r.credits_per_earn > r.lifetime_credits then\n    why := 'lifetime';\n"),
+            (5, answers, ans_mark, "  elsif ryagram_private.match_label_counted(me, now() - interval '7 days', false) >= r.per_week then\n    why := 'week';\n"),
+            (5, answers, ans_mark, "  elsif ryagram_private.match_label_counted(me, now() - interval '24 hours', false) >= r.per_day then\n    why := 'day';\n"),
+        ]
+        for row, text, mark, line in backs:
+            self.assertEqual(text.count(mark), 1, mark)
+            self.d().execute(text.replace(mark, line + mark if row == 5 else mark + line))
+            got = {r[0]: r[2] for r in self.d().execute(step).fetchall()}
+            self.assertFalse(got[row], f"row {row} must see: {line.strip()[:70]}")
+            self.assertFalse(got[1], "and the first row says STOP")
+            self.d().execute(text)                                                         # the change again
+            self.assertTrue(self.d().execute(step).fetchone()[2], "back to PASS")
+
     def test_step_94_stops_while_a_known_answer_bank_is_empty(self):
         step = STEP94.read_text(encoding="utf-8")
         rows = self.d().execute(step).fetchall()
