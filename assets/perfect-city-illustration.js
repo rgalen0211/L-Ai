@@ -14,7 +14,7 @@
     examples: [
       { q: 'I’m looking to open a machining shop in the Midwest. Where are some viable locations?',
         cards: [['Marlow Junction', 'Skilled machinists nearby'], ['Eastbrook Yards', 'Low industrial rent'], ['Tillery Crossing', 'Highway and rail access']] },
-      { q: 'I’m a restaurant franchisee. Where would a new location do best within 2 hours of Columbus?',
+      { q: 'I’m a restaurant franchisee. Where are good places for a new location within 2 hours of Columbus?',
         cards: [['Pennard Heights', 'Busy lunch traffic'], ['Corvin Park', 'Few similar restaurants nearby'], ['Hollis Ridge', 'Growing households']] },
       { q: 'Where should I open an antique and vintage clothing shop?',
         cards: [['Quillan Row', 'Walkable historic downtown'], ['Old Fennick', 'Weekend visitors'], ['Alder Lane Quarter', 'Low storefront rent']] }

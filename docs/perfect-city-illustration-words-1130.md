@@ -6,7 +6,7 @@ The page (`assets/perfect-city-illustration.js`) must use exactly these words; `
 ## The three questions (typed into the chat box)
 
 1. I’m looking to open a machining shop in the Midwest. Where are some viable locations?
-2. I’m a restaurant franchisee. Where would a new location do best within 2 hours of Columbus?
+2. I’m a restaurant franchisee. Where are good places for a new location within 2 hours of Columbus?
 3. Where should I open an antique and vintage clothing shop?
 
 ## The nine result cards (place, then its one-line why)
