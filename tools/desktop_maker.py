@@ -1389,6 +1389,7 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 #airq-list .calibrate-list{padding:0}
 .calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .calibrate-n{overflow-wrap:anywhere}
+.calibrate-row.current .calibrate-n{font-weight:600}
 .calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
 .calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
@@ -1570,31 +1571,61 @@ JS = r"""(function () {
   function calibrateView(x) {
     const node = el('div', { class: 'calibrate-card', role: 'group', 'aria-label': 'Check your matches' });
     node.hidden = true;
-    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'The clip you are checking' });
+    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'none', 'aria-label': 'The clip you are checking' });
     const heard = new Set();
     let loaded = false, last = null, msg = '', playingId = '';
+    // v18: ONE meaning of "the clip was played", whichever control started it (the row's Play button or the video's own play control or a click on the video). It counts only what the BROWSER reports (isTrusted),
+    // only after a person's press started it (the Play press, or the browser's transient user activation at the play event), and only for real forward play of the loaded clip: seeking does not count, a paused or
+    // zero-length element does not count, and play faster than real time counts only as real time. The app's own door still needs the clip fetched and its length passed before it takes an answer.
+    let started = false, credit = 0, lastT = null, lastW = 0;
+    const PLAY_MIN_S = 0.8, END_SLACK_S = 0.3, END_TAIL_S = 0.6;
+    const userActive = () => !(typeof navigator !== 'undefined' && navigator.userActivation) || navigator.userActivation.isActive === true;
+    const durationOf = () => { const d = player.duration; return typeof d === 'number' && isFinite(d) && d > 0 ? d : 0; };
+    const playedEnough = slack => { const d = durationOf(); return d > 0 && credit >= Math.max(Math.min(PLAY_MIN_S, d), d - slack); };      // real play of nearly the whole clip, and at least 0.8 s (the browser's own end event allows for a missed tick or two)
+    let answerBtns = {};                              // row id -> its Confirm and Reject buttons on the page now
+    function openButtons(id) { if (!(last && last.sent)) (answerBtns[id] || []).forEach(b => { b.disabled = false; }); }
+    function unlock(id) { if (id && !heard.has(id)) { heard.add(id); openButtons(id); } }
+    function resetPlay() { started = false; credit = 0; lastT = null; }
+    function setClip(it) { playingId = it.id; resetPlay(); player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T); }
     const url = p => p + '?project=' + encodeURIComponent(x.project_id);
     async function call(path, body) { try { const r = await api(path, { project_id: x.project_id, ...body }); msg = ''; return r; } catch (e) { msg = e.message; return null; } }
-    function playClip(it) {
-      playingId = it.id;
-      player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
+    function playClip(it) {                          // a person's press on the row's Play button (the caller has checked isTrusted)
+      if (playingId !== it.id || !player.src) setClip(it);
+      started = true;
       if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); }
     }
-    player.addEventListener('ended', () => { if (playingId) { heard.add(playingId); if (last) paint(last); } });
+    const trusted = ev => !!ev && ev.isTrusted === true;
+    const track = () => { lastT = typeof player.currentTime === 'number' ? player.currentTime : null; lastW = performance.now(); };
+    player.addEventListener('play', ev => { if (!trusted(ev)) return; if (userActive()) started = true; track(); });
+    player.addEventListener('playing', ev => { if (trusted(ev)) track(); });
+    ['pause', 'seeking', 'waiting', 'emptied'].forEach(k => player.addEventListener(k, ev => { if (trusted(ev)) lastT = null; }));
+    player.addEventListener('timeupdate', ev => {
+      if (!trusted(ev) || !playingId || !started || player.paused || player.seeking) { lastT = null; return; }
+      const t = player.currentTime, w = performance.now();
+      if (typeof t !== 'number' || !isFinite(t)) { lastT = null; return; }
+      if (lastT !== null) { const dm = t - lastT, dr = (w - lastW) / 1000; if (dm > 0 && dm <= 1.5) credit += Math.min(dm, dr + 0.05); }
+      lastT = t; lastW = w;
+      if (playedEnough(END_SLACK_S)) unlock(playingId);
+    });
+    player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(END_TAIL_S)) unlock(playingId); });
+    player.addEventListener('click', ev => { if (trusted(ev) && player.paused && player.readyState === 0 && typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); } });      // a click on the picture starts a clip that is not loaded yet (the browser does this itself once it has loaded)
     player.addEventListener('error', () => { if (playingId) { msg = 'This clip could not be played here.'; load(true); } });
     async function answer(it, a) { const r = await call('/api/calibrate-answer', { item: it.id, answer: a }); if (r) paint(r); else if (last) paint(last); }
     async function optin(on) { const r = await call('/api/calibrate-optin', { on }); if (r) paint(r); else if (last) paint(last); }
     async function send() { const r = await call('/api/calibrate-send', {}); if (r) { msg = r.words || ''; paint(r.view || last); } else if (last) paint(last); }
     function row(it, v) {
       const ok = heard.has(it.id) && !v.sent && !it.unplayable;
-      const mk = (label, a) => el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label);
+      const mk = (label, a) => { const b = el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label); (answerBtns[it.id] = answerBtns[it.id] || []).push(b); return b; };
       const state = it.answer === 'confirm' ? 'Confirmed' : it.answer === 'reject' ? 'Rejected' : (it.unplayable ? 'Could not be played here' : '');
-      return el('li', { class: 'calibrate-row' }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
+      return el('li', { class: 'calibrate-row' + (it.id === playingId ? ' current' : '') }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
         el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small', 'data-play': it.id, disabled: v.sent || it.unplayable, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, 'Play'), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
     }
     function paint(v) {
       last = v;
       if (!v || !v.available) { node.hidden = true; return; }
+      answerBtns = {};
+      const cur = v.items.find(i => i.id === playingId);                  // the video always holds a clip, so its own play control works: the one chosen, else the first not yet answered
+      if (!v.sent && (!cur || cur.answer || cur.unplayable)) { const nx = v.items.find(i => !i.answer && !i.unplayable); if (nx) setClip(nx); }
       const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
       const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
       node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
@@ -1603,7 +1634,7 @@ JS = r"""(function () {
       node.hidden = false;
     }
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
-    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); } };
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); playingId = ''; resetPlay(); } };
   }
   // TELL US WHAT BROKE OR RATE THIS (v13, Beta): one of four choices, an optional note, and the person's press on Send. The words come from this computer's app. Nothing is sent without the press; a press the
   // browser did not make itself (isTrusted false) does nothing. The site decides what a note may hold: its refusal sentence is shown as it came. Nothing here is stored on the page or the computer.
