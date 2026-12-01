@@ -306,6 +306,20 @@ def main():
         install(setup, other, BASE / "t12b.log", files=BASE / "f12b")
         uninstall(other, delete=True)
         check(before == {p.relative_to(foreign).as_posix(): p.read_bytes() for p in foreign.rglob("*") if p.is_file()}, "MUST-FAIL: a Yes at the uninstall of another install never touches that folder")
+        print("\nT14 MUST-FAIL (RENDERER 23:0x): a films folder that someone else already uses is never taken over: a Ryagram files folder holding a stranger's file keeps it byte for byte, the setup only adds its own films and work inside, an uninstall that says Yes leaves the stranger's file and the folder; and a stranger's file INSIDE films is refused (T11)")
+        shared = BASE / "t14" / "Ryagram files"
+        shared.mkdir(parents=True)
+        (shared / "someone-elses-notes.txt").write_text("not ryagram", encoding="utf-8")
+        (shared / "holiday.mp4").write_bytes(b"holiday" * 100)
+        before14 = {p.name: p.read_bytes() for p in shared.iterdir() if p.is_file()}
+        dd14 = BASE / "t14-inst" / "Ryagram"
+        made.append(dd14)
+        rc = install(setup, dd14, BASE / "t14.log", files=shared)
+        check(rc == 0 and (shared / "films").is_dir() and (shared / "work").is_dir() and before14 == {p.name: p.read_bytes() for p in shared.iterdir() if p.is_file()},
+              f"the setup used the folder (exit {rc}) and only ADDED films and work inside it; the stranger's two files are untouched")
+        uninstall(dd14, delete=True)
+        check(before14 == {p.name: p.read_bytes() for p in shared.iterdir() if p.is_file()} and shared.is_dir() and not (shared / "films").exists(),
+              "a Yes at the uninstall removed only Ryagram's own films and work: the stranger's files and the folder are still there")
         print("\n(the default program folder is not tested here: a silent install with no /DIR= would use the real default on this account; the script text is checked by check-app-installer.py, and the page is for the walk)")
         print("\nT13 MUST-FAIL (WORKER 18:44 point 5): when the DEFAULT program folder already exists with someone's files in it (no manifest), a silent install with no /DIR= never uses it: it goes to the next free name and the first folder is left byte for byte alone")
         default_dir = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ryagram"
