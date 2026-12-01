@@ -137,10 +137,13 @@ def main():
     check("function AskDeleteBoxes" in iss and "CreateCustomForm(" in iss and "BoxFilms.Caption := 'Delete the films I made'" in iss and "BoxFilms.Checked := False" in iss
           and "Delete Ryagram''s work files and the listening model'" in iss and "BoxWork.Checked := True" in iss and "Everything in this folder is deleted: " in iss and "Anything you leave unticked is kept." in iss,
           "the uninstaller shows TWO TICK BOXES in Ryan's words: films UNticked, work files and the listening model ticked, and says that everything in the films folder goes (Ryan 11-29)")
-    check("try" in iss.split("function AskDeleteBoxes")[1] and "except" in iss.split("procedure CurUninstallStepChanged")[1] and "Shown := 0;" in iss and "if Shown = 0 then" in iss and "Delete the films you made?" in iss and "MB_DEFBUTTON2" in iss and iss.count("Choose No to keep them.") == 2
+    check("try" in iss.split("function AskDeleteBoxes")[1] and "except" in iss.split("function InitializeUninstall")[1].split("procedure CurUninstallStepChanged")[0] and "Shown := 0;" in iss and "if Shown = 0 then" in iss and "Delete the films you made?" in iss and "MB_DEFBUTTON2" in iss and iss.count("Choose No to keep them.") == 2
           and "Films: kept, in " in iss and "Work files and the listening model: deleted." in iss and "Ryagram has been removed." in iss and "{param:DELETEFILES|ask}" in iss,
           "MUST-FAIL guard: if the tick-box form cannot be made on a computer, the two plain questions (films default No) appear instead, never a crash; closing the window another way keeps everything; one last message says what was kept and what was deleted")
-    check("Shown := 2" in iss.replace("Result := 2", "Shown := 2") and "else" in iss.split("if Form.ShowModal = mrOk then")[1][:260], "closing the tick-box window without OK is answered 2 (keep everything), not as the default ticks")
+    init_ = iss.split("function InitializeUninstall")[1].split("procedure CurUninstallStepChanged")[0]
+    check("Cancel.ModalResult := mrCancel" in iss and "if Shown = 2 then" in init_ and "Result := False" in init_ and "AskDeleteBoxes(FilesAtUninstall" in init_ and "AskDeleteBoxes" not in iss.split("procedure CurUninstallStepChanged")[1],
+          "ORDER (Ryan 11-30): the tick boxes are asked in InitializeUninstall, BEFORE anything is removed; Cancel or closing the window answers 2 and the uninstall stops with nothing removed; the removal step only acts on the answer; silent uninstalls never show it")
+    check("UninstallSilent" in init_ and "AskedUnattended" in init_ and "ConfirmUninstall=Remove %1 from this computer?" in iss, "a silent uninstall never shows the window (it keeps everything unless /DELETEFILES=yes), and Inno's own confirmation says what is true: it no longer says completely remove all of its components")
     check('Flags: runminimized' in iss.split("[Icons]")[1].split("[Run]")[0] and "{autoprograms}\\Ryagram" in iss, "the Start menu entry opens Ryagram minimized (a black window stays open while it runs)")
     check("FinishedLabel=" in iss and "never updates itself" in iss and "uselai.com" in iss and "No password is typed into Ryagram" in iss and "signature" not in iss.lower(),
           "the last page says the first start shows a code to approve on uselai.com, that no password is typed, and that Ryagram never updates itself (RENDERER 8)")
@@ -195,7 +198,7 @@ def main():
     check(f"Length(Dir) > {mai.max_app_chars(b)}" in iss and mai.max_app_chars(b) == mai.PATH_LIMIT - 10 - (longest + 1) and mai.max_app_chars(b) > 40,
           f"the program folder's longest name is worked out from THIS bundle's longest file path ({longest} letters), so no program file can pass Windows' 259")
     check("FilesPage" in iss and ('films":"' in iss) and "RaiseException('Setup could not save where your films should go.')" in iss, "if the answer cannot be saved the setup stops with a sentence, not half done")
-    check(iss.count("RYAGRAM-FILES-FOLDER.txt") >= 2 and "SaveStringsToUTF8File" in iss and "LoadStringsFromFile(App + '\\" + mai.POINTER_NAME in iss and "FilesAtUninstall := RecordedFilesFolder(App)" in iss and "CurUninstallStep = usUninstall" in iss,
+    check(iss.count("RYAGRAM-FILES-FOLDER.txt") >= 2 and "SaveStringsToUTF8File" in iss and "LoadStringsFromFile(App + '\\" + mai.POINTER_NAME in iss and "FilesAtUninstall := RecordedFilesFolder(App)" in iss and "function InitializeUninstall" in iss,
           "the uninstaller finds the films folder from a one-line UTF-8 note the setup wrote (read before anything is removed), not by parsing the settings file")
     check(f"Name: \"{{app}}\\{dm.SETTINGS_NAME}\"" in iss and f"Name: \"{{app}}\\{mai.POINTER_NAME}\"" in iss, "the uninstaller removes both small files it added")
     check("UpdateReadyMemo" in iss and "Your films and work files:" in iss, "the 'Ready to install' page lists the films folder")

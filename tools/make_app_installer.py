@@ -78,6 +78,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 FinishedLabel=Ryagram is on this computer. Open it from the Start menu.%n%nThe first time it opens, it shows a short code. Approve the code on uselai.com while you are signed in there. No password is typed into Ryagram.%n%nA small black window (it looks like a Command Prompt) stays open while Ryagram runs. Close it to stop Ryagram.%n%nThe first time, Ryagram asks you to download its listening model (about 464 MB). It is saved in the Ryagram program folder, in the folder called models, not in Downloads.%n%nRyagram never updates itself. To update it, run a newer Ryagram setup file: your films and work files are kept.
+ConfirmUninstall=Remove %1 from this computer?%n%nWhat happens to your films, work files and listening model is the choice you just made.
 
 [Dirs]
 Name: "{app}\models"
@@ -113,6 +114,7 @@ function GetDriveType(RootPath: String): Cardinal;
 var
   FilesPage: TInputDirWizardPage;
   FilesAtUninstall: String;
+  AskedDelFilms, AskedDelWork, AskedUnattended: Boolean;                  { the choice made in InitializeUninstall, before anything is removed }
 
 { a plain folder on a disk inside this computer (a drive letter, a fixed disk): not a network name, not a USB stick or a card, not a disc drive }
 function IsLocalFixedPath(Dir: String): Boolean;
@@ -448,7 +450,7 @@ var
   Form: TSetupForm;
   Head, FilmsNote, WorkNote, Foot: TNewStaticText;
   BoxFilms, BoxWork: TNewCheckBox;
-  Ok: TNewButton;
+  Ok, Cancel: TNewButton;
 begin
   Result := 0;
   Form := CreateCustomForm(ScaleX(520), ScaleY(300), False, True);
@@ -462,7 +464,7 @@ begin
     Head.Width := ScaleX(488);
     Head.AutoSize := True;
     Head.WordWrap := True;
-    Head.Caption := 'Ryagram has been removed from this computer. Choose what else to delete.';
+    Head.Caption := 'Before Ryagram is removed, choose what else to delete. Press Cancel to keep everything and not remove Ryagram.';
     BoxFilms := TNewCheckBox.Create(Form);
     BoxFilms.Parent := Form;
     BoxFilms.Left := ScaleX(16);
@@ -512,6 +514,14 @@ begin
     Ok.Height := ScaleY(28);
     Ok.Left := ScaleX(416);
     Ok.Top := Foot.Top + Foot.Height + ScaleY(16);
+    Cancel := TNewButton.Create(Form);
+    Cancel.Parent := Form;
+    Cancel.Caption := 'Cancel';
+    Cancel.ModalResult := mrCancel;
+    Cancel.Width := ScaleX(88);
+    Cancel.Height := ScaleY(28);
+    Cancel.Left := Ok.Left - Cancel.Width - ScaleX(8);
+    Cancel.Top := Ok.Top;
     Form.ClientHeight := Ok.Top + Ok.Height + ScaleY(16);
     Form.ActiveControl := Ok;
     if Form.ShowModal = mrOk then
@@ -521,52 +531,61 @@ begin
       Result := 1;
     end
     else
-      Result := 2;
+      Result := 2;                                                  { Cancel, or the window closed another way: nothing is removed }
   finally
     Form.Free;
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+{ Before anything is removed (Ryan 11-30): the tick boxes. Cancel (or closing the window) stops the uninstall with nothing removed. If the window cannot be made, two plain questions }
+function InitializeUninstall: Boolean;
 var
-  App, Q1, Q2, Last, Ask: String;
-  DelFilms, DelWork, Unattended: Boolean;
+  App, Q1, Q2, Ask: String;
   Shown: Integer;
 begin
+  Result := True;
   App := ExpandConstant('{app}');
-  if CurUninstallStep = usUninstall then
-    FilesAtUninstall := RecordedFilesFolder(App);                   { read before anything is removed }
+  FilesAtUninstall := RecordedFilesFolder(App);                     { read before anything is removed }
+  { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both at once), and a silent one with neither keeps everything }
+  Ask := ExpandConstant('{param:DELETEFILES|ask}');
+  AskedUnattended := (Ask = 'yes') or (Ask = 'no') or UninstallSilent;
+  AskedDelFilms := (Ask = 'yes');
+  AskedDelWork := (Ask = 'yes');
+  if not AskedUnattended then
+  begin
+    AskedDelFilms := False;
+    AskedDelWork := False;
+    Shown := 0;
+    try
+      Shown := AskDeleteBoxes(FilesAtUninstall, AskedDelFilms, AskedDelWork);
+    except
+      Shown := 0;                                                    { the form could not be made on this computer: two plain questions instead, never a crash }
+    end;
+    if Shown = 2 then
+      Result := False
+    else if Shown = 0 then
+    begin
+      Q1 := 'Delete the films you made?' + #13#10 + #13#10;
+      if FilesAtUninstall <> '' then
+        Q1 := Q1 + 'Everything in this folder is deleted: ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10 + #13#10;
+      Q1 := Q1 + 'Choose No to keep them.';
+      AskedDelFilms := (MsgBox(Q1, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);          { the answer on the keyboard is No: films are kept unless the person says Yes }
+      Q2 := 'Delete Ryagram''s work files and the downloaded listening model?' + #13#10 + #13#10 + 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.' + #13#10 + #13#10 + 'Choose No to keep them.';
+      AskedDelWork := (MsgBox(Q2, mbConfirmation, MB_YESNO) = IDYES);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  App, Last: String;
+begin
+  App := ExpandConstant('{app}');
   if CurUninstallStep = usPostUninstall then
   begin
-    { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both at once); otherwise the person sees the two tick boxes }
-    Ask := ExpandConstant('{param:DELETEFILES|ask}');
-    Unattended := (Ask = 'yes') or (Ask = 'no');
-    DelFilms := (Ask = 'yes');
-    DelWork := (Ask = 'yes');
-    if not Unattended then
-    begin
-      DelFilms := False;
-      DelWork := False;
-      Shown := 0;
-      try
-        Shown := AskDeleteBoxes(FilesAtUninstall, DelFilms, DelWork);
-      except
-        Shown := 0;                                                  { the form could not be made on this computer: two plain questions instead, never a crash }
-      end;
-      if Shown = 0 then
-      begin
-        Q1 := 'Delete the films you made?' + #13#10 + #13#10;
-        if FilesAtUninstall <> '' then
-          Q1 := Q1 + 'Everything in this folder is deleted: ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10 + #13#10;
-        Q1 := Q1 + 'Choose No to keep them.';
-        DelFilms := (MsgBox(Q1, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);        { the answer on the keyboard is No: films are kept unless the person says Yes }
-        Q2 := 'Delete Ryagram''s work files and the downloaded listening model?' + #13#10 + #13#10 + 'The work files are the matching work and your saved answers. The listening model is about 464 MB and can be downloaded again.' + #13#10 + #13#10 + 'Choose No to keep them.';
-        DelWork := (MsgBox(Q2, mbConfirmation, MB_YESNO) = IDYES);
-      end;
-    end;
-    if DelFilms and (FilesAtUninstall <> '') then
+    if AskedDelFilms and (FilesAtUninstall <> '') then
       DeleteIfOurs(FilesAtUninstall, 'films');
-    if DelWork then
+    if AskedDelWork then
     begin
       if FilesAtUninstall <> '' then
         DeleteIfOurs(FilesAtUninstall, 'work');
@@ -575,16 +594,16 @@ begin
     if (FilesAtUninstall <> '') and SameText(ExtractFileName(FilesAtUninstall), 'Ryagram files') then
       RemoveDir(FilesAtUninstall);                                  { only if nothing is left in it }
     RemoveDir(App);                                                  { removes the folder only if nothing is left in it }
-    if not Unattended then
+    if not AskedUnattended then
     begin
       Last := 'Ryagram has been removed.' + #13#10 + #13#10;
-      if DelFilms then
+      if AskedDelFilms then
         Last := Last + 'Films: deleted.' + #13#10
       else if FilesAtUninstall <> '' then
         Last := Last + 'Films: kept, in ' + AddBackslash(FilesAtUninstall) + 'films' + #13#10
       else
         Last := Last + 'Films: kept.' + #13#10;
-      if DelWork then
+      if AskedDelWork then
         Last := Last + 'Work files and the listening model: deleted.'
       else
         Last := Last + 'Work files and the listening model: kept (the work files in ' + AddBackslash(FilesAtUninstall) + 'work, the model in ' + App + '\models).';
