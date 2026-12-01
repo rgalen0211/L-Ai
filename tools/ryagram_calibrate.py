@@ -38,6 +38,7 @@ MAX_GOLD = 3
 MIN_LISTEN_S = 1.5                      # a pack clip (its length is not known here): an answer is refused sooner than this after the clip was fetched. The person's own clips use their own length less the slack below
 LISTEN_SLACK_S = 0.2                    # a player's end of clip can come a little before the length the file says
 MIN_CLIP_S = 0.3
+CLIP_PAD_S = 1.0                        # v18 (Ryan's walk 2): a check clip keeps this much before and after the draft's window (which is only about a second long); the start never goes below 0 and the end never past the file's end
 MAX_CLIP_S = 12.0                       # a longer span is not a match worth listening to: it is cut short to this
 KEEP_LISTS = 8                          # lists kept in the local file (the newest)
 REPORT_KEYS = ("schema", "project_id", "request_sha256", "confirmed", "rejected", "total", "repeat_total", "repeat_agree", "gold", "opt_in")
@@ -107,6 +108,24 @@ def resolve_source(file_name, have):
 
 def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf") else None
+
+
+def padded_window(a: float, b: float, pad: float = CLIP_PAD_S) -> tuple:
+    """The window a check clip is cut from: the draft's [a, b] with `pad` seconds more on each side. The start is never below 0 (a phrase at the start of a file gets less before it, not a negative time)."""
+    return round(max(0.0, a - pad), 3), round(b + pad, 3)
+
+
+def ffprobe_seconds(path, ffprobe: str | None = None):
+    """The length in seconds of a media file as ffprobe reads it, or None (no ffprobe, an unreadable file, no length). An argument list, no shell; never raises."""
+    exe = ffprobe or shutil.which("ffprobe")
+    if not exe:
+        return None
+    try:
+        r = subprocess.run([exe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        v = float(r.stdout.strip().splitlines()[0])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return None
+    return v if v == v and 0 < v < 1e7 else None
 
 
 def ffmpeg_cut(src: Path, start: float, end: float, dst: Path, ffmpeg: str | None = None) -> bool:
@@ -188,10 +207,11 @@ def report_calibration(signin, payload) -> str:
 class Calibrate:
     """The matches list of each request on this computer, the person's answers, and the one send. Everything is under one lock; the file is written whole (a temp file, then a replace)."""
 
-    def __init__(self, path, clips_dir, signin, *, clock=time.time, cutter=None, gold_dir=None, seed=None):
+    def __init__(self, path, clips_dir, signin, *, clock=time.time, cutter=None, gold_dir=None, seed=None, prober=None):
         self.path, self.clips_dir, self.signin = Path(path), Path(clips_dir), signin
         self.clock, self.gold_dir = clock, (Path(gold_dir) if gold_dir else None)
         self._cut = cutter or ffmpeg_cut
+        self._probe = prober or ffprobe_seconds       # v18: the length of a source file, so a clip's end is never past the file's end
         self._seed = seed
         self._lock = threading.Lock()
         self._heard: dict = {}              # (list key, item id) -> the time the clip was first fetched; in memory only, so a restart means playing it again
@@ -244,6 +264,12 @@ class Calibrate:
         with self._lock:
             got = self._data["lists"].get(k)
             if got:
+                if got.get("pad") != CLIP_PAD_S:           # v18: a list made before the padding gets it once (the row ids do not change)
+                    for i in got.get("items") or []:
+                        if i.get("kind") in ("own", "repeat"):
+                            i["in_s"], i["out_s"] = padded_window(i["in_s"], i["out_s"])
+                    got["pad"] = CLIP_PAD_S
+                    self._save()
                 return got
             seed = self._seed if self._seed is not None else secrets.randbits(48)
             rng = random.Random(seed)
@@ -258,7 +284,8 @@ class Calibrate:
                 if iid in seen or resolve_source(c.get("file_name"), have) is None:
                     continue
                 seen.add(iid)
-                own.append({"id": iid, "kind": "own", "file_name": str(c["file_name"]), "in_s": round(a, 3), "out_s": round(b, 3), "phrase": str(src.get("phrase") or "")[:200]})
+                pa, pb = padded_window(a, b)                 # the row id above is from the draft's own window; the clip that is cut and played is the padded one
+                own.append({"id": iid, "kind": "own", "file_name": str(c["file_name"]), "in_s": pa, "out_s": pb, "phrase": str(src.get("phrase") or "")[:200]})
                 if len(own) >= MAX_OWN:
                     break
             items = list(own)
@@ -272,7 +299,7 @@ class Calibrate:
                     items.insert(rng.randint(0, len(items)), {"id": "g-" + g["id"], "kind": "gold", "gold_id": g["id"], "file": g["file"], "phrase": g["phrase"]})
             for it in items:
                 it["ref"] = hashlib.sha256(f"{seed}|{it['id']}".encode()).hexdigest()[:12]          # the page's name for a row: it says nothing about which kind of row it is
-            got = {"seed": seed, "made": self.clock(), "phrase": str(src.get("phrase") or "")[:200], "items": items, "answers": {}, "unplayable": [], "opt_in": False, "sent": False}
+            got = {"seed": seed, "made": self.clock(), "phrase": str(src.get("phrase") or "")[:200], "items": items, "answers": {}, "unplayable": [], "opt_in": False, "sent": False, "pad": CLIP_PAD_S}
             self._data["lists"][k] = got
             self._save()
             return got
@@ -327,9 +354,16 @@ class Calibrate:
                 if not f or not f.is_file() or not f.is_relative_to(self.gold_dir.resolve()):
                     raise Refused(W_COULD_NOT_PLAY)
             else:
-                dst = self.clips_dir / (hashlib.sha256((k + it["id"]).encode()).hexdigest()[:24] + ".mp4")
+                dst = self.clips_dir / (hashlib.sha256((k + it["id"] + "|pad" + str(CLIP_PAD_S)).encode()).hexdigest()[:24] + ".mp4")
+                srcf = resolve_source(it["file_name"], have)
+                if srcf is not None and not it.get("end_ok"):
+                    fl = self._probe(srcf)                  # v18: never past the end of the file (a phrase near the end gets less after it); the window is cut short once and kept
+                    if fl is not None:
+                        if it["out_s"] > fl and fl - it["in_s"] >= MIN_CLIP_S:
+                            it["out_s"] = round(fl, 3)
+                        it["end_ok"] = True
+                        self._save()
                 if not dst.is_file():
-                    srcf = resolve_source(it["file_name"], have)
                     if srcf is None or not self._cut(srcf, it["in_s"], it["out_s"], dst):
                         if it["id"] not in lst["unplayable"]:
                             lst["unplayable"].append(it["id"])

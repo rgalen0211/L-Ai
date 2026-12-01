@@ -1140,6 +1140,14 @@ while _cv0 >= 0 and _i < len(page_src):
     if _d == 0 and _i > _cv0 + 30:
         break
 func = (page_src[_cv0:_i] + chr(10) if _cv0 >= 0 else "") + func           # v11: and with calibrateView, the matches card
+_fp0, _d, _i = page_src.find("function filmPlayer(pid) {"), 0, 0
+_i = _fp0
+while _fp0 >= 0 and _i < len(page_src):
+    _d += (page_src[_i] == "{") - (page_src[_i] == "}")
+    _i += 1
+    if _d == 0 and _i > _fp0 + 30:
+        break
+func = (page_src[_fp0:_i] + chr(10) if _fp0 >= 0 else "") + func           # v17: and with filmPlayer, the Play-it-here player in the film card
 JS_TEST = r"""
 const pending = []; const delays = [];
 global.setTimeout = (fn, ms) => { delays.push(ms); pending.push(fn); return pending.length; };
@@ -2201,7 +2209,7 @@ if D is not None:
             if depth == 0 and i > s0 + 30:
                 break
         return src[s0:i] if s0 >= 0 else ""
-    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too
+    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too; v17: and the film card's player
     JS_PROG = r"""
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
 const el = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat(); } });

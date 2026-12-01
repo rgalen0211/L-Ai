@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1167,6 +1167,7 @@ PAGE = """<!doctype html>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1>Desktop maker</h1>
+<section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
 <section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
 <p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
@@ -1382,12 +1383,15 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .feedback-card .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
 .calibrate-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .calibrate-card h3{margin:0 0 var(--s2)}
+.play-video{display:block;width:100%;max-height:70vh;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
 .calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
 .calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list .calibrate-list{padding:0}
 .calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .calibrate-n{overflow-wrap:anywhere}
+.calibrate-row.current .calibrate-n{font-weight:600}
 .calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
+.hole-pass{margin:var(--s3) 0}
 .calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
 
@@ -1490,10 +1494,12 @@ JS = r"""(function () {
   }
   const FB = feedbackView();
   if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
+  let reqSig = '';
   function drawRequests(r) {
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
-    $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
+    const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
+    if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
       const what = (x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
       const kids = [what + (x.title ? ' (project: ' + x.title + ')' : '') + (x.note ? ' \u2014 ' + x.note : '')];
       if ((x.checklist || []).length) {
@@ -1510,7 +1516,7 @@ JS = r"""(function () {
       }
       if (x.project_id && (x.folders || []).length) kids.push(runBlock(x));
       return el('li', {}, ...kids);
-    }));
+    })); }
     $('airq-msg').textContent = (r && r.message) || '';
     if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
   }
@@ -1537,36 +1543,90 @@ JS = r"""(function () {
       hide() { node.hidden = true; },
     };
   }
+  // PLAY IT HERE (v17): the finished film plays in this page, from this computer. The page names only the request (its id); the app finds the film it built and serves only a file inside its own films folder.
+  function filmPlayer(pid) {
+    const node = el('div', { class: 'play-box' });
+    node.hidden = true;
+    async function open() {
+      node.hidden = false;
+      node.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Getting your film ready...'));
+      let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
+      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'metadata', 'aria-label': 'Your film' });
+      v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
+      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T);
+      node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
+    }
+    return { node, open };
+  }
+  // a link to this page that names a film (/?film=<the request's id>): the card at the top plays it, or says in one sentence that it is not on this computer. Nothing starts and nothing is sent.
+  (function () {
+    const q = new URLSearchParams(location.search).get('film') || (location.hash.match(/^#film=([0-9A-Za-z-]{1,64})$/) || [])[1] || '';
+    if (!q || !$('play-card')) return;
+    const fp = filmPlayer(q.slice(0, 64));
+    $('play-body').replaceChildren(fp.node);
+    $('play-card').hidden = false;
+    fp.open();
+  })();
   // CHECK YOUR MATCHES (v11): after a Plan, the person's own matches, one row each: Play, Confirm, Reject. The clips are played from this computer. The buttons act only on a press the browser says a person made
   // (isTrusted); the app refuses an answer for a clip that was not played here. The rows carry a phrase and an answer, never a file name. Nothing is sent until the person ticks the box and presses Send.
   function calibrateView(x) {
     const node = el('div', { class: 'calibrate-card', role: 'group', 'aria-label': 'Check your matches' });
     node.hidden = true;
-    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'The clip you are checking' });
+    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'none', 'aria-label': 'The clip you are checking' });
     const heard = new Set();
     let loaded = false, last = null, msg = '', playingId = '';
+    // v18: ONE meaning of "the clip was played", whichever control started it (the row's Play button or the video's own play control or a click on the video). It counts only what the BROWSER reports (isTrusted),
+    // only after a person's press started it (the Play press, or the browser's transient user activation at the play event), and only for real forward play of the loaded clip: seeking does not count, a paused or
+    // zero-length element does not count, and play faster than real time counts only as real time. The app's own door still needs the clip fetched and its length passed before it takes an answer.
+    let started = false, credit = 0, lastT = null, lastW = 0;
+    const PLAY_MIN_S = 0.8, END_SLACK_S = 0.3, END_TAIL_S = 0.6;
+    const userActive = () => !(typeof navigator !== 'undefined' && navigator.userActivation) || navigator.userActivation.isActive === true;
+    const durationOf = () => { const d = player.duration; return typeof d === 'number' && isFinite(d) && d > 0 ? d : 0; };
+    const playedEnough = slack => { const d = durationOf(); return d > 0 && credit >= Math.max(Math.min(PLAY_MIN_S, d), d - slack); };      // real play of nearly the whole clip, and at least 0.8 s (the browser's own end event allows for a missed tick or two)
+    let answerBtns = {};                              // row id -> its Confirm and Reject buttons on the page now
+    function openButtons(id) { if (!(last && last.sent)) (answerBtns[id] || []).forEach(b => { b.disabled = false; }); }
+    function unlock(id) { if (id && !heard.has(id)) { heard.add(id); openButtons(id); } }
+    function resetPlay() { started = false; credit = 0; lastT = null; }
+    function setClip(it) { playingId = it.id; resetPlay(); player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T); }
     const url = p => p + '?project=' + encodeURIComponent(x.project_id);
     async function call(path, body) { try { const r = await api(path, { project_id: x.project_id, ...body }); msg = ''; return r; } catch (e) { msg = e.message; return null; } }
-    function playClip(it) {
-      playingId = it.id;
-      player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
+    function playClip(it) {                          // a person's press on the row's Play button (the caller has checked isTrusted)
+      if (playingId !== it.id || !player.src) setClip(it);
+      started = true;
       if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); }
     }
-    player.addEventListener('ended', () => { if (playingId) { heard.add(playingId); if (last) paint(last); } });
+    const trusted = ev => !!ev && ev.isTrusted === true;
+    const track = () => { lastT = typeof player.currentTime === 'number' ? player.currentTime : null; lastW = performance.now(); };
+    player.addEventListener('play', ev => { if (!trusted(ev)) return; if (userActive()) started = true; track(); });
+    player.addEventListener('playing', ev => { if (trusted(ev)) track(); });
+    ['pause', 'seeking', 'waiting', 'emptied'].forEach(k => player.addEventListener(k, ev => { if (trusted(ev)) lastT = null; }));
+    player.addEventListener('timeupdate', ev => {
+      if (!trusted(ev) || !playingId || !started || player.paused || player.seeking) { lastT = null; return; }
+      const t = player.currentTime, w = performance.now();
+      if (typeof t !== 'number' || !isFinite(t)) { lastT = null; return; }
+      if (lastT !== null) { const dm = t - lastT, dr = (w - lastW) / 1000; if (dm > 0 && dm <= 1.5) credit += Math.min(dm, dr + 0.05); }
+      lastT = t; lastW = w;
+      if (playedEnough(END_SLACK_S)) unlock(playingId);
+    });
+    player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(END_TAIL_S)) unlock(playingId); });
+    player.addEventListener('click', ev => { if (trusted(ev) && player.paused && player.readyState === 0 && typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); } });      // a click on the picture starts a clip that is not loaded yet (the browser does this itself once it has loaded)
     player.addEventListener('error', () => { if (playingId) { msg = 'This clip could not be played here.'; load(true); } });
     async function answer(it, a) { const r = await call('/api/calibrate-answer', { item: it.id, answer: a }); if (r) paint(r); else if (last) paint(last); }
     async function optin(on) { const r = await call('/api/calibrate-optin', { on }); if (r) paint(r); else if (last) paint(last); }
     async function send() { const r = await call('/api/calibrate-send', {}); if (r) { msg = r.words || ''; paint(r.view || last); } else if (last) paint(last); }
     function row(it, v) {
       const ok = heard.has(it.id) && !v.sent && !it.unplayable;
-      const mk = (label, a) => el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label);
+      const mk = (label, a) => { const b = el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label); (answerBtns[it.id] = answerBtns[it.id] || []).push(b); return b; };
       const state = it.answer === 'confirm' ? 'Confirmed' : it.answer === 'reject' ? 'Rejected' : (it.unplayable ? 'Could not be played here' : '');
-      return el('li', { class: 'calibrate-row' }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
+      return el('li', { class: 'calibrate-row' + (it.id === playingId ? ' current' : '') }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
         el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small', 'data-play': it.id, disabled: v.sent || it.unplayable, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, 'Play'), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
     }
     function paint(v) {
       last = v;
       if (!v || !v.available) { node.hidden = true; return; }
+      answerBtns = {};
+      const cur = v.items.find(i => i.id === playingId);                  // the video always holds a clip, so its own play control works: the one chosen, else the first not yet answered
+      if (!v.sent && (!cur || cur.answer || cur.unplayable)) { const nx = v.items.find(i => !i.answer && !i.unplayable); if (nx) setClip(nx); }
       const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
       const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
       node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
@@ -1575,7 +1635,7 @@ JS = r"""(function () {
       node.hidden = false;
     }
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
-    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); } };
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); playingId = ''; resetPlay(); } };
   }
   // TELL US WHAT BROKE OR RATE THIS (v13, Beta): one of four choices, an optional note, and the person's press on Send. The words come from this computer's app. Nothing is sent without the press; a press the
   // browser did not make itself (isTrusted false) does nothing. The site decides what a note may hold: its refusal sentence is shown as it came. Nothing here is stored on the page or the computer.
@@ -1649,8 +1709,13 @@ JS = r"""(function () {
       const found = run.found && (st === 'drafted' || st === 'building' || st === 'built') ? run.found : null;       // st is 'none' for another request's run
       const foundBox = found ? el('div', { class: 'found-card', role: 'group', 'aria-label': 'What was found' }, el('p', {}, el('strong', {}, found.words)), found.shown ? el('p', { class: 'note' }, found.shown) : null) : null;
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn)) : null;
-      top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
+      const fp = filmPlayer(x.project_id);
+      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play it here');
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
+      // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
+      const hole = r.hole && r.hole.available ? r.hole : null;
+      const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
+      top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (busy) timer = setTimeout(draw, 2000);
@@ -2078,7 +2143,9 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in (f"127.0.0.1:{STATE['port']}", f"localhost:{STATE['port']}")
 
-    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None):
+    _head = False                       # v17: a HEAD request to the film door: the same answer, no body
+
+    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -2086,8 +2153,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", csp or CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in extra:
+            self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if not self._head:
+            self.wfile.write(body)
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -2129,6 +2199,8 @@ class Handler(BaseHTTPRequestHandler):
             if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
         if path == "/":
+            if self._film_landing(u):
+                return
             if self._auth(query_ok=True):
                 act("page_opened")
                 self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
@@ -2182,6 +2254,17 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": str(e)})
                 else:
                     self._send_ranged(f)
+        elif path == "/api/play-check":
+            if self._auth():
+                q = parse_qs(u.query)
+                try:
+                    if set(q) - {"project"}:
+                        raise Problem("Bad request.")
+                    self._json(200, play_check((q.get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        elif path == "/api/film-play":
+            self._film_play()
         elif path == "/api/downloads":
             if self._auth():
                 self._json(200, downloads_get())
@@ -2214,6 +2297,52 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": "Not found."})
 
+    def _film_play(self):
+        """Play it here (v17). Query token, as the clip door has it (a video element cannot send a header). The address holds the request's id and the token, nothing else: no path, no file name. Every request finds
+        the film again and checks it is inside the films folder, so a film that was deleted or moved is not served from any memory."""
+        if not self._auth(query_ok=True):
+            return
+        q = parse_qs(urlparse(self.path).query)
+        try:
+            if set(q) - {"project", "t"} or len(q.get("project") or []) != 1:
+                raise Problem("Bad request.")
+            f = play_film_file(q["project"][0])
+            f.stat()
+        except Problem as e:
+            self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        except OSError:
+            self._json(404, {"error": PLAY_NOT_HERE})
+        else:
+            self._send_ranged(f)
+
+    def do_HEAD(self):  # noqa: N802
+        if urlparse(self.path).path == "/api/film-play":
+            self._head = True
+            self._film_play()
+        else:
+            self.send_error(501, "Unsupported method ('HEAD')")        # as before v17: nothing else answers HEAD
+
+    def _film_landing(self, u) -> bool:
+        """A link from the Ryagram site or an AI chat, /?film=<id>, has no token (the site cannot know it). Only that exact shape, only on 127.0.0.1's own address, and only for a well-formed id, gets an answer:
+        a film this app can play gets a page that moves on to the app's own page with the token (a response another website cannot read: no CORS headers, same-origin only); anything else gets one sentence and no token.
+        Both answers look alike from outside (200, a small page). It starts nothing and sends nothing."""
+        q = parse_qs(u.query)
+        if set(q) != {"film"} or len(q["film"]) != 1 or self.headers.get("X-Maker-Token") or not self._host_ok() or not PLAY_ID.match(q["film"][0]):
+            return False
+        try:
+            play_film_file(q["film"][0])
+            here = True
+        except Problem:
+            here = False
+        head = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ryagram</title>'
+        if here:
+            go = "/?t=" + STATE["token"] + "&film=" + q["film"][0]
+            html = head + '<meta http-equiv="refresh" content="0;url=' + go + '"></head><body><p>' + PLAY_OPENING_WORDS + '</p><p><a href="' + go + '">Open your film</a></p></body></html>'
+        else:
+            html = head + "</head><body><p>" + PLAY_NOT_HERE + "</p></body></html>"
+        self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra=(("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin")))
+        return True
+
     def _film(self):
         """Play the last built film in the page: only that one file, with Range so the player can seek. The token is in the address because a video element cannot send a header."""
         if not self._auth(query_ok=True):
@@ -2239,6 +2368,7 @@ class Handler(BaseHTTPRequestHandler):
             if start > end:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
             code = 206
@@ -2251,7 +2381,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
+        if self._head:
+            return
         with open(f, "rb") as fh:
             fh.seek(start)
             left = end - start + 1
@@ -2367,6 +2500,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_plan(body))
             elif path == "/api/request-build":
                 self._json(200, request_build(body))
+            elif path == "/api/request-hole-pass":
+                self._json(200, request_hole_pass(body))
             elif path == "/api/request-cancel":
                 self._json(200, _runner().cancel())
             elif path == "/api/request-open-folder":
@@ -2584,6 +2719,33 @@ def request_open_folder(body: dict) -> dict:
     open_in_folder(s[4:] if s.startswith("\\\\?\\") and s[5:6] == ":" else s)          # an argument list, never a shell string (ryagram_platform.reveal_argv)
     act("folder_opened")
     return {"opened": True}
+
+
+PLAY_NOT_HERE = "This film is not on this computer. A film plays only on the computer that made it."
+PLAY_OK_WORDS = "This plays from this computer only. Nothing is sent anywhere."
+PLAY_FAILED_WORDS = "Your computer could not play this film here. It is still in your films folder: use Open the folder."
+PLAY_OPENING_WORDS = "Opening your film in Ryagram..."
+PLAY_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def play_film_file(project_id) -> Path:
+    """The file the Play-it-here door may send for this request, or a Problem in one plain sentence. The page names only the request's id (the site's project id); the film is the one this app recorded when it built
+    that request's film, and it must be a real .mp4 that resolves (links and '..' followed) to a place inside the films folder, checked again on every request."""
+    if not isinstance(project_id, str) or not PLAY_ID.match(project_id):
+        raise Problem("Bad request.")
+    r = STATE.get("runner")
+    if r is None:
+        raise Problem(PLAY_NOT_HERE)
+    try:
+        rec = r.film_to_play(project_id)
+    except _requests_mod().RunRefused:
+        raise Problem(PLAY_NOT_HERE) from None
+    return film_inside(rec, STATE["out"])
+
+
+def play_check(project_id) -> dict:
+    f = play_film_file(project_id)
+    return {"playable": True, "name": f.name, "words": PLAY_OK_WORDS, "failed_words": PLAY_FAILED_WORDS}
 
 
 def _calib():
@@ -2858,7 +3020,14 @@ def request_run_status(project_id: str) -> dict:
     """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
     r = _runner()
     r.touch()
-    return {**r.listing(project_id), "run": r.status()}
+    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view()}
+
+
+def request_hole_pass(body: dict) -> dict:
+    """v19: the person's yes or no to the second listen to quiet stretches (one key, a real boolean). It is kept in the app's own settings file and applies from the next Plan; nothing is sent anywhere."""
+    if set(body) != {"on"} or not isinstance(body["on"], bool):
+        raise Problem("Bad request.")
+    return _run_call(_runner().set_hole_pass, body["on"])
 
 
 def request_folder_choose(body: dict) -> dict:
@@ -3076,7 +3245,8 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["airq"] = _requests_mod().AiRequests(STATE["signin"])      # NEXT-CONNECT 131b: shows what the person's AI asked for; read-only, starts and uploads nothing
         _rq = _requests_mod()                                            # FACES 11-27 (G1): Plan and Build on a request, here; reports only counts and a closed code, folders stay in a file on this computer
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
-                                            kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME)
+                                            kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME,
+                                            settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME))
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")

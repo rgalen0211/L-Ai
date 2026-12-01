@@ -192,7 +192,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check("v11 C4 asking for the clip makes a small playable file in the app's own clips folder", f.is_file() and f.parent == (Path(tmp) / "work" / "calibrate-clips") and f.read_bytes().startswith(b"CUT"), f)
     check("v11 C4 an answer right after the fetch (before the clip could have played) is refused", refused(cal.answer, PID, SHA, it["id"], "confirm") is not None and cal.view(PID, SHA)["items"][0]["answer"] is None, None)
     clock.t += 1.5
-    check("v11 C4 ... and still refused at 1.5 s, before the 2 s clip can have played (less a small slack)", refused(cal.answer, PID, SHA, it["id"], "reject") is not None, None)
+    check("v11 C4 ... and still refused at 1.5 s, before the clip can have played (v18: the draft's 2 s window plus 1 s each side is a 4 s clip, less a small slack)", refused(cal.answer, PID, SHA, it["id"], "reject") is not None, None)
+    clock.t += 2.0
+    check("v18 C4 ... and still refused at 3.5 s (the clip is 4 s long, less 0.2 s of slack: 3.8 s)", refused(cal.answer, PID, SHA, it["id"], "reject") is not None, None)
     clock.t += 0.4
     r = cal.answer(PID, SHA, it["id"], "confirm")
     check("v11 C4 after the clip has had time to play, Confirm is saved", r == {"saved": True} and cal.view(PID, SHA)["items"][0]["answer"] == "confirm", None)
@@ -211,8 +213,10 @@ with tempfile.TemporaryDirectory() as tmp:
     clk.t += 0.5
     early = refused(cs.answer, PID, SHA, sid, "confirm")
     clk.t += 0.4
+    mid = refused(cs.answer, PID, SHA, sid, "confirm")
+    clk.t += 1.9
     late = refused(cs.answer, PID, SHA, sid, "confirm")
-    check("v11 C4 a clip shorter than 1.5 s can be answered once its own length has passed (0.9 s clip: refused at 0.5 s, taken at 0.9 s)", early is not None and late is None, (early, late))
+    check("v11 C4 a short clip can be answered once its own length has passed (v18: a 0.9 s draft window is a 2.9 s clip: refused at 0.5 s and at 0.9 s, taken at 2.8 s)", early is not None and mid is not None and late is None, (early, mid, late))
     it2 = cal.view(PID, SHA)["items"][1]
     check("v11 C4 playing row 1 does not let row 2 be answered", refused(cal.answer, PID, SHA, it2["id"], "confirm") is not None, None)
     cal.clip(PID, SHA, it2["id"], have)
@@ -604,15 +608,17 @@ def grab(src, marker):
     return src[s0:i] if s0 >= 0 else ""
 
 
-cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")
+cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")       # v17: runBlock builds the film card with filmPlayer
 check("v11 C12 the page script has the matches card, the progress card and the request block", bool(cv_src and pv_src and rb_src), (len(cv_src), len(pv_src), len(rb_src)))
 check("v11 C12 the page writes no markup (no innerHTML, no inline style) in the new code", ".innerHTML" not in js and "setAttribute('style'" not in js and ".style.cssText" not in js and "outerHTML" not in js and "insertAdjacentHTML" not in js, None)
 
 MOCK = r"""
 const handlers = {};
 const mkEl = (tag, attrs, ...kids) => { const n = { tag, attrs: attrs || {}, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, listeners: {}, checked: !!(attrs && attrs.checked), play() { n.played = (n.played || 0) + 1; return Promise.resolve(); },
-  addEventListener(k, f) { n.listeners[k] = f; }, replaceChildren(...k) { n.kids = k.flat().map(x => x === null ? 'null' : x); } }; return n; };
+  addEventListener(k, f) { n.listeners[k] = f; }, replaceChildren(...k) { n.kids = k.flat().map(x => x === null ? 'null' : x); } };
+  Object.defineProperty(n, 'disabled', { get() { return n.attrs.disabled; }, set(v) { n.attrs.disabled = v; } }); return n; };       // v18: a button opened in place reads the same as one drawn open
 const el = mkEl;
+let NOW = 0; const performance = { now: () => NOW };
 const T = 'tok';
 const CALLS = []; let RESP = {};
 async function api(path, body) { CALLS.push([path, body || null]); const r = RESP[path.split('?')[0]]; if (typeof r === 'function') return r(path, body); if (r instanceof Error) throw r; return r; }
@@ -653,11 +659,14 @@ JS_CAL = MOCK + r"""
   btns(0, 'Play').attrs.onclick({ isTrusted: false });
   out.syntheticPlayCalls = CALLS.length;
   const player = find(cv.node, n => n.tag === 'video')[0];
-  out.srcAfterSynthetic = player.src || '';
+  out.srcAfterSynthetic = player.src || ''; out.syntheticPlayed = player.played || 0;
   btns(0, 'Play').attrs.onclick({ isTrusted: true });
   out.srcAfterReal = player.src || ''; out.played = player.played || 0;
-  // the clip ends: the answer buttons open
-  player.listeners.ended(); await tick();
+  // the clip plays to its end as the browser reports it: the answer buttons open (v18: the browser's own events, a trusted play, forward time, the end)
+  player.duration = 2; player.paused = false; player.currentTime = 0; NOW = 0;
+  player.listeners.play({ isTrusted: true });
+  for (const t of [0.5, 1, 1.5, 2]) { NOW += 500; player.currentTime = t; player.listeners.timeupdate({ isTrusted: true }); }
+  player.listeners.ended({ isTrusted: true }); await tick();
   const rows2 = find(cv.node, n => n.tag === 'li');
   const b2 = (i, label) => find(rows2[i], n => n.tag === 'button' && words(n).trim() === label)[0];
   out.confirmDisabledAfter = b2(0, 'Confirm').attrs.disabled; out.otherRowStillClosed = b2(1, 'Confirm').attrs.disabled;
@@ -702,7 +711,7 @@ else:
     check("v11 C12 it shows the title, the intro, the hint, one row per clip with the phrase in quotes, the confirmed count words and the opt-in words", all(w in o.get("text", "") for w in ("Check your matches", "INTRO", "HINT", "Clip 1:", "\u201cpurple banana\u201d", "Clip 3:", "Confirmed: 1. A free render needs 10 confirmed clips.", "My answers may be used to improve Ryagram.", "NOTE", "Send my answers", "Answer every clip to send.")) and o.get("rows") == 3, o.get("text"))
     check("v11 C12 Confirm and Reject start closed on a clip that was not played; Play is closed for a clip that cannot be played", o.get("confirmDisabledBefore") is True and o.get("rejectDisabledBefore") is True and o.get("playDisabledUnplayable") is True, o)
     check("v11 C12 each row says Confirmed, Rejected or that it could not be played here", o.get("stateWords") == ["", "Confirmed", "Could not be played here"], o.get("stateWords"))
-    check("v11 C12 a press the browser did not make (isTrusted false) on Play does nothing; a real press loads that clip from the app and plays it", o.get("syntheticPlayCalls") == 0 and o.get("srcAfterSynthetic") == "" and "/api/calibrate-clip?project=p-1&item=aaaaaaaaaaaa&t=tok" in o.get("srcAfterReal", "") and o.get("played") == 1, o)
+    check("v11 C12 a press the browser did not make (isTrusted false) on Play does nothing; a real press loads that clip from the app and plays it (v18: the player already holds the first clip not yet answered, and does not play it)", o.get("syntheticPlayCalls") == 0 and o.get("syntheticPlayed") == 0 and "item=aaaaaaaaaaaa" in o.get("srcAfterSynthetic", "") and "/api/calibrate-clip?project=p-1&item=aaaaaaaaaaaa&t=tok" in o.get("srcAfterReal", "") and o.get("played") == 1, o)
     check("v11 C12 when the clip has ended, that row's Confirm and Reject open (and no other row's)", o.get("confirmDisabledAfter") is False and o.get("otherRowStillClosed") is True, o)
     check("v11 C12 a synthetic press on Confirm sends nothing; a real one posts the project id, the row and the word, and nothing else", o.get("syntheticAnswerCalls") == 0 and o.get("answerCalls") == [["/api/calibrate-answer", {"project_id": "p-1", "item": "aaaaaaaaaaaa", "answer": "confirm"}]], o.get("answerCalls"))
     check("v11 C12 the row then says Confirmed", o.get("stateAfter") == "Confirmed", o.get("stateAfter"))
