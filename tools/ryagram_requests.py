@@ -247,6 +247,12 @@ _nap = time.sleep           # the wait between tries; a test injects its own (Ru
 PROGRESS_NAME = "progress.jsonl"                 # in the run's work folder
 PROGRESS_FLAG = "--progress-file"                # the app passes it only when the engine's own help lists it (an older engine would refuse the whole command)
 PROGRESS_KEYS = ("step_done", "step_total", "percent")      # BUILDER 23:12: the only progress keys the site's route takes; whole numbers, no strings, no decimals
+HOLE_FLAG = "--no-hole-pass"                    # v19: the engine's own switch for the second listen to quiet stretches (draft-request); passed only when the person has switched it off AND the engine's help lists it
+HOLE_CAP = 1000                                 # the engine writes two local whole numbers, 0 <= done < total <= 1000, only while a video's second pass runs. LOCAL ONLY: never a key of the site's report
+SETTINGS_NAME = "request-settings.json"         # v19: the app's own small settings file for Plan (in the work folder, next to request-folders.json); today it holds one yes or no
+HOLE_LABEL = "Also listen again to the quiet stretches in my videos"
+HOLE_INTRO = "Listening can take longer, because Ryagram also listens again to the quiet stretches in your videos."
+HOLE_NOW = "Listening again to the quiet stretches of this video"
 STEP_CAP = 1000             # step_total 0 to 1000; step_done 0 to step_total and only together with step_total (a lone step_done is a 400 on the site)
 PROGRESS_GAP_S = 10         # BUILDER rule 3: at most one report every 10 seconds per build
 ETA_CAP_S = 86400
@@ -293,6 +299,9 @@ def parse_progress_line(line):
         out["file_name"] = name
     phase = line.get("phase")
     out["phase"] = phase if phase in _PHASES else ""
+    hd, ht = line.get("hole_done"), line.get("hole_total")          # v19: LOCAL ONLY, a pair of whole numbers while a video's second listen runs; anything else (a lone one, a float, a bool, out of range, not listening) is not read
+    if out["phase"] == "listening" and all(type(x) is int for x in (hd, ht)) and 0 <= hd < ht <= HOLE_CAP:
+        out["hole_done"], out["hole_total"] = hd, ht
     return out if len(out) > 1 or out["phase"] else None
 
 
@@ -356,6 +365,8 @@ def progress_view(view, kind):
     bits = []
     if kind != "build" and phase == "listening" and view.get("file_percent") is not None:
         bits.append(f"This video: {view['file_percent']}%")
+    if kind != "build" and phase == "listening" and view.get("hole_total"):          # v19: only while that video's second listen runs (the engine's line has the pair only then)
+        bits.append(f"{HOLE_NOW}: {view.get('hole_done', 0)} of {view['hole_total']}")
     if view.get("percent") is not None:
         bits.append(f"Overall: {view['percent']}%")
     if view.get("seconds_left_estimate") is not None:
@@ -681,6 +692,40 @@ class FolderMap:
         return {n: n in have for n in names}
 
 
+class RequestSettings:
+    """The few choices the person makes for Plan, kept in one small file in the work folder (like FolderMap's): today only whether quiet stretches are listened to again. Stays on this computer: no
+    function of this module sends it. A missing, damaged or odd file means the default (on)."""
+    SCHEMA = "ryagram.app-request-settings/0"
+
+    def __init__(self, path=None):
+        self.path = Path(path) if path else None
+        self._lock = threading.Lock()
+        self._hole = True
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.is_file() else {}
+            if isinstance(data, dict) and data.get("schema") == self.SCHEMA and data.get("hole_pass") is False:
+                self._hole = False
+        except Exception:  # noqa: BLE001
+            self._hole = True
+
+    @property
+    def hole_pass(self) -> bool:
+        with self._lock:
+            return self._hole
+
+    def set_hole_pass(self, on: bool) -> None:
+        with self._lock:
+            self._hole = bool(on)
+            if self.path:
+                try:
+                    self.path.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = self.path.with_name(self.path.name + ".tmp")
+                    tmp.write_text(json.dumps({"schema": self.SCHEMA, "hole_pass": self._hole}, indent=1), encoding="utf-8")
+                    os.replace(tmp, self.path)
+                except OSError:
+                    pass                                # kept for this session; the next start reads the old file
+
+
 class RunRefused(ValueError):
     """A plain sentence for the person (the maker shows it as a Problem)."""
 
@@ -713,12 +758,14 @@ def _norm(p) -> Path:
     return Path(os.path.normcase(str(q)))
 
 
-def plan_command(python, reqfile, wd, out, model, report_file, project_id, pairs, sha256, progress_file=None) -> list:
+def plan_command(python, reqfile, wd, out, model, report_file, project_id, pairs, sha256, progress_file=None, no_hole_pass=False) -> list:
     """The engine's command line for a Plan. `sha256` is the SITE's own fingerprint of the request (the row's sha256): the engine refuses --report-file without it and uses it in every report. Every option carries its value as `--flag=value` and the request file comes after `--`, so no value (a path, a folder name) can ever be read as an option."""
     cmd = [str(python), "-m", "ryagram.local", "draft-request", f"--work-dir={wd}", f"--out={out}", f"--model={model}", f"--report-file={report_file}", f"--project={project_id}", f"--request-sha256={sha256}", "--preview"]
     cmd += [f"--folder={n}={path}" for n, path in pairs]
     if progress_file:
         cmd.append(f"{PROGRESS_FLAG}={progress_file}")
+    if no_hole_pass is True:
+        cmd.append(HOLE_FLAG)                                   # v19: a plain switch (no value); the caller passes True only when the person switched the second listen off and the engine's help lists the flag
     return cmd + ["--", str(reqfile)]
 
 
@@ -863,8 +910,9 @@ class RequestRunner:
     belongs to a run this process holds."""
 
     def __init__(self, airq, signin, folders: FolderMap, *, engine_dir, work_dir, out_dir, python=None, popen=subprocess.Popen, kill=None, poll_s: float = 0.4, send=None,
-                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None):
+                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None, settings=None):
         self.airq, self.signin, self.folders = airq, signin, folders
+        self.settings = settings if settings is not None else RequestSettings()      # v19: the person's choices for Plan (an in-memory default when no file is given)
         self._today = today or (lambda: time.strftime("%Y-%m-%d"))       # the date in a film's name (injected for tests)
         self.engine_dir, self.work_dir, self.out_dir = Path(engine_dir), Path(work_dir), Path(out_dir)
         self.python = python or sys.executable
@@ -1040,13 +1088,36 @@ class RequestRunner:
 
     def _can_progress(self, sub: str) -> bool:
         """Does this engine's own help for `sub` list --progress-file? An older engine would refuse the whole command over an option it does not know, so the option is passed only when it is listed."""
+        return self._can_flag(sub, PROGRESS_FLAG)
+
+    def _can_flag(self, sub: str, flag: str) -> bool:
+        """Does this engine's own help for `sub` list `flag`? (the same look for every optional flag; the help is read once and kept)"""
         if sub not in self._help:
             try:
                 rc, text = (self._probe or (lambda: self._run_help(sub)))()
             except Exception:  # noqa: BLE001
                 rc, text = 1, ""
             self._help[sub] = text if rc == 0 else ""
-        return help_lists_flag(self._help[sub], PROGRESS_FLAG)
+        return help_lists_flag(self._help[sub], flag)
+
+    def hole_pass_view(self) -> dict:
+        """What the card shows about the second listen to quiet stretches: nothing at all when this engine does not list --no-hole-pass (an older engine has no second listen: old words, no checkbox);
+        otherwise the checkbox (default on, saved in the app's settings file) and, only while it is on, the one sentence that listening can take longer."""
+        try:
+            can = self._can_flag("draft-request", HOLE_FLAG)
+        except Exception:  # noqa: BLE001
+            can = False
+        if not can:
+            return {"available": False}
+        on = self.settings.hole_pass
+        return {"available": True, "on": on, "label": HOLE_LABEL, "note": HOLE_INTRO if on else ""}
+
+    def set_hole_pass(self, on) -> dict:
+        """The person's choice (a real yes or no only). It counts from the next Plan on; a Plan already running is not changed."""
+        if on is not True and on is not False:
+            raise RunRefused("Bad request.")
+        self.settings.set_hole_pass(on)
+        return self.hole_pass_view()
 
     def _run_help(self, sub="draft-request"):
         env = dict(os.environ, PYTHONPATH=str(self.engine_dir), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
@@ -1094,7 +1165,8 @@ class RequestRunner:
             job.update(progress_file=(pd / PROGRESS_NAME) if self._can_progress("draft-request") else None, ppos=0, progress=None)
             if job["progress_file"]:
                 job["progress_file"].unlink(missing_ok=True)
-            cmd = plan_command(self.python, reqfile, wd, job["draft"], model, job["report_file"], project_id, [(n, have[n]) for n in names], sha, job["progress_file"])
+            off = (not self.settings.hole_pass) and self._can_flag("draft-request", HOLE_FLAG)      # v19: --no-hole-pass only when switched off here and the engine's own help lists it
+            cmd = plan_command(self.python, reqfile, wd, job["draft"], model, job["report_file"], project_id, [(n, have[n]) for n in names], sha, job["progress_file"], no_hole_pass=off)
             self._bg(self._begin, job, prev, "planning", {}, cmd)
         return {"started": True}
 

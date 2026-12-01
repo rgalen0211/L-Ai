@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1391,6 +1391,7 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .calibrate-n{overflow-wrap:anywhere}
 .calibrate-row.current .calibrate-n{font-weight:600}
 .calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
+.hole-pass{margin:var(--s3) 0}
 .calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
 
@@ -1711,7 +1712,10 @@ JS = r"""(function () {
       const fp = filmPlayer(x.project_id);
       const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play it here');
       const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
-      top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
+      // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
+      const hole = r.hole && r.hole.available ? r.hole : null;
+      const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
+      top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (busy) timer = setTimeout(draw, 2000);
@@ -2496,6 +2500,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_plan(body))
             elif path == "/api/request-build":
                 self._json(200, request_build(body))
+            elif path == "/api/request-hole-pass":
+                self._json(200, request_hole_pass(body))
             elif path == "/api/request-cancel":
                 self._json(200, _runner().cancel())
             elif path == "/api/request-open-folder":
@@ -3014,7 +3020,14 @@ def request_run_status(project_id: str) -> dict:
     """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
     r = _runner()
     r.touch()
-    return {**r.listing(project_id), "run": r.status()}
+    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view()}
+
+
+def request_hole_pass(body: dict) -> dict:
+    """v19: the person's yes or no to the second listen to quiet stretches (one key, a real boolean). It is kept in the app's own settings file and applies from the next Plan; nothing is sent anywhere."""
+    if set(body) != {"on"} or not isinstance(body["on"], bool):
+        raise Problem("Bad request.")
+    return _run_call(_runner().set_hole_pass, body["on"])
 
 
 def request_folder_choose(body: dict) -> dict:
@@ -3232,7 +3245,8 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["airq"] = _requests_mod().AiRequests(STATE["signin"])      # NEXT-CONNECT 131b: shows what the person's AI asked for; read-only, starts and uploads nothing
         _rq = _requests_mod()                                            # FACES 11-27 (G1): Plan and Build on a request, here; reports only counts and a closed code, folders stay in a file on this computer
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
-                                            kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME)
+                                            kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME,
+                                            settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME))
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
         STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
