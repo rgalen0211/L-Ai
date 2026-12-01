@@ -171,8 +171,14 @@ def main():
     import desktop_maker as dm
     check("CreateInputDirPage(wpSelectDir, 'Where should your films go?'" in iss and "FilesPage.Add('')" in iss and "{param:FILESDIR|}" in iss and "GetPreviousData('FilesFolder'" in iss and "SetPreviousData(PreviousDataKey, 'FilesFolder'" in iss,
           "the wizard has one extra page, after the program folder, with a Browse control (an input-folder page); /FILESDIR= fills it for an unattended install, and an upgrade starts from the earlier choice")
-    check("function DefaultFilesFolder" in iss and "for L := Ord('D') to Ord('Z')" in iss and "GetDriveType(Root) = 3" in iss and "{%USERPROFILE|}" in iss and "'\\Ryagram files'" in iss,
-          "the default is the first FIXED disk after C: with room, else a folder in the person's own user folder (never a USB stick, never forced onto C: when another disk exists)")
+    body_df = iss[iss.index("function DefaultFilesFolder"):iss.index("function FilesDir")]
+    check("function VideosFolder" in iss and "GetShellFolderByCSIDL($000E, False)" in iss and "VideosFolder + '"+chr(92)+"Ryagram files'" in body_df and "{%USERPROFILE|}" in iss,
+          "the default is Ryagram files inside the person's OWN Videos folder (where Windows keeps it for this person), not a D: drive for everyone (Ryan 11-30)")
+    check("Ord('D') to Ord('Z')" not in iss and "Result := Root +" not in body_df and "(Free < 10000000000)" in body_df and "BestFree := 10000000000" in body_df and "(Free > BestFree)" in body_df and "GetDriveType(Root) = 3" in body_df and "Best := Root;" in body_df,
+          "MUST-FAIL guard: another drive is offered ONLY when the drive that would hold the Videos folder has under about 10 GB free, then the fixed disk with the MOST free room that has more than 10 GB, and never by drive letter order (no D: for everyone); only DRIVE_FIXED, so never a USB stick, a card, a disc drive or a network drive")
+    check("function IsLocalFixedPath" in iss and "IsLocalFixedPath(Result)" in iss.split("function VideosFolder")[1].split("function DefaultFilesFolder")[0], "a Videos folder that is a network name or on a removable or disc drive is not used: the Videos folder in the user folder is")
+    check("if IsInside(FilesDir, VideosFolder) then" in iss and "Your films and work files will go in your Videos folder:" in iss and "Use this folder? Choose No to pick a folder on another drive." in iss and iss.count("drive Windows runs from") == 1,
+          "the C: warning is SOFT for the Videos default (a plain note, Yes on the keyboard) and keeps its stronger words, No on the keyboard, for any other folder on the drive Windows runs from")
     check("function FilesFolderProblem" in iss and iss.count("FilesFolderProblem(FilesDir)") == 2 and "(CurPageID = FilesPage.ID) and (not WizardSilent)" in iss,
           "MUST-FAIL: ONE test of the chosen folder, used by the page AND by the install step (so /FILESDIR= is checked too)")
     for words in ("Choose a folder for your films and work files.", "Choose a folder on a drive inside this computer", "That drive is not a disk inside this computer", "A folder name cannot hold any of these letters",

@@ -4,8 +4,7 @@ compiler (ISCC.exe) must already be on this PC (a Ryan-approved download, kept o
     python tools/make_app_installer.py --bundle D:/Ryagram-bundles/app-N --iscc "D:/Ryagram-tools/InnoSetup/ISCC.exe" --out D:/Ryagram-installers/setup-N --version N
 
 THE SETUP EXE: per-user (no administrator prompt); installs the program into a NEW folder under the person's own user folder (%LOCALAPPDATA%\\Programs\\Ryagram, then Ryagram 2, 3 ... when a name already holds files), or into the folder of its own earlier install (Inno's uninstall record for this AppId), never into a drive folder such as D:\\Ryagram (the person can choose another folder, and a folder that holds files is refused unless that record says an earlier Ryagram setup made it); ONE EXTRA PAGE
-asks where the films and the work files go (CONNECT 11-28, RENDERER's item 1): a folder on a disk inside this computer, by default on the first other fixed disk with room, else a folder in the person's own
-user folder; a plain warning when the choice is on C:, and a Browse button to choose another folder or drive. The choice is written to RYAGRAM-SETTINGS.json inside the program folder, in plain ASCII (non-ASCII
+asks where the films and the work files go (CONNECT 11-28, RENDERER's item 1): a folder on a disk inside this computer, by default Ryagram files inside the person's own Videos folder (and only when the drive that would hold it has under about 10 GB free, the fixed disk with the most free room; never a USB stick, a card, a disc drive or a network drive); a plain warning when the choice is on C:, and a Browse button to choose another folder or drive. The choice is written to RYAGRAM-SETTINGS.json inside the program folder, in plain ASCII (non-ASCII
 letters as \\uXXXX), and the APP reads it itself (tools/desktop_maker.py chosen_folders): no folder name ever goes through the start file or a command line. A Start menu entry "Ryagram" (it runs Open Ryagram.bat,
 minimized) and, on the last page, a ticked "Open Ryagram now" box for the first start; an uninstaller in Windows' Apps list. No auto-start, no service, no file association, no registry entry beyond Inno's own
 uninstall record. The program files are the bundle's, unchanged, so the start-time self-check (tools/verify_bundle.py) works in the installed folder exactly as in the zip. The uninstaller asks two questions, in plain words,
@@ -115,26 +114,49 @@ var
   FilesPage: TInputDirWizardPage;
   FilesAtUninstall: String;
 
-{ where the films and the work files go when the person has not chosen: the first fixed disk after C: with room, else a folder in the person's own user folder (on C:, with the warning on the page) }
-function DefaultFilesFolder: String;
-var
-  L: Integer;
-  Root: String;
-  Free, Total: Int64;
+{ a plain folder on a disk inside this computer (a drive letter, a fixed disk): not a network name, not a USB stick or a card, not a disc drive }
+function IsLocalFixedPath(Dir: String): Boolean;
 begin
-  Result := '';
-  for L := Ord('D') to Ord('Z') do
-  begin
-    Root := Chr(L) + ':\';
-    if (Result = '') and (GetDriveType(Root) = 3) and GetSpaceOnDisk64(Root, Free, Total) and (Free > 10000000000) then
-      Result := Root + 'Ryagram files';
-  end;
-  if Result = '' then
+  Result := (Length(Dir) >= 3) and (Dir[2] = ':') and (Dir[3] = '\') and (((Dir[1] >= 'A') and (Dir[1] <= 'Z')) or ((Dir[1] >= 'a') and (Dir[1] <= 'z'))) and (GetDriveType(Copy(Dir, 1, 3)) = 3);
+end;
+
+{ the person's own Videos folder, where Windows keeps it for this person (it may have been moved); when that is not a plain folder on a disk inside this computer, Videos in the user folder }
+function VideosFolder: String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(GetShellFolderByCSIDL($000E, False)));         { CSIDL_MYVIDEO }
+  if not IsLocalFixedPath(Result) then
   begin
     Result := ExpandConstant('{%USERPROFILE|}');
     if Result = '' then
-      Result := ExpandConstant('{localappdata}');
-    Result := Result + '\Ryagram files';
+      Result := ExpandConstant('{localappdata}')
+    else
+      Result := Result + '\Videos';
+  end;
+end;
+
+{ where the films and the work files go when the person has not chosen (Ryan 11-30): a folder called Ryagram files inside the person's own Videos folder. ONLY when the drive that would hold it has under about 10 GB free: the fixed disk inside this computer with the MOST free room (never a USB stick, a card, a disc drive or a network drive), and only if it has more than that }
+function DefaultFilesFolder: String;
+var
+  L: Integer;
+  Root, Best: String;
+  Free, Total, BestFree: Int64;
+begin
+  Result := VideosFolder + '\Ryagram files';
+  if IsLocalFixedPath(Result) and GetSpaceOnDisk64(Copy(Result, 1, 3), Free, Total) and (Free < 10000000000) then
+  begin
+    Best := '';
+    BestFree := 10000000000;
+    for L := Ord('C') to Ord('Z') do
+    begin
+      Root := Chr(L) + ':\';
+      if (GetDriveType(Root) = 3) and GetSpaceOnDisk64(Root, Free, Total) and (Free > BestFree) then
+      begin
+        Best := Root;
+        BestFree := Free;
+      end;
+    end;
+    if Best <> '' then
+      Result := Best + 'Ryagram files';
   end;
 end;
 
@@ -330,7 +352,13 @@ begin
     else if SameText(ExtractFileDrive(FilesDir), ExpandConstant('{sd}')) then
     begin
       { allowed, with a plain warning and a way out (below) }
-      if MsgBox('This folder is on the ' + ExtractFileDrive(FilesDir) + ' drive, the drive Windows runs from. Films and work files can take a lot of room, and a full ' + ExtractFileDrive(FilesDir) + ' drive can make Windows slow or stop it working well.' + #13#10 + #13#10 + 'Keep this folder? Choose No to pick a folder on another drive.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDNO then
+      if IsInside(FilesDir, VideosFolder) then
+      begin
+        { the Videos default: a plain note, and Yes is the answer on the keyboard }
+        if MsgBox('Your films and work files will go in your Videos folder:' + #13#10 + FilesDir + #13#10 + #13#10 + 'Films can take a lot of room, so now and then check how much free space this drive has.' + #13#10 + #13#10 + 'Use this folder? Choose No to pick a folder on another drive.', mbConfirmation, MB_YESNO) = IDNO then
+          Result := False;
+      end
+      else if MsgBox('This folder is on the ' + ExtractFileDrive(FilesDir) + ' drive, the drive Windows runs from. Films and work files can take a lot of room, and a full ' + ExtractFileDrive(FilesDir) + ' drive can make Windows slow or stop it working well.' + #13#10 + #13#10 + 'Keep this folder? Choose No to pick a folder on another drive.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDNO then
         Result := False;
     end;
   end;
