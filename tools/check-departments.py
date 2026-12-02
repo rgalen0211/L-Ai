@@ -87,8 +87,8 @@ def main():
                 if not phone:
                     p.locator('.soon-group summary').click()          # a desktop list opens on a click; on a phone the items sit open under their heading in the Menu
                 soon = p.locator('.soon-group ul li')
-                check(soon.count() == 10 and all(x in p.locator('.soon-group ul').inner_text() for x in ('Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Community')), 'the Coming soon group lists the ten not-built departments')
-                check(p.locator('.soon-group .soon-tag').count() == 10, 'each one is marked "soon"')
+                check(soon.count() == 11 and all(x in p.locator('.soon-group ul').inner_text() for x in ('Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Community', 'Voice Match')), 'the Coming soon group lists the eleven not-built departments')
+                check(p.locator('.soon-group .soon-tag').count() == 11, 'each one is marked "soon"')
                 p.screenshot(path=str(OUT / f'bar-soon-open-{name}.png'), full_page=False)
                 # 2. the Data films page
                 p.evaluate("location.hash = '#/d/data_films'")
