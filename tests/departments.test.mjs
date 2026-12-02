@@ -52,7 +52,7 @@ test('ROUTES: #/d/<id> only for ids the page knows', () => {
 test('APPROVED WORDING (Ryan 2026-10-28 10:59, Q244): the draft note is gone from the module and the page; Games is flagged as a placeholder; no date, price or plan anywhere', () => {
   assert.equal(Dp.DRAFT_NOTE, undefined);
   assert.doesNotMatch(read('assets/app-departments.js'), /DRAFT WORDING|DRAFT_NOTE|soon-draft/);
-  assert.deepEqual(Object.keys(Dp.KNOWN), ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'forecasts', 'studio', 'moments', 'geo_zoom', 'visual_director']);
+  assert.deepEqual(Object.keys(Dp.KNOWN), ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'forecasts', 'studio', 'moments', 'geo_zoom', 'visual_director', 'community']);
   assert.equal(Dp.KNOWN.games.placeholder, true);
   const lines = Object.values(Dp.KNOWN).filter(k => k.line).map(k => k.line).join(' ');
   assert.doesNotMatch(lines, /\$|\bprice|\bplan\b|\b20\d\d\b|\bsoon\b.*\b(by|in)\b \d|\bwill be (ready|available) (on|by)\b/i);
@@ -133,7 +133,7 @@ test('A FAILING OR EMPTY my_departments() IS NOT AN EMPTY BAR: the page falls ba
     assert.ok(textOf(g.view).includes('Coming soon') && textOf(g.view).includes('Games'), JSON.stringify(opt));
     const m = await w.ui.load();
     assert.deepEqual(plain(m.working), ['data_films']);
-    assert.deepEqual(plain(m.soon), ['compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director']);
+    assert.deepEqual(plain(m.soon), ['compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);
   }
   const ok = await pageOf('games', { rows: [{ id: 'data_films', status: 'working' }] });      // a list the server DID give is obeyed: no fallback
   assert.ok(textOf(ok.view).includes('isn’t available'));
@@ -144,9 +144,9 @@ test('THE CARDS ROW on Your projects is the same list as the bar: a link and Ope
   win.ryagramConfig = { ...(win.ryagramConfig || {}), departments: true, aiFirst: true, connectAi: true };
   const row = await ui.cardsRow();
   const t = textOf([row]);
-  for (const w of ['Departments', 'Data films', 'Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Open', 'soon']) assert.ok(t.includes(w), w);
+  for (const w of ['Departments', 'Data films', 'Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Community', 'Open', 'soon']) assert.ok(t.includes(w), w);
   const hrefs = all(wrap([row]), n => n.tag === 'a').map(n => n.attrs.href);
-  assert.deepEqual(plain(hrefs), ['#/d/data_films', '#/d/compilations', '#/d/geo_intelligence', '#/d/games', '#/d/animation_studio', '#/d/studio', '#/d/forecasts', '#/d/moments', '#/d/geo_zoom', '#/d/visual_director']);
+  assert.deepEqual(plain(hrefs), ['#/d/data_films', '#/d/compilations', '#/d/geo_intelligence', '#/d/games', '#/d/animation_studio', '#/d/studio', '#/d/forecasts', '#/d/moments', '#/d/geo_zoom', '#/d/visual_director', '#/d/community']);
   win.ryagramConfig = { ...win.ryagramConfig, departments: false };
   assert.equal(await ui.cardsRow(), null);
 });
@@ -177,7 +177,7 @@ test('WIRING: the script loads before the library, the route and the mount are b
   assert.match(lib, /if \(departmentsOn\(\)\) deptUi\(\)\.mountBar\(document\.getElementById\('dept-slot'\)\);/);
   const dat = read('assets/app-data.js');
   for (const rpc of ['my_departments', 'my_department_interests', 'register_department_interest', 'withdraw_department_interest']) assert.ok(dat.includes(`'${rpc}'`), rpc);
-  assert.match(html, /app-departments\.js\?v=20261202dr1/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
+  assert.match(html, /app-departments\.js\?v=20261202cm1/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
   assert.match(html, /app-data\.js\?v=20261129a/);
   assert.match(html, /app-library\.js\?v=20261130zf1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
 });
@@ -268,12 +268,30 @@ test('VISUAL DIRECTOR (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon 
   assert.deepEqual(named.calls, [['register', 'visual_director']]);
 });
 
+test('COMMUNITY (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Visual Director: id community, in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then the Studio button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('community', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Community', 'Share how you make your films. Or sell it.', 'Save how you made a film as a recipe: the steps, the look and the frames.', 'Share it in a public channel, or keep it in a private one for your team or your fans.', 'Sell your recipes and frame templates, or use other people’s. Only films you made yourself can be shared.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('community') && !m.working.includes('community'));
+    assert.ok(m.soon.indexOf('community') > m.soon.indexOf('visual_director'), 'after the others');
+  }
+  const named = await pageOf('community', { rows: [{ id: 'data_films', status: 'working' }, { id: 'community', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'community']]);
+});
+
 test('FORECASTS WORDS: no price, date or promise, and nothing that reads as a prediction being real data', () => {
   const k = Dp.KNOWN.forecasts;
   assert.ok(k && k.label === 'Forecasts' && typeof k.line === 'string');
   assert.doesNotMatch(k.line, /\$|\bprice|\b20\d\d\b|\bwill (be|happen)\b|\baccurate\b|\bguarantee/i);
   assert.match(k.line, /never shown as a fact/);
-  assert.deepEqual(plain(Dp.PAGE_ONLY), ['forecasts', 'moments', 'geo_zoom', 'visual_director']);
+  assert.deepEqual(plain(Dp.PAGE_ONLY), ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);
   assert.ok(Dp.ORDER.includes('forecasts') && Dp.FALLBACK.some(r => r.id === 'forecasts' && r.status === 'soon'));
   assert.equal(Dp.idFromHash('#/d/forecasts'), 'forecasts');
 });
