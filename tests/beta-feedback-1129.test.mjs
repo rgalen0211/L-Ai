@@ -53,8 +53,13 @@ test('SWITCH: the page makes no network call of its own; the only door is data.a
 test('CHOICES: exactly worked, wrong_result, broke, too_slow, nothing else; the parts and subject kinds are BUILDER closed lists', () => {
   const B = load(cfg(true));
   assert.deepEqual([...B.CHOICES], ['worked', 'wrong_result', 'broke', 'too_slow']);
-  assert.deepEqual([...B.PARTS], ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films']);
-  assert.deepEqual([...B.KINDS], ['none', 'compilation_run', 'project', 'game_room']);
+  assert.deepEqual([...B.PARTS], ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map']);      // zoom_map: BUILDER 081b734b
+  assert.deepEqual([...B.KINDS], ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view']);      // BUILDER 081b734b
+  // the two map subjects keep the server's own shapes: anything else draws no control (GEO 11-30, CC1 step E)
+  assert.deepEqual(JSON.parse(JSON.stringify(B.checkSubject({ part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024' }))), { part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024' });
+  for (const bad of ['39-39113', '39-3911-2024', 'oh-39113-2024', '39-39113-2024-x', '39_39113_2024', '']) assert.equal(B.checkSubject({ part: 'zoom_map', subject_kind: 'map_view', subject_id: bad }), null, bad);
+  assert.ok(B.checkSubject({ part: 'geo_intelligence', subject_kind: 'geo_spot', subject_id: 'montgomery_oh-chicken-39759-n84192' }));
+  for (const bad of ['Montgomery_OH-chicken-39759-n84192', 'montgomery_oh-chicken-39.759-n84.192', 'montgomery_oh-chicken']) assert.equal(B.checkSubject({ part: 'geo_intelligence', subject_kind: 'geo_spot', subject_id: bad }), null, bad);
   for (const bad of ['', 'ok', 'WORKED', 'great', null, undefined, 'worked ']) assert.equal(B.buildArgs({ part: 'games', subject_kind: 'none', subject_id: null }, bad, '').error, B.SENTENCES.choice, String(bad));
   const ok = B.buildArgs({ part: 'compilations', subject_kind: 'compilation_run', subject_id: 'run-1' }, 'broke', '  ');
   assert.deepEqual(JSON.parse(JSON.stringify(ok.args)), { p_part: 'compilations', p_subject_kind: 'compilation_run', p_subject_id: 'run-1', p_choice: 'broke', p_note: null });
@@ -173,8 +178,9 @@ test('COMPILATIONS: each Requests-tab build gets its own control (subject: its o
 test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the old rows next to the new ones; the new files are loaded before the page that uses them; the CSP stays self only', () => {
   const idx = read('app/index.html');
   assert.match(idx, /\/assets\/app-data\.js\?v=20261129a/);
-  for (const f of ['app-compilations.js', 'app-library.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261130d1`));      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
-  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261201a/);
+  for (const f of ['app-compilations.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261130d1`));
+  assert.match(idx, /\/assets\/app-library\.js\?v=20261130zf1/);      // GEO 11-30 step E on D: app-library.js carries D's editor route and the zoom map's      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
+  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261130zf1/);
   assert.match(idx, /\/assets\/beta-feedback\.css\?v=20261129a/);
   assert.ok(idx.indexOf('beta-feedback.js') < idx.indexOf('app-compilations.js'));
   const rec = JSON.parse(read('tests/asset-versions.json'));
