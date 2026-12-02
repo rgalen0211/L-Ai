@@ -52,7 +52,7 @@ test('Studio’s button reads "Be first to try it" and every other department ke
   assert.match(dep, /\}, k\.button \|\| WORDS\.button\)\);/);
   assert.equal(Dp.WORDS.button, 'Tell me when it’s ready');
   assert.equal(Dp.WORDS.noted, 'Noted. We’ll let you know here when it is ready.'); assert.equal(Dp.WORDS.takeBack, 'Take it back');
-  for (const id of Object.keys(Dp.KNOWN)) if (id !== 'studio' && id !== 'moments' && id !== 'geo_zoom' && id !== 'visual_director' && id !== 'community') assert.equal(Dp.KNOWN[id].button, undefined, id);        // (Moments has the same words, WEB 12-02: tests/moments-soon-1202.test.mjs)
+  for (const id of Object.keys(Dp.KNOWN)) if (id !== 'studio' && id !== 'moments' && id !== 'geo_zoom' && id !== 'visual_director') assert.equal(Dp.KNOWN[id].button, undefined, id);        // (Moments has the same words, WEB 12-02: tests/moments-soon-1202.test.mjs)
 });
 
 test('the home panel’s Studio line is untouched by the site page change (CONNECT’s Q639 words stay word for word)', () => {
