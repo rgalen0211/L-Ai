@@ -110,6 +110,10 @@ window.ryagramConfig = Object.freeze({
   liveEditor: 'account',
   // The Compilations department (phrase finder: find every time a phrase is said in the person's OWN footage; the footage, the matches and the film stay on their computer): a working page for an account that has this switch (WEB 11-27, wave 8, branch web-compilations-1127). Needs BUILDER's set_my_compilation_request. OFF for everyone until Ryan flips it for his own account; the department stays Coming soon for everybody else.
   compilations: 'account',
+  // "Share your film" for DATA films (Ryan's order 12-02; words FOR RYAN'S YES in docs/share-your-film-words-1202.md): Copy link, Download the video and a ready caption, on the app's Public page panel, in a Share row in My films
+  // and on the public film page. 'account' = ON only for an account whose own switch list names shareFilm (the app). The PUBLIC film page has no account, so there the block shows ONLY when this is exactly true (or in local mock mode).
+  // Compilations never get it. Undo: false.
+  shareFilm: 'account',
   // The lyric card choice (three designs) in the live editor's Look panel (NEXT-WEB 189). Needs liveEditor and SQL 20261031000200_lyric_card_look.sql. OFF until Ryan has seen it; the song film does not draw the cards yet.
   lyricCards: false,
   // Departments in the top bar, with 'Coming soon' pages (NEXT-WEB 147; Ryan 2026-10-26 17:52; proposals/WEB-DEPARTMENTS.md). Needs connectAi and aiFirst; the server's my_departments() says which show.

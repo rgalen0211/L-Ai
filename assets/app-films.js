@@ -75,7 +75,15 @@
   const ORDER = { failed: 0, waiting: 1, making: 2, stopped: 3, ready: 4, none: 5 };
   const sorted = rows => rows.slice().sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || String(b.updated).localeCompare(String(a.updated)));
 
-  function create({ h, data, J, busy, showError, errorLine, date }) {
+  // Share row (WEB 12-02, switch shareFilm; words in assets/film-share.js, FOR RYAN'S YES): a finished DATA film with a published public page gets Copy link, Download the video and Copy caption;
+  // a finished film without one gets one line pointing to its page; a compilation (it has a compilation request) and anything not finished get nothing.
+  function shareFor(row, film, info, S) {
+    if (!S || !info || row.status !== 'ready' || !film || !film.version || film.version.state !== 'complete' || S.isCompilation(film, info.compilationIds)) return null;
+    const slug = S.shareSlugFor(row, film, info);
+    return slug ? { slug } : { publish: true };
+  }
+
+  function create({ h, data, J, busy, showError, errorLine, date, shareOn }) {
     async function filmsView(onStop) {
       const error = errorLine();
       const list = h('ul', { class: 'project-list films-list' });
@@ -86,7 +94,12 @@
         if (window.ryagramSwitches && window.ryagramSwitches.featureOn('testerFilmProgress') === true && data.myLocalCompute) {
           try { if (await data.myLocalCompute()) own = { tester: true, computers: await data.myComputers(), now: Date.now() }; } catch { own = null; }
         }
-        const rows = sorted(rowsFor(films, J, own));
+        const S = window.ryagramFilmShare;
+        let info = null;                                                               // which films have a public page; unreadable = no share row (never a guess)
+        if (S && shareOn && shareOn() && data.myFilmPages) { try { info = await data.myFilmPages(); } catch { info = null; } }
+        const made = rowsFor(films, J, own);
+        made.forEach((r, i) => { r.film = films[i]; });
+        const rows = sorted(made);
         if (!rows.length) { list.replaceChildren(h('li', {}, h('p', { class: 'form-intro' }, WORDS.noFilms))); return; }
         list.replaceChildren(...rows.map(r => h('li', { class: `film-row film-${r.status}` },
           h('a', { href: r.href }, h('strong', {}, r.title)),
@@ -95,7 +108,9 @@
           r.again ? h('button', { class: 'button secondary small', type: 'button', onclick: async event => {
             await busy(event.currentTarget, 'Submitting…', async () => { try { await data.submitJob(r.again.versionId, r.again.jobType, {}); await load(); } catch (err) { showError(error, err); } });
           } }, WORDS.again) : null,
-          r.openToRun ? h('a', { class: 'button secondary small', href: r.href }, WORDS.openToRun) : null)));
+          r.openToRun ? h('a', { class: 'button secondary small', href: r.href }, WORDS.openToRun) : null,
+          (sh => !sh ? null : sh.slug ? S.rowShare({ h, slug: sh.slug, mock: !!window.ryagramMock, local: !!window.ryagramMock })
+            : h('p', { class: 'film-share-publish' }, h('a', { href: r.href }, S.WORDS.publishFirst)))(shareFor(r, r.film, info, S)))));
       }
       const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);        // a film that is waiting or being made moves on without a reload
       onStop(() => clearInterval(timer));
@@ -105,5 +120,5 @@
     }
     return { filmsView };
   }
-  window.ryagramFilms = { WORDS, rowFor, rowsFor, sorted, create, computerState, agoWords, SEEN_MS };
+  window.ryagramFilms = { WORDS, shareFor, rowFor, rowsFor, sorted, create, computerState, agoWords, SEEN_MS };
 })();

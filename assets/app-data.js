@@ -660,6 +660,13 @@
           .eq('version_id', versionId), 'Couldn’t load the public page.');
         return rows[0] || null;
       },
+      // Which of my films have a PUBLISHED public page, for the Share row in My films (WEB 12-02): { pages: Map(version_id -> { slug, title }), compilationIds: Set(project ids) }.
+      // The second read (the compilation requests, project ids only) is how a compilation is told apart from a data film: a compilation never gets a share row. Either read failing throws, so no row is shown on a guess.
+      async myFilmPages() {
+        const rows = await run(client.from('film_pages').select('version_id, slug, title, published').eq('published', true).limit(200), 'Couldn’t load your public pages.');
+        const comps = await run(client.from('compilation_requests').select('project_id').limit(200), 'Couldn’t load your public pages.');
+        return { pages: new Map(rows.map(r => [r.version_id, { slug: r.slug, title: r.title }])), compilationIds: new Set(comps.map(r => r.project_id)) };
+      },
       // confirmUploaded: the owner has said yes to publishing a film made from their own upload (the page shows the film and its sources, never the data).
       async publishFilm(versionId, title, { confirmUploaded = false } = {}) {
         const { data, error } = await client.functions.invoke('film-page', { body: { version_id: versionId, title, ...(confirmUploaded ? { confirm_uploaded: true } : {}) } });

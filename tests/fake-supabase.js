@@ -1222,6 +1222,11 @@
     return client;
   }
 
+  // The public film-page JSON a published mock film would have (assets/film-share.js reads it with fetchPage; the real function is not called in mock mode). Made-up words only.
+  if (typeof window !== 'undefined') window.ryagramMockPublicPage = async slug => ({
+    title: 'Fast food and obesity (mock)', video_url: '/assets/ryagram-reel.webm', poster_url: null,
+    summary: { headline: 'Fast food and obesity', subhead: 'Same states? 48 states and DC, 2012-2023.', datasets: [{ label: 'Mock', sources: [{ name: 'CDC, Behavioral Risk Factor Surveillance System (BRFSS)' }, { name: 'U.S. Census Bureau, County Business Patterns (CBP)' }] }] } });
+
   if (typeof module !== 'undefined') module.exports = { createFakeClient };
   else root.createFakeClient = createFakeClient;
 })(typeof window !== 'undefined' ? window : globalThis);
