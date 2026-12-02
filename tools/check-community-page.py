@@ -75,7 +75,7 @@ def main():
                 elif p.locator('.soon-group summary').count():
                     p.locator('.soon-group summary').click()
                 names = [i.split(chr(10))[0] for i in p.locator('.soon-group ul li').all_inner_texts()]
-                check([x.split(' ')[0] for x in names].index('Community') == [x.split(' ')[0] for x in names].index('Visual') + 1, f'{tag}: Community is in the Coming soon menu right after Visual Director (Voice Match follows) ({names})')
+                check(names[-1].startswith('Community') and names[-2].startswith('Visual Director'), f'{tag}: Community is last in the Coming soon menu, after Visual Director ({names})')
                 p.locator('.soon-group ul a', has_text='Community').last.click()
                 p.wait_for_selector('h1:has-text("Community")', timeout=15000)
                 main = p.inner_text('main')

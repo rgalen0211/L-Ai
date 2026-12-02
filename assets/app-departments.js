@@ -42,19 +42,14 @@
     // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit. No price, fee or payout words: any money terms are Ryan's and the attorney's.
     community: { label: 'Community', line: 'Share how you make your films. Or sell it.',
       pitch: ['Save how you made a film as a recipe: the steps, the look and the frames.', 'Share it in a public channel, or keep it in a private one for your team or your fans.', 'Sell your recipes and frame templates, or use other people’s. Only films you made yourself can be shared.'],
-      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
-    // Voice Match (Ryan's order of 12-02, FOR HIS YES: docs/voice-match-coming-soon-words-1202.md). A game idea (GAMES owns it; GAMES said on 12-02 it does not ship as a Beta this week). Page-owned like Community (PAGE_ONLY):
-    // in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the server announces the id. The score is described, never promised as exact; no real voice or person is named.
-    voice_match: { label: 'Voice Match', line: 'Do your best impression. See how close you got.',
-      pitch: ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and accent tell you what to tweak.'],
       price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
   // signed-in account can steer to every department by hand (Ryan 06:24, the standing rule since 11-07: anything the AI can do, the website can also do). Data films works for everyone; the rest are Coming soon.
-  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }, { id: 'moments', status: 'soon' }, { id: 'geo_zoom', status: 'soon' }, { id: 'visual_director', status: 'soon' }, { id: 'community', status: 'soon' }, { id: 'voice_match', status: 'soon' }];
-  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
+  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }, { id: 'moments', status: 'soon' }, { id: 'geo_zoom', status: 'soon' }, { id: 'visual_director', status: 'soon' }, { id: 'community', status: 'soon' }];
+  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community'];
   // Ids this page shows as Coming soon for EVERY account even when the server's list does not name them (so a new department's page is reachable before its database row exists): a page with words and no promise.
-  const PAGE_ONLY = ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
+  const PAGE_ONLY = ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community'];
   // More words on two Coming soon pages (NEXT-WEB 200, from proposals/DEPARTMENTS-BRIEF-1102.md), shown only when the site switch departmentDetails is exactly true (OFF). DRAFT WORDS FOR RYAN: what is coming,
   // how numbers and people will be treated, and what is not built yet, said without a price or a date. Nothing here promises a feature the brief does not list.
   const DETAILS = {
