@@ -411,7 +411,7 @@ test('LANDING: the hero is the headline, one sentence, a short muted loop of the
   const hero = pageHtml.match(/<section class="rg-wrap rg-hero"[\s\S]*?<\/section>/)[0];
   assert.deepEqual([...hero.matchAll(/class="rg-btn"[^>]*>([^<]*)</g)].map(m => m[1]), ['Create an account']);        // exactly ONE button
   assert.match(hero, /<a class="rg-btn" href="\/app\/#\/create-account">Create an account<\/a>/);
-  assert.match(hero, /<p class="rg-hero-signin">Already have an account\? <a href="\/app\/">Sign in<\/a><\/p>/);
+  assert.match(hero, /<a class="rg-hero-signin" href="\/app\/">Sign in<\/a>/);
   const order = ['rg-hero-copy', 'rg-hero-film', 'rg-hero-cta'].map(c => hero.indexOf(`class="${c}"`));
   assert.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], 'words, then the film, then the button');
   const v = hero.match(/<video class="rg-loop rg-hero-loop"[^>]*>/)[0];
