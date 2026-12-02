@@ -56,7 +56,7 @@ test('/ryagram/: hero and header buttons go to Create an account; release line, 
   const h = noComments(read('ryagram/index.html'));
   assert.match(h, /<meta name="description" content="[^"]*Create a free account to try it\.">/);
   assert.match(h, /<a class="rg-btn rg-btn-small" href="\/app\/#\/create-account">Create an account<\/a>/);
-  assert.match(h, /<div class="rg-hero-cta"><a class="rg-btn" href="\/app\/#\/create-account">Create an account<\/a> <a class="rg-hero-signin" href="\/app\/">Sign in<\/a><\/div>/);
+  assert.match(h, /<div class="rg-hero-cta"><a class="rg-btn" href="\/app\/#\/create-account">Create an account<\/a><p class="rg-hero-signin">Already have an account\? <a href="\/app\/">Sign in<\/a><\/p><\/div>/);
   assert.match(h, /<p class="rg-release">Anyone 18 or older can <a href="\/app\/#\/create-account">create a free account<\/a>\. Already have one\? <a href="\/app\/">Sign in<\/a>\.<\/p>/);
   assert.match(h, /Not a creator\? <a href="\/app\/#\/create-account">Create an account<\/a> instead\./);
   assert.match(h, /<p class="rg-sub">Ryagram is open to anyone 18 or older: create a free account and try it\. Not ready yet\? Leave your email and we will keep you posted about Ryagram\.<\/p>/);
