@@ -40,6 +40,9 @@ class ComingSoonDepartments(core.Base):
 
     def setUp(self):
         super().setUp()
+        rb_b = core.ROOT / "rollbacks" / "20261129000400_departments_for_everyone_rollback.sql"   # on the (b) train: pins the top bar BEFORE 20261129000400 (Q690 option (b)), as the Studio suite does; absent on main
+        if rb_b.exists() and "connect_person_ok" not in self.db.as_(None).one("select pg_get_functiondef('ryagram_private.department_person_ok(uuid)'::regprocedure)"):
+            self.db.as_(None).c.execute(rb_b.read_text(encoding="utf-8"))
         self.counter = 0
         d = self.db.as_(None).c
         d.execute("insert into auth.users (id, email) values (%s,'alice@x'),(%s,'bob@x')", (ALICE, BOB))
