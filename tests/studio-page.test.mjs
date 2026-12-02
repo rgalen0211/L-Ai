@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const win = {}; vm.runInNewContext(read('assets/app-departments.js'), { window: win, document: {}, setTimeout, clearTimeout });
 const Dp = win.ryagramDepartments, J = x => JSON.parse(JSON.stringify(x));
-const all = () => [Dp.KNOWN.studio.line, ...Dp.KNOWN.studio.sections.flatMap(([t, items]) => [t, ...items])].join(' ');
+const all = () => [Dp.KNOWN.studio.line, Dp.KNOWN.studio.lead, ...Dp.KNOWN.studio.pitch, Dp.KNOWN.studio.price, Dp.KNOWN.studio.button].join(' ');
 
 test('Studio is a known department, last in the order, with the approved line', () => {
   assert.equal(Dp.KNOWN.studio.label, 'Studio');
@@ -17,11 +17,11 @@ test('Studio is a known department, last in the order, with the approved line', 
   assert.deepEqual(J(Dp.normalize([{ id: 'studio', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'studio'] });
 });
 
-test('the fuller words are exactly the filed ones: what is coming, then not built yet, with no date and no price', () => {
-  assert.deepEqual(J(Dp.KNOWN.studio.sections.map(s => s[0])), ['What is coming', 'Not built yet']);
+test('the page words (WEB 12-02; tests/studio-soon-1202.test.mjs has the exact list): payoff, three lines and the price line, with no date and no dollar figure', () => {
+  assert.equal(Dp.KNOWN.studio.sections, undefined);
   const t = all();
-  for (const w of ['multi-camera setup', 'reaction shot after the joke', 'wide shot when it gets heated', 'push-in on the serious line', 'Shorts', 'Your own AI can drive it', 'live editor', 'None of this works today', 'no price and no date']) assert.ok(t.includes(w), w);
-  assert.ok(!/\b(20\d\d|january|february|march|april|may|june|july|august|september|october|november|december|\$|per month|free)\b/i.test(t), 'no date or price');
+  for (const w of ['camera crew and editor, in one', 'switches between your cameras', 'reaction after the joke', 'wide shot when it gets heated', 'push-in on the serious line', 'Shorts', 'Included with a Ryagram subscription']) assert.ok(t.includes(w), w);
+  assert.ok(!/\b(20\d\d|january|february|march|april|may|june|july|august|september|october|november|december|\$|per month)\b/i.test(t), 'no date or price figure');
   assert.ok(!/\b(zoom|riverside|descript|restream|streamyard|obs|vmix|atem|blackmagic)\b/i.test(t), 'no competitor or hardware names');
   assert.ok(!/live switching|hardware/i.test(t), 'no promise about live-switching hardware');
 });
