@@ -8,8 +8,8 @@
   const BS = String.fromCharCode(92);
   const LIMITS = { note: 300, perDay: 30 };
   const CHOICES = ['worked', 'wrong_result', 'broke', 'too_slow'];
-  const PARTS = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map'];      // zoom_map: BUILDER 081b734b (GEO 11-29)
-  const KINDS = ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view'];      // the two map subjects of BUILDER's table 081b734b, each built by its page, never typed
+  const PARTS = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films'];
+  const KINDS = ['none', 'compilation_run', 'project', 'game_room'];
 
   // FOR RYAN'S YES: the words on the control.
   const WORDS = {
@@ -76,8 +76,6 @@
     if (s.subject_kind === 'none') return (id === null || id === undefined) ? { part: s.part, subject_kind: 'none', subject_id: null } : null;
     if (typeof id !== 'string') return null;
     if (s.subject_kind === 'game_room') return /^[A-Z0-9]{4,8}$/.test(id) ? { part: s.part, subject_kind: 'game_room', subject_id: id } : null;
-    if (s.subject_kind === 'map_view') return /^[0-9]{2}-[0-9]{5}-[0-9]{4}$/.test(id) ? { part: s.part, subject_kind: 'map_view', subject_id: id } : null;      // the server's own shape (081b734b)
-    if (s.subject_kind === 'geo_spot') return /^[a-z0-9_]{1,40}-[a-z_]{1,30}-n?[0-9]{1,6}-n?[0-9]{1,6}$/.test(id) ? { part: s.part, subject_kind: 'geo_spot', subject_id: id } : null;
     return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? { part: s.part, subject_kind: s.subject_kind, subject_id: id } : null;
   }
 
