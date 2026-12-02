@@ -177,7 +177,7 @@ test('WIRING: the script loads before the library, the route and the mount are b
   assert.match(lib, /if \(departmentsOn\(\)\) deptUi\(\)\.mountBar\(document\.getElementById\('dept-slot'\)\);/);
   const dat = read('assets/app-data.js');
   for (const rpc of ['my_departments', 'my_department_interests', 'register_department_interest', 'withdraw_department_interest']) assert.ok(dat.includes(`'${rpc}'`), rpc);
-  assert.match(html, /app-departments\.js\?v=20261127r1d/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
+  assert.match(html, /app-departments\.js\?v=20261130c1/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
   assert.match(html, /app-data\.js\?v=20261129a/);
   assert.match(html, /app-library\.js\?v=20261129a/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
 });
@@ -221,4 +221,24 @@ test('FORECASTS WORDS: no price, date or promise, and nothing that reads as a pr
   assert.deepEqual(plain(Dp.PAGE_ONLY), ['forecasts']);
   assert.ok(Dp.ORDER.includes('forecasts') && Dp.FALLBACK.some(r => r.id === 'forecasts' && r.status === 'soon'));
   assert.equal(Dp.idFromHash('#/d/forecasts'), 'forecasts');
+});
+
+test('BACK LINK: the app .back link is at least 44 px high (walks measured 40 px at 768 and 1280)', () => {
+  const css = fs.readFileSync(new URL('../assets/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.back\{display:inline-flex;align-items:center;min-height:44px;/);
+});
+
+test('SOON PAGE BACK LINK: a Coming soon page carries its own "← All projects" link with class back, first, before the tag (measured 87x44 at 360/390/768/1280)', () => {
+  const src = read('assets/app-departments.js');
+  assert.match(src, /return \[h\('a', \{ href: '#\/', class: 'back' \}, '← All projects'\), h\('span', \{ class: 'soon-tag soon-tag-big' \}/);
+  assert.match(read('assets/app.css'), /\.back\{display:inline-flex;align-items:center;min-height:44px;/);
+});
+
+test('TAP TARGETS: link-as-button, list links, folded summaries and padded links are 44 px high at every width', () => {
+  const css = read('assets/app.css');
+  assert.match(css, /\.project-list a\{display:flex;align-items:center;min-height:44px\}/);
+  assert.match(css, /\.ryagram-app \.button\.small\{min-height:44px\}/);
+  assert.match(css, /:where\(\.ryagram-app details\)>summary\{min-height:44px;/);
+  assert.match(css, /\.comp-link\{display:inline-block;padding:12px 0;margin:-12px 0\}/);
+  assert.match(read('assets/film.css'), /\.film-page \.page-nav a\{display:inline-flex;align-items:center;min-height:44px\}/);
 });

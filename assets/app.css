@@ -105,7 +105,7 @@ body:has(.mock-bar) .app-main{padding-bottom:120px}
 /* A button that is off for a reason shows the not-allowed cursor (the reason is its tooltip); the wait cursor is only for a button that is busy */
 .button[data-locked]:disabled{cursor:not-allowed}
 .job-progress .working{margin:6px 0;font-weight:700}
-.job-help{margin:6px 0}.job-help summary{cursor:pointer;min-height:40px;display:flex;align-items:center}.job-help code{display:block;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.job-help{margin:6px 0}.job-help summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.job-help code{display:block;white-space:pre-wrap;word-break:break-word;margin:6px 0}
 .link-button{padding:0;border:0;background:none;color:var(--brand-deep);font:inherit;text-decoration:underline;cursor:pointer}
 .account-section{margin:28px 0;padding-top:20px;border-top:1px solid var(--line)}
 .account-section h2{margin:0 0 10px;font-size:1.2rem}
@@ -114,7 +114,7 @@ body:has(.mock-bar) .app-main{padding-bottom:120px}
 .choice input{margin-top:4px}
 /* BYOD audit: a radio or tick box is a small control (the global input rule had made it full width and 44 px tall, which pushed its words off to the far side) */
 .choice input[type=radio],.choice input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none;margin:2px 0 0}
-.byod-hint{margin:10px 0}.byod-hint summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}.byod-example{border-collapse:collapse;margin:8px 0;font-size:.9rem}.byod-example th,.byod-example td{border:1px solid var(--line);padding:4px 10px;text-align:left}.byod-pointer{margin:10px 0 0}
+.byod-hint{margin:10px 0}.byod-hint summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}.byod-example{border-collapse:collapse;margin:8px 0;font-size:.9rem}.byod-example th,.byod-example td{border:1px solid var(--line);padding:4px 10px;text-align:left}.byod-pointer{margin:10px 0 0}
 .prov-fields{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0}.prov-fields legend{font-weight:700;padding:0 6px}.prov-placeholder{font-weight:700}.prov-card{margin:6px 0 0;padding-left:20px}
 .choice-text{display:block;color:var(--muted);font-size:.92rem}
 .button.danger{background:#9b2c2c;border-color:#9b2c2c;color:#fff}
@@ -189,6 +189,7 @@ body:has(.mock-bar) .app-foot{padding-bottom:120px}
 .app-nav-link{padding:10px 4px;min-height:40px;display:inline-flex;align-items:center}
 @media(max-width:520px){.nav.has-admin{flex-wrap:wrap;row-gap:4px}.nav.has-admin .app-account{flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap}.nav.has-admin .app-account .button{white-space:nowrap}}
 .app-foot a,.sign-in-help a,.form-intro a{display:inline-block;padding:10px 2px}
+.app-foot a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;box-sizing:border-box}
 .sign-in-help .help-line{display:block;margin:2px 0}
 .link-button{min-height:40px;padding:10px 2px}
 .sign-in-help{margin:18px 0}
@@ -198,17 +199,17 @@ body:has(.mock-bar) .app-foot{padding-bottom:120px}
 .advanced-panel{margin:28px 0;border:1px solid var(--line);border-radius:12px;padding:6px 16px}.advanced-panel>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
 .app-main .form-note + p.meta{margin-top:12px}
 /* Consumer audit round 2: comfortable back links, and a loading line that moves (still, for people who ask for less motion) */
-.back{display:inline-flex;align-items:center;min-height:40px;padding:6px 0;margin-bottom:6px}
+.back{display:inline-flex;align-items:center;min-height:44px;padding:6px 0;margin-bottom:6px}
 .loading{display:flex;align-items:center;gap:10px}.spinner{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--brand-deep);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
 /* Funnel on #/admin/ops: the wide tables scroll sideways inside themselves on a phone instead of squeezing every word */
 .funnel-sources,.funnel-weeks{display:block;overflow-x:auto;max-width:100%}.funnel-sources th,.funnel-weeks th{min-width:84px}.funnel-sources td:first-child,.funnel-weeks td:first-child{white-space:nowrap}.funnel-side td{color:var(--muted)}
 /* Accessibility pass (2026-10-18): a folded section's summary is a comfortable tap target */
-:where(.ryagram-app details)>summary{min-height:40px;padding:8px 0;box-sizing:border-box;cursor:pointer}
+:where(.ryagram-app details)>summary{min-height:44px;padding:8px 0;box-sizing:border-box;cursor:pointer}
 @media(max-width:520px){.ryagram-app summary,.ryagram-app .link-button,.ryagram-app .button.small{min-height:44px}}
 /* First run at phone width (2026-10-19, tools/check-first-run-phone.py): the project name and the file's Open link are comfortable to tap, and the story box is 16px so iOS does not zoom in when it is focused */
-.project-list a{display:flex;align-items:center;min-height:40px}.file-list a{display:inline-flex;align-items:center;min-height:40px;padding:0 6px}
+.project-list a{display:flex;align-items:center;min-height:44px}.file-list a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
 @media(max-width:520px){.story,.builder-advanced textarea{font-size:16px}}
 /* Whole-app pass (2026-10-19, tools/audit-app-pass.py): on a phone every text field is 16px, so iOS does not zoom in when it is focused */
 @media(max-width:520px){.ryagram-app :is(input,select,textarea){font-size:16px}}
@@ -236,7 +237,7 @@ body:has(.mock-bar) .app-foot{padding-bottom:120px}
 .dept-card-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.dept-card{border:1px solid var(--line,#3a3a35);border-radius:12px;padding:12px 14px}.dept-card a{font-weight:600;display:inline-block;min-height:24px;line-height:24px}.dept-card p{margin:6px 0 0}.dept-card-open{color:var(--wheat,#c9a66b)}.dept-cards{margin:20px 0}
 .dept-menu{display:none;min-height:44px}.soon-group summary{color:var(--wheat,#c9a66b);list-style:none}.soon-group[open]{position:relative}.soon-group ul{list-style:none;margin:4px 0 0;padding:6px;position:absolute;z-index:5;min-width:280px;background:var(--paper,#1b1b23);border:1px solid var(--line,#3a3a44);border-radius:12px}
 .soon-group ul li{display:flex;align-items:center}.soon-tag{align-self:center;white-space:nowrap}.dept-extra{display:none}.soon-group ul a{flex:1;justify-content:space-between}.soon-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid #c9a66b;border-radius:99px;background:#10121a;color:#ffb27a;opacity:1;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
-.soon-tag-big{margin:0 0 8px}.soon-stills{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}.soon-still{margin:0}.soon-still img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line,#3a3a44)}.soon-picture{margin:12px 0;padding:12px;border:1px dashed var(--line,#3a3a44);border-radius:12px;background:var(--soft,#23232d)}.soon-picture p{margin:0 0 6px;overflow-wrap:anywhere}.soon-draft{margin-top:14px}
+.soon-tag-big{display:block;width:fit-content;margin:4px 0 8px}.soon-stills{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}.soon-still{margin:0}.soon-still img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line,#3a3a44)}.soon-picture{margin:12px 0;padding:12px;border:1px dashed var(--line,#3a3a44);border-radius:12px;background:var(--soft,#23232d)}.soon-picture p{margin:0 0 6px;overflow-wrap:anywhere}.soon-draft{margin-top:14px}
 @media(max-width:700px){.dept-slot{flex:0 0 auto;margin:0 0 0 auto}.dept-menu{display:inline-flex;align-items:center}.dept-bar{position:relative}.dept-list{display:none;position:absolute;right:0;top:100%;z-index:6;flex-direction:column;align-items:stretch;min-width:240px;margin-top:6px;padding:8px;background:var(--paper,#1b1b23);border:1px solid var(--line,#3a3a44);border-radius:12px}
 .dept-bar.open .dept-list{display:flex;flex-wrap:nowrap;max-height:75vh;overflow-y:auto}.has-departments .app-account a.app-nav-link,.has-departments #account-email{display:none}.dept-extra{display:block}.soon-group summary{pointer-events:none;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;min-height:36px}.dept-list li,.dept-list a,.dept-list summary{width:100%}.dept-list a,.dept-list summary{min-height:48px}.soon-group ul{position:static;border:0;padding:0;min-width:0}}
 .connect-address code{overflow-wrap:anywhere;word-break:break-all;display:inline-block;max-width:100%}.connect-how{margin:10px 0}.connect-how ol{padding-left:1.3em}.connect-app summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
@@ -274,3 +275,5 @@ body.ryagram-app.ryagram-ds.ryagram-look .flip-tabs,body.ryagram-app.ryagram-ds 
 .comp-link{display:inline-block;padding:12px 0;margin:-12px 0}
 /* A long unbroken phrase or title wraps inside its row, never pushes a phone sideways (CC1 09:58) */
 .comp-rows,.comp-rows li,.comp-rows strong,.comp-rows .meta,.comp-run,.comp-noapp{overflow-wrap:anywhere;min-width:0;max-width:100%}
+/* Tap targets (WEB 11-27): every link-as-button is at least 44 px high on a wide screen too */
+.ryagram-app .button.small{min-height:44px}
