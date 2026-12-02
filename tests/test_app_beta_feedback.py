@@ -59,7 +59,7 @@ class SignIn:
 NOTE = "The bar stopped at the last of my invented videos."
 SERVER_SENTENCES = ["That part of Ryagram is not taking feedback.", "Pick one: it worked, the result is wrong, it broke, or it was too slow.", "That is not something feedback can be about.",
                     "That build is not one of yours.", "That project is not one of yours.", "That is not a game room code.", "The note is at most 300 characters.",
-                    "Leave out file names, folders and links: say what happened in your own words.", "Leave out email addresses: we know who sent it.",
+                    "Leave out file names, folders and links: say what happened in your own words.", "Leave out email addresses: we already know which account sent this.",
                     "You have sent 30 notes today. Thank you: try again tomorrow.", "A worker account is not a person.", "That feedback was not valid.", "Too many tries. Wait a few minutes and try again."]
 
 # ================= F1: the words, the body, the note =================
