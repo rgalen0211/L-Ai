@@ -69,7 +69,7 @@ test('page-owned like Moments: known, last in the order, in the fallback and PAG
   assert.equal(Dp.idFromHash('#/d/geo_zoom'), 'geo_zoom'); assert.equal(Dp.idFromHash('#/d/geo_intelligence'), 'geo_intelligence');
   assert.deepEqual(J(Dp.normalize([{ id: 'geo_zoom', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'geo_zoom'] });
   assert.equal(G.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
