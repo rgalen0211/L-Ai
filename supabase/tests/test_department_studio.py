@@ -24,6 +24,7 @@ ALICE, BOB = (str(uuid.UUID(int=i)) for i in (601, 602))
 MIG = core.ROOT / "migrations" / "20261118000100_department_studio.sql"
 RB = core.ROOT / "rollbacks" / "20261118000100_department_studio_rollback.sql"
 CHECK = core.ROOT / "live-steps" / "29_department_studio_after_check.sql"
+SOON_RB = core.ROOT / "rollbacks" / "20261202000100_coming_soon_departments_rollback.sql"   # the later five Coming soon rows: undone first, so this suite sees the moment right after Studio, as its live check does
 FIVE = ["data_films", "compilations", "geo_intelligence", "games", "animation_studio"]
 
 
@@ -35,6 +36,7 @@ class DepartmentStudio(core.Base):
 
     def setUp(self):
         super().setUp()
+        self.owner(SOON_RB.read_text(encoding="utf-8"))
         self.counter = 0
         d = self.db.as_(None).c
         d.execute("insert into auth.users (id, email) values (%s,'alice@x'),(%s,'bob@x')", (ALICE, BOB))
