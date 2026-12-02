@@ -63,13 +63,13 @@ test('invented places only: no real US state or county name anywhere in the scen
 
 test('page-owned like Moments: known, last in the order, in the fallback and PAGE_ONLY, id geo_zoom (NOT Perfect City), and NOT a top-bar entry by the page code', () => {
   assert.ok(G && G.label === 'Geo Zoom'); assert.equal(Dp.KNOWN.geo_intelligence.label, 'Perfect City'); assert.equal(Dp.KNOWN.geo_intelligence.page, undefined);
-  assert.deepEqual(J(Dp.ORDER.slice(-3)), ['forecasts', 'moments', 'geo_zoom']);
+  assert.deepEqual(J(Dp.ORDER.slice(Dp.ORDER.indexOf('forecasts'), Dp.ORDER.indexOf('geo_zoom') + 1)), ['forecasts', 'moments', 'geo_zoom']);
   assert.ok(Dp.FALLBACK.some(r => r.id === 'geo_zoom' && r.status === 'soon') && !Dp.FALLBACK.some(r => r.id === 'geo_zoom' && r.status === 'working'));
-  assert.deepEqual(J(Dp.PAGE_ONLY), ['forecasts', 'moments', 'geo_zoom']);
+  assert.deepEqual(J(Dp.PAGE_ONLY.slice(0, 3)), ['forecasts', 'moments', 'geo_zoom']);
   assert.equal(Dp.idFromHash('#/d/geo_zoom'), 'geo_zoom'); assert.equal(Dp.idFromHash('#/d/geo_intelligence'), 'geo_intelligence');
   assert.deepEqual(J(Dp.normalize([{ id: 'geo_zoom', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'geo_zoom'] });
   assert.equal(G.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
@@ -81,7 +81,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-geozoom.css', 'soon-teaser-kit.js', 'soon-geozoom.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-geozoom.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202gz1/); assert.match(html, /soon-geozoom\.js\?v=20261202gz1/); assert.match(html, /soon-geozoom\.css\?v=20261202gz1/);
+  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/); assert.match(html, /soon-geozoom\.js\?v=20261202gz1/); assert.match(html, /soon-geozoom\.css\?v=20261202gz1/);
 });
 
 test('files are small, no network call, no inline script or style, no image or video file', () => {
