@@ -22,14 +22,19 @@
       pitch: ['It switches between your cameras for you.',
         'It cuts on what is said: the reaction after the joke, the wide shot when it gets heated, the push-in on the serious line.',
         'It finds your best moments and turns them into Shorts.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Moments (Ryan's order of 12-02, FOR HIS YES: docs/moments-coming-soon-words-1202.md). A page-owned Coming soon page like Forecasts (PAGE_ONLY): it shows in the Coming soon menu for everyone, never as a top-bar tab,
+    // and has NO sign-up button until the server announces the id (a database row, BUILDER's one-line department row). `line` is the payoff; `pitch`, `price` and `button` as on the Studio page; the teaser comes from ryagramSoonKit.
+    moments: { label: 'Moments', line: 'Tell it how you want to feel. It cuts a short film from your own videos.',
+      pitch: ['Say “make me laugh” or “give me hope”.', 'It finds the moments in your own videos that carry that feeling.', 'It cuts them into a short film with a beginning, a build and a payoff.'],
       price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
   // signed-in account can steer to every department by hand (Ryan 06:24, the standing rule since 11-07: anything the AI can do, the website can also do). Data films works for everyone; the rest are Coming soon.
-  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }];
-  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts'];
+  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }, { id: 'moments', status: 'soon' }];
+  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments'];
   // Ids this page shows as Coming soon for EVERY account even when the server's list does not name them (so a new department's page is reachable before its database row exists): a page with words and no promise.
-  const PAGE_ONLY = ['forecasts'];
+  const PAGE_ONLY = ['forecasts', 'moments'];
   // More words on two Coming soon pages (NEXT-WEB 200, from proposals/DEPARTMENTS-BRIEF-1102.md), shown only when the site switch departmentDetails is exactly true (OFF). DRAFT WORDS FOR RYAN: what is coming,
   // how numbers and people will be treated, and what is not built yet, said without a price or a date. Nothing here promises a feature the brief does not list.
   const DETAILS = {
@@ -286,7 +291,7 @@
       const studioEls = Array.isArray(k.pitch) ? [h('ul', { class: 'soon-more soon-pitch' }, k.pitch.map(t => h('li', {}, t))), k.price ? h('p', { class: 'soon-price' }, k.price) : null] : [];
       const moreEls = more ? [h('p', { class: 'form-note', role: 'note' }, 'Draft wording, not yet approved.'), ...SECTIONS.flatMap(([key, title]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, more[key].map(t => h('li', {}, t)))])] : [];
       return [h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.lead || k.line),
-              k.picture === 'phrase' ? phrasePicture() : null, id === 'studio' && window.StudioTeaser ? window.StudioTeaser.make() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
+              k.picture === 'phrase' ? phrasePicture() : null, id === 'studio' && window.StudioTeaser ? window.StudioTeaser.make() : null, id !== 'studio' && window.ryagramSoonKit ? window.ryagramSoonKit.teaser(id) : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
     }
 
     // #/d/<id>. An id this account's list does not include, or any failure, is the plain "not available" page with a way home: never a blank page.
