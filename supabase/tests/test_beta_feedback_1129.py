@@ -95,7 +95,7 @@ class BetaFeedback(comp.Compilations):
                      "the folder %USERPROFILE% one", "C:" + ZW + "\\Clips\\a.mp4", "\\\\server\\share\\a"):
             cases.append((dict(note=note), "22023", "Leave out file names, folders and links: say what happened in your own words."))
         for note in ("write to sam@example.test please", "sam" + ZW + "@example.test"):
-            cases.append((dict(note=note), "22023", "Leave out email addresses: we know who sent it."))
+            cases.append((dict(note=note), "22023", "Leave out email addresses: we already know which account sent this."))
         for kw, code, words in cases:
             self.assertEqual(self.refused(self.add, code=code, **kw), words, kw)
         self.assertEqual(self.rows(), 0, "nothing saved by any refusal")
