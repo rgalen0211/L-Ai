@@ -59,7 +59,7 @@ class SignIn:
 NOTE = "The bar stopped at the last of my invented videos."
 SERVER_SENTENCES = ["That part of Ryagram is not taking feedback.", "Pick one: it worked, the result is wrong, it broke, or it was too slow.", "That is not something feedback can be about.",
                     "That build is not one of yours.", "That project is not one of yours.", "That is not a game room code.", "The note is at most 300 characters.",
-                    "Leave out file names, folders and links: say what happened in your own words.", "Leave out email addresses: we know who sent it.",
+                    "Leave out file names, folders and links: say what happened in your own words.", "Leave out email addresses: we already know which account sent this.",
                     "You have sent 30 notes today. Thank you: try again tomorrow.", "A worker account is not a person.", "That feedback was not valid.", "Too many tries. Wait a few minutes and try again."]
 
 # ================= F1: the words, the body, the note =================
@@ -582,5 +582,70 @@ if D is not None:
             srv.shutdown()
             srv.server_close()
             D.STATE.update(saved7)
+# ================= F8 (v20): the email sentence is the server's NEW sentence, word for word; the old one is gone =================
+NEW_EMAIL = "Leave out email addresses: we already know which account sent this."          # the ONE shared constant of this file (FOR RYAN'S YES, 1201)
+OLD_EMAIL = "Leave out email addresses: " + "we know who" + " sent it."
+TOOLS_DIR = Path(__file__).resolve().parent.parent / "tools"
+SRC_FB = (TOOLS_DIR / "ryagram_feedback.py").read_text(encoding="utf-8")
+SRC_DM = (TOOLS_DIR / "desktop_maker.py").read_text(encoding="utf-8")
+check("v20 F8.1 the app's email sentence is the NEW one, plain ASCII, and passes the plain-sentence check",
+      F.S_EMAIL == NEW_EMAIL and NEW_EMAIL.isascii() and F.plain_sentence(NEW_EMAIL) and len(NEW_EMAIL) <= 200, repr(F.S_EMAIL))
+rr = F.send_feedback(SignIn(400, {"error": "note_has_address", "message": NEW_EMAIL}), "broke", NOTE)
+check("v20 F8.2 the server's NEW sentence is shown word for word, as a refusal, nothing sent", rr["words"] == NEW_EMAIL and rr["result"] == "refused" and rr["sent"] is False, rr)
+check("v20 F8.3 the hint for a note holding an address, and the words the page gets, are the NEW sentence",
+      F.note_hint("write me at ana@example.test") == NEW_EMAIL and F.Feedback(SignIn()).view()["hint_email"] == NEW_EMAIL and NEW_EMAIL in SERVER_SENTENCES, None)
+check("v20 F8.4 the OLD sentence is no longer a known sentence: not the app's constant, not a hint, not a view word, not in the closed list, not in the module or the page text",
+      OLD_EMAIL not in (F.S_EMAIL, F.note_hint("write me at ana@example.test"), F.Feedback(SignIn()).view()["hint_email"]) and OLD_EMAIL not in SERVER_SENTENCES
+      and OLD_EMAIL not in SRC_FB and OLD_EMAIL not in SRC_DM and "we know who sent it" not in SRC_FB and "we know who sent it" not in SRC_DM, None)
+check("v20 F8.5 the module holds the NEW sentence once (one constant, nothing copied beside it); the page script takes it from the view",
+      SRC_FB.count(NEW_EMAIL) == 1 and "email addresses:" not in SRC_DM and "return v.hint_email;" in SRC_DM, (SRC_FB.count(NEW_EMAIL),))
+
+
+def _server_email_sentence(text):
+    """The sentence a BUILDER migration raises for a note holding an address (the last p_problem line about email addresses in the text), or None."""
+    found = re.findall(r"p_problem\s*:=\s*'(Leave out email addresses[^']*)'", text)
+    return found[-1] if found else None
+
+
+FIXTURE_MIG = "if note ~ '@' then\n    p_problem := 'Leave out email addresses: we already know which account sent this.';\n  end if;\n"
+check("v20 F8.6 the sentence is read out of a migration text, and the app's constant equals it (a fixture; the real file is F8.7)",
+      _server_email_sentence(FIXTURE_MIG) == F.S_EMAIL and _server_email_sentence("nothing here") is None and _server_email_sentence(FIXTURE_MIG.replace("already know which account", "know who")) != F.S_EMAIL, None)
+
+
+def _builder_migration_sentence():
+    """(ref, path, sentence) from BUILDER's newest builder-*beta-feedback* branch, read only through git show/grep in the L-Ai repo; None when the repo or the file is not there."""
+    only = os.environ.get("RYAGRAM_BUILDER_MIGRATION_FILE")          # a plain file to read instead of git (the fault runner and a hand check use it)
+    if only:
+        t_ = Path(only)
+        s_ = _server_email_sentence(t_.read_text(encoding="utf-8")) if t_.is_file() else None
+        return ("file", t_.name, s_) if s_ else None
+    repo = Path(os.environ.get("RYAGRAM_BUILDER_REPO", r"C:\Users\Ryan\Documents\GitHub\L-Ai"))
+    if not (repo / ".git").exists():
+        return None
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    refs = [r for r in git("for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/remotes/origin/").stdout.split()
+            if r.startswith("refs/remotes/origin/builder-") and "beta-feedback" in r]
+    for ref in refs:
+        g = git("grep", "-n", "-e", "p_problem := 'Leave out email addresses", ref, "--", "supabase/migrations")
+        hits = sorted(ln for ln in g.stdout.splitlines() if ln.strip())
+        if hits:
+            path = hits[-1].split(":")[1]
+            body = git("show", f"{ref}:{path}").stdout
+            s = _server_email_sentence(body)
+            if s:
+                return ref.replace("refs/remotes/", ""), path, s
+    return None
+
+
+bm = _builder_migration_sentence()
+if bm is None:
+    print("SKIPPED  v20 F8.7 BUILDER's migration is not readable here (no L-Ai repo, or no builder-*beta-feedback* branch with the migration): the app's sentence was not compared with the real file")
+elif bm[2] == OLD_EMAIL:
+    print(f"SKIPPED  v20 F8.7 BUILDER's migration ({bm[0]}: {bm[1]}) still holds the OLD sentence; not yet changed there. The app's S_EMAIL must equal BUILDER's NEW sentence once it lands")
+else:
+    check(f"v20 F8.7 the app's email sentence equals BUILDER's migration sentence word for word ({bm[0]})", bm[2] == F.S_EMAIL, (bm[2], F.S_EMAIL))
+
 print(f"\n{'FAILED: ' + str(len(FAILS)) if FAILS else 'ALL PASSED'}")
 sys.exit(1 if FAILS else 0)
