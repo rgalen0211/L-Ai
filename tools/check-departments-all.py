@@ -1,7 +1,7 @@
 """Ryan 11-20 11:01: a new user must reach EVERY department's page, and every department that is not launch-ready must have a Coming soon page. Real Chrome, mock mode, LOCAL server only, desktop 1280 and phone 390,
 for an invited account, a not-invited one (an administrator never is), a non-admin account and one whose my_departments() fails. For each of the seven departments (Data films, Compilations, Perfect City, Games,
 Animation Studio, Studio, Forecasts) the page is opened BOTH from the top bar (on a phone through the Menu) and from its card on Your projects and must show its own heading, never the home page, a blank or the 'isn't
-available' page; Data films is the working page, the eight others are Coming soon pages with the tag and either the 'Tell me when it's ready' button or (Forecasts, which the server does not name yet) the plain
+available' page; Data films is the working page, the nine others are Coming soon pages with the tag and either the 'Tell me when it's ready' button or (Forecasts, which the server does not name yet) the plain
 'Nothing to sign up for yet' line; with ?deptforecasts the server names Forecasts and it gets the button too.   Needs Chrome.   python tools/check-departments-all.py [outdir]"""
 import http.server, re, socketserver, sys, threading
 from pathlib import Path
@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('D:/Ryagram-scratch/WEB/dept-all-shots')
-DEPTS = [('data_films', 'Data films'), ('compilations', 'Compilations'), ('geo_intelligence', 'Perfect City'), ('games', 'Games'), ('animation_studio', 'Animation Studio'), ('studio', 'Studio'), ('forecasts', 'Forecasts'), ('moments', 'Moments'), ('geo_zoom', 'Geo Zoom')]
+DEPTS = [('data_films', 'Data films'), ('compilations', 'Compilations'), ('geo_intelligence', 'Perfect City'), ('games', 'Games'), ('animation_studio', 'Animation Studio'), ('studio', 'Studio'), ('forecasts', 'Forecasts'), ('moments', 'Moments'), ('geo_zoom', 'Geo Zoom'), ('visual_director', 'Visual Director')]
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -46,8 +46,8 @@ def judge(p, tag, did, label, how):
         check((starts == 0 and 'start one in your ai' not in body.lower()) if notinv else ('start one in your ai' in body.lower()), f'{tag}: {label} shows the way into #/start only to an invited account ({starts} link(s))')
     else:
         notinv = '&noinvite' in p.url                              # dead-end sweep row 2 (11-21): a not-invited account gets the plain invited-only line, never a button the server refuses
-        button_on = did not in ('forecasts', 'moments', 'geo_zoom') or (did == 'forecasts' and '&deptforecasts' in p.url)         # Moments and Geo Zoom (WEB 12-02) are page-owned like Forecasts and the mock never names them
-        words = 'be first to try it' if did in ('studio', 'moments', 'geo_zoom') else 'tell me when it’s ready'               # Studio, Moments and Geo Zoom have their own button words
+        button_on = did not in ('forecasts', 'moments', 'geo_zoom', 'visual_director') or (did == 'forecasts' and '&deptforecasts' in p.url)         # Moments and Geo Zoom (WEB 12-02) are page-owned like Forecasts and the mock never names them
+        words = 'be first to try it' if did in ('studio', 'moments', 'geo_zoom', 'visual_director') else 'tell me when it’s ready'               # Studio, Moments and Geo Zoom have their own button words
         want = (words in body.lower()) if button_on else ('nothing to sign up for yet' in body.lower())
         if notinv: want = ('sign-up for this is not open to your account yet.' in body.lower()) and p.locator('#soon-notify').count() == 0
         check('coming soon' in body.lower() and want, f'{tag}: {label} is a Coming soon page with {"its sign-up button" if button_on else "the plain no-sign-up line"}')
