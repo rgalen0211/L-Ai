@@ -68,7 +68,7 @@ def main():
                 elif p.locator('.soon-group summary').count():
                     p.locator('.soon-group summary').click()
                 names = [i.split(chr(10))[0] for i in p.locator('.soon-group ul li').all_inner_texts()]
-                check(names[-1].startswith('Moments') and names[-2].startswith('Forecasts'), f'{tag}: Moments is last in the Coming soon menu, after Forecasts ({names})')
+                check(names[-2].startswith('Moments') and names[-3].startswith('Forecasts'), f'{tag}: Moments is in the Coming soon menu after Forecasts (Geo Zoom follows) ({names})')
                 p.locator('.soon-group ul a', has_text='Moments').last.click()
                 p.wait_for_selector('h1:has-text("Moments")', timeout=15000)
                 main = p.inner_text('main')
