@@ -51,13 +51,13 @@ test('no em dash; no digit, percent or price in any word; no date or accuracy cl
 
 test('page-owned like Forecasts: known, in the order after the others, in the fallback and PAGE_ONLY, and NOT a top-bar entry by the page code', () => {
   assert.ok(M && M.label === 'Moments');
-  assert.deepEqual(J(Dp.ORDER.slice(-2)), ['forecasts', 'moments']);
+  assert.deepEqual(J(Dp.ORDER.slice(-3, -1)), ['forecasts', 'moments']);        // (Geo Zoom, WEB 12-02, comes after)
   assert.ok(Dp.FALLBACK.some(r => r.id === 'moments' && r.status === 'soon') && !Dp.FALLBACK.some(r => r.id === 'moments' && r.status === 'working'));
-  assert.deepEqual(J(Dp.PAGE_ONLY), ['forecasts', 'moments']);
+  assert.deepEqual(J(Dp.PAGE_ONLY), ['forecasts', 'moments', 'geo_zoom']);
   assert.equal(Dp.idFromHash('#/d/moments'), 'moments');
   assert.deepEqual(J(Dp.normalize([{ id: 'moments', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'moments'] });
   assert.equal(Dp.KNOWN.moments.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
@@ -69,7 +69,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-moments.css', 'soon-teaser-kit.js', 'soon-moments.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-moments.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202mo1/);
+  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/);
 });
 
 test('files are small, no network call, no inline script or style, no image or video file', () => {
