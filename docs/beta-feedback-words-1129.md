@@ -36,7 +36,7 @@ The control is "Tell us what broke / rate this result", under each Compilations 
 | 23 | room | That is not a game room code. |
 | 24 | long | The note is at most 300 characters. |
 | 25 | place | Leave out file names, folders and links: say what happened in your own words. |
-| 26 | email | Leave out email addresses: we know who sent it. |
+| 26 | email | Leave out email addresses: we already know which account sent this. |
 | 27 | daily | You have sent 30 notes today. Thank you: try again tomorrow. |
 | 28 | worker | A worker account is not a person. |
 

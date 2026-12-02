@@ -95,7 +95,7 @@ test('SENTENCES: the eleven refusal sentences are BUILDER\'s, word for word (pro
   const paper = [
     'That part of Ryagram is not taking feedback.', 'Pick one: it worked, the result is wrong, it broke, or it was too slow.', 'That is not something feedback can be about.',
     'That build is not one of yours.', 'That project is not one of yours.', 'That is not a game room code.', 'The note is at most 300 characters.',
-    'Leave out file names, folders and links: say what happened in your own words.', 'Leave out email addresses: we know who sent it.',
+    'Leave out file names, folders and links: say what happened in your own words.', 'Leave out email addresses: we already know which account sent this.',
     'You have sent 30 notes today. Thank you: try again tomorrow.', 'A worker account is not a person.'];
   assert.deepEqual(Object.values(B.SENTENCES), paper);
   for (const s of paper) assert.equal(B.refusalLine({ message: s }), s);
@@ -173,7 +173,7 @@ test('COMPILATIONS: each Requests-tab build gets its own control (subject: its o
 test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the old rows next to the new ones; the new files are loaded before the page that uses them; the CSP stays self only', () => {
   const idx = read('app/index.html');
   for (const f of ['app-compilations.js', 'app-library.js', 'app-data.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261129a`));
-  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261129b/);
+  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261201a/);
   assert.match(idx, /\/assets\/beta-feedback\.css\?v=20261129a/);
   assert.ok(idx.indexOf('beta-feedback.js') < idx.indexOf('app-compilations.js'));
   const rec = JSON.parse(read('tests/asset-versions.json'));
@@ -187,5 +187,5 @@ test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the o
 test('MOCK: the fake core takes the closed choices, refuses with the fixed sentences, and stops at 30 a day', () => {
   const src = read('tests/fake-supabase.js');
   assert.ok(src.includes('my_beta_feedback_add') && src.includes('my_beta_feedback_list'));
-  for (const s of ['That part of Ryagram is not taking feedback.', 'You have sent 30 notes today. Thank you: try again tomorrow.', 'Leave out email addresses: we know who sent it.']) assert.ok(src.includes(s), s);
+  for (const s of ['That part of Ryagram is not taking feedback.', 'You have sent 30 notes today. Thank you: try again tomorrow.', 'Leave out email addresses: we already know which account sent this.']) assert.ok(src.includes(s), s);
 });

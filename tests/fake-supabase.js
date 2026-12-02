@@ -799,7 +799,7 @@
         const note = p_note == null ? '' : String(p_note).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
         if (note.length > 300) return fail('The note is at most 300 characters.');
         if (/[a-z]:[\\/]|:\/\/|\.(mp4|mov|mkv)\b/i.test(note)) return fail('Leave out file names, folders and links: say what happened in your own words.');
-        if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(note)) return fail('Leave out email addresses: we know who sent it.');
+        if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(note)) return fail('Leave out email addresses: we already know which account sent this.');
         db.beta_feedback = db.beta_feedback || [];
         if (/[?&]betafbfull/.test(q) || db.beta_feedback.length >= 30) return fail('You have sent 30 notes today. Thank you: try again tomorrow.');
         const row = { id: id(), part: p_part, subject_kind: p_subject_kind, subject_id: p_subject_id, choice: p_choice, note: note.trim() ? note : null, created_at: now() };

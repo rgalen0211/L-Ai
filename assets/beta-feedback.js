@@ -42,7 +42,7 @@
     room: 'That is not a game room code.',
     long: 'The note is at most 300 characters.',
     place: 'Leave out file names, folders and links: say what happened in your own words.',
-    email: 'Leave out email addresses: we know who sent it.',
+    email: 'Leave out email addresses: we already know which account sent this.',
     daily: 'You have sent 30 notes today. Thank you: try again tomorrow.',
     worker: 'A worker account is not a person.'
   };
