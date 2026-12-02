@@ -16,10 +16,13 @@
     // and says plainly that a forecast is never shown as a fact. It has no sign-up button until the server announces the id (a database row, CONNECT's: the same one-line migration Studio had).
     forecasts: { label: 'Forecasts', line: 'See where a trend could go next, drawn as a short film. Every forecast says how it was made and is never shown as a fact.' },
     studio: { label: 'Studio', line: 'Your podcast’s camera crew and editor in one: Ryagram works with your cameras, cuts to the right camera as people talk, and finds the moments worth sharing.',
-      sections: [['What is coming', ['Ryagram works with the cameras you already have in your multi-camera setup and switches between them for you.',
-        'It cuts on what is said, not only on who is talking: a reaction shot after the joke, a wide shot when it gets heated, a push-in on the serious line.',
-        'The same pass finds the substantial and funny moments and makes Shorts from them. Your own AI can drive it. Then you polish the result in the live editor.']],
-        ['Not built yet', ['None of this works today.', 'There is no price and no date.']]] }
+      // WEB 12-02 (Ryan's order, FOR HIS YES: docs/studio-coming-soon-words-1202.md): the page leads with the payoff (`lead`, shown in place of `line`), three punchy lines (`pitch`), the price line, its own sign-up
+      // button words and the looping teaser. `line` stays word for word as CONNECT's chat home panel and tests/home-panel-departments.json carry it (Q639); the SITE page no longer shows it.
+      lead: 'Your podcast’s camera crew and editor, in one.',
+      pitch: ['It switches between your cameras for you.',
+        'It cuts on what is said: the reaction after the joke, the wide shot when it gets heated, the push-in on the serious line.',
+        'It finds your best moments and turns them into Shorts.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
   // signed-in account can steer to every department by hand (Ryan 06:24, the standing rule since 11-07: anything the AI can do, the website can also do). Data films works for everyone; the rest are Coming soon.
@@ -275,15 +278,15 @@
         } else {
           area.replaceChildren(h('button', { class: 'button primary', type: 'button', id: 'soon-notify', onclick: async () => {
             try { await data.registerDepartmentInterest(id); noted = true; msg.textContent = ''; draw(); } catch { msg.textContent = WORDS.saveError; }
-          } }, WORDS.button));
+          } }, k.button || WORDS.button));
         }
       };
       draw();
       const more = detailsFor(id, window.ryagramConfig);
-      const studioEls = Array.isArray(k.sections) ? k.sections.flatMap(([title, items]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, items.map(t => h('li', {}, t)))]) : [];
+      const studioEls = Array.isArray(k.pitch) ? [h('ul', { class: 'soon-more soon-pitch' }, k.pitch.map(t => h('li', {}, t))), k.price ? h('p', { class: 'soon-price' }, k.price) : null] : [];
       const moreEls = more ? [h('p', { class: 'form-note', role: 'note' }, 'Draft wording, not yet approved.'), ...SECTIONS.flatMap(([key, title]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, more[key].map(t => h('li', {}, t)))])] : [];
-      return [h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.line),
-              k.picture === 'phrase' ? phrasePicture() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
+      return [h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.lead || k.line),
+              k.picture === 'phrase' ? phrasePicture() : null, id === 'studio' && window.StudioTeaser ? window.StudioTeaser.make() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
     }
 
     // #/d/<id>. An id this account's list does not include, or any failure, is the plain "not available" page with a way home: never a blank page.
