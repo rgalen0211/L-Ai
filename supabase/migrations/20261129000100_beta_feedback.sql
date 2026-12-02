@@ -69,7 +69,7 @@ begin
   elsif p_clean ~* '([a-z]:[\\/]|\\\\[a-z0-9]|(^|[^a-z0-9._-])/(users|home|mnt|volumes|private|tmp|var|media|etc|srv|opt|root)/|[a-z][a-z0-9+.-]*://|www\.|%2f|%5c|%3a|(^|\s)~[a-z0-9_]*[/\\]|%[a-z_]+%|\$home\y|[\uff0f\uff3c\u2215\uff1a])' then
     p_problem := 'Leave out file names, folders and links: say what happened in your own words.';
   elsif p_clean ~* '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' then
-    p_problem := 'Leave out email addresses: we know who sent it.';
+    p_problem := 'Leave out email addresses: we already know which account sent this.';
   end if;
 end $$;
 

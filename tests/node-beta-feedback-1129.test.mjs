@@ -90,8 +90,8 @@ test("the database's refusals come back as FIXED sentences, never its own text",
   await check(await send(a, fb({ note: 'it broke on C:\\Clips\\a.mp4' })), 400, 'note_has_path', 'Leave out file names, folders and links: say what happened in your own words.');
   const real = world.betaFeedback.bind(world);
   const raise = (code, message) => { world.betaFeedback = async () => { throw Object.assign(new Error(message), { code }); }; };
-  raise('22023', 'Leave out email addresses: we know who sent it.');
-  await check(await send(a, fb()), 400, 'note_has_address', 'Leave out email addresses: we know who sent it.');
+  raise('22023', 'Leave out email addresses: we already know which account sent this.');
+  await check(await send(a, fb()), 400, 'note_has_address', 'Leave out email addresses: we already know which account sent this.');
   raise('PT404', 'That project is not one of yours.');
   await check(await send(a, fb()), 404, 'not_yours', 'That project is not one of yours.');
   raise('PT429', 'You have sent 30 notes today. Thank you: try again tomorrow.');

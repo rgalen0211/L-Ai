@@ -76,7 +76,7 @@ const FEEDBACK_REFUSALS: [string, RegExp, number, string, string][] = [
   ["22023", /not taking feedback/i, 400, "part_closed", "That part of Ryagram is not taking feedback."],
   ["22023", /at most \d+ characters/i, 400, "note_too_long", "The note is at most 300 characters."],
   ["22023", /file names, folders and links/i, 400, "note_has_path", "Leave out file names, folders and links: say what happened in your own words."],
-  ["22023", /email addresses/i, 400, "note_has_address", "Leave out email addresses: we know who sent it."],
+  ["22023", /email addresses/i, 400, "note_has_address", "Leave out email addresses: we already know which account sent this."],
   ["22023", /./, 400, "invalid_request", "That feedback was not valid."],
 ];
 function feedbackRefusal(e: unknown): Response | null {
