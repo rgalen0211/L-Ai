@@ -7,7 +7,7 @@ The id is `geo_zoom` (not `geo_intelligence`, which is Perfect City). It is list
 ## The page
 
 1. Watch the nation. Then see your own county.   (the payoff, directly under the name "Geo Zoom")
-2. Every national data film gets a “See this for your county?” button.
+2. National data films with county data get a “See this for your county?” button.
 3. Pick your county and the film rebuilds around it.
 4. Same story, same data, drawn for where you live.
 5. Included with a Ryagram subscription.

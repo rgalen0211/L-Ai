@@ -31,7 +31,7 @@
     // Geo Zoom (Ryan's order of 12-02, FOR HIS YES: docs/geo-zoom-coming-soon-words-1202.md). Page-owned like Moments (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the
     // server announces the id. Its id is geo_zoom, NOT geo_intelligence (that is Perfect City). `line` is the payoff; the teaser comes from ryagramSoonKit.
     geo_zoom: { label: 'Geo Zoom', line: 'Watch the nation. Then see your own county.',
-      pitch: ['Every national data film gets a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
+      pitch: ['National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
       price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
     // Visual Director (Ryan's order of 12-02, FOR HIS YES: docs/visual-director-coming-soon-words-1202.md). Page-owned like Moments and Geo Zoom (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
     // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit.
@@ -46,7 +46,7 @@
     // Voice Match (Ryan's order of 12-02, FOR HIS YES: docs/voice-match-coming-soon-words-1202.md). A game idea (GAMES owns it; GAMES said on 12-02 it does not ship as a Beta this week). Page-owned like Community (PAGE_ONLY):
     // in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the server announces the id. The score is described, never promised as exact; no real voice or person is named.
     voice_match: { label: 'Voice Match', line: 'Do your best impression. See how close you got.',
-      pitch: ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and accent tell you what to tweak.'],
+      pitch: ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and pronunciation tell you what to tweak.'],
       price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
