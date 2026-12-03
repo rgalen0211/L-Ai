@@ -93,7 +93,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script; the new stamp is recorded', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-director.css', 'soon-teaser-kit.js', 'soon-director.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-director.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=2026120[23][a-z0-9]+/); assert.match(html, /soon-director\.js\?v=20261202dr1/); assert.match(html, /soon-director\.css\?v=20261202dr1/);
+  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/); assert.match(html, /soon-director\.js\?v=20261202dr1/); assert.match(html, /soon-director\.css\?v=20261202dr1/);
   assert.ok(JSON.parse(read('tests/asset-versions.json'))['app-departments.js']['20261202dr1']);        // (the page script's current stamp moved on with Community, WEB 12-02; this row is kept)
 });
 

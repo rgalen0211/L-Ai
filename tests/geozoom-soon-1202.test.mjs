@@ -24,7 +24,7 @@ test('the page words are exactly the numbered words list', () => {
   assert.equal(G.price, items.get(5)); assert.equal(G.button, items.get(6)); assert.equal(Dp.WORDS.tag, items.get(7)); assert.equal(G.label, items.get(8));
   assert.match(doc, /FOR RYAN'S YES/);
   assert.equal(G.line, 'Watch the nation. Then see your own county.');
-  assert.deepEqual(J(G.pitch), ['National data films with county data get a \u201cSee this for your county?\u201d button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.']);
+  assert.deepEqual(J(G.pitch), ['Every national data film gets a \u201cSee this for your county?\u201d button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.']);
   assert.equal(G.price, 'Included with a Ryagram subscription.'); assert.equal(G.button, 'Be first to try it'); assert.equal(G.label, 'Geo Zoom');
 });
 
@@ -81,7 +81,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-geozoom.css', 'soon-teaser-kit.js', 'soon-geozoom.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-geozoom.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=2026120[23][a-z0-9]+/); assert.match(html, /soon-geozoom\.js\?v=20261202gz1/); assert.match(html, /soon-geozoom\.css\?v=20261202gz1/);
+  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/); assert.match(html, /soon-geozoom\.js\?v=20261202gz1/); assert.match(html, /soon-geozoom\.css\?v=20261202gz1/);
 });
 
 test('files are small, no network call, no inline script or style, no image or video file', () => {

@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get('TEMP') or os.environ.get('TMP') or '.') / 'geozoom-shots'
 LINE = 'Watch the nation. Then see your own county.'
-LINES = ['National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.']
+LINES = ['Every national data film gets a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.']
 PRICE = 'Included with a Ryagram subscription.'
 LABEL = 'Illustration: Geo Zoom is coming soon.'
 SC = "document.querySelector('.sgz').dataset"

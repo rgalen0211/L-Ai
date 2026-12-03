@@ -21,7 +21,7 @@ test('the page words are exactly the numbered words list', () => {
   assert.equal(V.price, items.get(5)); assert.equal(V.button, items.get(6)); assert.equal(Dp.WORDS.tag, items.get(7)); assert.equal(V.label, items.get(8));
   assert.match(doc, /FOR RYAN'S YES/);
   assert.equal(V.line, 'Do your best impression. See how close you got.');
-  assert.deepEqual(J(V.pitch), ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and pronunciation tell you what to tweak.']);
+  assert.deepEqual(J(V.pitch), ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and accent tell you what to tweak.']);
   assert.equal(V.price, 'Included with a Ryagram subscription.'); assert.equal(V.button, 'Be first to try it'); assert.equal(V.label, 'Voice Match');
 });
 
@@ -29,7 +29,7 @@ test('the picture words are exactly the numbered words list; the label is exact'
   assert.equal(W.label, items.get(9)); assert.equal(W.label, 'Illustration: Voice Match is coming soon.'); assert.ok(js.includes("'Illustration: Voice Match is coming soon.'"));
   assert.equal(W.pitch, items.get(10)); assert.equal(W.tone, items.get(11)); assert.equal(W.timing, items.get(12)); assert.equal(W.accent, items.get(13));
   assert.equal(W.line, items.get(14)); assert.equal(W.score, items.get(15)); assert.equal(W.region, items.get(16));
-  assert.deepEqual([W.pitch, W.tone, W.timing, W.accent], ['Pitch', 'Tone', 'Timing', 'Clarity']);
+  assert.deepEqual([W.pitch, W.tone, W.timing, W.accent], ['Pitch', 'Tone', 'Timing', 'Accent']);
   const hidden = items.get(17); assert.ok(hidden.startsWith('A made-up robot butler with a round head'));
   const body = js.match(/function describe\(\) \{([\s\S]*?)\n  \}/)[1]; for (const k of ['line', 'score', 'pitch', 'tone', 'timing', 'accent']) assert.ok(body.includes(`WORDS.${k}`), k);
   for (const t of [W.line, W.score, W.pitch, W.tone, W.timing, W.accent]) assert.ok(hidden.includes(t), t);
@@ -114,7 +114,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script; the new stamp is recorded and the old rows are kept', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-voicematch.css', 'soon-teaser-kit.js', 'soon-voicematch.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-voicematch.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261203hn2/); assert.match(html, /soon-voicematch\.js\?v=20261203hn3/); assert.match(html, /soon-voicematch\.css\?v=20261202vm1/);
+  assert.match(html, /app-departments\.js\?v=20261202vm1/); assert.match(html, /soon-voicematch\.js\?v=20261202vm1/); assert.match(html, /soon-voicematch\.css\?v=20261202vm1/);
   const rec = JSON.parse(read('tests/asset-versions.json'))['app-departments.js'];
   assert.ok(rec['20261202vm1']); assert.ok(rec['20261202cm1'] && rec['20261202dr1'] && rec['20261202gz1'], 'old rows are kept');
 });
