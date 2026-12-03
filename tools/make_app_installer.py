@@ -370,11 +370,49 @@ begin
         Result := False;
 end;
 
+{ True when a program started from inside this folder is running: Ryagram's small black window runs python.exe and ffmpeg.exe from here. The uninstaller's own files are not counted. A PowerShell that cannot start counts as 'not running' (the person is then no worse off than before this check). }
+function RyagramRunningIn(Dir: String): Boolean;
+var
+  P, Cmd: String;
+  Code: Integer;
+begin
+  Result := False;
+  if Trim(Dir) = '' then
+    Exit;
+  P := AddBackslash(RemoveBackslashUnlessRoot(Dir));
+  StringChangeEx(P, Chr(39), Chr(39) + Chr(39), True);                              { a quote in a folder name is doubled inside a PowerShell string }
+  Cmd := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$p = ' + Chr(39) + P + Chr(39) + '; $n = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($p, [StringComparison]::OrdinalIgnoreCase) -and ($_.Name -notlike ' + Chr(39) + 'unins*' + Chr(39) + ') }).Count; if ($n -gt 0) { exit 1 } else { exit 0 }"';
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Cmd, '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := (Code = 1);
+end;
+
+{ Ask the person to close Ryagram, and look again each time they press OK. True = go on (it is closed), False = Cancel: stop with nothing touched. Ryagram is never closed for them (a film could be half built). }
+function CloseRyagramFirst(Dir, Action: String): Boolean;
+begin
+  Result := True;
+  while RyagramRunningIn(Dir) do
+    if MsgBox('Ryagram is open right now. Close its small black window (it looks like a Command Prompt) so that Ryagram can be ' + Action + ', then press OK.' + #13#10 + #13#10 + 'Press Cancel to stop and leave everything as it is.', mbConfirmation, MB_OKCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := FolderProblem(RemoveBackslashUnlessRoot(WizardDirValue));
   if Result = '' then
     Result := FilesFolderProblem(FilesDir);
+  if (Result = '') and RyagramRunningIn(WizardDirValue) then
+  begin
+    if WizardSilent then
+    begin
+      Log('Ryagram is running from this folder: close it, then run setup again. Nothing was changed.');      { an unattended install has nobody to ask }
+      Abort;
+    end;
+    if not CloseRyagramFirst(WizardDirValue, 'updated') then
+      Result := 'Ryagram is still open. Close its small black window, then press Next to try again. Nothing was changed.';
+  end;
   if (Result <> '') and WizardSilent then
   begin
     Log(Result);                      { an unattended install has nobody to read a message box: it writes the reason to the log and stops, touching nothing }
@@ -545,6 +583,20 @@ var
 begin
   Result := True;
   App := ExpandConstant('{app}');
+  if RyagramRunningIn(App) then
+  begin
+    if UninstallSilent then
+    begin
+      Log('Ryagram is running from this folder: close it, then uninstall again. Nothing was removed.');
+      Result := False;
+      Exit;
+    end;
+    if not CloseRyagramFirst(App, 'removed') then
+    begin
+      Result := False;                                              { Cancel: nothing is removed }
+      Exit;
+    end;
+  end;
   FilesAtUninstall := RecordedFilesFolder(App);                     { read before anything is removed }
   { an unattended uninstall may say /DELETEFILES=yes or /DELETEFILES=no (both at once), and a silent one with neither keeps everything }
   Ask := ExpandConstant('{param:DELETEFILES|ask}');

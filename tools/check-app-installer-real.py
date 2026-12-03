@@ -339,6 +339,29 @@ def main():
             uninstall(second_dir, delete=True)
             shutil.rmtree(default_dir, ignore_errors=True)                                  # the test made it, the test removes it (it holds only the two files above)
 
+        print("\nT15 MUST-FAIL (WORKER walk 3, Ryan 12-02): while Ryagram's own python.exe is RUNNING from the program folder, an uninstall and a re-install each stop with NOTHING removed or changed (the unattended answer; the person is asked to close it in the window); after it is closed both work")
+        app15 = BASE / "app15"
+        made.append(app15)
+        rc = install(setup, app15, BASE / "t15.log", files=BASE / "f15")
+        check(rc == 0 and (app15 / "python" / "python.exe").is_file() and (app15 / "unins000.exe").is_file(), f"T15 set-up: installed ({rc})")
+        before15 = {p.relative_to(app15).as_posix(): sha(p) for p in app15.rglob("*") if p.is_file()}
+        proc15 = subprocess.Popen([str(app15 / "python" / "python.exe"), "-I", "-c", "import time; time.sleep(300)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            time.sleep(2)
+            rc_u = run([app15 / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DELETEFILES=yes"])
+            time.sleep(3)
+            after_u = {p.relative_to(app15).as_posix(): sha(p) for p in app15.rglob("*") if p.is_file()}
+            check(after_u == before15 and registered(), f"an unattended uninstall with Ryagram running stopped (exit {rc_u}) and removed nothing: every file is byte for byte as it was, and the Apps-list entry is still there")
+            rc_i = install(setup, app15, BASE / "t15b.log", files=BASE / "f15")
+            after_i = {p.relative_to(app15).as_posix(): sha(p) for p in app15.rglob("*") if p.is_file()}
+            check(rc_i != 0 and after_i == before15, f"an unattended re-install over a running Ryagram stopped (exit {rc_i}) and changed nothing")
+        finally:
+            proc15.kill()
+            proc15.wait()
+        time.sleep(1)
+        uninstall(app15, delete=True)
+        check(not (app15 / "python").exists() and not registered(), "after Ryagram is closed the same uninstall works: the program folder's python is gone and the Apps-list entry is gone")
+
     finally:
         for d in made:
             if (d / "unins000.exe").is_file():
