@@ -152,28 +152,46 @@ function fakeStripe() {
     }
   };
 }
+// The rule record_checkout_tax_answer applies (the SQL itself is proven in supabase/tests/test_checkout_tax.py): business + US + OH + a county with a rate = that rate,
+// packs AND plans; business in Ohio with a county that has no rate = tax_not_ready; anything else = no tax. tax_cents is what the fake's prices make of 7.5 percent.
+const PRICE = { pack_starter: 1200, sub_creator: 2400 };
+function decide(code, a, n) {
+  if (a.use === 'business' && a.country === 'US' && (a.state || '').toUpperCase() === 'OH') {
+    if (!a.county) return { ok: false, code: 'county_required', error: 'Choose the Ohio county where you will use Ryagram.' };
+    if (a.county !== 'Franklin') return { ok: false, code: 'tax_not_ready', error: "Tax for your area isn't set up yet. Please try again later." };
+    return { ok: true, answer_id: n, tax_rate_id: 'txr_Franklin1', county: 'Franklin', percent: 7.5, tax_cents: Math.round(PRICE[code] * 0.075) };
+  }
+  return { ok: true, answer_id: n, tax_rate_id: null, county: null, percent: null, tax_cents: 0 };
+}
+const PERSONAL_CA = { use: 'personal', country: 'US', state: 'CA' };
 function checkoutDeps(ctx = {}, over = {}) {
   const s = fakeStripe();
-  const customers = [];
+  const customers = [], answers = [];
   return {
-    s, customers,
+    s, customers, answers,
     deps: {
       allowedOrigins: ['https://uselai.com'], siteUrl: 'https://uselai.com', keyIsTest: false,   // a live key: with buying open a TEST key is refused (CONNECT 11-24), tested below
       verifyUser: async jwt => (jwt === 'good' ? { id: RYAN } : null),
       context: async (owner, code) => ({ stripe_price_id: code === 'pack_starter' ? 'price_Starter1' : code === 'sub_creator' ? 'price_Creator1' : null,
                                          mode: code.startsWith('pack_') ? 'payment' : code.startsWith('sub_') ? 'subscription' : null,
                                          customer_id: null, email: 'ryan@example.test', has_plan: false, live_ok: true, buying_open: true,
-                                         tax_profile: { use: 'personal', country: 'US', state: 'CA', zip: null }, tax_rate_id: null, tax_county: null, tax_unknown: false, ...ctx }),   // buying open: the tests below; closed: GEO 11-21's test
+                                         ...ctx }),   // buying open: the tests below; closed: GEO 11-21's test
       setCustomer: async (owner, id) => { customers.push([owner, id]); },
+      recordTaxAnswer: async (owner, code, a) => { answers.push([owner, code, a]); return decide(code, a, answers.length); },   // GEO 12-03: the database's rule, as a fake
       stripe: s.stripe,
       ...over,
     }
   };
 }
-const call = (deps, body, { jwt = 'good', origin = 'https://uselai.com', method = 'POST' } = {}) =>
-  checkout(new Request('https://x.supabase.co/functions/v1/stripe-checkout', {
+// A checkout carries the answer (GEO 12-03); the tests that are not about tax send a personal answer from California. Pass tax_answer to choose one, or NO_ANSWER to send none.
+const NO_ANSWER = Symbol('no answer');
+const call = (deps, body, { jwt = 'good', origin = 'https://uselai.com', method = 'POST' } = {}) => {
+  const b = { ...body };
+  if (b.tax_answer === NO_ANSWER) delete b.tax_answer; else if (!('tax_answer' in b) && b.action !== 'portal') b.tax_answer = PERSONAL_CA;
+  return checkout(new Request('https://x.supabase.co/functions/v1/stripe-checkout', {
     method, headers: { origin, authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
-    body: method === 'POST' ? JSON.stringify(body) : undefined }), deps);
+    body: method === 'POST' ? JSON.stringify(b) : undefined }), deps);
+};
 
 test('checkout: a pack creates the customer once and a payment session tagged with the person', async () => {
   const { s, customers, deps } = checkoutDeps();
@@ -188,7 +206,7 @@ test('checkout: a pack creates the customer once and a payment session tagged wi
   assert.equal(p.customer, 'cus_New');
   assert.equal(p.client_reference_id, RYAN);
   assert.deepEqual(p.line_items, [{ price: 'price_Starter1', quantity: 1 }]);
-  assert.deepEqual(p.payment_intent_data.metadata, { owner_id: RYAN, price_code: 'pack_starter', tax_use: 'personal', tax_country: 'US', tax_state: 'CA' });
+  assert.deepEqual(p.payment_intent_data.metadata, { owner_id: RYAN, price_code: 'pack_starter', tax_answer_id: '1', tax_use: 'personal', tax_country: 'US', tax_state: 'CA' });
   assert.equal(p.success_url, 'https://uselai.com/app/#/credits?paid=pack_starter');
   assert.equal(p.allow_promotion_codes, undefined);    // a discount would fail the amount check
   assert.match(s.calls[1].form, /line_items%5B0%5D%5Bprice%5D=price_Starter1/);
@@ -200,7 +218,7 @@ test('checkout: plans, the one-plan rule, the portal, and refusals', async () =>
   let res = await call(deps, { price_code: 'sub_creator' });
   assert.equal(res.status, 200);
   assert.deepEqual(s.calls.map(c => c.path), ['/v1/checkout/sessions']);     // existing customer reused
-  assert.deepEqual(s.calls[0].params.subscription_data.metadata, { owner_id: RYAN, price_code: 'sub_creator', tax_use: 'personal', tax_country: 'US', tax_state: 'CA' });
+  assert.deepEqual(s.calls[0].params.subscription_data.metadata, { owner_id: RYAN, price_code: 'sub_creator', tax_answer_id: '1', tax_use: 'personal', tax_country: 'US', tax_state: 'CA' });
 
   ({ deps } = checkoutDeps({ customer_id: 'cus_Ryan', has_plan: true }));
   assert.equal((await call(deps, { price_code: 'sub_creator' })).status, 409);
@@ -297,57 +315,90 @@ test('buying is a server switch: closed, no checkout opens for an ordinary accou
   assert.equal((await call(deps, { action: 'portal' })).status, 200);         // an existing plan can still be managed
 });
 
-// ---- CONNECT 11-24 (CC1 09:33 / 10:23): the one question, the plan-only Ohio tax, the test-key refusal ----
-test('checkout: no answer to the use-and-place question means no checkout, and Stripe is never called', async () => {
-  for (const missing of [null, undefined, { use: 'neither', country: 'US', state: 'OH', zip: '43004' }]) {
-    const { s, deps } = checkoutDeps({ tax_profile: missing });
+// ---- GEO 12-03 (the Ohio Department's correction): the required answer on every checkout, tax at purchase on packs AND plans, the record, the test-key refusal ----
+test('checkout: no answer (or a malformed one) means no checkout for a pack or a plan; nothing is recorded and Stripe is never called', async () => {
+  const bad = [NO_ANSWER, null, 'business', [], {}, { use: 'neither', country: 'US', state: 'OH' }, { use: 'business' }, { use: 'business', country: 'USA' },
+               { use: 'business', country: 'US', state: 'Ohio' }, { use: 'business', country: 'US', state: 7 }, { use: 'business', country: 'US', state: 'OH', county: 'x'.repeat(61) }];
+  for (const tax_answer of bad) {
+    const { s, deps, answers } = checkoutDeps();
     for (const code of ['pack_starter', 'sub_creator']) {
-      const res = await call(deps, { price_code: code });
-      assert.equal(res.status, 422);
-      assert.equal((await res.json()).code, 'tax_profile_missing');
+      const res = await call(deps, { price_code: code, tax_answer });
+      assert.equal(res.status, 422, JSON.stringify(tax_answer ?? 'none'));
+      assert.equal((await res.json()).code, 'tax_answer_missing');
     }
+    assert.equal(answers.length, 0, 'nothing is recorded without an answer');
     assert.equal(s.calls.length, 0);
   }
-  const { deps } = checkoutDeps({ tax_profile: null, customer_id: 'cus_Ryan' });
-  assert.equal((await call(deps, { action: 'portal' })).status, 200);       // the billing portal needs no answer
+  const { deps, answers } = checkoutDeps({ customer_id: 'cus_Ryan' });
+  assert.equal((await call(deps, { action: 'portal' })).status, 200);       // the billing portal needs no answer and records none
+  assert.equal(answers.length, 0);
 });
 
-test('checkout: a plan carries the Stripe Tax Rate the database picked, a pack never does, and what the person said goes into the metadata', async () => {
-  const biz = { use: 'business', country: 'US', state: 'OH', zip: '43004' };
-  let { s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: biz, tax_rate_id: 'txr_Franklin1', tax_county: 'Franklin' });
-  let res = await call(deps, { price_code: 'sub_creator' });
-  assert.equal(res.status, 200);
-  assert.deepEqual(s.calls[0].params.line_items, [{ price: 'price_Creator1', quantity: 1, tax_rates: ['txr_Franklin1'] }]);
-  assert.deepEqual(s.calls[0].params.subscription_data.metadata, { owner_id: RYAN, price_code: 'sub_creator', tax_use: 'business', tax_country: 'US', tax_state: 'OH', tax_county: 'Franklin' });
-  assert.match(s.calls[0].form, /line_items%5B0%5D%5Btax_rates%5D%5B0%5D=txr_Franklin1/);
-  assert.match(s.calls[0].key, /^checkout-.*-sub_creator-txr_Franklin1-\d+$/);           // a corrected answer never gets an old session back
-
-  ({ s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: biz, tax_rate_id: 'txr_Franklin1', tax_county: 'Franklin' }));
-  res = await call(deps, { price_code: 'pack_starter' });                                 // even if the database handed a rate, a pack is not taxed at checkout
-  assert.equal(res.status, 200);
-  assert.deepEqual(s.calls[0].params.line_items, [{ price: 'price_Starter1', quantity: 1 }]);
-  assert.equal(JSON.stringify(s.calls[0].params).includes('tax_rates'), false);
-
-  ({ s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: { use: 'personal', country: 'US', state: 'OH', zip: '43004' } }));
-  res = await call(deps, { price_code: 'sub_creator' });                                  // personal use: the database gave no rate
-  assert.equal(res.status, 200);
-  assert.deepEqual(s.calls[0].params.line_items, [{ price: 'price_Creator1', quantity: 1 }]);
-
-  ({ s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: { use: 'business', country: 'US', state: 'TX', zip: null } }));
-  res = await call(deps, { price_code: 'sub_creator' });                                  // business outside Ohio: no rate
-  assert.equal(res.status, 200);
-  assert.deepEqual(s.calls[0].params.line_items, [{ price: 'price_Creator1', quantity: 1 }]);
+test('checkout: business use in Ohio is taxed AT PURCHASE on a pack AND a plan, with the chosen county\'s rate; the answer id is the order link', async () => {
+  const biz = { use: 'business', country: 'us', state: 'oh', county: 'Franklin' };
+  for (const [code, price, mode] of [['pack_starter', 'price_Starter1', 'payment'], ['sub_creator', 'price_Creator1', 'subscription']]) {
+    const { s, deps, answers } = checkoutDeps({ customer_id: 'cus_Ryan' });
+    const res = await call(deps, { price_code: code, tax_answer: biz });
+    assert.equal(res.status, 200, code);
+    assert.deepEqual(answers, [[RYAN, code, { use: 'business', country: 'US', state: 'oh', county: 'Franklin' }]], 'the answer goes to the database for this person and price');
+    assert.deepEqual(s.calls[0].params.line_items, [{ price, quantity: 1, tax_rates: ['txr_Franklin1'] }], `${code}: taxed when bought`);
+    const meta = mode === 'payment' ? s.calls[0].params.payment_intent_data.metadata : s.calls[0].params.subscription_data.metadata;
+    assert.deepEqual(meta, { owner_id: RYAN, price_code: code, tax_answer_id: '1', tax_use: 'business', tax_country: 'US', tax_state: 'OH', tax_county: 'Franklin' });
+    assert.deepEqual(s.calls[0].params.metadata, meta, 'the session carries the same record link');
+    assert.match(s.calls[0].form, /line_items%5B0%5D%5Btax_rates%5D%5B0%5D=txr_Franklin1/);
+    assert.equal(s.calls[0].key, `checkout-${RYAN}-${code}-answer-1`, 'one session per recorded answer');
+  }
 });
 
-test('checkout: a plan that needs a tax rate the database cannot give is refused, never sold untaxed; a pack is unaffected', async () => {
-  const biz = { use: 'business', country: 'US', state: 'OH', zip: '43004' };
-  let { s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: biz, tax_rate_id: null, tax_unknown: true });
-  const res = await call(deps, { price_code: 'sub_creator' });
-  assert.equal(res.status, 503);
-  assert.equal((await res.json()).code, 'tax_not_ready');
-  assert.equal(s.calls.length, 0);
-  ({ s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: biz, tax_rate_id: null, tax_unknown: true }));
-  assert.equal((await call(deps, { price_code: 'pack_starter' })).status, 200);
+test('checkout: personal use, or business outside Ohio, is recorded and never taxed', async () => {
+  for (const tax_answer of [{ use: 'personal', country: 'US', state: 'OH' }, { use: 'personal', country: 'US', state: 'OH', county: 'Franklin' },
+                            { use: 'business', country: 'US', state: 'TX' }, { use: 'business', country: 'CA' }]) {
+    for (const code of ['pack_starter', 'sub_creator']) {
+      const { s, deps, answers } = checkoutDeps({ customer_id: 'cus_Ryan' });
+      assert.equal((await call(deps, { price_code: code, tax_answer })).status, 200, JSON.stringify(tax_answer));
+      assert.equal(answers.length, 1, 'every checkout leaves its record');
+      assert.equal(JSON.stringify(s.calls[0].params).includes('tax_rates'), false, `${code} ${JSON.stringify(tax_answer)}`);
+      assert.equal(JSON.stringify(s.calls[0].params).includes('tax_county'), false, 'no county is named when none was used');
+    }
+  }
+});
+
+test('checkout: a taxable answer the database cannot price is refused, never sold untaxed; a bad county is the person\'s to fix', async () => {
+  for (const code of ['pack_starter', 'sub_creator']) {
+    let { s, deps } = checkoutDeps({ customer_id: 'cus_Ryan' });
+    let res = await call(deps, { price_code: code, tax_answer: { use: 'business', country: 'US', state: 'OH', county: 'Lorain' } });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, 'tax_not_ready');
+    assert.equal(s.calls.length, 0, `${code}: Stripe is never called`);
+    ({ s, deps } = checkoutDeps({ customer_id: 'cus_Ryan' }));
+    res = await call(deps, { price_code: code, tax_answer: { use: 'business', country: 'US', state: 'OH' } });
+    assert.equal(res.status, 422);
+    assert.equal((await res.json()).code, 'county_required');
+    assert.equal(s.calls.length, 0);
+  }
+  // A database that answers nothing usable (or an id that is not a positive whole number) opens no checkout either.
+  for (const odd of [null, undefined, { ok: 'yes' }, { ok: true, answer_id: 0, tax_rate_id: null, county: null, percent: null, tax_cents: 0 }, { ok: true, answer_id: '7', tax_rate_id: null }]) {
+    const { s, deps } = checkoutDeps({ customer_id: 'cus_Ryan' }, { recordTaxAnswer: async () => odd });
+    const res = await call(deps, { price_code: 'pack_starter' });
+    assert.ok(res.status === 503 || res.status === 502, JSON.stringify(odd ?? 'none'));
+    assert.equal(s.calls.length, 0, JSON.stringify(odd ?? 'none'));
+  }
+});
+
+test('checkout: the plan-only tax keys of 000900 no longer decide anything (a stale context rate is never used)', async () => {
+  const { s, deps } = checkoutDeps({ customer_id: 'cus_Ryan', tax_profile: { use: 'business', country: 'US', state: 'OH', zip: '43004' }, tax_rate_id: 'txr_Stale1', tax_county: 'Franklin', tax_unknown: true });
+  assert.equal((await call(deps, { price_code: 'sub_creator' })).status, 200);       // the answer sent is personal (California): no tax
+  assert.equal(JSON.stringify(s.calls[0].params).includes('txr_Stale1'), false);
+});
+
+test('checkout source: no tax-at-use path and no "credits are taxed when used" rule is left in the checkout or its migrations after 12-03', () => {
+  const src = fs.readFileSync(new URL('../supabase/functions/stripe-checkout/checkout.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /tax_profile|tax_unknown|ctx\.tax_rate_id/, 'the checkout reads the tax only from the recorded answer');
+  assert.doesNotMatch(src, /taxed when used/i);
+  const mig = fs.readFileSync(new URL('../supabase/migrations/20261203000100_checkout_tax_at_purchase.sql', import.meta.url), 'utf8');
+  assert.match(mig, /check \(timing = 'at_purchase'\)/, 'the only timing the settings row can hold');
+  assert.match(mig, /grant execute on function public\.record_checkout_tax_answer\([^)]*\) to service_role;/);
+  assert.doesNotMatch(mig, /grant [^;]*checkout_tax_answers[^;]* to (anon|authenticated)/);
 });
 
 test('checkout: a TEST key with buying open opens nothing, for anyone; with buying closed an administrator may still test', async () => {

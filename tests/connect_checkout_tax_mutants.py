@@ -16,15 +16,20 @@ M = "supabase/migrations/20261123000900_checkout_tax_profile.sql"
 S69 = "supabase/live-steps/69_buying_open.sql"
 S70 = "supabase/live-steps/70_buying_UNDO.sql"
 
-JS = [
-    ("a missing answer still opens a checkout", C, '    if (!profile || (profile.use !== "business" && profile.use !== "personal")) {\n      return reply(422, { error: "Tell us whether this is for business or personal use and where you are first.", code: "tax_profile_missing" });\n    }\n', ""),
-    ("a credit pack is taxed at checkout", C, 'ctx.mode === "subscription" ? (ctx.tax_rate_id ?? null) : null', "(ctx.tax_rate_id ?? null)"),
-    ("a plan with no rate to give is sold untaxed", C, '    if (ctx.mode === "subscription" && ctx.tax_unknown === true) {\n      return reply(503, { error: "Tax for your area isn\'t set up yet. Please try again later.", code: "tax_not_ready" });\n    }\n', ""),
+JS = [      # GEO 12-03: re-aimed at the at-purchase checkout (the 11-24 lines they hit are gone); the two test-key mutants are CONNECT's, unchanged
+    ("a missing answer still opens a checkout", C, '    if (!answer) {\n      return reply(422, { error: "Tell us whether this is for business or personal use and where you will use it first.", code: "tax_answer_missing" });\n    }\n', ""),
+    ("a credit pack is not taxed at purchase", C, "    const taxRate = decision.tax_rate_id ?? null;", '    const taxRate = ctx.mode === "subscription" ? (decision.tax_rate_id ?? null) : null;'),
+    ("a refused answer still opens a checkout", C, "    if (!decision || decision.ok !== true) {", "    if (!decision) {"),
+    ("tax_not_ready is answered as the person's mistake", C, 'why.code === "tax_not_ready" ? 503 : 422', "422"),
+    ("a record id that is not a positive whole number is accepted", C, '    if (!Number.isSafeInteger(decision.answer_id) || decision.answer_id <= 0) throw Object.assign(new Error("no answer id"), { code: "tax_record" });\n', ""),
+    ("the answer id is not the order link", C, "tax_answer_id: String(decision.answer_id), ", ""),
     ("a test key with buying open opens a checkout", C, '    if (action === "checkout" && deps.keyIsTest && ctx.buying_open === true) return reply(503, { error: "Payments aren\'t open yet." });\n', ""),
     ("an administrator may use a test key with buying open", C, "deps.keyIsTest && ctx.buying_open === true)", "deps.keyIsTest && ctx.buying_open === true && ctx.is_admin !== true)"),
     ("the tax rate is not put on the line", C, ", ...(taxRate ? { tax_rates: [taxRate] } : {})", ""),
-    ("the idempotency key ignores the rate", C, '${taxRate ?? "none"}-', ""),
-    ("the county is not recorded", C, "    if (ctx.tax_county) metadata.tax_county = ctx.tax_county;\n", ""),
+    ("the idempotency key ignores the answer", C, "-answer-${decision.answer_id}", ""),
+    ("the county is not recorded", C, "    if (decision.county) metadata.tax_county = decision.county;\n", ""),
+    ("a county of any length is passed on", C, "opt(a.county, 60)", "opt(a.county, 6000)"),
+    ("a three-letter country is passed on", C, "const TWO = /^[A-Za-z]{2}$/;", "const TWO = /^[A-Za-z]{2,3}$/;"),
 ]
 SQL = [
     ("personal use is taxed", M, " and prof.use = 'business' and prof.country = 'US'", " and prof.country = 'US'"),

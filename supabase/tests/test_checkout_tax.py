@@ -47,7 +47,7 @@ def setUpModule():
         c.execute("create database tmplct")
     with psycopg.connect(_server.get_uri(database="tmplct"), autocommit=True) as c:
         c.execute((ROOT / "tests" / "supabase_stub.sql").read_text(encoding="utf-8"))
-        for path in [p for p in core.MIGRATIONS if p.name != MIG.name]:
+        for path in [p for p in core.MIGRATIONS if p.name not in (MIG.name, "20261203000100_checkout_tax_at_purchase.sql")]:      # GEO 12-03: this file proves 000900 alone; test_checkout_tax_at_purchase.py proves the 12-03 migration on top
             c.execute(path.read_text(encoding="utf-8"))
         c.execute(ledger.LEDGER.read_text(encoding="utf-8"))
         c.execute((ROOT / "phase-2b" / "stripe_test_mode.sql").read_text(encoding="utf-8"))
