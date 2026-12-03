@@ -81,13 +81,13 @@ test('the scene tells the story: a recipe card with a film picture, four step ic
 
 test('page-owned like Visual Director: known, last in the order, in the fallback and PAGE_ONLY, id community, and NOT a top-bar entry by the page code', () => {
   assert.ok(V && V.label === 'Community');
-  assert.deepEqual(J(Dp.ORDER.slice(Dp.ORDER.indexOf('forecasts'), Dp.ORDER.indexOf('community') + 1)), ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);        // (Voice Match follows, WEB 12-02)
+  assert.deepEqual(J(Dp.ORDER.slice(Dp.ORDER.indexOf('forecasts'))), ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);
   assert.ok(Dp.FALLBACK.some(r => r.id === 'community' && r.status === 'soon') && !Dp.FALLBACK.some(r => r.id === 'community' && r.status === 'working'));
   assert.deepEqual(J(Dp.PAGE_ONLY.slice(0, 5)), ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);
   assert.equal(Dp.idFromHash('#/d/community'), 'community');
   assert.deepEqual(J(Dp.normalize([{ id: 'community', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'community'] });
   assert.equal(V.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
@@ -99,7 +99,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script; the new stamp is recorded', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-community.css', 'soon-teaser-kit.js', 'soon-community.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-community.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/); assert.match(html, /soon-community\.js\?v=20261202cm1/); assert.match(html, /soon-community\.css\?v=20261202cm1/);
+  assert.match(html, /app-departments\.js\?v=20261202cm1/); assert.match(html, /soon-community\.js\?v=20261202cm1/); assert.match(html, /soon-community\.css\?v=20261202cm1/);
   const rec = JSON.parse(read('tests/asset-versions.json'))['app-departments.js'];
   assert.ok(rec['20261202cm1']); assert.ok(rec['20261202dr1'] && rec['20261202gz1'], 'old rows are kept');
 });

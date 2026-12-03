@@ -57,7 +57,7 @@ test('page-owned like Forecasts: known, in the order after the others, in the fa
   assert.equal(Dp.idFromHash('#/d/moments'), 'moments');
   assert.deepEqual(J(Dp.normalize([{ id: 'moments', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'moments'] });
   assert.equal(Dp.KNOWN.moments.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
