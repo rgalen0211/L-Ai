@@ -36,7 +36,7 @@ function note(method,params){post({method:method,params:params});}
 var BAD=new RegExp('['+String.fromCharCode(0)+'-'+String.fromCharCode(31)+String.fromCharCode(127)+'-'+String.fromCharCode(159)+String.fromCharCode(8203)+'-'+String.fromCharCode(8207)+String.fromCharCode(8232)+'-'+String.fromCharCode(8238)+String.fromCharCode(8294)+'-'+String.fromCharCode(8297)+String.fromCharCode(65279)+']','g');
 function clean(s,n){return String(s==null?'':s).replace(BAD,' ').replace(/\s+/g,' ').trim().slice(0,n||24);}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
-function head(){var t=el('div','top');t.appendChild(el('span','mark',"Ryagram"));t.appendChild(el('h1','','Join the game'));return t;}
+function head(){var t=el('div','top');t.appendChild(el('span','mark',"L'Ai"));t.appendChild(el('h1','','Join the game'));return t;}
 function size(){var h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&h!==last){last=h;note('ui/notifications/size-changed',{width:Math.ceil(document.documentElement.getBoundingClientRect().width),height:h});}}
 function paint(sc){
  var kids=[head()],code=sc&&typeof sc==='object'&&typeof sc.code==='string'&&/^[A-Z]{4}$/.test(sc.code)?sc.code:null;
@@ -79,7 +79,7 @@ ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'ryagram-games-j
 export function joinCardHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Join the game</title><style>' + STYLE + '</style></head><body>' +
-    '<main class="card" id="card" aria-live="polite"><div class="top"><span class="mark" aria-hidden="true">Ryagram</span><h1>Join the game</h1></div><p class="hint">Opening the room...</p></main>' +
+    '<main class="card" id="card" aria-live="polite"><div class="top"><span class="mark" aria-hidden="true">L\'Ai</span><h1>Join the game</h1></div><p class="hint">Opening the room...</p></main>' +
     '<script>' + SCRIPT + '</script></body></html>\n';
 }
 
