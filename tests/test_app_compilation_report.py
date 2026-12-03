@@ -17,6 +17,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import ryagram_requests as RR  # noqa: E402
 
+def PVOLD(*a):
+    """v21: the progress view gained a "files" count; the older checks compare the rest exactly as before."""
+    r = RR.progress_view(*a)
+    return None if r is None else {k: v for k, v in r.items() if k != "files"}
+
+
+
 NAPS = []
 RR._nap = NAPS.append                                   # the wait between tries is only noted here: nothing in this file sleeps for real between tries
 
@@ -1930,13 +1937,13 @@ check("v9 2 whatever the engine writes, the site numbers are exactly the three k
 w = RR.progress_view(v, "plan")
 check("v9 3 the plan words: 'Listening to video 2 of 3: <file name>'", w["headline"] == "Listening to video 2 of 3: " + SECRET_NAME, w)
 check("v9 3 ... that video's percent, the overall percent, and a rough time left labelled as an estimate", w["detail"] == "This video: 40% \u00b7 Overall: 45% \u00b7 about 3 minutes left (an estimate)" and w["overall"] == 45, w)
-check("v9 3 the build words from a REAL building line: the engine gives no clip number, so no 'clip N of M' is made up from the video counts; the fallback words and the overall percent", RR.progress_view(pl(BUILD_LINES[0]), "build") == {"headline": "Building your film on this computer", "detail": "Overall: 97%", "overall": 97, "file_pct": None}, RR.progress_view(pl(BUILD_LINES[0]), "build"))
+check("v9 3 the build words from a REAL building line: the engine gives no clip number, so no 'clip N of M' is made up from the video counts; the fallback words and the overall percent", PVOLD(pl(BUILD_LINES[0]), "build") == {"headline": "Building your film on this computer", "detail": "Overall: 97%", "overall": 97, "file_pct": None}, PVOLD(pl(BUILD_LINES[0]), "build"))
 check("v9 3 matching (real line: still file_index 3 of 3) says 'Finding your words', not 'Listening to video 3 of 3'", RR.progress_view(pl(MATCH_LINE), "plan")["headline"] == "Finding your words in what it heard" and RR.progress_view(pl(MATCH_LINE), "plan")["overall"] == 95, RR.progress_view(pl(MATCH_LINE), "plan"))
 check("v9 3 planning (before any video starts) says 'Listening to your videos'", RR.progress_view(pl({"phase": "planning", "file_index": 0, "file_count": 3, "percent": 0}), "plan")["headline"] == "Listening to your videos", RR.progress_view(pl({"phase": "planning", "file_index": 0, "file_count": 3, "percent": 0}), "plan"))
 check("v9 3 done, failed and cancelled lines show no progress (the card shows the result, not a bar)", [RR.progress_view(pl(dict(DONE_LINE, phase=x)), "plan") for x in ("done", "failed", "cancelled")] == [None, None, None], None)
 check("v9 3 a real listening line with seconds_left_estimate 0 says less than a minute; None says nothing", "less than a minute" in RR.progress_view(pl(dict(PLAN_LINES[0], seconds_left_estimate=0)), "plan")["detail"] and "left" not in RR.progress_view(pl(dict(PLAN_LINES[1], seconds_left_estimate=None)), "plan")["detail"], None)
 check("v9 3 no file name given: no colon and no name; a short time left says less than a minute; no eta: no time words",
-      RR.progress_view(pl({"file_index": 1, "file_count": 2, "percent": 5, "seconds_left_estimate": 30}), "plan") == {"headline": "Listening to video 1 of 2", "detail": "Overall: 5% \u00b7 less than a minute left (an estimate)", "overall": 5, "file_pct": None}
+      PVOLD(pl({"file_index": 1, "file_count": 2, "percent": 5, "seconds_left_estimate": 30}), "plan") == {"headline": "Listening to video 1 of 2", "detail": "Overall: 5% \u00b7 less than a minute left (an estimate)", "overall": 5, "file_pct": None}
       and "left" not in RR.progress_view(pl({"file_index": 1, "file_count": 2, "percent": 5}), "plan")["detail"], RR.progress_view(pl({"file_index": 1, "file_count": 2, "percent": 5, "seconds_left_estimate": 30}), "plan"))
 check("v9 3 nothing from the engine yet: no progress view (the page shows its own 'looking through' words and the ring)", RR.progress_view(None, "plan") is None and RR.progress_view({}, "plan") is None, None)
 
@@ -2209,7 +2216,7 @@ if D is not None:
             if depth == 0 and i > s0 + 30:
                 break
         return src[s0:i] if s0 >= 0 else ""
-    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too; v17: and the film card's player
+    pv_src, rb_src = grab(js, "function progressView() {") + "\n" + grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {") + grab(js, "function filmLabel(run) {"), grab(js, "function runBlock(x) {")       # v11: runBlock builds the matches card too; v17: and the film card's player
     JS_PROG = r"""
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
 const el = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat(); } });
@@ -2702,7 +2709,7 @@ check("v12 B1 2 of 4 clips finished says 'Cutting clip 3 of 4' with the overall 
 check("v12 B2 before the first clip is done it says clip 1 of 4", RR.progress_view(pl(dict(B_LINE, clip_done=0, percent=0)), "build")["headline"] == "Cutting clip 1 of 4", RR.progress_view(pl(dict(B_LINE, clip_done=0, percent=0)), "build"))
 check("v12 B3 with the last clip finished it never says 'clip 5 of 4': the old words (the film is being put together)", RR.progress_view(pl(dict(B_LINE, clip_done=4, percent=90)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_done=4)), "build"))
 check("v12 B3b a done count above the total (made right to the total) also never says 'clip 5 of 4'", RR.progress_view(pl(dict(B_LINE, clip_done=7)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_done=7)), "build"))
-check("v12 B4 an older engine's line (no clip keys) keeps the old words and percent: nothing is made up", RR.progress_view(pl(B_OLD), "build") == {"headline": "Building your film on this computer", "detail": "Overall: 45%", "overall": 45, "file_pct": None}, RR.progress_view(pl(B_OLD), "build"))
+check("v12 B4 an older engine's line (no clip keys) keeps the old words and percent: nothing is made up", PVOLD(pl(B_OLD), "build") == {"headline": "Building your film on this computer", "detail": "Overall: 45%", "overall": 45, "file_pct": None}, PVOLD(pl(B_OLD), "build"))
 check("v12 B5 a clip_total of 0 says the old words, not 'clip 1 of 0'", RR.progress_view(pl(dict(B_LINE, clip_total=0, clip_done=0)), "build")["headline"] == "Building your film on this computer", RR.progress_view(pl(dict(B_LINE, clip_total=0, clip_done=0)), "build"))
 check("v12 B6 a PLAN line that carries clip keys still says the plan words (the clip words are for a build only)", RR.progress_view(pl(dict(B_LINE, phase="listening", file_index=1, file_count=2)), "plan")["headline"] == "Listening to video 1 of 2", RR.progress_view(pl(dict(B_LINE, phase="listening", file_index=1, file_count=2)), "plan"))
 check("v12 B7 a done, failed or cancelled build line shows no progress (the card shows the result)", [RR.progress_view(pl(dict(B_LINE, phase=x)), "build") for x in ("done", "failed", "cancelled")] == [None] * 3, None)

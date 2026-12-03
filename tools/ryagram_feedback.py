@@ -57,7 +57,7 @@ W_CLOSE = "Close"
 # the site's refusals, word for word (BUILDER-BETA-FEEDBACK-1129): the page may show them as a hint before the site is asked, and the app shows the site's own copy afterwards
 S_LONG = "The note is at most 300 characters."
 S_PLACE = "Leave out file names, folders and links: say what happened in your own words."
-S_EMAIL = "Leave out email addresses: we already know which account sent this."
+S_EMAIL = "Leave out email addresses: we already know which account sent this."   # v20: the site's sentence, word for word (the old one is not kept anywhere)
 # this app's own closed sentences
 W_NOT_OPEN = "Sending feedback is not open yet. Nothing was sent."                       # N1: the route answered 404 (the site does not have it yet)
 W_ASK_CHOICE = "Pick one of the four first."                                              # N2
