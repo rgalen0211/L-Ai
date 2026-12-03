@@ -123,7 +123,7 @@
     // and gets no watch box, no clock and no file picker. The page never touches the stream: the host reads the TV's time or types the last words heard.
     const Sw = opts.Switches || (typeof window !== 'undefined' && window.ryagramSwitches) || null;
     const watchLoaded = opts.Watch || (typeof window !== 'undefined' && window.ryagramGameWatch) || null;
-    const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch', cfg));
+    const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch'));
     const watchSoon = !!(watchLoaded && !watchOn);
     const Watch = watchOn ? watchLoaded : null;
     if (Watch) MODE_ROUNDS.watch = { rounds: [] };

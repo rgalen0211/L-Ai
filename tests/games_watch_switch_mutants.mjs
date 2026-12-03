@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = 'assets/app-games.js', CFG = 'assets/ryagram-config.js', TEST = 'tests/games-live-1127.test.mjs';
 const M = [
-  [HOST, 'the watch-along is on for every account that has the Games page', [["const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch', cfg));", 'const watchOn = !!watchLoaded;']]],
-  [HOST, 'the watch-along reads the Games switch instead of its own', [["Sw.featureOn('gameWatch', cfg)", "Sw.featureOn('games', cfg)"]]],
+  [HOST, 'the watch-along is on for every account that has the Games page', [["const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch'));", 'const watchOn = !!watchLoaded;']]],
+  [HOST, 'the watch-along reads the Games switch instead of its own', [["Sw.featureOn('gameWatch')", "Sw.featureOn('games')"]]],
   [HOST, 'an account without the switch sees nothing at all (no Coming soon line)', [["watchSoon ? h('p', { class: 'gh-mode gh-mode-soon'", "false ? h('p', { class: 'gh-mode gh-mode-soon'"]]],
   [CFG, 'the config turns the watch-along on for everyone', [["  gameWatch: 'account',\n", '  gameWatch: true,\n']]],
 ];
