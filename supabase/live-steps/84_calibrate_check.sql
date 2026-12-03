@@ -11,7 +11,7 @@ union all select 'the six page calls exist with the page contract arguments, ret
                                   to_regprocedure('public.my_calibration_earned_get()'), to_regprocedure('public.my_calibration_undo(uuid)'))
                     and p.prorettype = 'jsonb'::regtype and p.prosecdef and p.proconfig = array['search_path=""']
                     and p.prosrc like '%perform ryagram_private.require_active()%'
-                    and (p.prosrc like '%calibrate_person()%' or p.prosrc like '%calibrate_refuse_connector()%')), false)
+                    and (p.prosrc like '%calibrate_person()%' or p.prosrc like '%calibrate_refuse_ai_token()%')), false)
 union all select 'anonymous, the service key and the connector cannot run the page calls, signed-in people can, and only the connector runs the status read',
        coalesce(to_regprocedure('public.my_calibration_answer_set(text,text,text)') is not null
          and not has_function_privilege('anon', to_regprocedure('public.my_calibration_answer_set(text,text,text)'), 'execute')

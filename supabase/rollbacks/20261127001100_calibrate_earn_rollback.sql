@@ -43,7 +43,7 @@ drop function ryagram_private.calibrate_cancel_held(uuid, text);
 drop function ryagram_private.calibrate_cap(uuid);
 drop function ryagram_private.calibrate_gold_ok(uuid, uuid);
 drop function ryagram_private.calibrate_person();
-drop function ryagram_private.calibrate_refuse_connector();
+drop function ryagram_private.calibrate_refuse_ai_token();
 drop function ryagram_private.calibrate_paused(uuid);
 drop function ryagram_private.calibrate_eligible(uuid);
 drop function ryagram_private.calibrate_gate(uuid);
