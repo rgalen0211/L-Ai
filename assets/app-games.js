@@ -115,29 +115,12 @@
     // GAMES 11-27: two modes. 'line' = Guess the next line (assets/game-rounds.js); 'gap' = Fill the gap (assets/game-gap-rounds.js: a line with ONE word hidden, scored by the
     // same engine rules on a one-word answer). The gap mode is offered only when its rounds are loaded.
     const MODE_ROUNDS = { line: Rounds, gap: GapRounds || (typeof window !== 'undefined' && window.ryagramGameGapRounds) || null };
-    // GAMES 11-29 (S1 watch-along, P0 on the web): 'watch' = the host plays the episode in their own streaming app on the TV; this screen holds the episode's subtitle
-    // file IN MEMORY ONLY (picked from this device, never uploaded or saved), counts down to each pause (assets/game-watch.js, proven equal to the engine by
-    // tests/game-watch.test.mjs) and deals the round. The pause times never leave this screen: the phones get only what every round sends (heard_text, words_left).
-    // GAMES 12-03 (Ryan 15:4x, the Games plan): the watch-along has a switch of its own, gameWatch: 'account' in assets/ryagram-config.js. It is ON only for an
-    // account whose own switch list names `gameWatch` (Ryan's first, to test it with his streaming services); every other account sees the choice as Coming soon
-    // and gets no watch box, no clock and no file picker. The page never touches the stream: the host reads the TV's time or types the last words heard.
-    const Sw = opts.Switches || (typeof window !== 'undefined' && window.ryagramSwitches) || null;
-    const watchLoaded = opts.Watch || (typeof window !== 'undefined' && window.ryagramGameWatch) || null;
-    const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch'));
-    const watchSoon = !!(watchLoaded && !watchOn);
-    const Watch = watchOn ? watchLoaded : null;
-    if (Watch) MODE_ROUNDS.watch = { rounds: [] };
-    s.watch = Watch ? { clock: new Watch.WatchClock(() => now() / 1000), plan: [], file: '', tick: null } : null;
     s.mode = 'line';
     let rounds = Rounds.rounds;
-    const NOTE_SAMPLE = 'Five sample rounds made from a made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
-    const NOTE_WATCH = 'Watch-along: your episode plays on your TV, and its subtitle file is read on this device, never uploaded. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.';
-    const topNote = h('p', { class: 'form-note', role: 'note', id: 'gh-note' }, NOTE_SAMPLE);
-    const wireMode = () => (s.mode === 'watch' ? 'line' : s.mode);          // a watch-along round IS a Guess the next line round: the phones and the room know only line and gap
-    const setMode = m => { if (s.phase !== 'lobby' || !MODE_ROUNDS[m]) return; s.mode = m; rounds = MODE_ROUNDS[m].rounds; watchTicking(m === 'watch'); topNote.textContent = m === 'watch' ? NOTE_WATCH : NOTE_SAMPLE; draw(); const r = stage.querySelector && stage.querySelector(`#gh-mode-${m}`); if (r) r.focus(); broadcast(); };        // focus back on the chosen radio (verify M1)
+    const setMode = m => { if (s.phase !== 'lobby' || !MODE_ROUNDS[m]) return; s.mode = m; rounds = MODE_ROUNDS[m].rounds; draw(); const r = stage.querySelector && stage.querySelector(`#gh-mode-${m}`); if (r) r.focus(); broadcast(); };        // focus back on the chosen radio (verify M1)
 
     const publicState = () => {
-      const base = { t: 'state', mode: wireMode(), phase: s.phase, round: Math.max(0, s.round), of: rounds.length, players: s.players.map(p => p.name) };
+      const base = { t: 'state', mode: s.mode, phase: s.phase, round: Math.max(0, s.round), of: rounds.length, players: s.players.map(p => p.name) };
       if (s.phase === 'question') { const r = rounds[s.round].public; return { ...base, heard_text: s.mode === 'gap' ? r.shown_text : r.heard_text, words_left: r.words_left, left_s: s.left, answered: s.players.filter(p => s.guesses.has(p.pid)).map(p => p.name) }; }
       if (s.phase === 'reveal') return { ...base, reveal: { answer_text: rounds[s.round].public && rounds[s.round].answer.map(w => w.word).join(' '), results: s.results.map(({ name, points, verdict, text }) => ({ name, points, verdict, text })) }, totals: totalsList() };
       if (s.phase === 'final') return { ...base, totals: totalsList() };
@@ -357,95 +340,6 @@
       armIdle();
       draw(true); broadcast();
     }
-    // S1 watch-along: Deal deals the next round whose answer the TV has not played yet (a round the TV went past is passed over), and only once the TV's time is set.
-    function dealNext() {
-      if (s.mode !== 'watch') return s.round + 1 >= rounds.length ? finish() : startRound(s.round + 1);
-      const w = s.watch;
-      if (!rounds.length) { watchNote('Pick the episode\'s subtitle file first.'); return undefined; }
-      if (!w.clock.known) { watchNote('Set the TV\'s time first: pause the TV, type the time it shows, press Set.'); return undefined; }
-      const tv = w.clock.tvMs();
-      let i = s.round + 1;
-      while (i < rounds.length && w.plan[i].answer_at_ms <= tv) i++;
-      if (i >= rounds.length) return finish();
-      const early = Watch.tooEarly(tv, w.plan[i].pause_at_ms);
-      if (early) { watchNote(early); return undefined; }          // GEO 11-29: its heard line has not played on the TV yet
-      startRound(i);
-      w.clock.paused();                          // the host has paused the TV for this round
-      watchUpdate();
-      return undefined;
-    }
-    function watchView() { return Watch.view(s.watch.clock, s.watch.plan.slice(s.round + 1).map(p => [p.pause_at_ms, p.answer_at_ms])); }
-    function watchNote(text) { const n = q('#gw-note'); if (n) n.textContent = text; live.textContent = text; }
-    function watchUpdate() {
-      if (!s.watch || s.mode !== 'watch') return;
-      const v = watchView(), say = q('#gw-say'), tv = q('#gw-tv');
-      if (say && say.textContent !== v.say) say.textContent = v.say;
-      if (tv) tv.textContent = v.known ? `${v.tv} ${v.running ? '(playing)' : '(paused)'}` : 'not set';
-      if (stage.setAttribute) stage.setAttribute('data-watch', v.state);
-    }
-    function watchTicking(on) { const w = s.watch; if (!w) return; if (w.tick != null) { unevery(w.tick); w.tick = null; } if (on && !s.closed) w.tick = every(watchUpdate, 500); }
-    function watchDo(what, text) {
-      const c = s.watch.clock;
-      try {
-        if (what === 'heard') {                  // Find by words (the engine's watch_sync): the host paused the TV and typed the last words heard
-          if (!s.watch.cues) throw new Watch.WatchError('Pick the episode\'s subtitle file first.');
-          const got = Watch.match(text, s.watch.cues, { words: s.watch.words, hint_ms: c.known ? c.tvMs() : null });
-          if (!got.ok) throw new Watch.WatchError(got.why);
-          c.paused(); c.setTime(got.tv_ms);
-          watchNote(`Found it: the TV is at ${Watch.showTime(got.tv_ms)} (a second after the words you typed). Press Playing as you press play. If the next Pause NOW comes late, pause and type the time the TV shows.`);
-          watchUpdate();
-          return true;
-        }
-        if (what === 'set') c.setTime(Watch.parseTime(text)); else if (what === 'playing') c.playing(); else c.paused();
-        watchNote(c.note || (what === 'set' ? `The TV is at ${Watch.showTime(c.tvMs())}.` : what === 'playing' ? 'Playing.' : 'Paused.'));
-        watchUpdate();
-        return true;
-      } catch (e) { watchNote(e.message); return false; }
-    }
-    function loadSubs(text, name) {
-      const w = s.watch;
-      if (!w || s.phase !== 'lobby') return false;
-      try {
-        w.plan = Watch.fromFile(text, { rounds: 12, seed: String(name || 'episode'), file: String(name || '') });
-        w.cues = Watch.cuesFromSubtitles(text); w.words = Watch.timeline(w.cues);          // for Find by words; held in this page only
-      } catch (e) { w.plan = []; MODE_ROUNDS.watch.rounds = []; if (s.mode === 'watch') rounds = []; draw(); watchNote(e.message); return false; }
-      w.file = String(name || '');
-      MODE_ROUNDS.watch.rounds = w.plan.map(p => p.round);
-      if (s.mode === 'watch') rounds = MODE_ROUNDS.watch.rounds;
-      draw();
-      const pl = q('#gw-plan'); if (pl) pl.textContent = planLine();
-      watchNote(planLine());
-      return true;
-    }
-    const planLine = () => (s.watch.plan.length ? `${s.watch.plan.length} rounds in this episode. The first pause is at ${Watch.showTime(s.watch.plan[0].pause_at_ms)} (TV time).` : 'No subtitle file yet.');
-    function watchBox() {
-      const w = s.watch;
-      if (!w.box) {
-        const pick = h('input', { type: 'file', id: 'gw-file', accept: '.srt,.vtt,text/vtt,application/x-subrip', onchange: e => {
-          const f = e && e.target && e.target.files && e.target.files[0]; if (!f || !f.text) return;
-          f.text().then(t => { loadSubs(t, f.name); touch(); }, () => watchNote('That file could not be read. Pick a .srt or .vtt subtitle file.'));
-        } });
-        const heard = h('input', { id: 'gw-heard', type: 'text', autocomplete: 'off', size: '40', placeholder: 'the last few words, as they were said', 'aria-label': 'The last words you heard' });
-        const time = h('input', { id: 'gw-time', type: 'text', inputmode: 'decimal', autocomplete: 'off', size: '8', placeholder: '12:30', 'aria-label': 'The time your TV shows' });
-        w.box = h('section', { class: 'gw-box', id: 'gw-box', 'aria-label': 'Watch-along' },
-          h('label', { for: 'gw-file' }, 'The episode\'s subtitle file (.srt or .vtt) from this device: '), pick,
-          h('p', { class: 'meta', id: 'gw-plan' }, planLine()),
-          h('p', { class: 'gw-say', id: 'gw-say', role: 'status' }, ''),
-          h('p', {}, 'The TV is at ', h('strong', { id: 'gw-tv' }, 'not set')),
-          h('p', {}, h('label', { for: 'gw-time' }, 'Time on the TV '), time, ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-set', onclick: act(() => watchDo('set', time.value)) }, 'Set'), ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-play', onclick: act(() => watchDo('playing')) }, 'Playing'), ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-pause', onclick: act(() => watchDo('paused')) }, 'Paused')),
-          h('p', {}, h('label', { for: 'gw-heard' }, 'Or pause the TV and type the last words you heard '), heard, ' ',
-            h('button', { class: 'button secondary', type: 'button', id: 'gw-find', onclick: act(() => watchDo('heard', heard.value)) }, 'Find')),
-          h('p', { class: 'meta', id: 'gw-note', role: 'status' }, ''),
-          h('p', { class: 'meta', id: 'gw-privacy' }, "The subtitle file is read on this device and never uploaded or saved. Each round's heard line and its answer go to the phones in this room over the room's live channel, for this game only, as in every game; Ryagram does not store them."));
-      }
-      const f = w.box.querySelector ? w.box.querySelector('#gw-file') : null;
-      if (f) { if (s.phase === 'lobby') f.removeAttribute('disabled'); else f.setAttribute('disabled', ''); }
-      watchUpdate();
-      return w.box;
-    }
     function reveal(prefix) {
       if (s.phase !== 'question') return;
       if (typeof prefix !== 'string') prefix = '';
@@ -564,7 +458,7 @@
       const removed = q('#gh-removed'); if (removed) show(removed, removedRows());
       if (s.phase === 'lobby') {
         const st = q('#gh-start');
-        if (st) { if (s.players.length && rounds.length) st.removeAttribute('disabled'); else st.setAttribute('disabled', ''); }          // a watch-along waits for its subtitle file too
+        if (st) { if (s.players.length) st.removeAttribute('disabled'); else st.setAttribute('disabled', ''); }
       } else if (s.phase === 'question') {
         const an = q('#gh-answered'); if (an) an.textContent = `Guesses in: ${active().filter(x => s.guesses.has(x.pid)).length} of ${active().length}`;
       }
@@ -579,21 +473,14 @@
           h('p', { class: 'gh-statement', id: 'gh-statement' }, STATEMENT, ' ', PUBLIC_TEXT),
           h('p', {}, 'On a phone, open ', h('strong', {}, joinUrl), ' and type the room code.'),
           ...panel(),
-          (MODE_ROUNDS.gap || MODE_ROUNDS.watch || watchSoon) ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
-            ...[['line', 'Guess the next line', 'A line stops partway; type what comes next.'], ['gap', 'Fill the gap', 'A line has one word missing; type the missing word.'],
-              ['watch', 'Watch along with your own stream', 'Play the episode on your TV; this screen tells you when to pause, and the players guess the next line.']].filter(([v]) => MODE_ROUNDS[v]).map(([v, label, hint]) =>
-              h('label', { class: 'gh-mode', for: `gh-mode-${v}` }, h('input', { type: 'radio', name: 'gh-mode', id: `gh-mode-${v}`, value: v, checked: s.mode === v ? true : null, onchange: act(() => setMode(v)) }), ' ', h('strong', {}, label), h('span', { class: 'meta' }, ` ${hint}`))),
-            watchSoon ? h('p', { class: 'gh-mode gh-mode-soon', id: 'gh-mode-watch-soon' }, h('strong', {}, 'Watch along with your own stream'), h('span', { class: 'meta' }, ' Coming soon.')) : null) : null,
-          ...(s.mode === 'watch' ? [watchBox()] : []),
-          h('button', { class: 'button primary', type: 'button', id: 'gh-start', disabled: s.players.length && rounds.length ? null : true, onclick: act(() => dealNext()) },
-            s.mode === 'watch' ? 'Deal the first round' : 'Start the game')];
+          MODE_ROUNDS.gap ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
+            ...[['line', 'Guess the next line', 'A line stops partway; type what comes next.'], ['gap', 'Fill the gap', 'A line has one word missing; type the missing word.']].map(([v, label, hint]) =>
+              h('label', { class: 'gh-mode', for: `gh-mode-${v}` }, h('input', { type: 'radio', name: 'gh-mode', id: `gh-mode-${v}`, value: v, checked: s.mode === v ? true : null, onchange: act(() => setMode(v)) }), ' ', h('strong', {}, label), h('span', { class: 'meta' }, ` ${hint}`)))) : null,
+          h('button', { class: 'button primary', type: 'button', id: 'gh-start', disabled: s.players.length ? null : true, onclick: act(() => startRound(0)) }, 'Start the game')];
       } else if (s.phase === 'question') {
         const r = rounds[s.round].public;
         kids = [h('h2', { tabindex: '-1' }, `Round ${s.round + 1} of ${rounds.length}`), h('p', { class: 'meta', id: 'gh-clock' }, `${s.left} seconds left`),
-          ...(s.mode === 'watch'
-            ? [h('p', { class: 'meta' }, 'Keep the TV paused: the players guess the line that comes next.'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.heard_text} \u2026\u201d`),
-               h('p', { class: 'meta' }, `${r.words_left} word${r.words_left === 1 ? ' is' : 's are'} left to guess.`)]
-            : s.mode === 'gap'
+          ...(s.mode === 'gap'
             ? [h('p', { class: 'meta' }, 'Read this line aloud and say "blank" for the gap: the players type the missing word.'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.shown_text}\u201d`), h('p', { class: 'meta' }, 'One word is missing.')]
             : [h('p', { class: 'meta' }, 'Read this line aloud, then stop: the players guess what comes next. (These sample rounds have no video.)'), h('p', { class: 'gh-heard', id: 'gh-heard' }, `\u201c${r.heard_text} \u2026\u201d`),
                h('p', { class: 'meta' }, `${r.words_left} word${r.words_left === 1 ? ' is' : 's are'} left to guess.`)]),
@@ -604,8 +491,7 @@
         kids = [h('h2', { tabindex: '-1' }, `Round ${s.round + 1}: the answer`), h('p', { class: 'gh-heard', id: 'gh-answer' }, `\u201c${round.answer.map(w => w.word).join(' ')}\u201d`),
           h('ul', { class: 'gh-results', id: 'gh-results' }, s.results.map(r => h('li', {}, h('strong', {}, r.name), ` ${r.points} points (${r.verdict})`, r.text ? h('span', { class: 'meta' }, ` \u201c${r.text}\u201d`) : h('span', { class: 'meta' }, ' no guess'),
             r.text ? h('span', { class: 'gh-marks' }, ' ', r.marks.map(markWord)) : null))),
-          ...(s.mode === 'watch' ? [h('p', { class: 'meta', id: 'gw-resume' }, 'Press play on the TV and Playing below. This screen tells you when to pause for the next round.'), watchBox()] : []),
-          h('button', { class: 'button primary', type: 'button', id: 'gh-next', onclick: act(() => dealNext()) }, last ? 'See the final scores' : (s.mode === 'watch' ? 'Deal the round' : 'Next round')), ...panel()];
+          h('button', { class: 'button primary', type: 'button', id: 'gh-next', onclick: act(() => (last ? finish() : startRound(s.round + 1))) }, last ? 'See the final scores' : 'Next round'), ...panel()];
       } else {
         const rk = ranks(totalsList());
         kids = [h('h2', { tabindex: '-1' }, 'Final scores'), h('ul', { id: 'gh-final', class: 'gh-final' }, rk.map(t => h('li', {}, `${t.place}. ${t.name}: ${t.total}`))),
@@ -635,11 +521,11 @@
     function closeRoom(why) {
       if (s.closed) return Promise.resolve();
       s.closed = true;
-      stopTimer(); unevery(s.beat); s.beat = null; unlater(s.warnT); unlater(s.idleT); s.warnT = s.idleT = null; watchTicking(false);
+      stopTimer(); unevery(s.beat); s.beat = null; unlater(s.warnT); unlater(s.idleT); s.warnT = s.idleT = null;
       s.idleShown = false; show(idleBox, []); hideStrikes();
       if (s.off) { try { s.off(); } catch { /* already gone */ } s.off = null; }
       const conn = s.conn;
-      const last = conn ? post({ t: 'state', phase: 'closed', why, mode: wireMode(), round: Math.max(0, s.round), of: rounds.length, players: [] }).catch(() => {}) : Promise.resolve();
+      const last = conn ? post({ t: 'state', phase: 'closed', why, mode: s.mode, round: Math.max(0, s.round), of: rounds.length, players: [] }).catch(() => {}) : Promise.resolve();
       s.conn = null;
       return last.then(() => { if (conn) { try { conn.close(); } catch { /* already gone */ } } });
     }
@@ -694,15 +580,12 @@
     }
     openRoom(false);
 
-    root.replaceChildren(topNote,
+    root.replaceChildren(h('p', { class: 'form-note', role: 'note' }, 'Five sample rounds made from a made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.'),
       status, strikeBox, idleBox, live, stage);        // honest privacy words (CC1 09:33); the stage stays empty until the room is open (WEB polish)
     // the same functions the host's buttons call (tests drive a whole game through them)
     return { close, state: () => s, settled: async () => { for (let i = 0; i < 4; i++) { await s.inQ; await s.outQ; } }, start: act(() => startRound(0)), reveal: act(() => reveal()), kick: pid => { const r = kick(pid); touch(); return r; },
       allow: pid => { const r = allow(pid); touch(); return r; }, lock: on => { setLock(on); touch(); }, newCode: () => { const p = newCode(); return p; }, keepOpen, idleClose,
-      next: act(() => dealNext()),
-      watchFile: (text, name) => { const r = loadSubs(text, name); touch(); return r; }, watchSet: t => { const r = watchDo('set', t); touch(); return r; },
-      watchPlaying: () => { const r = watchDo('playing'); touch(); return r; }, watchPaused: () => { const r = watchDo('paused'); touch(); return r; },
-      watchView: () => (s.watch ? watchView() : null), watchFind: text => { const r = watchDo('heard', text); touch(); return r; }, mode: m => setMode(m) };
+      next: act(() => (s.round + 1 >= rounds.length ? finish() : startRound(s.round + 1))) };
   }
 
   window.ryagramGamesHost = Object.freeze({ on, roomOptions, nameProblem, ranks, scoreRound, mount, MAX_PLAYERS, ROUND_SECONDS, IDLE_MS, WARN_MS });
