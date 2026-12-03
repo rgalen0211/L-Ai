@@ -128,6 +128,32 @@ def ffprobe_seconds(path, ffprobe: str | None = None):
     return v if v == v and 0 < v < 1e7 else None
 
 
+def ffmpeg_frame(src: Path, at: float, dst: Path, ffmpeg: str | None = None) -> bool:
+    """ONE small picture (a jpg, 320 wide) of src at `at` seconds, on this computer. An argument list, no shell; True when a file was written. .rmvb is read from the start, as in ffmpeg_cut."""
+    exe = ffmpeg or shutil.which("ffmpeg")
+    if not exe:
+        return False
+    at = max(0.0, float(at))
+    pre = 0.0 if src.suffix.lower() == ".rmvb" else min(3.0, at)
+    cmd = [exe, "-v", "error", "-y"]
+    if pre:
+        cmd += ["-ss", f"{at - pre:.3f}"]
+    tmp = dst.with_name(dst.name + ".part.jpg")
+    cmd += ["-i", str(src), "-ss", f"{(at if not pre else pre):.3f}", "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "6", str(tmp)]
+    try:
+        subprocess.run(cmd, capture_output=True, timeout=60, check=True, stdin=subprocess.DEVNULL)
+        if tmp.is_file() and tmp.stat().st_size > 0:
+            os.replace(tmp, dst)
+            return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return False
+
+
 def ffmpeg_cut(src: Path, start: float, end: float, dst: Path, ffmpeg: str | None = None) -> bool:
     """Cut [start, end] of src into a small playable mp4 at dst, on this computer. An argument list, no shell; True when a file was written. A coarse seek first (fast), then an exact one; .rmvb is read
     from the start (a coarse seek puts its sound off)."""
@@ -207,10 +233,11 @@ def report_calibration(signin, payload) -> str:
 class Calibrate:
     """The matches list of each request on this computer, the person's answers, and the one send. Everything is under one lock; the file is written whole (a temp file, then a replace)."""
 
-    def __init__(self, path, clips_dir, signin, *, clock=time.time, cutter=None, gold_dir=None, seed=None, prober=None):
+    def __init__(self, path, clips_dir, signin, *, clock=time.time, cutter=None, framer=None, gold_dir=None, seed=None, prober=None):
         self.path, self.clips_dir, self.signin = Path(path), Path(clips_dir), signin
         self.clock, self.gold_dir = clock, (Path(gold_dir) if gold_dir else None)
         self._cut = cutter or ffmpeg_cut
+        self._frame = framer or ffmpeg_frame
         self._probe = prober or ffprobe_seconds       # v18: the length of a source file, so a clip's end is never past the file's end
         self._seed = seed
         self._lock = threading.Lock()
@@ -372,6 +399,33 @@ class Calibrate:
                 f = dst
             self._heard.setdefault((k, it["id"]), self.clock())
             return f
+
+    def thumb(self, project_id: str, sha: str, iid, have: dict) -> Path:
+        """ONE picture for a row (the first frame of the match), made on first use. It does NOT mark the clip as fetched, so it never starts the speed bump: only the clip itself does. A picture that cannot be made is
+        simply not shown (the row keeps its plain Play button); it never marks the clip unplayable."""
+        k = self.key(project_id, sha)
+        with self._lock:
+            lst = self._data["lists"].get(k)
+            if not lst:
+                raise Refused("Press Plan on this request first, so the matches are listed.")
+            it = self._item(lst, iid)
+            if lst["sent"]:
+                raise Refused("These answers were already sent.")
+            self.clips_dir.mkdir(parents=True, exist_ok=True)
+            dst = self.clips_dir / (hashlib.sha256((k + it["id"] + "|thumb").encode()).hexdigest()[:24] + ".jpg")
+            if dst.is_file():
+                return dst
+            if it["kind"] == "gold":
+                srcf = (self.gold_dir / it["file"]).resolve() if self.gold_dir else None
+                if not srcf or not srcf.is_file() or not srcf.is_relative_to(self.gold_dir.resolve()):
+                    raise Refused(W_COULD_NOT_PLAY)
+                at = 0.1
+            else:
+                srcf = resolve_source(it["file_name"], have)
+                at = it["in_s"] + 0.2
+            if srcf is None or not self._frame(srcf, at, dst):
+                raise Refused(W_COULD_NOT_PLAY)
+            return dst
 
     def answer(self, project_id: str, sha: str, iid, answer) -> dict:
         """One answer for one row. Refused unless the clip was fetched here and had time to play, and unless the list was not yet sent. The answer is only 'confirm' or 'reject'."""

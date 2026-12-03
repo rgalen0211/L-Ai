@@ -371,7 +371,7 @@ def progress_view(view, kind):
         bits.append(f"Overall: {view['percent']}%")
     if view.get("seconds_left_estimate") is not None:
         bits.append(_minutes_words(view["seconds_left_estimate"]))
-    return {"headline": head, "detail": " \u00b7 ".join(bits), "overall": view.get("percent"), "file_pct": view.get("file_percent") if kind != "build" and phase == "listening" else None}
+    return {"headline": head, "files": n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None, "detail": " \u00b7 ".join(bits), "overall": view.get("percent"), "file_pct": view.get("file_percent") if kind != "build" and phase == "listening" else None}
 
 
 def help_lists_flag(text, flag) -> bool:

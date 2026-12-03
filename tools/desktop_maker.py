@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1375,7 +1375,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .advanced>:not(summary){max-width:100%}
 /* ---- FACES v11: the two progress bars in order, and Check your matches */
 .progress-card{display:flex;flex-direction:column}
-.progress-card>.row{order:0}.progress-card>.progress-all{order:1}.progress-card>.progress-video{order:2}.progress-card>.note{order:3}
+.progress-card>.row{order:0}.progress-card>.bar-label-all{order:1}.progress-card>.progress-all{order:2}.progress-card>.bar-label-video{order:3}.progress-card>.progress-video{order:4}.progress-card>.note{order:5}
+.bar-label{display:block;font-size:.85em;margin:var(--s2) 0 0}
 /* ---- FACES v13: the Beta label and Tell us what broke or rate this */
 .beta-tag{display:inline-block;vertical-align:middle;margin-left:var(--s2);padding:1px var(--s2);border:1px solid var(--line-2);border-radius:var(--radius-sm);font-size:.7em;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .feedback-card{margin:var(--s4) 0 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
@@ -1387,6 +1388,10 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .calibrate-card h3{margin:0 0 var(--s2)}
 .play-video{display:block;width:100%;max-height:70vh;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
 .calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
+/* ---- FACES v21: 16:9 players, the first frame as the picture, a plain count for the clip being checked */
+.play-video,.calibrate-player{aspect-ratio:16/9;height:auto;max-height:none;object-fit:contain}
+.calibrate-which{font-weight:600;margin:var(--s2) 0}
+.calibrate-play{display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s1)}.calibrate-thumb{display:block;width:112px;height:63px;object-fit:cover;background:#000;border-radius:var(--radius-sm)}
 .calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list .calibrate-list{padding:0}
 .calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
@@ -1530,22 +1535,31 @@ JS = r"""(function () {
     const bar = el('progress', { class: 'progress-all', max: '100', value: '0', 'aria-label': 'Overall progress' });
     const detail = el('p', { class: 'note' });
     const vbar = el('progress', { class: 'progress-video', max: '100', value: '0', 'aria-label': 'This video' });      // v11: the video being listened to, as its own bar (the detail line says its percent too)
-    const node = el('div', { class: 'progress-card', role: 'group', 'aria-label': 'How far it has got' }, el('div', { class: 'row' }, spin, head), bar, detail, vbar);
-    node.hidden = true; vbar.hidden = true;
+    const lAll = el('span', { class: 'bar-label bar-label-all' }), lVid = el('span', { class: 'bar-label bar-label-video' });      // v21: each bar says what it measures (placed by the style's order; they come last in the card so nothing else moves)
+    const node = el('div', { class: 'progress-card', role: 'group', 'aria-label': 'How far it has got' }, el('div', { class: 'row' }, spin, head), bar, detail, vbar, lAll, lVid);
+    node.hidden = true; vbar.hidden = true; lVid.hidden = true;
     return {
       node,
       show(p, fallback) {
         const has = !!(p && p.headline), known = has && typeof p.overall === 'number', vknown = has && typeof p.file_pct === 'number';
         head.textContent = has ? p.headline : fallback;
         detail.textContent = has ? (p.detail || '') : '';
-        bar.hidden = !known; if (known) bar.value = p.overall;
-        vbar.hidden = !vknown; if (vknown) vbar.value = p.file_pct;
+        const one = has && p.files === 1;                      // v21: ONE video is one bar; several videos are two (all of them, then the one being heard)
+        lAll.textContent = one ? 'This video' : 'All videos'; lVid.textContent = 'This video';
+        bar.hidden = !known; lAll.hidden = !known; if (known) bar.value = p.overall;
+        vbar.hidden = !vknown || one; lVid.hidden = !vknown || one; if (vknown) vbar.value = p.file_pct;
         node.hidden = false;
       },
       hide() { node.hidden = true; },
     };
   }
   // PLAY IT HERE (v17): the finished film plays in this page, from this computer. The page names only the request (its id); the app finds the film it built and serves only a file inside its own films folder.
+  // v21: the finished film's heading in numbers when this computer knows them ("Your film: 12 clips, 48 s"); the file's name sits under it as a note
+  function filmLabel(run) {
+    const n = Number.isInteger(run.clips) ? run.clips : (Array.isArray(run.clips) ? run.clips.length : null), sec = typeof run.film_seconds === 'number' && isFinite(run.film_seconds) ? Math.round(run.film_seconds) : null;
+    if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
+    return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
+  }
   function filmPlayer(pid) {
     const node = el('div', { class: 'play-box' });
     node.hidden = true;
@@ -1555,7 +1569,7 @@ JS = r"""(function () {
       let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
       const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'metadata', 'aria-label': 'Your film' });
       v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
-      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T);
+      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T) + '#t=0.1';
       node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
     }
     return { node, open };
@@ -1574,7 +1588,7 @@ JS = r"""(function () {
   function calibrateView(x) {
     const node = el('div', { class: 'calibrate-card', role: 'group', 'aria-label': 'Check your matches' });
     node.hidden = true;
-    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'none', 'aria-label': 'The clip you are checking' });
+    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'none', controlsList: 'nodownload', disablepictureinpicture: true, 'aria-label': 'The clip you are checking' });
     const heard = new Set();
     let loaded = false, last = null, msg = '', playingId = '';
     // v18: ONE meaning of "the clip was played", whichever control started it (the row's Play button or the video's own play control or a click on the video). It counts only what the BROWSER reports (isTrusted),
@@ -1616,12 +1630,18 @@ JS = r"""(function () {
     async function answer(it, a) { const r = await call('/api/calibrate-answer', { item: it.id, answer: a }); if (r) paint(r); else if (last) paint(last); }
     async function optin(on) { const r = await call('/api/calibrate-optin', { on }); if (r) paint(r); else if (last) paint(last); }
     async function send() { const r = await call('/api/calibrate-send', {}); if (r) { msg = r.words || ''; paint(r.view || last); } else if (last) paint(last); }
+    function thumb(it) {                              // v21: the first frame of the match from this computer; when it cannot be made the picture removes itself and the plain Play button remains
+      const im = el('img', { class: 'calibrate-thumb', alt: '', loading: 'lazy', width: '112', height: '63' });
+      im.addEventListener('error', () => { im.remove(); });
+      im.src = url('/api/calibrate-thumb') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
+      return im;
+    }
     function row(it, v) {
       const ok = heard.has(it.id) && !v.sent && !it.unplayable;
       const mk = (label, a) => { const b = el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label); (answerBtns[it.id] = answerBtns[it.id] || []).push(b); return b; };
       const state = it.answer === 'confirm' ? 'Confirmed' : it.answer === 'reject' ? 'Rejected' : (it.unplayable ? 'Could not be played here' : '');
       return el('li', { class: 'calibrate-row' + (it.id === playingId ? ' current' : '') }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
-        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small', 'data-play': it.id, disabled: v.sent || it.unplayable, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, 'Play'), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
+        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small calibrate-play', 'data-play': it.id, disabled: v.sent || it.unplayable, 'aria-label': 'Play clip ' + it.n, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, thumb(it), el('span', { class: 'calibrate-play-word' }, 'Play')), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
     }
     function paint(v) {
       last = v;
@@ -1631,7 +1651,8 @@ JS = r"""(function () {
       if (!v.sent && (!cur || cur.answer || cur.unplayable)) { const nx = v.items.find(i => !i.answer && !i.unplayable); if (nx) setClip(nx); }
       const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
       const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
-      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
+      const at = Math.max(0, v.items.findIndex(i => i.id === playingId)) + 1;
+      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), el('p', { class: 'calibrate-which', role: 'status' }, 'Check each match: clip ' + at + ' of ' + v.items.length), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
         el('p', {}, el('strong', { class: 'calibrate-progress' }, v.progress_words)),
         el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words)));
       node.hidden = false;
@@ -1759,7 +1780,7 @@ JS = r"""(function () {
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
       const fp = filmPlayer(x.project_id);
       const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play it here');
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', {}, 'Your film: ', el('strong', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
       const hole = r.hole && r.hole.available ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
@@ -2344,6 +2365,21 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": str(e)})
                 else:
                     self._send_ranged(f)
+        elif path == "/api/calibrate-thumb":
+            if self._auth(query_ok=True):
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    f = calibrate_thumb((q.get("project") or [""])[0], (q.get("item") or [""])[0])
+                    data = f.read_bytes()
+                except (Problem, OSError) as e:
+                    self._json(404, {"error": str(e) if isinstance(e, Problem) else "Not found."})
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
         elif path == "/api/play-check":
             if self._auth():
                 q = parse_qs(u.query)
@@ -2891,6 +2927,13 @@ def calibrate_clip(project_id: str, item: str) -> Path:
     pid = _run_project({"project_id": project_id})
     src = _calib_src(pid)
     return _calib_call(_calib().clip, pid, src["sha"], item, src["have"])
+
+
+def calibrate_thumb(project_id: str, item: str) -> Path:
+    """The one picture for a row's thumbnail (v21). It never marks the clip as fetched."""
+    pid = _run_project({"project_id": project_id})
+    src = _calib_src(pid)
+    return _calib_call(_calib().thumb, pid, src["sha"], item, src["have"])
 
 
 def calibrate_answer(body: dict) -> dict:

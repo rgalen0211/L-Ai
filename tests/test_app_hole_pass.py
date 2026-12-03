@@ -23,6 +23,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import desktop_maker as D  # noqa: E402
 import ryagram_requests as RR  # noqa: E402
 
+def PVOLD(*a):
+    """v21: the progress view gained a "files" count; the older checks compare the rest exactly as before."""
+    r = RR.progress_view(*a)
+    return None if r is None else {k: v for k, v in r.items() if k != "files"}
+
+
+
 RR._nap = lambda s: None
 FAILS = []
 SKIPPED = []
@@ -179,7 +186,7 @@ check("H2 the two hole names appear in the app's source only where a line is rea
 view = RR.progress_view(pl(line(1, 93, 55, (1, 3))), "plan")
 check("H3 while a video's second listen runs the card says so in one plain line, with the windows heard of the windows to hear", view["detail"] == "This video: 93%" + DOT + RR.HOLE_NOW + ": 1 of 3" + DOT + "Overall: 55%" and RR.HOLE_NOW == "Listening again to the quiet stretches of this video", view)
 check("H3 the headline is the one it always was (the video's number and name)", view["headline"] == "Listening to video 1 of 3: Clip_1.mp4", view)
-check("H3 without the hole numbers the progress words are exactly the old words", RR.progress_view(pl(line(1, 93, 55)), "plan") == {"headline": "Listening to video 1 of 3: Clip_1.mp4", "detail": "This video: 93%" + DOT + "Overall: 55%", "overall": 55, "file_pct": 93}, RR.progress_view(pl(line(1, 93, 55)), "plan"))
+check("H3 without the hole numbers the progress words are exactly the old words", PVOLD(pl(line(1, 93, 55)), "plan") == {"headline": "Listening to video 1 of 3: Clip_1.mp4", "detail": "This video: 93%" + DOT + "Overall: 55%", "overall": 55, "file_pct": 93}, PVOLD(pl(line(1, 93, 55)), "plan"))
 check("H3 the bars carry the engine's numbers on a hole line (overall 55, this video 93)", view["overall"] == 55 and view["file_pct"] == 93, view)
 check("H3 a build never shows the second-listen words, even if its line carries the keys", "again" not in RR.progress_view(pl(dict(line(1, 100, 97, (1, 3)), phase="building")), "build")["detail"], RR.progress_view(pl(dict(line(1, 100, 97, (1, 3)), phase="building")), "build"))
 check("H3 matching, with a stale pair, shows no second-listen words (the pair is not read outside listening)", "again" not in RR.progress_view(pl(line(3, 100, 95, (1, 3), phase="matching")), "plan")["detail"], None)

@@ -79,10 +79,19 @@ def fake_cut(src, start, end, dst):
     return True
 
 
-def new_cal(tmp, si=None, clock=None, cutter=fake_cut, gold=None, seed=7):
+FRAME_CALLS = []
+
+
+def fake_frame(src, at, dst):
+    FRAME_CALLS.append((str(src), at))
+    Path(dst).write_bytes(b"JPG" + str(at).encode())
+    return True
+
+
+def new_cal(tmp, si=None, clock=None, cutter=fake_cut, gold=None, seed=7, framer=fake_frame):
     si = si or SignIn()
     clock = clock or Clock()
-    return C.Calibrate(Path(tmp) / "work" / "calibrate-answers.json", Path(tmp) / "work" / "calibrate-clips", si, clock=clock, cutter=cutter, gold_dir=gold, seed=seed), si, clock
+    return C.Calibrate(Path(tmp) / "work" / "calibrate-answers.json", Path(tmp) / "work" / "calibrate-clips", si, clock=clock, cutter=cutter, framer=framer, gold_dir=gold, seed=seed), si, clock
 
 
 def answer_all(cal, clock, have, src, how=lambda n, it: "confirm", skip=()):
@@ -491,7 +500,7 @@ if D is not None:
         check("v11 C11 the draft, the folders and the phrase are not in what the site was sent", not any(x in json.dumps(si.calls) for x in (PHRASE, "Holiday", ".mp4", "Private_")), None)
 
         clock = Clock()
-        cal = C.Calibrate(Path(tmp) / "work" / "calibrate-answers.json", Path(tmp) / "work" / "calibrate-clips", si, clock=clock, cutter=fake_cut, seed=3)
+        cal = C.Calibrate(Path(tmp) / "work" / "calibrate-answers.json", Path(tmp) / "work" / "calibrate-clips", si, clock=clock, cutter=fake_cut, framer=fake_frame, seed=3)
         saved = {k: D.STATE.get(k) for k in ("runner", "calib", "port", "token", "activity", "job", "out")}
         D.STATE.update(runner=run, calib=cal, token="tok-v11", job=None, activity=D.ActivityLog(tmp, enabled=False), out=Path(tmp) / "films")
         srv = D.LocalServer(("127.0.0.1", 0), D.Handler)
@@ -533,6 +542,13 @@ if D is not None:
             check("v11 C11 the clip is served with the page token in the address (a video element sends no header), as mp4 bytes, with Range", c1 == 200 and data.startswith(b"CUT") and hd.get("Content-Type") == "video/mp4" and hd.get("Accept-Ranges") == "bytes", (c1, hd))
             c2, data2, hd2 = http_("GET", u, token=None, raw=True, hdr={"Range": "bytes=0-2"})
             check("v11 C11 a Range request gets the part (206)", c2 == 206 and data2 == b"CUT", (c2, data2))
+            tu = f"/api/calibrate-thumb{Q}&item={it0}&t=tok-v11"
+            t1, tdata, thd = http_("GET", tu, token=None, raw=True)
+            tx, _, _ = http_("GET", f"/api/calibrate-thumb{Q}&item={it0}&t=wrong", token=None, raw=True)
+            th, _, _ = http_("GET", tu, token=None, host="evil.example:%d" % port, raw=True)
+            tn, _, _ = http_("GET", f"/api/calibrate-thumb{Q}&item=ffffffffffff&t=tok-v11", token=None, raw=True)
+            tp, _, _ = http_("GET", f"/api/calibrate-thumb?project=99999999-2222-3333-4444-555555555555&item={it0}&t=tok-v11", token=None, raw=True)
+            check("v21 L1 the thumbnail door serves a small jpg with the page token, and refuses a wrong token, another Host, an unknown row or another request's id", t1 == 200 and tdata.startswith(b"JPG") and thd.get("Content-Type") == "image/jpeg" and tx == 403 and th == 403 and tn == 404 and tp == 404, (t1, thd.get("Content-Type"), tx, th, tn, tp, tdata[:120]))
             cx, _, _ = http_("GET", f"/api/calibrate-clip{Q}&item={it0}&t=wrong", token=None, raw=True)
             ch, _, _ = http_("GET", u, token=None, host="evil.example:%d" % port, raw=True)
             cn, _, _ = http_("GET", f"/api/calibrate-clip{Q}&item=ffffffffffff&t=tok-v11", token=None, raw=True)
@@ -546,6 +562,11 @@ if D is not None:
             clock.t += 10
             a1, r1 = http_("POST", A, body)
             check("v11 C11 after the clip had time to play, the press is stored and the new list comes back", a1 == 200 and r1["items"][0]["answer"] == "confirm" and r1["confirmed"] >= 1, (a1, str(r1)[:200]))
+            it1 = v0["items"][1]["id"]
+            t2, _, _ = http_("GET", f"/api/calibrate-thumb{Q}&item={it1}&t=tok-v11", token=None, raw=True)
+            clock.t += 30
+            a_t, e_t = http_("POST", "/api/calibrate-answer", {"project_id": PID, "item": it1, "answer": "confirm"})
+            check("v21 L2 a thumbnail alone never starts the speed bump: with only its picture fetched (and time passed) an answer is still refused in words, and nothing is stored", t2 == 200 and a_t == 400 and "play" in e_t.get("error", "").lower() and cal.view(PID, SHA)["items"][1]["answer"] is None, (t2, a_t, e_t))
             a2, _ = http_("POST", A, body, token=None)
             a3, _ = http_("POST", A, body, token="wrong")
             a4, _ = http_("POST", A, body, host="evil.example:%d" % port)
@@ -555,7 +576,7 @@ if D is not None:
                             ("a bulk key", {"project_id": PID, "answers": {it0: "confirm"}}), ("a wrong answer", {**body, "answer": "maybe"}), ("a bad project id", {**body, "project_id": "x"}), ("an unknown row", {**body, "item": "ffffffffffff"}), ("an item that is a number", {**body, "item": 5})):
                 st_, _e = http_("POST", A, b)
                 check(f"v11 C11 the answer door refuses {what} (400)", st_ == 400, (st_, _e))
-            check("v11 C11 there is no door that answers many rows at once", not any(p.startswith("/api/calibrate") and p not in ("/api/calibrate", "/api/calibrate-clip", "/api/calibrate-answer", "/api/calibrate-optin", "/api/calibrate-send") for p in re.findall(r'"(/api/calibrate[a-z-]*)"', Path(D.__file__).read_text(encoding="utf-8"))), None)
+            check("v11 C11 there is no door that answers many rows at once", not any(p.startswith("/api/calibrate") and p not in ("/api/calibrate", "/api/calibrate-clip", "/api/calibrate-thumb", "/api/calibrate-answer", "/api/calibrate-optin", "/api/calibrate-send") for p in re.findall(r'"(/api/calibrate[a-z-]*)"', Path(D.__file__).read_text(encoding="utf-8"))), None)
             o0, ro = http_("POST", "/api/calibrate-optin", {"project_id": PID, "on": True})
             check("v11 C11 the opt-in door takes {project_id, on} and stores it", o0 == 200 and ro["opt_in"] is True, (o0, ro))
             o1, _ = http_("POST", "/api/calibrate-optin", {"project_id": PID, "on": "yes"})
@@ -608,7 +629,7 @@ def grab(src, marker):
     return src[s0:i] if s0 >= 0 else ""
 
 
-cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")       # v17: runBlock builds the film card with filmPlayer
+cv_src, pv_src, rb_src = grab(js, "function calibrateView(x) {") + "\n" + grab(js, "function filmPlayer(pid) {") + grab(js, "function filmLabel(run) {"), grab(js, "function progressView() {"), grab(js, "function runBlock(x) {")       # v17: runBlock builds the film card with filmPlayer
 check("v11 C12 the page script has the matches card, the progress card and the request block", bool(cv_src and pv_src and rb_src), (len(cv_src), len(pv_src), len(rb_src)))
 check("v11 C12 the page writes no markup (no innerHTML, no inline style) in the new code", ".innerHTML" not in js and "setAttribute('style'" not in js and ".style.cssText" not in js and "outerHTML" not in js and "insertAdjacentHTML" not in js, None)
 
@@ -835,7 +856,7 @@ if pv_src and shutil.which("node"):
     check("v11 O2 the card can be hidden again", bo["hidden"]["nodeHidden"] is True, bo.get("hidden"))
 else:
     print("SKIPPED  v11 O2 the two bars run in node (no node, or progressView not found): NOT RUN, not a pass")
-check("v11 O2 the two bars are put in order by the page's style: the ring and its words, the overall bar, this video's bar, then the words", all(x in css for x in (".progress-card>.row{order:0}", ".progress-card>.progress-all{order:1}", ".progress-card>.progress-video{order:2}", ".progress-card>.note{order:3}")), None)
+check("v11 O2 the two bars are put in order by the page's style: the ring and its words, the overall bar, this video's bar, then the words", all(x in css for x in (".progress-card>.row{order:0}", ".progress-card>.bar-label-all{order:1}", ".progress-card>.progress-all{order:2}", ".progress-card>.bar-label-video{order:3}", ".progress-card>.progress-video{order:4}", ".progress-card>.note{order:5}")), None)
 
 # ================= O3: the hand-made section is closed =================
 d0 = page.find('<details class="advanced" id="manual">')
@@ -853,3 +874,12 @@ check("v11 O4 and a bar of the files heard so far, from the files done and the f
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed")
 sys.exit(1 if FAILS else 0)
+
+
+# ================= L2 (v21): a thumbnail never starts the speed bump =================
+with tempfile.TemporaryDirectory() as tmp:
+    cal2, si2, clock2 = new_cal(tmp)
+    check("v21 L2 the frame cutter is an argument list with one frame, never a shell", "-frames:v" in open(C.__file__, encoding="utf-8").read() and "shell=True" not in open(C.__file__, encoding="utf-8").read(), None)
+    check("v21 L2 the thumbnail method exists", hasattr(cal2, "thumb"), None)
+
+check("v21 P1 the progress view carries the number of videos (1 for one video), so the page shows one bar for one video and two for several; never made up when the engine gave none", RR.progress_view(RR.parse_progress_line({"phase": "listening", "file_index": 1, "file_count": 1, "file_percent": 10, "percent": 10}), "plan")["files"] == 1 and RR.progress_view(RR.parse_progress_line({"phase": "listening", "file_index": 1, "file_count": 3, "file_percent": 10, "percent": 4}), "plan")["files"] == 3 and RR.progress_view(RR.parse_progress_line({"phase": "planning", "percent": 1}), "plan")["files"] is None, None)
