@@ -227,6 +227,12 @@ class TaxAtPurchase(unittest.TestCase):
         self.assertEqual({str(r[1]) for r in rows}, {RYAN, OTHER})
         self.assertNotIn("email", re.sub(r"--[^\n]*", "", X72B).lower(), "no email column")
         self.assertTrue(any(isinstance(v, str) and v == "Franklin" for r in rows for v in r))
+        cur = self.run_sql(p[3])
+        cols = [d.name for d in cur.description]
+        self.assertEqual(cols, ["answer_id", "owner_id", "use", "country", "state", "county", "price_code", "mode", "rate_code", "percent", "price_cents", "tax_cents", "answered_at"],
+                         "every field of the record is exported, the tax amount and the order link included")
+        got = {str(r[1]): r for r in cur.fetchall()}
+        self.assertEqual((got[RYAN][cols.index("tax_cents")], got[OTHER][cols.index("tax_cents")]), (90, 0))
 
     def test_the_rollback_says_export_first_puts_000900_back_and_the_migration_runs_again(self):
         self.rec("pack_starter", "business")
