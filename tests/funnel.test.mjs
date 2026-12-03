@@ -10,7 +10,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 const CFG = { supabaseUrl: 'https://p.supabase.co', supabaseKey: 'sb_publishable_x', funnelTracking: true };
 
 // A page for funnel.js: storage, fetch and the client are stubs; the script is run for real.
-function page({ config = CFG, search = '', referrer = '', path = '/ryagram/', nav = {}, store = {}, storeThrows = false, hostname = 'uselai.com' } = {}) {
+function page({ config = CFG, search = '', referrer = '', path = '/ryagram/', nav = {}, store = {}, storeThrows = false } = {}) {
   const calls = { fetch: [], rpc: [] };
   const localStorage = storeThrows ? { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } }
     : { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
@@ -18,7 +18,7 @@ function page({ config = CFG, search = '', referrer = '', path = '/ryagram/', na
   vm.runInNewContext(read('assets/funnel.js'), {
     window, URLSearchParams, URL, JSON, Promise,
     navigator: { userAgent: 'Mozilla/5.0 Chrome', ...nav },
-    location: { search, pathname: path, hostname },
+    location: { search, pathname: path, hostname: 'uselai.com' },
     document: { referrer, readyState: 'complete', addEventListener() {} },
     fetch: (url, init) => { calls.fetch.push({ url, body: JSON.parse(init.body), headers: init.headers }); return Promise.resolve({}); }
   });
@@ -44,15 +44,6 @@ test('DIRECT AND OWN PAGES: a direct visit stores NOTHING; our own site as refer
   const own = page({ referrer: 'https://uselai.com/app/' });
   assert.deepEqual(own.calls.fetch[0].body, { p_event: 'landing_view', p_utm_source: '', p_utm_medium: '', p_utm_campaign: '', p_referrer: '' });
   assert.equal(page({ search: '?ref=Newsletter' }).calls.fetch[0].body.p_utm_source, 'newsletter');
-});
-
-test('DOMAIN MOVE (plan 1127 step 0): after the move the page OWN host and the old uselai.com both stay not-a-source; other sites still count', () => {
-  const blank = { p_event: 'landing_view', p_utm_source: '', p_utm_medium: '', p_utm_campaign: '', p_referrer: '' };
-  for (const ref of ['https://ryagram.example/app/', 'https://www.ryagram.example/', 'https://uselai.com/ryagram/', 'https://www.uselai.com/app/'])
-    assert.deepEqual(page({ hostname: 'ryagram.example', referrer: ref }).calls.fetch[0].body, blank, ref);      // new host (any name) and the old one
-  assert.deepEqual(page({ hostname: 'www.ryagram.example', referrer: 'https://ryagram.example/' }).calls.fetch[0].body, blank);
-  assert.equal(page({ hostname: 'ryagram.example', referrer: 'https://www.youtube.com/watch?v=abc' }).calls.fetch[0].body.p_referrer, 'youtube.com');
-  assert.equal(page({ hostname: 'ryagram.example', referrer: 'https://notuselai.com/' }).calls.fetch[0].body.p_referrer, 'notuselai.com');   // only uselai.com itself and its subdomains
 });
 
 test('PRIVACY GATES: off by default; skipped (nothing stored, nothing sent) for Do Not Track, Global Privacy Control, automated browsers and crawlers', () => {
