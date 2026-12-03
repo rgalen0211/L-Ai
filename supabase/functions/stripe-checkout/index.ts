@@ -28,8 +28,6 @@ serve((req) => handle(req, {
   verifyUser: (jwt) => verifyActiveUser(service.auth, jwt, activeGate(service)),
   context: (owner, code) => rpc("stripe_checkout_context", { p_owner: owner, p_price_code: code }),
   setCustomer: (owner, customer) => rpc("stripe_set_customer", { p_owner: owner, p_customer: customer }),
-  recordTaxAnswer: (owner, code, a) => rpc("record_checkout_tax_answer", {          // GEO 12-03: checks the answer, decides the tax, writes the record
-    p_owner: owner, p_price_code: code, p_use: a.use, p_country: a.country, p_state: a.state ?? null, p_county: a.county ?? null }),
   async stripe(path, params, idempotencyKey) {
     const res = await fetch(`https://api.stripe.com${path}`, {
       method: "POST",
