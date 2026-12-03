@@ -288,7 +288,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- RENDERER T5b: connect_actor makes a connector transaction look like the owner without a client_id, so require_app_session alone is not enough.
-create function ryagram_private.calibrate_refuse_connector() returns void
+create function ryagram_private.calibrate_refuse_ai_token() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if session_user::text = 'connect_runner'
@@ -303,7 +303,7 @@ create function ryagram_private.calibrate_person() returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare me uuid;
 begin
-  perform ryagram_private.calibrate_refuse_connector();
+  perform ryagram_private.calibrate_refuse_ai_token();
   if exists (select 1 from public.workers w where w.user_id = auth.uid()) then
     me := null;                                                    -- the worker login: not_on below, before require_signed_in's own worker words (the contract's code word first)
   else
@@ -520,7 +520,7 @@ declare me uuid; w ryagram_private.calibrate_consent_words; at_ timestamptz := n
 begin
   perform ryagram_private.require_active();
   if p_on is false then                                            -- withdrawing always works, even with a switch off (still the person, never a connector)
-    perform ryagram_private.calibrate_refuse_connector();
+    perform ryagram_private.calibrate_refuse_ai_token();
     me := ryagram_private.require_app_session();
   else
     me := ryagram_private.calibrate_person();
@@ -777,7 +777,7 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------- grants
 revoke execute on function ryagram_private.calibrate_append_only(), ryagram_private.calibrate_master_on(), ryagram_private.calibrate_switch_on(uuid),
   ryagram_private.calibrate_consented(uuid), ryagram_private.calibrate_gate(uuid), ryagram_private.calibrate_eligible(uuid), ryagram_private.calibrate_paused(uuid),
-  ryagram_private.calibrate_refuse_connector(), ryagram_private.calibrate_person(), ryagram_private.calibrate_gold_ok(uuid, uuid), ryagram_private.calibrate_cap(uuid),
+  ryagram_private.calibrate_refuse_ai_token(), ryagram_private.calibrate_person(), ryagram_private.calibrate_gold_ok(uuid, uuid), ryagram_private.calibrate_cap(uuid),
   ryagram_private.calibrate_cancel_held(uuid, text), ryagram_private.calibrate_release_owner(uuid), ryagram_private.calibrate_release_due(),
   ryagram_private.calibrate_round_close(uuid, boolean), ryagram_private.calibrate_round_json(uuid), ryagram_private.calibrate_award_undo(bigint, text)
   from public, anon, authenticated, service_role;
