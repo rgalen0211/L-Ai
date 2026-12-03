@@ -47,7 +47,7 @@ m("F20", DM, ("player.addEventListener('ended', ev => { if (trusted(ev) && playi
 m("F21", DM, ("if (!trusted(ev) || !playingId || !started || player.paused || player.seeking) { lastT = null; return; }", "if (!playingId || !started || player.paused || player.seeking) { lastT = null; return; }"), "a script's updates and end")
 m("F20b", DM, ("player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(END_TAIL_S)) unlock(playingId); });", ""), "the browser's own end event")
 m("F20c", DM, ("player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(END_TAIL_S)) unlock(playingId); });", "player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(9)) unlock(playingId); });"), "0.9 s of a 3 s clip")
-m("F22", DM, ("onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, 'Play')", "onclick: ev => { playClip(it); } }, 'Play')"), "a press on Play that a script made")
+m("F22", DM, ("onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, thumb(it)", "onclick: ev => { playClip(it); } }, thumb(it)"), "a press on Play that a script made")
 m("F23", DM, ("return d > 0 && credit >= Math.max(", "return credit >= Math.max("), "a zero-length element")
 m("F24", DM, ("if (!trusted(ev) || !playingId || !started || player.paused || player.seeking) { lastT = null; return; }", "if (!trusted(ev) || !playingId || !started || player.seeking) { lastT = null; return; }"), "a paused element")
 m("F25", DM, ("credit >= Math.max(Math.min(PLAY_MIN_S, d), d - slack)", "credit >= 0"), "a play of 0 s")

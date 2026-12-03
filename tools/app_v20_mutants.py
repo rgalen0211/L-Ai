@@ -38,9 +38,11 @@ m("E03", FB, ("return S_EMAIL", "return S_PLACE"), "F8.3")
 m("E04", FB, ("return S_EMAIL", 'return "' + OLD + '"'), "F8.3")
 m("E05", FB, ('and "www." not in m.lower()', 'and "www." not in m.lower() and "account" not in m'), "F8.2")
 m("E06", FB, ('W_BAD = "Bad request."', 'W_BAD = "Bad request."\nS_EMAIL2 = "' + NEW + '"'), "F8.5")
-m("E07", DM, ("return v.hint_email;", 'return "' + OLD + '";'), "F8.4")
+# v21: Game night added a second copy of the box (gameNightFeedbackView) with the same hintFor lines, so "return v.hint_email;" appears twice: these two faults are anchored on the start of the app box (feedbackView) to hit it only
+HF = "  function feedbackView() {\n    const node = el('div', { class: 'feedback-card', role: 'group', 'aria-label': 'Tell us what broke or rate this' });\n    node.hidden = true;\n    let v = null, loaded = false, open = false, choice = '', note = '', msg = '', busy = false;\n    async function call(path, body) { try { const r = await api(path, body || {}); return r; } catch (e) { msg = e.message; return null; } }\n    function hintFor() {\n      if (note.length > v.note_max) return v.hint_long;\n      if (/[^\\s@]+@[^\\s@]+/.test(note)) "
+m("E07", DM, (HF + "return v.hint_email;", HF + 'return "' + OLD + '";'), "F8.4")
 m("E08", FB, ('"hint_email": S_EMAIL', '"hint_email": "' + OLD + '"'), "F8.3")
-m("E09", DM, ("return v.hint_email;", 'return "' + NEW + '";'), "F8.5")
+m("E09", DM, (HF + "return v.hint_email;", HF + 'return "' + NEW + '";'), "F8.5")
 m("E10", FB, ('we already know which account sent this."   #', 'we already know which account sent this ."   #'), "F8.7", {"RYAGRAM_BUILDER_MIGRATION_FILE": "@FX"})
 
 
