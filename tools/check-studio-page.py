@@ -61,8 +61,8 @@ def main():
                     p.locator('.soon-group summary').click()
                 items = p.locator('.soon-group ul li').all_inner_texts()
                 names = [i.split(chr(10))[0] for i in items]
-                server = [x for x in names if not x.startswith(('Forecasts', 'Moments', 'Geo Zoom'))]                  # Forecasts and Moments are site-owned pages (Ryan 11-20, 12-02): they sit after the server's five
-                check(len(server) == 5 and server[-1].startswith('Studio') and any(x.startswith('Forecasts') for x in names) and any(x.startswith('Moments') for x in names) and any(x.startswith('Geo Zoom') for x in names), f'{tag}: Studio is the last of the five announced Coming soon departments, and the site-owned Forecasts, Moments and Geo Zoom are listed too ({names})')
+                server = [x for x in names if not x.startswith(('Forecasts', 'Moments'))]                  # Forecasts and Moments are site-owned pages (Ryan 11-20, 12-02): they sit after the server's five
+                check(len(server) == 5 and server[-1].startswith('Studio') and any(x.startswith('Forecasts') for x in names) and any(x.startswith('Moments') for x in names), f'{tag}: Studio is the last of the five announced Coming soon departments, and the site-owned Forecasts and Moments are listed too ({names})')
                 p.locator('.soon-group ul a', has_text='Studio').last.click()
                 p.wait_for_selector('h1:has-text("Studio")', timeout=15000)
                 main = p.inner_text('main')
