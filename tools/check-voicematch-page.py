@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get('TEMP') or os.environ.get('TMP') or '.') / 'voicematch-shots'
 LINE = 'Do your best impression. See how close you got.'
-LINES = ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and accent tell you what to tweak.']
+LINES = ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and pronunciation tell you what to tweak.']
 PRICE = 'Included with a Ryagram subscription.'
 LABEL = 'Illustration: Voice Match is coming soon.'
 SC = "document.querySelector('.svm').dataset"
@@ -87,7 +87,7 @@ def main():
                 check(p.get_by_role('button').filter(has_text='Be first').count() == 0, f'{tag}: no Be first to try it button without the announcement')
                 check(p.evaluate("document.querySelector('.svm').getAttribute('aria-hidden') === 'true' && document.querySelector('.sk-sr').textContent.length > 100"), f'{tag}: the scene is aria-hidden and the description is there for a screen reader')
                 check(p.evaluate("document.querySelectorAll('.svm-tb .svm-b').length") == 32 and p.evaluate("document.querySelectorAll('.svm-pb .svm-b').length") == 32, f'{tag}: two waves of 32 bars each')
-                check(p.evaluate("[...document.querySelectorAll('.svm-cw')].map(e => e.textContent).join()") == 'Pitch,Tone,Timing,Accent' and p.evaluate("document.querySelectorAll('.svm-chip .svm-ar').length") == 4, f'{tag}: four tip chips, each with an arrow')
+                check(p.evaluate("[...document.querySelectorAll('.svm-cw')].map(e => e.textContent).join()") == 'Pitch,Tone,Timing,Pronunciation' and p.evaluate("document.querySelectorAll('.svm-chip .svm-ar').length") == 4, f'{tag}: four tip chips, each with an arrow')
                 check(p.evaluate("[...document.querySelectorAll('.svm-ar')].map(e => e.classList.contains('ar-up') ? 'up' : 'down').join()") == 'up,down,up,down', f'{tag}: the arrows are up, down, up, down')
                 check(p.evaluate("document.querySelector('.svm-num').textContent") == '87' and p.evaluate("document.querySelector('.svm-cap').textContent") == 'Tea is served. Splendid day!', f'{tag}: the illustrative score and the invented line')
                 wait(p, "bot === '1'"); p.wait_for_timeout(350)

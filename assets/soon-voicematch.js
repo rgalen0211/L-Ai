@@ -7,9 +7,9 @@
   'use strict';
   var WORDS = {
     label: 'Illustration: Voice Match is coming soon.',
-    region: 'A short animated example of Voice Match: a made-up robot butler says a line, a made-up player does their impression, the two sound waves line up, a score dial lands on a number, and four tips for pitch, tone, timing and accent pop in',
+    region: 'A short animated example of Voice Match: a made-up robot butler says a line, a made-up player does their impression, the two sound waves line up, a score dial lands on a number, and four tips for pitch, tone, timing and pronunciation pop in',
     line: 'Tea is served. Splendid day!',
-    pitch: 'Pitch', tone: 'Tone', timing: 'Timing', accent: 'Accent', score: '87'
+    pitch: 'Pitch', tone: 'Tone', timing: 'Timing', accent: 'Pronunciation', score: '87'
   };
   var TOTAL = 13800, BARS = 32;
   var TIPS = [['pitch', 'up'], ['tone', 'down'], ['timing', 'up'], ['accent', 'down']];
