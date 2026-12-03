@@ -75,13 +75,13 @@ test('one recurring person and one recurring room: the same person drawing and t
 
 test('page-owned like Moments and Geo Zoom: known, in the order after them, in the fallback and PAGE_ONLY, id visual_director, and NOT a top-bar entry by the page code', () => {
   assert.ok(V && V.label === 'Visual Director');
-  assert.deepEqual(J(Dp.ORDER.slice(Dp.ORDER.indexOf('forecasts'), Dp.ORDER.indexOf('visual_director') + 1)), ['forecasts', 'moments', 'geo_zoom', 'visual_director']);
+  assert.deepEqual(J(Dp.ORDER.slice(Dp.ORDER.indexOf('forecasts'))), ['forecasts', 'moments', 'geo_zoom', 'visual_director']);
   assert.ok(Dp.FALLBACK.some(r => r.id === 'visual_director' && r.status === 'soon') && !Dp.FALLBACK.some(r => r.id === 'visual_director' && r.status === 'working'));
   assert.deepEqual(J(Dp.PAGE_ONLY.slice(0, 4)), ['forecasts', 'moments', 'geo_zoom', 'visual_director']);
   assert.equal(Dp.idFromHash('#/d/visual_director'), 'visual_director');
   assert.deepEqual(J(Dp.normalize([{ id: 'visual_director', status: 'soon' }, { id: 'games', status: 'soon' }])), { working: [], soon: ['games', 'visual_director'] });
   assert.equal(V.placeholder, undefined);
-  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director', 'community'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
+  for (const id of Object.keys(Dp.KNOWN)) if (!['studio', 'moments', 'geo_zoom', 'visual_director'].includes(id)) assert.equal(Dp.KNOWN[id].button, undefined, id);
 });
 
 test('the page draws the shared teaser for its id through the kit, and the sign-up button only through the existing offered rule', () => {
@@ -93,8 +93,8 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script; the new stamp is recorded', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-director.css', 'soon-teaser-kit.js', 'soon-director.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-director.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/); assert.match(html, /soon-director\.js\?v=20261202dr1/); assert.match(html, /soon-director\.css\?v=20261202dr1/);
-  assert.ok(JSON.parse(read('tests/asset-versions.json'))['app-departments.js']['20261202dr1']);        // (the page script's current stamp moved on with Community, WEB 12-02; this row is kept)
+  assert.match(html, /app-departments\.js\?v=20261202dr1/); assert.match(html, /soon-director\.js\?v=20261202dr1/); assert.match(html, /soon-director\.css\?v=20261202dr1/);
+  assert.ok(JSON.parse(read('tests/asset-versions.json'))['app-departments.js']['20261202dr1']);
 });
 
 test('files are small, no network call, no inline script or style, no image or video file', () => {
