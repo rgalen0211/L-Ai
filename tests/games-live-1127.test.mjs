@@ -148,7 +148,7 @@ test('MODES: the room accepts mode line or gap only; the host offers Fill the ga
   assert.equal(Room.validate({ ...base, mode: 'quiz' }), null); assert.equal(Room.validate(base).mode, undefined);
   const host = read('assets/app-games.js');
   assert.match(host, /gap: GapRounds \|\| \(typeof window !== 'undefined' && window\.ryagramGameGapRounds\) \|\| null/);
-  assert.match(host, /\(MODE_ROUNDS\.gap \|\| MODE_ROUNDS\.watch\) \? h\('fieldset'/);
+  assert.match(host, /\(MODE_ROUNDS\.gap \|\| MODE_ROUNDS\.watch \|\| watchSoon\) \? h\('fieldset'/);
   assert.match(host, /\]\.filter\(\(\[v\]\) => MODE_ROUNDS\[v\]\)\.map\(/, 'each game is offered only when its rounds can be loaded');
   assert.match(host, /const wireMode = \(\) => \(s\.mode === 'watch' \? 'line' : s\.mode\);/, 'the watch-along goes to the room and the phones as line (the room accepts line or gap only)');
   assert.equal((host.match(/mode: s\.mode[,}]/g) || []).length, 0, 'no state message carries the host-only mode name');
@@ -266,7 +266,8 @@ async function bench(o = {}) {
   const { Room, calls, conns } = stubRoom(ft.now);
   const W = loadHost({ ...(o.names ? { ryagramGameNames: o.names } : {}), TextEncoder }, o.edits, o.watch ? ['assets/game-watch.js'] : []);
   const root = new Node1('div');
-  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds });
+  const host = W.ryagramGamesHost.mount(root, { h: hh, Room, Score: W.ryagramGameScore, Rounds: W.ryagramGameRounds, cfg: {}, now: ft.now, timers: ft.timers, IDLE_MS: o.idle, WARN_MS: o.warn, seconds: o.seconds,
+    ...(o.watch ? { Switches: { featureOn: n => n === 'gameWatch' && !o.watchOff } } : {}) });
   await flush();
   const conn = () => conns[conns.length - 1];
   const b = { ft, Room, calls, conns, conn, root, host, W,
@@ -854,4 +855,38 @@ test('WATCH-ALONG FIND: the last words heard set the paused clock a second after
     assert.equal(b.host.watchView().tv_ms, ok.got.tv_ms, 'MUST-FAIL: a refused Find does not move the clock');
     for (const m of b.sent('state').slice(before)) assert.ok(!JSON.stringify(m).includes(ok.text.split(' ').slice(2, 6).join(' ')), 'the typed words never go to the room');
   } finally { b.host.close(); }
+});
+
+// GAMES 12-03 (Ryan 15:4x, the Games plan): the watch-along has a switch of its own, gameWatch: 'account'. ON only for an account whose own switch list names it
+// (Ryan's first); every other account sees 'Watch along with your own stream' as Coming soon, with no radio to pick, no watch box, no clock and no file picker.
+test('WATCH-ALONG SWITCH OFF (game-watch.js loaded, gameWatch not on): the choice shows as Coming soon and cannot be picked; nothing of the watch-along runs', async () => {
+  const b = await bench({ watch: true, watchOff: true });
+  try {
+    assert.equal(b.root.querySelector('#gh-mode-watch'), null, 'MUST-FAIL: no watch-along radio to pick');
+    const soon = b.root.querySelector('#gh-mode-watch-soon');
+    assert.ok(soon, 'MUST-FAIL: the choice is shown as Coming soon');
+    assert.match(soon.textContent, /^Watch along with your own stream Coming soon\.$/);
+    assert.equal(b.root.querySelector('#gw-box'), null, 'MUST-FAIL: no watch box, no file picker');
+    assert.equal(b.host.state().mode, 'line', 'the lobby stays on Guess the next line');
+    b.host.mode('watch');
+    assert.equal(b.host.state().mode, 'line', 'MUST-FAIL: the watch mode cannot be set when the switch is off');
+    assert.ok(b.root.querySelector('#gh-mode-line'), 'the other games are still offered');
+  } finally { b.host.close(); }
+});
+
+test('WATCH-ALONG SWITCH: the real featureOn with the real config is OFF for an account that does not list gameWatch and ON for one that does', async () => {
+  const cfgSrc = read('assets/ryagram-config.js');
+  assert.match(cfgSrc, /\r?\n  gameWatch: 'account',\r?\n/, "the config carries gameWatch: 'account'");
+  const games = cfgSrc.match(/\r?\n  games: '([a-z]+)',/);
+  assert.ok(games && games[1] === 'account', 'the Games switch itself is unchanged');
+  const S = (await import('node:module')).createRequire(import.meta.url)('../assets/app-switches.js');
+  const cfg = { games: 'account', gameWatch: 'account' };
+  S._reset(); await S.load({ mySwitches: async () => ['games'] }, cfg);
+  assert.equal(S.featureOn('gameWatch', cfg), false, 'MUST-FAIL: an account listing only games does not get the watch-along');
+  assert.equal(S.featureOn('games', cfg), true);
+  S._reset(); await S.load({ mySwitches: async () => ['games', 'gameWatch'] }, cfg);
+  assert.equal(S.featureOn('gameWatch', cfg), true, 'an account whose list names gameWatch gets it');
+  S._reset(); await S.load({ mySwitches: async () => { throw new Error('offline'); } }, cfg);
+  assert.equal(S.featureOn('gameWatch', cfg), false, 'MUST-FAIL: when the list cannot be read the watch-along stays off (fail closed)');
+  S._reset();
 });

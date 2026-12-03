@@ -118,7 +118,14 @@
     // GAMES 11-29 (S1 watch-along, P0 on the web): 'watch' = the host plays the episode in their own streaming app on the TV; this screen holds the episode's subtitle
     // file IN MEMORY ONLY (picked from this device, never uploaded or saved), counts down to each pause (assets/game-watch.js, proven equal to the engine by
     // tests/game-watch.test.mjs) and deals the round. The pause times never leave this screen: the phones get only what every round sends (heard_text, words_left).
-    const Watch = opts.Watch || (typeof window !== 'undefined' && window.ryagramGameWatch) || null;
+    // GAMES 12-03 (Ryan 15:4x, the Games plan): the watch-along has a switch of its own, gameWatch: 'account' in assets/ryagram-config.js. It is ON only for an
+    // account whose own switch list names `gameWatch` (Ryan's first, to test it with his streaming services); every other account sees the choice as Coming soon
+    // and gets no watch box, no clock and no file picker. The page never touches the stream: the host reads the TV's time or types the last words heard.
+    const Sw = opts.Switches || (typeof window !== 'undefined' && window.ryagramSwitches) || null;
+    const watchLoaded = opts.Watch || (typeof window !== 'undefined' && window.ryagramGameWatch) || null;
+    const watchOn = !!(watchLoaded && Sw && typeof Sw.featureOn === 'function' && Sw.featureOn('gameWatch', cfg));
+    const watchSoon = !!(watchLoaded && !watchOn);
+    const Watch = watchOn ? watchLoaded : null;
     if (Watch) MODE_ROUNDS.watch = { rounds: [] };
     s.watch = Watch ? { clock: new Watch.WatchClock(() => now() / 1000), plan: [], file: '', tick: null } : null;
     s.mode = 'line';
@@ -572,10 +579,11 @@
           h('p', { class: 'gh-statement', id: 'gh-statement' }, STATEMENT, ' ', PUBLIC_TEXT),
           h('p', {}, 'On a phone, open ', h('strong', {}, joinUrl), ' and type the room code.'),
           ...panel(),
-          (MODE_ROUNDS.gap || MODE_ROUNDS.watch) ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
+          (MODE_ROUNDS.gap || MODE_ROUNDS.watch || watchSoon) ? h('fieldset', { class: 'gh-modes', id: 'gh-modes' }, h('legend', {}, 'Which game?'),
             ...[['line', 'Guess the next line', 'A line stops partway; type what comes next.'], ['gap', 'Fill the gap', 'A line has one word missing; type the missing word.'],
               ['watch', 'Watch along with your own stream', 'Play the episode on your TV; this screen tells you when to pause, and the players guess the next line.']].filter(([v]) => MODE_ROUNDS[v]).map(([v, label, hint]) =>
-              h('label', { class: 'gh-mode', for: `gh-mode-${v}` }, h('input', { type: 'radio', name: 'gh-mode', id: `gh-mode-${v}`, value: v, checked: s.mode === v ? true : null, onchange: act(() => setMode(v)) }), ' ', h('strong', {}, label), h('span', { class: 'meta' }, ` ${hint}`)))) : null,
+              h('label', { class: 'gh-mode', for: `gh-mode-${v}` }, h('input', { type: 'radio', name: 'gh-mode', id: `gh-mode-${v}`, value: v, checked: s.mode === v ? true : null, onchange: act(() => setMode(v)) }), ' ', h('strong', {}, label), h('span', { class: 'meta' }, ` ${hint}`))),
+            watchSoon ? h('p', { class: 'gh-mode gh-mode-soon', id: 'gh-mode-watch-soon' }, h('strong', {}, 'Watch along with your own stream'), h('span', { class: 'meta' }, ' Coming soon.')) : null) : null,
           ...(s.mode === 'watch' ? [watchBox()] : []),
           h('button', { class: 'button primary', type: 'button', id: 'gh-start', disabled: s.players.length && rounds.length ? null : true, onclick: act(() => dealNext()) },
             s.mode === 'watch' ? 'Deal the first round' : 'Start the game')];

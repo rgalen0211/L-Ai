@@ -19,7 +19,7 @@ HARNESS = ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="vie
            '<script>function h(tag, attrs, ...kids){const el=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(v==null||v===false)continue;'
            'if(k.startsWith("on"))el.addEventListener(k.slice(2),v);else if(k==="class")el.className=v;else el.setAttribute(k,v===true?"":v);}'
            'for(const c of kids.flat()){if(c!=null&&c!==false)el.append(c);}return el;}'
-           'window.host=window.ryagramGamesHost.mount(document.getElementById("slot"),{h,Room:window.ryagramGameRoom,Score:window.ryagramGameScore,Rounds:window.ryagramGameRounds,cfg:{}});'
+           'window.host=window.ryagramGamesHost.mount(document.getElementById("slot"),{h,Room:window.ryagramGameRoom,Score:window.ryagramGameScore,Rounds:window.ryagramGameRounds,cfg:{},Switches:{featureOn:function(n){return n==="gameWatch";}}});'
            '</script></body></html>')
 FAILED = []
 
