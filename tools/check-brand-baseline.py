@@ -57,10 +57,9 @@ def main():
                     page = ctx.new_page()
                     page.goto(BASE + path, wait_until='load')
                     page.wait_for_timeout(400)
-                    if page.locator(f'{link} {word}').count() == 0:     # 12-03: the header is the one word Ryagram (no second word beside it): only the wordmark must be there
-                        has = page.locator(f'{link} {mark}').count() == 1 and page.locator(f'{link} {mark}').first.inner_text().strip() == 'Ryagram'
-                        print(('  ok   ' if has else '  FAIL ') + f'{path}: the header is the single wordmark Ryagram')
-                        ok = ok and has
+                    if page.locator(f'{link} {word}').count() == 0:
+                        print(f'  FAIL {path}: no {link} {word}')
+                        ok = False
                         page.close()
                         continue
                     page.evaluate("document.fonts && document.fonts.ready")
