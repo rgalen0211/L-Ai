@@ -182,7 +182,7 @@ test('THE ANSWER REPLACES THE QUESTION (FACES 16:12 fix 1): after Approve the he
   const src = read('assets/app-device.js');
   assert.match(src, /heading\.textContent = yes \? 'This computer is signed in' : 'Nothing was signed in';/);
   assert.match(src, /`It works until \$\{until\}\.`/);
-  assert.match(src, /h\('p', \{ class: 'device-consent' \}, 'Go back to the Ryagram app\.'\)/);
+  assert.match(src, /h\('p', \{ class: 'device-consent' \}, 'Go back to the Ryagram app\. You can close this tab\.'\)/);
   assert.match(src, /'You can remove this computer any time: Account, then Computers signed in\.'/);
   assert.doesNotMatch(src, /signed in until \$\{/);                                                            // one phrasing of the date across site and app: "Works until ..."
   assert.match(src, /const heading = h\('h1', \{ tabindex: '-1' \}, 'Approve this computer\?'\);/);

@@ -279,7 +279,7 @@ def main():
             s.get_by_role('button', name='Approve this computer').click()
             s.wait_for_selector('h1:has-text("This computer is signed in")', timeout=15000)
             shot(s, '04-sam-approved')
-            check('It works until' in body(s) and 'Go back to the Ryagram app.' in body(s), 'the answer replaces the question: the heading says the computer is signed in, with the date and the next step')
+            check('It works until' in body(s) and 'Go back to the Ryagram app. You can close this tab.' in body(s), 'the answer replaces the question: the heading says the computer is signed in, with the date and the next step')
             check(owner.execute('select state from public.device_codes where user_code = %s', (code,)).fetchone()[0] == 'approved', 'the database: the code is approved')
 
             print('\n5. the app collects its token (SQL), Sam looks at his account')

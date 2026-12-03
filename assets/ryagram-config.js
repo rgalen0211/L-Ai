@@ -91,6 +91,8 @@ window.ryagramConfig = Object.freeze({
   landingDrafts: false,
   // My films is ON FOR ACCOUNTS NAMED ON AN ADMIN'S LIST ONLY (Ryan's Q576/Q577 yes, 2026-11-11): the string 'account' is read by featureOn() in assets/app-switches.js; everyone else sees it OFF. Undo: set this back to false (or remove the account from its list).
   myFilms: 'account',
+  // The zoom map PROTOTYPE (#/labs/map; GEO 11-27, Ryan 11-07): states, click one to zoom into its counties. ON FOR ACCOUNTS NAMED ON AN ADMIN'S LIST ONLY (admin_account_switch_set(email, 'zoomMap', true, reason)); no top-bar entry. Undo: false.
+  zoomMap: 'account',
   // The tester first-run wizard (#/tester-start; NEXT-WEB 192): signed in, your computer, room on your drive, your first film, in plain words. Needs the tester flag on the account. OFF until Ryan has seen it and set its words.
   testerWizard: 'account',
   // Show "Your look" (the profile editor) in /app/. Turn on only once SQL 20261017000300 (engine profiles) is applied and the engine-profiles branch is merged.
@@ -110,6 +112,9 @@ window.ryagramConfig = Object.freeze({
   liveEditor: 'account',
   // The Compilations department (phrase finder: find every time a phrase is said in the person's OWN footage; the footage, the matches and the film stay on their computer): a working page for an account that has this switch (WEB 11-27, wave 8, branch web-compilations-1127). Needs BUILDER's set_my_compilation_request. OFF for everyone until Ryan flips it for his own account; the department stays Coming soon for everybody else.
   compilations: 'account',
+  // The one-tap Beta feedback control "Tell us what broke / rate this result" (WEB 11-29, assets/beta-feedback.js; docs/beta-feedback-words-1129.md): four closed choices and an optional note under each Compilations build.
+  // OFF (false) until BUILDER's migration 20261129000100_beta_feedback.sql is applied and Ryan says yes to the words. Then set it to 'account' (featureOn() reads the person's own list) for his own account first. Off = nothing drawn, no call.
+  betaFeedback: false,
   // The lyric card choice (three designs) in the live editor's Look panel (NEXT-WEB 189). Needs liveEditor and SQL 20261031000200_lyric_card_look.sql. OFF until Ryan has seen it; the song film does not draw the cards yet.
   lyricCards: false,
   // Departments in the top bar, with 'Coming soon' pages (NEXT-WEB 147; Ryan 2026-10-26 17:52; proposals/WEB-DEPARTMENTS.md). Needs connectAi and aiFirst; the server's my_departments() says which show.

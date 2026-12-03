@@ -16,17 +16,45 @@
     // and says plainly that a forecast is never shown as a fact. It has no sign-up button until the server announces the id (a database row, CONNECT's: the same one-line migration Studio had).
     forecasts: { label: 'Forecasts', line: 'See where a trend could go next, drawn as a short film. Every forecast says how it was made and is never shown as a fact.' },
     studio: { label: 'Studio', line: 'Your podcast’s camera crew and editor in one: Ryagram works with your cameras, cuts to the right camera as people talk, and finds the moments worth sharing.',
-      sections: [['What is coming', ['Ryagram works with the cameras you already have in your multi-camera setup and switches between them for you.',
-        'It cuts on what is said, not only on who is talking: a reaction shot after the joke, a wide shot when it gets heated, a push-in on the serious line.',
-        'The same pass finds the substantial and funny moments and makes Shorts from them. Your own AI can drive it. Then you polish the result in the live editor.']],
-        ['Not built yet', ['None of this works today.', 'There is no price and no date.']]] }
+      // WEB 12-02 (Ryan's order, FOR HIS YES: docs/studio-coming-soon-words-1202.md): the page leads with the payoff (`lead`, shown in place of `line`), three punchy lines (`pitch`), the price line, its own sign-up
+      // button words and the looping teaser. `line` stays word for word as CONNECT's chat home panel and tests/home-panel-departments.json carry it (Q639); the SITE page no longer shows it.
+      lead: 'Your podcast’s camera crew and editor, in one.',
+      pitch: ['It switches between your cameras for you.',
+        'It cuts on what is said: the reaction after the joke, the wide shot when it gets heated, the push-in on the serious line.',
+        'It finds your best moments and turns them into Shorts.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Moments (Ryan's order of 12-02, FOR HIS YES: docs/moments-coming-soon-words-1202.md). A page-owned Coming soon page like Forecasts (PAGE_ONLY): it shows in the Coming soon menu for everyone, never as a top-bar tab,
+    // and has NO sign-up button until the server announces the id (a database row, BUILDER's one-line department row). `line` is the payoff; `pitch`, `price` and `button` as on the Studio page; the teaser comes from ryagramSoonKit.
+    moments: { label: 'Moments', line: 'Tell it how you want to feel. It cuts a short film from your own videos.',
+      pitch: ['Say “make me laugh” or “give me hope”.', 'It finds the moments in your own videos that carry that feeling.', 'It cuts them into a short film with a beginning, a build and a payoff.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Geo Zoom (Ryan's order of 12-02, FOR HIS YES: docs/geo-zoom-coming-soon-words-1202.md). Page-owned like Moments (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the
+    // server announces the id. Its id is geo_zoom, NOT geo_intelligence (that is Perfect City). `line` is the payoff; the teaser comes from ryagramSoonKit.
+    geo_zoom: { label: 'Geo Zoom', line: 'Watch the nation. Then see your own county.',
+      pitch: ['Every national data film gets a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Visual Director (Ryan's order of 12-02, FOR HIS YES: docs/visual-director-coming-soon-words-1202.md). Page-owned like Moments and Geo Zoom (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
+    // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit.
+    visual_director: { label: 'Visual Director', line: 'Your AI draws every scene. Ryagram makes the film.',
+      pitch: ['Tell your own AI the story and it draws each scene.', 'Ryagram keeps your characters and places looking the same from scene to scene.', 'Then it cuts the scenes into a finished film: a DIY remodel, a recipe, a how-to, an illustrated book.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Community (Ryan's order of 12-02, FOR HIS YES: docs/community-coming-soon-words-1202.md). Page-owned like Visual Director (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
+    // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit. No price, fee or payout words: any money terms are Ryan's and the attorney's.
+    community: { label: 'Community', line: 'Share how you make your films. Or sell it.',
+      pitch: ['Save how you made a film as a recipe: the steps, the look and the frames.', 'Share it in a public channel, or keep it in a private one for your team or your fans.', 'Sell your recipes and frame templates, or use other people’s. Only films you made yourself can be shared.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Voice Match (Ryan's order of 12-02, FOR HIS YES: docs/voice-match-coming-soon-words-1202.md). A game idea (GAMES owns it; GAMES said on 12-02 it does not ship as a Beta this week). Page-owned like Community (PAGE_ONLY):
+    // in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the server announces the id. The score is described, never promised as exact; no real voice or person is named.
+    voice_match: { label: 'Voice Match', line: 'Do your best impression. See how close you got.',
+      pitch: ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and accent tell you what to tweak.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
   // signed-in account can steer to every department by hand (Ryan 06:24, the standing rule since 11-07: anything the AI can do, the website can also do). Data films works for everyone; the rest are Coming soon.
-  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }];
-  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts'];
+  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }, { id: 'moments', status: 'soon' }, { id: 'geo_zoom', status: 'soon' }, { id: 'visual_director', status: 'soon' }, { id: 'community', status: 'soon' }, { id: 'voice_match', status: 'soon' }];
+  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
   // Ids this page shows as Coming soon for EVERY account even when the server's list does not name them (so a new department's page is reachable before its database row exists): a page with words and no promise.
-  const PAGE_ONLY = ['forecasts'];
+  const PAGE_ONLY = ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
   // More words on two Coming soon pages (NEXT-WEB 200, from proposals/DEPARTMENTS-BRIEF-1102.md), shown only when the site switch departmentDetails is exactly true (OFF). DRAFT WORDS FOR RYAN: what is coming,
   // how numbers and people will be treated, and what is not built yet, said without a price or a date. Nothing here promises a feature the brief does not list.
   const DETAILS = {
@@ -275,15 +303,15 @@
         } else {
           area.replaceChildren(h('button', { class: 'button primary', type: 'button', id: 'soon-notify', onclick: async () => {
             try { await data.registerDepartmentInterest(id); noted = true; msg.textContent = ''; draw(); } catch { msg.textContent = WORDS.saveError; }
-          } }, WORDS.button));
+          } }, k.button || WORDS.button));
         }
       };
       draw();
       const more = detailsFor(id, window.ryagramConfig);
-      const studioEls = Array.isArray(k.sections) ? k.sections.flatMap(([title, items]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, items.map(t => h('li', {}, t)))]) : [];
+      const studioEls = Array.isArray(k.pitch) ? [h('ul', { class: 'soon-more soon-pitch' }, k.pitch.map(t => h('li', {}, t))), k.price ? h('p', { class: 'soon-price' }, k.price) : null] : [];
       const moreEls = more ? [h('p', { class: 'form-note', role: 'note' }, 'Draft wording, not yet approved.'), ...SECTIONS.flatMap(([key, title]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, more[key].map(t => h('li', {}, t)))])] : [];
-      return [h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.line),
-              k.picture === 'phrase' ? phrasePicture() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
+      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.lead || k.line),
+              k.picture === 'phrase' ? phrasePicture() : null, id === 'studio' && window.StudioTeaser ? window.StudioTeaser.make() : null, id !== 'studio' && window.ryagramSoonKit ? window.ryagramSoonKit.teaser(id) : null, id === 'geo_intelligence' && window.PerfectCityIllustration ? window.PerfectCityIllustration.make() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
     }
 
     // #/d/<id>. An id this account's list does not include, or any failure, is the plain "not available" page with a way home: never a blank page.

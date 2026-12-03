@@ -99,7 +99,7 @@
   }
 
   // h(), data, busy, showError, errorLine: the page's own helpers (app-library.js). Returns { pageView } building the whole page body.
-  function create({ h, data, busy, showError, errorLine, date }) {
+  function create({ h, data, busy, showError, errorLine, date, feedback }) {
     async function pageView() {
       const error = errorLine();
       const SAVED = WORDS.saved;
@@ -152,7 +152,13 @@
 
       // ---- tab 2: your requests
       const savedNote = h('p', { class: 'form-note comp-saved', role: 'status', 'aria-live': 'polite' });
-      const list = h('div', { class: 'comp-requests' });
+      const list = h('div', { class: 'comp-requests', role: 'status', 'aria-live': 'polite' });
+      // The Beta feedback control under a build (assets/beta-feedback.js; off unless the 'betaFeedback' switch or mock mode: then this is null and nothing is drawn or sent). my_compilation_get's run carries no run id today,
+      // so the subject is the build's own project (kind 'project', part 'compilations'), which the server checks is theirs; when BUILDER adds the run id to the run, this is the one place to switch to 'compilation_run'. A song row has no build to rate.
+      function feedbackFor(r) {
+        if (!feedback || typeof feedback.mount !== 'function' || !r || isSong(r)) return null;
+        return feedback.mount({ part: 'compilations', subject_kind: 'project', subject_id: r.project_id });
+      }
       async function drawRequests() {
         let rows;
         try { rows = await data.myCompilationRequests(); } catch (err) { list.replaceChildren(h('p', { class: 'form-note', role: 'alert' }, window.ryagramJobs ? window.ryagramJobs.plainRefusal(err && err.message) : 'Couldn’t load your requests.')); return; }
@@ -163,7 +169,8 @@
           haveApp === false && !rows.some(r => r && r.run && typeof r.run.state === 'string') ? h('p', { class: 'form-note comp-noapp' }, WORDS.noApp) : null,      // no get-app link: that page is for invited testers only (FACES 11-27)
           rows.length ? h('ul', { class: 'project-list comp-rows' }, rows.map(r => h('li', {},
             h('strong', {}, cut(r.title || 'A compilation', 120)), h('span', { class: 'meta' }, ` ${requestLine(r, date)}`),
-            h('p', { class: 'form-note comp-run', role: 'status' }, isSong(r) ? WORDS.songRow : runLine(r.run, WORDS))))) : h('p', { class: 'form-note' }, 'No compilation requests yet. Start one on the first tab.')].filter(Boolean));
+            h('p', { class: 'form-note comp-run' }, isSong(r) ? WORDS.songRow : runLine(r.run, WORDS)),
+            feedbackFor(r)))) : h('p', { class: 'form-note' }, 'No compilation requests yet. Start one on the first tab.')].filter(Boolean));
       }
       await drawRequests();
 
