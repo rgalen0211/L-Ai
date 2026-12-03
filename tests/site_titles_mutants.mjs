@@ -9,7 +9,7 @@ const scratch = path.join(root, '.mut-st');
 const SUITES = ['site-titles.test.mjs'];
 const LB = 'assets/app-library.js';
 const mutants = [
-  ["the tab keeps the old title", LB, "document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram';", "void 0;"],
+  ["the tab keeps the old title", LB, "document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram | L’Ai';", "void 0;"],
   ["a blank heading makes a blank title", LB, "h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram`", "h1 ? `${h1.textContent.trim()} | Ryagram`"],
   ["the title has no product", LB, "`${h1.textContent.trim()} | Ryagram`", "`${h1.textContent.trim()}`"],
   ["an admin page goes back to the user home", LB, "first.setAttribute('href', '#/admin');", ""],

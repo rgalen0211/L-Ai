@@ -24,7 +24,7 @@ test('ONE ?v= PER SHARED ASSET: help.css and ryagram-config.js carry the same ve
 });
 
 test('RYAGRAM FOOTERS: every Ryagram page (404, Help, Report, Film, preview demo, the app, the guide pages) links Terms of Use and AI content beside the Privacy Policy', () => {
-  const ryagram = pages.filter(p => /Ryagram. Operated by L'Ai|Ryagram is operated by L'Ai/.test(read(p)));
+  const ryagram = pages.filter(p => /Ryagram, from L'Ai|Ryagram is operated by L'Ai/.test(read(p)));
   assert.ok(ryagram.length >= 8, ryagram.join(', '));
   for (const p of ryagram) {
     const foot = [...read(p).matchAll(/<footer[\s\S]*?<\/footer>/g)].map(m => m[0]).join('');
