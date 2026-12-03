@@ -34,11 +34,10 @@ MAX_LINES = 60
 END_WAIT_S = 90
 CLOSE_WAIT_S = 80             # GEO 11-29: closing the app waits this long for the room to close itself (its 60 s score screen, then it deletes its clips)
 START_WAIT_S = 600            # the engine may transcribe nothing, but reading a big file's subtitle track can take a while
-NOT_READY = ("This copy of the Ryagram engine has no one-video game night yet (it needs ryagram/games/one_video.py, Ryagram games-one-video-1128 or later). "
-             "Game night comes with a later version of the app.")
+# CONNECT 12-03 (Ryan's walk 4): these two sentences are what a customer reads, so no file names and no branch names in them (the engine file each mode needs is named only in the code, above and below)
+NOT_READY = "Game night is not part of this copy of Ryagram yet. It will come with a later version of the app."
 
-NOT_READY_WATCH = ("This copy of the Ryagram engine has no watch-along yet (it needs ryagram/games/watch_along.py, Ryagram games-s1-watch-1129 or later). "
-                   "Watch along comes with a later version of the app.")
+NOT_READY_WATCH = "Watch along is not part of this copy of Ryagram yet. It will come with a later version of the app."
 MODES = ("night", "watch")    # GAMES 11-29: "night" = clips from the video on the TV; "watch" = S1 watch-along (the episode plays in your own streaming app)
 
 _TV = re.compile(r"^TV: +(http://127\.0\.0\.1:\d+)/tv\?key=([A-Za-z0-9_\-]+)")

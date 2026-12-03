@@ -107,10 +107,13 @@ try:
         check("G1.2 start on that engine is refused", False)
     except G.Refused as e:
         check("G1.2 start on that engine is refused", str(e) == G.NOT_READY and b0.calls == [], (str(e), b0.calls))
+    # CONNECT 12-03 (Ryan's walk 4): what a customer reads names no file, no folder and no branch, and does not say "engine"
+    for words in (G.NOT_READY, G.NOT_READY_WATCH, b0.night.view()["why_not"]):
+        check("G1.2b the not-ready words are for a customer: no file or branch name, no 'engine'", not re.search(r"\.py|\.html|games-|branch|ryagram/|engine|1128|1129", words, re.I) and "later version of the app" in words, words)
     eng = tmp / "engine"
     (eng / "ryagram" / "games").mkdir(parents=True)
     (eng / "ryagram" / "games" / "one_video.py").write_text("# stand-in\n", encoding="utf-8")
-    video = tmp / "Made Up S01E02.mkv"
+    video =tmp / "Made Up S01E02.mkv"
     video.write_bytes(b"not really a video")
     b = Bench(eng)
     for what, arg, said in (("no file", "", "Pick a video file"), ("a missing file", str(tmp / "gone.mkv"), "Pick a video file"), ("not a video", str(tmp / "notes.txt"), "not a file this game reads")):

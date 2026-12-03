@@ -28,6 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from verify_bundle import sha256_file, APP_DIRS, SKIP_NAMES, SKIP_SUFFIX           # noqa: E402
+from check_game_night_bundle import GAME_NIGHT_ENGINE_FILES                       # noqa: E402  CONNECT 12-03: the engine files the Game night card needs
 
 LARGE_BYTES = 1_000_000
 # THE FACE FINDER (Ryan 2026-10-28 08:55, relayed by CC1): ONLY the YuNet detection model ships, pinned by its SHA-256 here, in the self-check (verify_bundle.py) and in the maker. A different file, or any of
@@ -562,6 +563,13 @@ def build(a) -> dict:
     for d in pages_:
         if not (app_repo / "tools" / d).is_dir():
             raise Refused(f"The app repo has no tools/{d} folder (the page the app serves).")
+    if "ryagram_gamenight.py" in tools_:
+        # CONNECT 12-03 (Ryan's walk 4): the app carries the Game night card, so the engine in the kit must be able to run it. Setup i2c shipped a kit cut before the one-video night and with the games
+        # folder left out of the lean list, and nothing said so; the card then told a customer to find a branch. The build refuses instead.
+        gone = [f for f in GAME_NIGHT_ENGINE_FILES if not (kit / f).is_file()]
+        if gone:
+            raise Refused(f"The kit folder {kit} cannot run Game night, which this app's Game night card needs: it has no {', '.join(gone)}. Cut the kit from an engine commit that has ryagram/games/one_video.py "
+                          "(Ryagram games-one-video-1128 or later) and add the entries ryagram.games.room_server and ryagram.games.one_video to the lean list (make_engine_kit --extra-entry), then build again.")
     closure = requirement_closure(a.libraries)
     need = sum(f.stat().st_size for f in list_files(pyhome)) + sum((ffd / e).stat().st_size for e in ("ffmpeg.exe", "ffprobe.exe")) + 400_000_000
     probe = out
