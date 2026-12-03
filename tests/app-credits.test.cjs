@@ -128,16 +128,17 @@ test('shop: current prices that Stripe sells; checkout URLs only go to Stripe', 
   assert.deepEqual(offers.map(o => o.code), ['pack_starter', 'sub_creator', 'pack_maker', 'sub_pro']);
   assert.equal(offers[0].credits, 10);
 
-  assert.equal(await data.startCheckout('pack_starter'), '#/credits?paid=pack_starter');
+  const ANSWER = { use: 'personal', country: 'CA' };      // every checkout carries the business-or-personal answer (WEB 12-03)
+  assert.equal(await data.startCheckout('pack_starter', ANSWER), '#/credits?paid=pack_starter');
   await new Promise(r => setTimeout(r, 5));
   assert.equal((await data.creditBalances())[0].available, 10);
-  await data.startCheckout('sub_creator');
+  await data.startCheckout('sub_creator', ANSWER);
   assert.equal((await data.myPlan()).price_code, 'sub_creator');
-  await assert.rejects(data.startCheckout('sub_pro'), /already have a plan/);
-  await assert.rejects(data.startCheckout('final_map'), /isn’t on sale/);
+  await assert.rejects(data.startCheckout('sub_pro', ANSWER), /already have a plan/);
+  await assert.rejects(data.startCheckout('final_map', ANSWER), /isn’t on sale/);
 
   const answering = url => ({ ...client, functions: { invoke: async () => ({ data: { url }, error: null }) } });
-  assert.match(await ryagramData(answering('https://checkout.stripe.com/c/pay/cs_test_1')).startCheckout('pack_starter'), /^https:\/\/checkout/);
+  assert.match(await ryagramData(answering('https://checkout.stripe.com/c/pay/cs_test_1')).startCheckout('pack_starter', ANSWER), /^https:\/\/checkout/);
   assert.match(await ryagramData(answering('https://billing.stripe.com/p/session/x')).openBillingPortal(), /^https:\/\/billing/);
   for (const bad of ['https://evil.example/', 'javascript:alert(1)', 'https://checkout.stripe.com.evil.example/', '', null]) {
     await assert.rejects(ryagramData(answering(bad)).startCheckout('pack_starter'), /Couldn’t start the checkout/);

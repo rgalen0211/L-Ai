@@ -31,9 +31,12 @@
     async function invokeUrl(name, body, fallback) {
       const { data, error } = await client.functions.invoke(name, { body });
       if (error) {
-        let text = fallback;
-        try { text = (await error.context.json()).error || text; } catch { /* keep the plain message */ }
-        throw new Error(text);
+        let text = fallback, code = null;
+        // The function's refusal body is { error: 'sentence', code?: 'tax_not_ready' ... }: the sentence is the message, the code is kept on the error so the page can word the checkout question's refusals (WEB 12-03).
+        try { const body = await error.context.json(); text = body.error || text; if (typeof body.code === 'string') code = body.code; } catch { /* keep the plain message */ }
+        const failure = new Error(text);
+        if (code) failure.code = code;
+        throw failure;
       }
       const url = String(data?.url || '');
       if (!/^https:\/\/(checkout|billing)\.stripe\.com\//.test(url) && !/^#\/credits(\?|$)/.test(url)) throw new Error(fallback);
@@ -245,7 +248,15 @@
         return rows.filter(r => order.includes(r.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0] || null;
       },
       // Both return a Stripe URL to go to; card details are entered only on Stripe's pages.
-      startCheckout(priceCode) { return invokeUrl('stripe-checkout', { price_code: priceCode }, 'Couldn’t start the checkout.'); },
+      // The business-or-personal answer travels with the price code on EVERY checkout (the server refuses a checkout without it): { use: 'business'|'personal', country: 'US', state: 'OH', county: '...' } (state for the US, county for an Ohio business purchase).
+      startCheckout(priceCode, taxAnswer) { return invokeUrl('stripe-checkout', { action: 'checkout', price_code: priceCode, tax_answer: taxAnswer }, 'Couldn’t start the checkout.'); },
+      // Pre-fills for the question, never answers: the person's last answer ({ use, country, state, zip, county }) or null, and the Ohio counties a ZIP touches ([] when unknown). Either call failing (the functions may not be live yet) reads as nothing.
+      async taxProfile() {
+        try { const { data, error } = await client.rpc('my_tax_profile'); return error || !data || typeof data !== 'object' ? null : data; } catch { return null; }
+      },
+      async countiesForZip(zip) {
+        try { const { data, error } = await client.rpc('ohio_counties_for_zip', { p_zip: String(zip || '').trim() }); return error || !Array.isArray(data) ? [] : data.filter(c => typeof c === 'string'); } catch { return []; }
+      },
       openBillingPortal() { return invokeUrl('stripe-checkout', { action: 'portal' }, 'Couldn’t open plan settings.'); },
       // The Windows app's invite-only download (CONNECT's app-download function, 2026-10-26): asks for a short-lived link for THIS signed-in account. Returns the answer's body as the function gave it
       // (the card checks it before following anything) or throws an Error carrying the HTTP status, so the card can say a plain sentence for each refusal. Fixed function name: the page never posts to an address it was handed.

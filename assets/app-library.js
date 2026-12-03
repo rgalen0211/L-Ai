@@ -1076,9 +1076,107 @@
           h('strong', {}, C.offerName(p.code)), h('span', { class: 'meta' }, C.offerLine(p)),
           !open ? null : h('button', { class: 'button secondary small', type: 'button', disabled: blocked,
                         title: blocked ? 'You already have a plan. Use Manage plan to change it.' : null,
-                        onclick: event => go(event.currentTarget, 'Opening Stripe…', () => data.startCheckout(p.code)) },
+                        onclick: event => askQuestion(p, event.currentTarget) },
             p.monthly ? 'Subscribe' : 'Buy'));
       };
+      // The checkout question (WEB 12-03, the Ohio tax correction): pressing Buy or Subscribe opens ONE small step under the offer's list. Nothing is chosen for the person: a saved answer only fills the fields, and Continue is pressed every time.
+      // Both parts are required; nothing is sent to checkout until they are answered. All its words are C.CHECKOUT_QUESTION_WORDS (assets/app-credits.js).
+      let questionOpen = null;                                                    // { close(returnFocus) } of the one open step
+      function askQuestion(p, trigger) {
+        const Q = C.CHECKOUT_QUESTION_WORDS;
+        if (questionOpen) questionOpen.close(false);
+        error.hidden = true;
+        const uid = `cq-${p.code}`;
+        const field = (id, label, control) => h('div', { class: 'cq-field' }, h('label', { for: id }, label), control);
+        const fieldError = id => h('p', { class: 'form-note app-error cq-error', id, role: 'alert', hidden: true });
+        const radio = (value, label) => h('label', { class: 'cq-radio' }, h('input', { type: 'radio', name: `${uid}-use`, value }), ' ', label);
+        const option = (value, label) => h('option', { value }, label);
+        const useBox = h('div', { class: 'cq-radios' }, radio('business', Q[3]), radio('personal', Q[4]));
+        const useError = fieldError(`${uid}-use-error`);
+        const country = h('select', { id: `${uid}-country`, name: 'country', 'aria-describedby': `${uid}-country-error` }, option('', '—'), C.countryChoices().map(([code, name]) => option(code, name)));
+        const countryError = fieldError(`${uid}-country-error`);
+        const state = h('select', { id: `${uid}-state`, name: 'state', 'aria-describedby': `${uid}-state-error` }, option('', '—'), C.US_STATES.map(([code, name]) => option(code, name)));
+        const stateError = fieldError(`${uid}-state-error`);
+        const stateField = h('div', { hidden: true }, field(`${uid}-state`, Q[7], state), stateError);
+        const zip = h('input', { id: `${uid}-zip`, name: 'zip', type: 'text', inputmode: 'numeric', autocomplete: 'postal-code', maxlength: '5', size: '6' });
+        const county = h('select', { id: `${uid}-county`, name: 'county', 'aria-describedby': `${uid}-county-error` });
+        const countyError = fieldError(`${uid}-county-error`);
+        const countyField = h('div', { hidden: true }, field(`${uid}-zip`, Q[8], zip), field(`${uid}-county`, Q[9], county), countyError);
+        const failure = h('p', { class: 'form-note app-error cq-failure', role: 'alert', hidden: true });
+        const title = h('h3', { id: `${uid}-title`, tabindex: '-1' }, Q[1]);
+        const go1 = h('button', { class: 'button primary small', type: 'submit' }, Q[11]);
+        const back = h('button', { class: 'button secondary small', type: 'button' }, Q[12]);
+        const form = h('form', { class: 'checkout-question', novalidate: true, 'aria-labelledby': `${uid}-title` },
+          title,
+          h('fieldset', { class: 'cq-group' }, h('legend', {}, Q[2]), useBox, useError),
+          h('fieldset', { class: 'cq-group' }, h('legend', {}, Q[5]), field(`${uid}-country`, Q[6], country), countryError, stateField, countyField),
+          h('p', { class: 'form-note' }, Q[14]),
+          failure,
+          h('div', { class: 'cq-buttons' }, go1, back));
+        const useValue = () => { const r = [...form.querySelectorAll(`input[name="${uid}-use"]`)].find(x => x.checked); return r ? r.value : ''; };
+        const current = () => ({ use: useValue(), country: country.value, state: state.value, county: county.value });
+        let touched = false, zipAsked = 0;
+        const fillCounties = (names, keep) => {
+          county.replaceChildren(option('', Q[10]), ...names.map(n => option(n, n)));
+          county.value = names.includes(keep) ? keep : '';
+        };
+        const sync = () => {                                                      // what shows: State for the US; ZIP and County for an Ohio business purchase only
+          const f = current(), us = f.country === 'US';
+          stateField.hidden = !us;
+          countyField.hidden = !(us && f.state === 'OH' && f.use === 'business');
+        };
+        const narrow = async () => {                                              // the ZIP narrows the county list when the lookup answers; otherwise all of Ohio's counties stay
+          const asked = ++zipAsked, z = zip.value.trim();
+          let names = [];
+          if (/^\d{5}$/.test(z) && typeof data.countiesForZip === 'function') names = (await data.countiesForZip(z).catch(() => [])).filter(n => C.OHIO_COUNTIES.includes(n));
+          if (asked === zipAsked) fillCounties(names.length ? names : C.OHIO_COUNTIES, county.value);
+        };
+        fillCounties(C.OHIO_COUNTIES, '');
+        const clearErrors = () => { for (const e of [useError, countryError, stateError, countyError, failure]) e.hidden = true; for (const c of [country, state, county]) c.removeAttribute('aria-invalid'); };
+        form.addEventListener('change', event => { touched = true; if (event.target === zip) narrow(); sync(); clearErrors(); });
+        zip.addEventListener('input', () => { touched = true; if (/^\d{5}$/.test(zip.value.trim()) || zip.value.trim() === '') narrow(); });
+        const close = returnFocus => {
+          if (questionOpen && questionOpen.form === form) questionOpen = null;
+          form.remove();
+          if (returnFocus) trigger.focus();
+        };
+        questionOpen = { form, close };
+        back.addEventListener('click', () => close(true));
+        form.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } });
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          clearErrors();
+          const got = C.checkoutAnswer(current());
+          if (got.missing) {
+            const where = { use: [useError, useBox.querySelector('input')], country: [countryError, country], state: [stateError, state], county: [countyError, county] };
+            for (const key of got.missing) { const [e, control] = where[key]; e.textContent = Q[13]; e.hidden = false; if (control !== useBox.querySelector('input')) control.setAttribute('aria-invalid', 'true'); }
+            where[got.missing[0]][1].focus();
+            return;                                                               // nothing is sent
+          }
+          await busy(go1, 'Opening Stripe…', async () => {
+            try { location.assign(await data.startCheckout(p.code, got.answer)); }
+            catch (err) {
+              const words = C.checkoutErrorText(err);
+              if (words) { failure.textContent = words; failure.hidden = false; } else showError(failure, err);
+            }
+          });
+        });
+        trigger.closest('ul').after(form);                                         // under the list the offer is in (a list holds only items)
+        title.focus();
+        if (typeof data.taxProfile === 'function') {                              // a PRE-FILL only (never chosen for the person); skipped if they have already started answering
+          Promise.resolve().then(() => data.taxProfile()).catch(() => null).then(async profile => {
+            if (!profile || touched || !form.isConnected) return;
+            const r = [...form.querySelectorAll(`input[name="${uid}-use"]`)].find(x => x.value === profile.use);
+            if (r) r.checked = true;
+            if (typeof profile.country === 'string' && [...country.options].some(o => o.value === profile.country.toUpperCase())) country.value = profile.country.toUpperCase();
+            if (typeof profile.state === 'string' && [...state.options].some(o => o.value === profile.state.toUpperCase())) state.value = profile.state.toUpperCase();
+            if (typeof profile.zip === 'string' && /^\d{5}$/.test(profile.zip)) zip.value = profile.zip;
+            sync();
+            await narrow();
+            if (typeof profile.county === 'string') county.value = [...county.options].some(o => o.value === profile.county) ? profile.county : '';
+          });
+        }
+      }
       const packs = offers.filter(p => !p.monthly), plans = offers.filter(p => p.monthly);
       const testMode = !open ? null : window.ryagramMock
         ? 'Mock mode: nothing goes to Stripe, and buying adds the credits at once.'
