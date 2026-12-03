@@ -12,7 +12,7 @@
   const EDITABLE = ['draft', 'sampling', 'previewing', 'editorial_action_required', 'ready_to_render'];
   const ACTIVE = ['queued', 'claimed', 'running', 'validating', 'uploading'];
   const VERSION_FROM_FINAL = {
-    queued: 'queued', claimed: 'rendering', running: 'rendering', validating: 'validating', uploading: 'uploading',
+    queued: 'queued', awaiting_approval: 'queued', claimed: 'rendering', running: 'rendering', validating: 'validating', uploading: 'uploading',
     complete: 'complete', failed: 'failed', editorial_action_required: 'editorial_action_required', cancelled: 'ready_to_render'
   };
   const PLACEHOLDER = label => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
@@ -31,7 +31,7 @@
   }
 
   function createFakeClient(seed = {}, { user = { id: 'u-ryan', email: 'ryan@example.com' } } = {}) {
-    const db = { projects: [], versions: [], artifacts: [], jobs: [], ai_sessions: [], ai_messages: [], film_pages: [], film_requests: [], engine_profiles: [], render_orders: [],
+    const db = { projects: [], versions: [], artifacts: [], jobs: [], ai_sessions: [], ai_messages: [], film_pages: [], film_requests: [], engine_profiles: [], render_orders: [], compilation_requests: [],
                  account_settings: [], credit_ledger: [], funnel_events: mockFunnelEvents(), version_sources: [], datasets: [], dataset_ingests: [], ...structuredClone(seed) };
     // ?aiconnected in the address starts the mock with one connected AI (Claude), so the AI-first door can be walked in Chrome without the consent redirect leaving the page.
     if (typeof location !== 'undefined' && /[?&]aiconnected/.test(location.search || '')) db.connected = [{ client_id: 'client-claude', client_name: 'Claude', scopes: ['read', 'write', 'render_free'], connected_at: new Date().toISOString(), last_used_at: null, calls_30d: 0 }];
@@ -381,7 +381,8 @@
       // Mock of my_switches() (Q576): the signed-in person's OWN per-account switch names; ?switcherr makes it fail (every 'account' switch must then stay off), ?noswitches returns an empty list.
       my_switches() {
         if (typeof location !== 'undefined' && /[?&]switcherr/.test(location.search || '')) return fail('no');
-        return { data: typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor'] : ['myFilms']), error: null };      // ?editoron: this account is on the live-editor list too
+        const extra = typeof location !== 'undefined' && /[?&]gameson/.test(location.search || '') ? ['games'] : [];      // ?gameson (GAMES 11-27): this account is on the games list too
+        return { data: typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]compon/.test(location.search || '') ? ['myFilms', 'compilations', ...extra] : typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor', ...extra] : ['myFilms', ...extra]), error: null };      // ?editoron: this account is on the live-editor list too
       },
       my_access() {
         if (typeof location !== 'undefined' && /[?&]accesserr/.test(location.search || '')) return fail('no');
@@ -764,6 +765,25 @@
 
       // Mock of the order functions (PIPE-1, SQL 20261017000600). With seed.autoRender === false a full render waits for approval (credits held); otherwise it starts at once through the
       // direct path, so the older mock flows keep working. The real rules are tested against Postgres.
+      // Mock of BUILDER's my_compilation_set (builder-compilations-server-1127, 11-27): an app-session writer for the person's OWN project; the schema, the 32 KB cap and the account switch 'compilations' are checked like the connector's twin.
+      my_compilation_set({ p_project, p_request }) {
+        const p = db.projects.find(x => x.id === p_project);
+        if (!p) return fail('That project is not yours.');
+        if (typeof location !== 'undefined' && /[?&]compfail/.test(location.search || '')) return fail('Couldn’t save the request.');      // ?compfail: the save error state
+        if (!p_request || typeof p_request !== 'object' || p_request.schema !== 'ryagram.compilation-request/0' || JSON.stringify(p_request).length > 32768) return fail('That request is not valid.');
+        if (typeof location !== 'undefined' && !/[?&]compon/.test(location.search || '') && !seed.compilationsOn) return fail('Compilations are not on for this account yet.');
+        const row = { project_id: p_project, owner_id: user.id, request: structuredClone(p_request), request_sha256: 'sha-' + JSON.stringify(p_request).length, updated_at: now() };
+        const i = db.compilation_requests.findIndex(r => r.project_id === p_project);
+        if (i >= 0) db.compilation_requests[i] = row; else db.compilation_requests.push(row);
+        return { data: row.request_sha256, error: null };
+      },
+      // Mock of my_compilation_get: {request, sha256, updated_at, run}; the mock's run advances when the URL has ?comprun=<state> (a stand-in for the desktop app's report).
+      my_compilation_get({ p_project }) {
+        const r = db.compilation_requests.find(x => x.project_id === p_project);
+        if (!r) return { data: null, error: null };
+        const st = typeof location !== 'undefined' ? (/[?&]comprun=([a-z]+)/.exec(location.search || '') || [])[1] : null;
+        return { data: { request: r.request, sha256: r.request_sha256, updated_at: r.updated_at, run: st ? { state: st, matches: st === 'planning' ? null : 7, clips: st === 'done' ? 7 : null, film_seconds: st === 'done' ? 41 : null, error_code: st === 'failed' ? ((/[?&]compcode=([a-z_]+)/.exec(location.search || '') || [])[1] || 'not_said') : null } : null }, error: null };
+      },
       request_final_render({ p_preview_job, p_idempotency_key }) {
         if (!/^[A-Za-z0-9_-]{8,100}$/.test(p_idempotency_key || '')) return fail('The idempotency key must be 8 to 100 letters, digits, - or _.');
         if (db.render_orders.some(o => o.idempotency_key === p_idempotency_key)) return fail('key_reused: this key belongs to another request; use a new key.');
@@ -772,8 +792,10 @@
         if (db.render_orders.some(o => o.preview_job_id === preview.id && ['running', 'awaiting_approval', 'delivered'].includes(o.state))) return fail('That preview already has a full-render request waiting, running or delivered.');
         const sheet = db.jobs.find(j => j.version_id === preview.version_id && j.job_type === 'contact_sheet' && j.state === 'complete' && j.story_sha256 === preview.story_sha256);
         if (!sheet) return fail('That preview has no finished contact sheet for the same story.');
+        let orderQuote = 10;
+        try { orderQuote = quote(db.versions.find(x => x.id === preview.version_id), 'final_render').credits; } catch { /* keep the old default */ }
         const order = { id: id(), owner_id: 'u-ryan', idempotency_key: p_idempotency_key, source: 'app', want: 'final', project_id: db.versions.find(v => v.id === preview.version_id)?.project_id, version_id: preview.version_id,
-                        preview_job_id: preview.id, state: 'awaiting_approval', error_code: null, created_at: now(), ended_at: null, stages: [{ stage: 'final_render', state: 'awaiting_approval', credits_quoted: 10, error_code: null, job_id: null }], delivery: null };
+                        preview_job_id: preview.id, state: 'awaiting_approval', error_code: null, created_at: now(), ended_at: null, stages: [{ stage: 'final_render', state: 'awaiting_approval', credits_quoted: orderQuote, error_code: null, job_id: null }], delivery: null };
         const autoOff = !autoRenderNow();
         // A full render that waits for approval HOLDS its credits (the database does this); a decline or a cancel gives them back.
         if (autoOff && ledger) {
@@ -784,6 +806,14 @@
           const r = rpcs.submit_job({ p_version_id: preview.version_id, p_job_type: 'final_render', p_params: {}, p_sheet_job_id: sheet.id, p_preview_job_id: preview.id });
           if (r.error) return r;
           order.state = 'running'; order.stages[0].state = 'running';
+        }
+        if (autoOff) {      // live: the order's final_render JOB exists in state awaiting_approval (holding the credits) and the version goes to queued (sync_version_state)
+          const v = db.versions.find(x => x.id === preview.version_id);
+          const job = { price_code: 'final_render', credits_quoted: orderQuote, free_preview: false, held: order.hold || 0, captured: 0, released: 0, refunded: 0,
+                        id: id(), version_id: preview.version_id, project_id: order.project_id, owner_id: user.id, job_type: 'final_render', state: 'awaiting_approval', attempt: 1, params: {}, story_sha256: preview.story_sha256,
+                        engine_commit: null, ladder_engine_commit: preview.engine_commit, sheet_job_id: sheet.id, preview_job_id: preview.id, cancel_requested: false, error_class: null, error_code: null, error_detail: null,
+                        progress: null, progress_note: null, created_at: now(), started_at: null, ended_at: null };
+          db.jobs.push(job); order.stages[0].job_id = job.id; order.job_id = job.id; if (v) { v.state = 'queued'; v.updated_at = now(); }
         }
         db.render_orders.push(order);
         return { data: structuredClone({ id: order.id, state: order.state, version_id: order.version_id }), error: null };
@@ -809,6 +839,12 @@
           return fail('The story is not a schema-1 sequence yet.');
         }
         const type = args.p_job_type;
+        // The two Tuesday refusals (BUILDER 11-23, migrations 20261123000200/000300), word for word, so a mock walk can see them: ?queuefull (the 2-films-waiting
+        // cap) and ?viewnotready (a blocked film), for a person's own contact sheet or preview only, as the server does.
+        if ((type === 'contact_sheet' || type === 'preview') && typeof location !== 'undefined') {
+          if (/[?&]queuefull/.test(location.search || '')) return fail('You have 2 films waiting. You can start another when one is done.');
+          if (/[?&]viewnotready/.test(location.search || '')) return fail('This film is not available yet. Please pick another view. A line view always works.');
+        }
         const params = args.p_params || {};
         const allowed = { contact_sheet: ['periods'], preview: ['window_s'], final_render: [] }[type];
         const bad = Object.keys(params).find(k => !allowed.includes(k));
@@ -973,11 +1009,14 @@
             if (body.adult_confirmed !== true) return { data: null, error: { message: 'x', context: { status: 400, json: async () => ({ error: 'Confirm that you are 18 or older to make an account.' }) } } };
             const email = String(body.email || '').trim().toLowerCase();
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { data: null, error: { message: 'x', context: { status: 400, json: async () => ({ error: 'Enter a valid email address.' }) } } };
-            if (typeof location !== 'undefined' && /[?&]joinoff/.test(location.search || '')) return { data: null, error: { message: 'x', context: { status: 409, json: async () => ({ error: 'Making an account is not open yet. Join the waitlist instead.' }) } } };
+            if (typeof location !== 'undefined' && /[?&]joinoff/.test(location.search || '')) return { data: null, error: { message: 'x', context: { status: 409, json: async () => ({ error: 'Making an account is not open yet. Please try again later.' }) } } };
+            // The server's other answers (supabase/functions/join/join.ts; tests/join-mock-words.test.mjs keeps these equal to it): ?joinsendfail = 503, ?joinfull = 429.
+            if (typeof location !== 'undefined' && /[?&]joinsendfail/.test(location.search || '')) return { data: null, error: { message: 'x', context: { status: 503, json: async () => ({ error: 'We couldn’t send the email just now. Please try again in a few minutes.' }) } } };
+            if (typeof location !== 'undefined' && /[?&]joinfull/.test(location.search || '')) return { data: null, error: { message: 'x', context: { status: 429, json: async () => ({ error: 'Sign-up is full for now. Please try again later.' }) } } };
             db.waiting = db.waiting || [];
             if (!db.waiting.some(w => w.email === email)) db.waiting.push({ user_id: `00000000-0000-4000-8000-${String(100 + db.waiting.length).padStart(12, '0')}`, email, joined_at: new Date().toISOString(), confirmed: false, approved: false });
             log.push({ joined: email });
-            return { data: { message: 'If that email can join, a link to finish joining is on its way. It works once.' }, error: null };
+            return { data: { message: 'If that email can join, a link to finish making your account is on its way. It works once. If it has not come in a few minutes, try again later. Already have an account? Sign in instead.' }, error: null };
           }
           if (name === 'approve-waiting') {
             // Mock of CONNECT's approve-waiting: admin only; refuses an unconfirmed address; answers {status, message} (mail is not switched on in the mock, so 'saved').
@@ -1004,7 +1043,7 @@
               return { data: null, error: { message: 'x', context: { json: async () => ({ error: 'A render is still running. Cancel it or let it finish, then try again.' }) } } };
             }
             if (ledger && db.jobs.some(j => j.credits_quoted > 0)) {
-              return { data: { status: 'requested', message: 'Your account has credit history, which is kept as a financial record. Your request is recorded, and your account and files will be deleted by hand within 30 days.' }, error: null };
+              return { data: { status: 'requested', message: 'Your films, previews and files are deleted, and you can no longer sign in. Your credit history is kept as a financial record, so your account itself is closed by hand.' }, error: null };
             }
             for (const t of ['projects', 'versions', 'artifacts', 'jobs', 'film_pages', 'account_settings', 'ai_sessions', 'ai_messages']) db[t].length = 0;
             return { data: { status: 'deleted', files_removed: 0 }, error: null };

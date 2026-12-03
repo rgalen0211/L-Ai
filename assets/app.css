@@ -235,7 +235,7 @@ body:has(.mock-bar) .app-foot{padding-bottom:120px}
 .dept-list a,.dept-list summary{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;text-decoration:none;cursor:pointer}.dept-list a[aria-current=page]{background:var(--soft,#23232d);border:1px solid var(--line,#3a3a44)}
 .dept-card-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.dept-card{border:1px solid var(--line,#3a3a35);border-radius:12px;padding:12px 14px}.dept-card a{font-weight:600;display:inline-block;min-height:24px;line-height:24px}.dept-card p{margin:6px 0 0}.dept-card-open{color:var(--wheat,#c9a66b)}.dept-cards{margin:20px 0}
 .dept-menu{display:none;min-height:44px}.soon-group summary{color:var(--wheat,#c9a66b);list-style:none}.soon-group[open]{position:relative}.soon-group ul{list-style:none;margin:4px 0 0;padding:6px;position:absolute;z-index:5;min-width:280px;background:var(--paper,#1b1b23);border:1px solid var(--line,#3a3a44);border-radius:12px}
-.soon-group ul li{display:flex;align-items:center}.soon-tag{align-self:center;white-space:nowrap}.dept-extra{display:none}.soon-group ul a{flex:1;justify-content:space-between}.soon-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid var(--wheat,#c9a66b);border-radius:99px;color:var(--wheat,#c9a66b);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
+.soon-group ul li{display:flex;align-items:center}.soon-tag{align-self:center;white-space:nowrap}.dept-extra{display:none}.soon-group ul a{flex:1;justify-content:space-between}.soon-tag{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid #c9a66b;border-radius:99px;background:#10121a;color:#ffb27a;opacity:1;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
 .soon-tag-big{margin:0 0 8px}.soon-stills{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}.soon-still{margin:0}.soon-still img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line,#3a3a44)}.soon-picture{margin:12px 0;padding:12px;border:1px dashed var(--line,#3a3a44);border-radius:12px;background:var(--soft,#23232d)}.soon-picture p{margin:0 0 6px;overflow-wrap:anywhere}.soon-draft{margin-top:14px}
 @media(max-width:700px){.dept-slot{flex:0 0 auto;margin:0 0 0 auto}.dept-menu{display:inline-flex;align-items:center}.dept-bar{position:relative}.dept-list{display:none;position:absolute;right:0;top:100%;z-index:6;flex-direction:column;align-items:stretch;min-width:240px;margin-top:6px;padding:8px;background:var(--paper,#1b1b23);border:1px solid var(--line,#3a3a44);border-radius:12px}
 .dept-bar.open .dept-list{display:flex;flex-wrap:nowrap;max-height:75vh;overflow-y:auto}.has-departments .app-account a.app-nav-link,.has-departments #account-email{display:none}.dept-extra{display:block}.soon-group summary{pointer-events:none;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;min-height:36px}.dept-list li,.dept-list a,.dept-list summary{width:100%}.dept-list a,.dept-list summary{min-height:48px}.soon-group ul{position:static;border:0;padding:0;min-width:0}}
@@ -252,3 +252,25 @@ body.is-waiting .dept-slot,body.is-waiting .app-account .app-nav-link:not([href=
 /* the in-page confirm for spending clicks (WEB 11-18): a plain box under the button's row, two big buttons, no pop-up that a pane can auto-answer */
 .inpage-confirm{margin:12px 0;padding:14px 16px;border:2px solid var(--ring,#ff8a3d);border-radius:12px;background:var(--paper,#1b1b23)}.inpage-confirm p{margin:0 0 10px;font-weight:600}.inpage-confirm .actions-row{margin:0}.inpage-confirm .button{min-height:44px}
 .age-choice input[type=checkbox]{width:24px;height:24px;min-height:24px;margin:0}.age-choice{align-items:center;min-height:44px;margin:12px 0 8px}.age-choice span{padding:8px 0}
+/* One shared gap for every button in the app (WEB 11-26, Ryan's fix): at least 12 px between neighbouring buttons, stacked or side by side, wrapped or not. Margin, not per-page gaps, so a new page gets it too. */
+.app-main .button{margin-right:12px}
+.app-main p:has(>.button:only-child)+p:has(>.button:only-child){margin-top:12px}
+.app-main .contact-form .button,.app-main .inline-confirm .button{margin-right:0}
+.app-main .actions-row .button,.app-main .start-buttons .button{margin:0}
+.start-outs{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.start-outs .button{margin:0}
+.ops-list{margin-top:14px}
+body.ryagram-app.ryagram-ds.ryagram-look .flip-tabs,body.ryagram-app.ryagram-ds .builder-list,.ryagram-app .start-buttons,.ryagram-app .start-strip,.ryagram-app .dept-bar{gap:12px}
+.ops-list .button{margin:0 12px 12px 0}
+/* Film page tabs on a wide screen (Claude's walk, WEB 11-26): plain tabs in a row, no sideways scroller, arrows or dots; a phone keeps the swipe strip */
+@media(min-width:900px){body.ryagram-app.ryagram-ds.ryagram-look .flip-plain .flip-tabs{overflow:visible;flex-wrap:wrap;justify-content:flex-start}body.ryagram-app.ryagram-ds.ryagram-look .flip-plain .flip-arrow,body.ryagram-app.ryagram-ds.ryagram-look .flip-plain .flip-dots,body.ryagram-app.ryagram-ds.ryagram-look .flip-plain .flip-where{display:none}}
+.file-list video{max-width:480px;max-height:42vh;object-fit:contain}
+#run-periods{padding-left:12px;padding-right:12px;font-size:.92rem;text-overflow:clip}
+/* Phone: the preview seconds boxes keep room for their number (FACES 18:05 MEDIUM); the years box fits its short placeholder beside its button */
+@media(max-width:520px){:is(body.ryagram-ds.ryagram-look,body) .app-main:has(.make-it) .jobs-panel .run-controls>.run-step.run-step input[type=number]{min-width:56px;padding-left:12px;padding-right:12px}}
+@media(max-width:400px){:is(body.ryagram-ds.ryagram-look,body) .app-main:has(.make-it) .jobs-panel .run-controls>.run-step.run-step #run-periods{min-width:96px}:is(body.ryagram-ds.ryagram-look,body) .app-main:has(.make-it) .jobs-panel .run-controls>.run-step.run-step:first-of-type .inline-row .button{flex-shrink:1;min-width:0;line-height:1.2}}
+/* The delivered film (Ryan 11-26 22:42): fit the page, never the native 1920x1080 running off the right edge; the whole film and its controls show */
+.delivery-video{display:block;width:100%;height:auto;max-width:100%;max-height:70vh;object-fit:contain;margin:0 auto 16px;background:#000;border-radius:12px}
+.comp-link{display:inline-block;padding:12px 0;margin:-12px 0}
+/* A long unbroken phrase or title wraps inside its row, never pushes a phone sideways (CC1 09:58) */
+.comp-rows,.comp-rows li,.comp-rows strong,.comp-rows .meta,.comp-run,.comp-noapp{overflow-wrap:anywhere;min-width:0;max-width:100%}

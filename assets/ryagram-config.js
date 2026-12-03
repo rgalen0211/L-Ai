@@ -43,6 +43,7 @@ window.ryagramConfig = Object.freeze({
   passwordReset: true,
   // Offer the "Industry" template (CBP sector-share bar races, 1998-2023). Turn on only once the
   // worker's dataset allowlist includes the cbp_*_share_state datasets (WORKER-SETUP.ps1).
+  // DO NOT TURN ON as it stands: this is a Bars template and the engine refuses Bars for 11 of its 18 sector datasets; only 7 keep bars (mining, manufacturing, transportation, information, real estate, education, health care). It also refuses the Map for arts, finance and mining. Line is open for all 18 and Map for the other 15 (ENGINE-CATALOG-BLOCK-LIST-1123-v2.json): change its view to line, or cut the list to those 7, before turning it on.
   industryTemplate: false,
   // Show "Have an invite code?" on sign-in. Turn on only once custom SMTP is set, the invite email
   // template points at /app/?invite={{ .TokenHash }}, and redeem-invite is deployed
@@ -107,6 +108,8 @@ window.ryagramConfig = Object.freeze({
   aiFirst: true,
   // The live editor (#/editor/data and #/editor/compilation): scrub, change the look, edit tracks, ask your AI; NEXT-WEB 152, proposals/WEB-LIVE-EDITOR.md. Off until Ryan has seen it; this first version runs on a stand-in drawing and clip list.
   liveEditor: 'account',
+  // The Compilations department (phrase finder: find every time a phrase is said in the person's OWN footage; the footage, the matches and the film stay on their computer): a working page for an account that has this switch (WEB 11-27, wave 8, branch web-compilations-1127). Needs BUILDER's set_my_compilation_request. OFF for everyone until Ryan flips it for his own account; the department stays Coming soon for everybody else.
+  compilations: 'account',
   // The lyric card choice (three designs) in the live editor's Look panel (NEXT-WEB 189). Needs liveEditor and SQL 20261031000200_lyric_card_look.sql. OFF until Ryan has seen it; the song film does not draw the cards yet.
   lyricCards: false,
   // Departments in the top bar, with 'Coming soon' pages (NEXT-WEB 147; Ryan 2026-10-26 17:52; proposals/WEB-DEPARTMENTS.md). Needs connectAi and aiFirst; the server's my_departments() says which show.
@@ -116,10 +119,16 @@ window.ryagramConfig = Object.freeze({
   gameTv: false,
   // The PHONE page for Guess the next line (/game-phone/; CLOUD-SITE 11-02): join with the TV's code and send a typed guess. Only the SAMPLE room works and nothing leaves the phone (the real room is not built). Text only. Draft words for Ryan. OFF until he has seen it.
   gamePhone: false,
+  // THE GAMES DEPARTMENT, LIVE (GAMES 11-27, Claude 08:10 'turn the other departments on'): a live round of Guess the next line. 'account' = ON only for an account whose own switch list names
+  // `games` (the server's my_switches(), set by an admin), so Ryan's own account first. For those accounts the Games page in the top bar hosts a room (assets/app-games.js); /game-phone/
+  // opens in live mode for anyone (no sign-in on a phone), but a room exists only while such a host has one open. Undo: false (everyone back to Coming soon and the sample room).
+  games: 'account',
   // The Geographic Intelligence demo page (/geo-demo/; NEXT-WEB 198): shaded areas, markers, a clicked site, a ring and labelled counts, on SYNTHETIC data only. Draft words for Ryan. OFF until he has seen it.
   geoDemo: false,
-  // Option B (Ryan 11-04): "Create an account" without an invite code makes a WAITING account that sees only a "You are on the list" page (pages: #/create-account, waiting screen, #/admin/waiting). The server gate (CONNECT) must be applied first or everyone is held; OFF.
-  waitingAccounts: false,
+  // Open sign-up (Ryan 11-21 11:30; LAUNCH-WED-1125 row 1): this switch SHOWS "Create an account" (sign-in page, /ryagram/) and runs the join call. TRUE on branch web-signup-open-1122, for the Wed 11-25 push ONLY AFTER the server half is on:
+  // join_open ON and waiting_accounts OFF (a new account is then ACTIVE at once; welcome credits are not granted, Q679 A; an invite code still grants its own). With waiting_accounts ON (the brake) the same page makes a WAITING
+  // account that sees "You are on the list" (pages: waiting screen, #/admin/waiting). If the server is not open the form says "not open yet". Push this value only after the join test with a new address passes. Set false to hide the Create link.
+  waitingAccounts: true,
   // On the geo demo page, a file chooser that loads the PRIVATE real-data file from the person's own computer (NEXT-WEB 204; OpenStreetMap data, attorney rows open). Needs geoDemo. Nothing is uploaded or stored. OFF.
   geoRealData: false,
   // More honest words on the Geographic Intelligence and Games Coming soon pages (NEXT-WEB 200, from the departments brief): what is coming, how numbers and people are treated, what is not built yet. Draft words for Ryan. OFF until he has read them.

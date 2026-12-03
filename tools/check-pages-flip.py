@@ -88,10 +88,9 @@ with sync_playwright() as pw:
         # dots, arrows
         p.locator('.flip-tab').nth(2).click(); p.wait_for_timeout(500)
         check(p.locator('.flip-dot[aria-current=true]').count() == 1 and p.locator('.flip-tab[aria-selected=true]').evaluate("e => [...e.parentElement.children].indexOf(e)") == 2, f'{name}: a tab opens its section and its dot lights')
-        p.locator('[data-flip-prev]').click(); p.wait_for_timeout(500)
-        check(p.locator('.flip-tab[aria-selected=true]').evaluate("e => [...e.parentElement.children].indexOf(e)") == 1, f'{name}: the left arrow button goes back')
-        p.locator('[data-flip-next]').click(); p.wait_for_timeout(500)
-        check(p.locator('.flip-tab[aria-selected=true]').evaluate("e => [...e.parentElement.children].indexOf(e)") == 2, f'{name}: the right arrow button goes on')
+        # a wide screen shows the film page's tabs as plain tabs: no arrow buttons, no dots, no sideways scroller (Claude's walk 11-26); the phone block below still drives the arrows
+        check(not p.locator('[data-flip-prev]').is_visible() and not p.locator('[data-flip-next]').is_visible() and not p.locator('.flip-dots').is_visible(), f'{name}: desktop shows plain tabs (no arrows, no dots)')
+        check(p.evaluate("(() => { const t = document.querySelector('.flip-tabs'); return t.scrollWidth <= t.clientWidth + 1 })()"), f'{name}: desktop tabs all fit without a sideways scroller')
         # swipe: horizontal moves, vertical does not
         before = cur(p); swipe(p, -120, 4); after = cur(p)
         check(before != after, f'{name}: a left swipe moves on ({before} to {after})')
@@ -171,7 +170,7 @@ with sync_playwright() as pw:
             if name == 'Home':
                 check(p.locator('.flip-tab').count() == 3, f'{name} {kind}: the home page is three sections ({p.locator(".flip-tab").count()})')
                 check(p.evaluate("(() => { const b = document.querySelector('.hero .button.primary'), r = b.getBoundingClientRect(); const s = document.querySelector('#start-new .button.primary'), q = s.getBoundingClientRect(); const f = document.querySelector('.flip-bar').getBoundingClientRect(); return r.bottom <= innerHeight && q.bottom <= innerHeight && f.top < innerHeight })()"), f'{name} {kind}: the primary button, Start a new film and the tab row are on the first screen')
-                check(p.evaluate("getComputedStyle(document.querySelector('.home-films .scroll-panel')).overflowY") in ('auto', 'scroll'), f'{name} {kind}: Your films scrolls in its own panel')
+                check(p.evaluate("(() => { const s = document.querySelector('.home-films .scroll-panel'); return getComputedStyle(s).overflowY === 'visible' && s.scrollHeight <= s.clientHeight + 1 })()"), f'{name} {kind}: Your films shows whole tiles with no inner scroll box (Ryan 11-26)')
                 check(p.evaluate("document.querySelector('.hero').getBoundingClientRect().height") <= h_ * 0.4, f'{name} {kind}: the parallax hero is short')
                 check(p.locator('.hero [data-parallax]').count() >= 1, f'{name} {kind}: the parallax layers are still there')
                 for i in range(3):
