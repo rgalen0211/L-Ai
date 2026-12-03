@@ -383,7 +383,7 @@ begin
     FilesAtUninstall := RecordedFilesFolder(App);                   { read before anything is removed }
   if CurUninstallStep = usPostUninstall then
   begin
-    Question := 'Also delete your films, your work files and the downloaded listening model?' + #13#10 + #13#10;
+    Question := 'Also delete everything in your films and work folders, and the downloaded listening model?' + #13#10 + #13#10 + 'This removes your films, your work files and your saved answers, and it cannot be undone.' + #13#10 + #13#10;
     if FilesAtUninstall <> '' then
       Question := Question + 'Your films and work files are in: ' + FilesAtUninstall + #13#10 + #13#10;
     Question := Question + 'Choose No to keep them.';

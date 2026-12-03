@@ -15,6 +15,7 @@ import hashlib
 import importlib.metadata as md
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -650,6 +651,20 @@ bad = fresh("j5") / "b"
 check(any("house's own computer" in x for x in mab.leak_scan(bad)), "MUST-FAIL: the leak scan alone (also run by the setup builder on a bundle) names such a file")
 (bad / "tools" / "x.py").write_text("p = 'nothing'\n", encoding="utf-8")
 check(mab.leak_scan(bad) == [], "and a clean file passes")
+
+# every tool module the shipped tools import, INSIDE functions too, travels (CONNECT 11-29: ryagram_calibrate and ryagram_feedback were imported lazily and were missing from a rehearsal bundle)
+_here_mods = {x.stem for x in HERE.glob("*.py")}
+_shipped_mods = {t[:-3] for t in mab.RUNTIME_TOOLS}
+_missing = {}
+for _t in mab.RUNTIME_TOOLS:
+    _f = HERE / _t
+    if not _f.is_file():
+        continue
+    for _m in re.findall(r"^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", _f.read_text(encoding="utf-8", errors="replace"), re.M):
+        if _m in _here_mods and _m not in _shipped_mods and _m != _t[:-3]:
+            _missing.setdefault(_m, []).append(_t)
+_allowed_absent = {"get_word_builder"}                                       # travels only with --word-builder (a flag, tested above)
+check(not {m: v for m, v in _missing.items() if m not in _allowed_absent}, "every tool module that a shipped tool imports (even inside a function) is shipped too" + (": MISSING " + str(_missing) if _missing else ""))
 
 print()
 if FAILS:
