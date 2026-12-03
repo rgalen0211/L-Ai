@@ -22,14 +22,14 @@ The id is `voice_match`. It is listed in the Coming soon menu only (no top-bar t
 10. Pitch   (a small tip chip, with a small up arrow)
 11. Tone   (a small tip chip, with a small down arrow)
 12. Timing   (a small tip chip, with a small up arrow)
-13. Pronunciation   (a small tip chip, with a small down arrow)
+13. Clarity   (a small tip chip, with a small down arrow)
 14. Tea is served. Splendid day!   (the invented line the robot butler says, shown as a caption; the player says the same line their own way)
 15. 87   (the score on the dial; an ILLUSTRATIVE number only, not a real result)
-16. A short animated example of Voice Match: a made-up robot butler says a line, a made-up player does their impression, the two sound waves line up, a score dial lands on a number, and four tips for pitch, tone, timing and pronunciation pop in   (the label a screen reader announces for the picture)
+16. A short animated example of Voice Match: a made-up robot butler says a line, a made-up player does their impression, the two sound waves line up, a score dial lands on a number, and four tips for pitch, tone, timing and clarity pop in   (the label a screen reader announces for the picture)
 
 ## Hidden text for screen readers (the same story as the picture, built from items 10 to 15)
 
-17. A made-up robot butler with a round head says a short line, Tea is served. Splendid day!, and the line shows as a coloured sound wave with the words under it. A made-up player then does their best impression, and a second wave in another colour draws itself on top of the first and moves closer to it as it goes. A dial sweeps up and lands on a big illustrative score, 87. Then four small tips pop in, each with a small arrow: Pitch, Tone, Timing and Pronunciation. The sound is only drawn; nothing is played.
+17. A made-up robot butler with a round head says a short line, Tea is served. Splendid day!, and the line shows as a coloured sound wave with the words under it. A made-up player then does their best impression, and a second wave in another colour draws itself on top of the first and moves closer to it as it goes. A dial sweeps up and lands on a big illustrative score, 87. Then four small tips pop in, each with a small arrow: Pitch, Tone, Timing and Clarity. The sound is only drawn; nothing is played.
 
 ## Notes
 
@@ -39,7 +39,7 @@ The id is `voice_match`. It is listed in the Coming soon menu only (no top-bar t
 - No real voice, person or celebrity is named, drawn or imitated anywhere: the target "voice" is an invented robot butler with no name, the player is a plain invented shape, and the line they say is an invented harmless phrase. This keeps the real-voice questions in the lawyer rows (V1, V2, V7) out of the page.
 - Nothing is played, recorded or asked of the visitor: the scene has no sound and no microphone access; the mic is a drawing.
 - No accuracy claim: the page says the score is "out of 100" and that tips tell you what to tweak. It does not say the score is exact, fair or matches how people would rate the impression.
-- GAMES' note (MAILBOX 12-02 12:28): the scorer's real sub-scores are pitch, timbre (tone), timing, pronunciation, expression and delivery. "Pitch", "tone" and "timing" match. Ryan's draft said "accent" (items 4 and 13); GAMES pointed out that "pronunciation" promises less than "accent" and matches the scorer's real sub-score, so items 4 and 13 now say "pronunciation" / "Pronunciation" (WEB 12-03, FOR RYAN'S YES; to go back to his word, only item 4's last word and item 13 change).
+- GAMES' note (MAILBOX 12-02 12:28): the scorer's real sub-scores are pitch, timbre (tone), timing, pronunciation, expression and delivery. "Pitch", "tone" and "timing" match. Ryan's draft said "accent" (items 4 and 13); GAMES pointed out that "pronunciation" promises less than "accent" and matches the scorer's real sub-score, so item 4 says "pronunciation". The chip (item 13, and the picture's label and description) says "Clarity" because "Pronunciation" did not fit the chip row at 320 px wide (WEB 12-03, FOR RYAN'S YES).
 
 ## What was tightened (list of changes to Ryan's draft)
 
