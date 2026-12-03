@@ -1,4 +1,4 @@
--- THE DELIVERY LINK'S ORIGIN FROM A SETTINGS ROW: the exact undo of migrations/20261203000100_order_link_origin.sql. NOT a migration: it lives outside migrations/ so nothing applies it by accident.
+-- THE DELIVERY LINK'S ORIGIN FROM A SETTINGS ROW: the exact undo of migrations/20261203000200_order_link_origin.sql. NOT a migration: it lives outside migrations/ so nothing applies it by accident.
 -- It puts ryagram_private.order_status() back to its old text (the origin written in as https://uselai.com) and drops the site_origin column. Nothing else.
 -- REFUSES while site_origin is not https://uselai.com: if the flip was made, undo the flip first (set it back), so no one's delivery links change under them by surprise.
 

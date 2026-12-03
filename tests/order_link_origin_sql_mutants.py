@@ -10,8 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import waiting_sql_mutants as W  # noqa: E402
 
-M = "supabase/migrations/20261203000100_order_link_origin.sql"
-R = "supabase/rollbacks/20261203000100_order_link_origin_rollback.sql"
+M = "supabase/migrations/20261203000200_order_link_origin.sql"
+R = "supabase/rollbacks/20261203000200_order_link_origin_rollback.sql"
 C = "supabase/live-steps/96_order_link_origin_check.sql"
 W.MIG = M
 W.TEST = "supabase/tests/test_order_link_origin_1203.py"
