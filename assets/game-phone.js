@@ -137,7 +137,7 @@
     const live = !!(L && R && L.liveOn(window.ryagramConfig));
     const enabled = live || on(window.ryagramConfig);
     root.hidden = !enabled; if (off) off.hidden = enabled;
-    if (enabled) document.title = live ? 'Guess the next line, phone | Ryagram' : "Guess the next line, phone (draft) | L'Ai";          // GAMES 11-19: the HTML's title names no draft game while it is off; the game's own title only when it is on
+    if (enabled) document.title = live ? 'Guess the next line, phone | Ryagram' : "Guess the next line, phone (draft) | Ryagram";          // GAMES 11-19: the HTML's title names no draft game while it is off; the game's own title only when it is on
     if (live) L.mount(root, { clean, codeProblem: v => codeProblem(v, R.CODE_LEN), nameProblem, answerProblem, counterText, NAME_MAX, ANSWER_MAX }, R, window.ryagramConfig);
     else if (enabled) { const room = sampleRoom(S); if (!room) root.textContent = 'The sample room could not be made, so nothing is shown.'; else mount(root, [room]); }
   }

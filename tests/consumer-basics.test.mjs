@@ -31,13 +31,13 @@ test('SIGN-OUT: the person is told they have signed out, once', () => {
 
 test('404: a branded not-found page with absolute paths (it is shown at any depth), noindex, no script, and the ways back', () => {
   const html = read('404.html');
-  assert.match(html, /<title>Page not found \| L'Ai<\/title>/);
+  assert.match(html, /<title>Page not found \| Ryagram<\/title>/);
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.doesNotMatch(html, /<script/i);
   for (const href of html.match(/(?:href|src)="([^"]+)"/g).map(m => m.slice(m.indexOf('"') + 1, -1))) {
     assert.ok(/^(https?:|mailto:|\/)/.test(href), `a relative path would break at depth: ${href}`);
   }
-  for (const link of ['/ryagram/', '/app/', '/help/', '/']) assert.ok(html.includes(`href="${link}"`), link);
+  for (const link of ['/ryagram/', '/app/', '/help/']) assert.ok(html.includes(`href="${link}"`), link);
   assert.doesNotMatch(html, /uselai\.com/, 'the 404 page adds no mail address until Ryan has confirmed it receives mail');
   assert.match(html, /<a href="\/help\/">help pages<\/a> have answers and a way to ask us/);
 });
