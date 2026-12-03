@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     # Ryan 11-20 14:36: the site calls geo_intelligence PERFECT CITY; the fixture is CONNECT's and still says the old name until CONNECT changes it, so the site's own word is pinned here
     labels = {**FIX['labels'], 'geo_intelligence': 'Perfect City'}
     expect = [labels[i] for i in FIX['order']]
-    page_only = ['Forecasts', 'Moments']                                                    # a department the SITE owns (Ryan 11-20): in the bar, not in the in-chat panel's fixture, so the panel does not have to name it
+    page_only = ['Forecasts']                                                    # a department the SITE owns (Ryan 11-20): in the bar, not in the in-chat panel's fixture, so the panel does not have to name it
     got = [x for x in shown['working'] if x in expect] + [x for x in shown['soon'] if x not in page_only]
     check(all(x in shown['soon'] for x in page_only), f'the page-owned departments are in the bar ({page_only})')
     check(sorted(got) == sorted(expect), f'the bar names the fixture departments ({got})')
