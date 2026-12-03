@@ -372,9 +372,6 @@
     };
     const rpcs = {
       ...rpcsExtra,
-      // The checkout question's pre-fills (WEB 12-03): no saved answer, and a few real ZIPs (a ZIP on a county line names two).
-      my_tax_profile() { return { data: db.tax_profile || null, error: null }; },
-      ohio_counties_for_zip({ p_zip }) { return { data: { '43215': ['Franklin'], '44101': ['Cuyahoga'], '45201': ['Hamilton'], '43001': ['Franklin', 'Licking'] }[String(p_zip).trim()] || [], error: null }; },
       sync_version_sources({ p_version }) { return syncSources(p_version); },
       // Mock: the mock user is an admin; three films' worth of made-up signup counts.
       is_app_admin() { return { data: adminMock(), error: null }; },
@@ -1123,14 +1120,6 @@
             }
             const offer = db.credit_prices.find(p => p.code === body.price_code && p.price_cents != null);
             if (!offer) return { data: null, error: { message: 'x', context: { json: async () => ({ error: 'That isn’t on sale.' }) } } };
-            // The same refusals as the real function (WEB 12-03): a checkout with no business-or-personal answer is refused 422 tax_answer_missing and nothing is bought. window.ryagramMockCheckoutRefusal = { error, code } makes the next checkout fail that way (page checks).
-            const refuse = (error, code) => ({ data: null, error: { message: 'x', context: { json: async () => ({ error, code }) } } });
-            const ta = body.tax_answer, TWO = /^[A-Za-z]{2}$/;
-            if (!ta || typeof ta !== 'object' || (ta.use !== 'business' && ta.use !== 'personal') || !TWO.test(String(ta.country || ''))) return refuse('Tell us whether this is for business or personal use and where you will use it first.', 'tax_answer_missing');
-            if (String(ta.country).toUpperCase() === 'US' && !TWO.test(String(ta.state || ''))) return refuse('Choose the state where you will use Ryagram.', 'state_required');
-            if (String(ta.country).toUpperCase() === 'US' && String(ta.state).toUpperCase() === 'OH' && ta.use === 'business' && !String(ta.county || '').trim()) return refuse('Choose the Ohio county where you will use Ryagram.', 'county_required');
-            if (typeof window !== 'undefined' && window.ryagramMockCheckoutRefusal) { const r = window.ryagramMockCheckoutRefusal; window.ryagramMockCheckoutRefusal = null; return refuse(r.error, r.code); }
-            log.push({ checkout: body.price_code, tax_answer: ta });
             if (offer.monthly) {
               if (db.stripe_subscriptions.some(x => x.status === 'active')) {
                 return { data: null, error: { message: 'x', context: { json: async () => ({ error: 'You already have a plan. Use Manage plan to change or cancel it.' }) } } };

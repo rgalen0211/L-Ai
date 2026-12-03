@@ -96,11 +96,6 @@ body:has(.mock-bar) .app-main{padding-bottom:120px}
 .offer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 0;border-bottom:1px solid var(--line)}
 .offer strong{min-width:5.5em}
 .offer .meta{flex:1 1 12em}
-.checkout-question{min-width:0;margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}.checkout-question h3{margin:0 0 8px;font-size:1.05rem}.checkout-question h3:focus{outline:none}
-.checkout-question .cq-group{border:0;margin:0 0 10px;padding:0;min-width:0}.checkout-question legend{font-weight:700;padding:0;margin:0 0 6px}
-.checkout-question .cq-radios{display:flex;flex-direction:column;gap:6px}.checkout-question label.cq-radio{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px}.checkout-question .cq-radio input{width:20px;height:20px;min-height:20px;flex:none;margin:0}
-.checkout-question .cq-field{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}.checkout-question select,.checkout-question input[type=text]{max-width:100%;min-height:44px}
-.checkout-question .cq-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.checkout-question .cq-buttons .button{min-height:44px}
 .plan-now{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:8px 0 16px}
 .plan-now p{margin:0}
 .credit-thanks{color:var(--brand-deep);font-weight:700}
