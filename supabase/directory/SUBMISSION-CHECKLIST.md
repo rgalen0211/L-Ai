@@ -8,7 +8,7 @@ Keep them honest: `node tools/connect-directory.mjs --check` (also run by `tests
 ## A. Before either portal (Ryan, in this order)
 - [ ] **Domain (G1).** Decide the connector's permanent address (the paper suggests `mcp.uselai.com`, a small forwarder in front of the function). OpenAI never lets the origin change between versions, so decide before the first submission. Then update `server.url` in both listing files and the OAuth metadata base, and re-test the sign-in with Claude and ChatGPT.
 - [ ] **Invite wall (G10).** Keep it for the first submission (a stranger who adds the connector sees "This account is not enabled for AI connections") or open the connector to every signed-in account first.
-- [ ] **Privacy and terms (G4).** The privacy policy page must cover connected AI assistants (draft section in the paper); the attorney reads it; WEB puts it on `privacy-policy.html`. Terms are at `terms/terms.html`.
+- [ ] **Privacy and terms (G4).** The privacy policy page must cover connected AI assistants (draft section in the paper); the attorney reads it; WEB puts it on `privacy-policy.html`. Terms are at `terms/` (`terms/index.html`; the old `terms/terms.html` was a 404, fixed 12-03 GEO).
 - [ ] **Docs page (G6).** Make `connect-ai/` public (today it is `noindex`) and link it from Account > Connected AIs and the footer.
 - [ ] **Support mailbox (G7).** Confirm `hello@ryagram.com` receives mail and is watched; both portals ask for a contact.
 - [ ] **Hints (decision a).** The three editor tools (`set_look`, `edit_tracks`, `undo_my_changes`) are `destructiveHint: false` today. Say yes or no to marking them destructive; if yes, CONNECT changes the registry and runs `--write`.
