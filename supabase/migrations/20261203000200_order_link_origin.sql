@@ -5,7 +5,7 @@
 -- THE FLIP (step 6 of the plan, Ryan's, only after NEW serves /app/): update public.ops_settings set site_origin = 'https://NEW' where id;   UNDO of the flip: set it back to 'https://uselai.com'.
 -- Nothing else: no new table, no grant (ops_settings stays closed to every API role, order_status keeps its grants), no trigger, nothing that sends anything.
 -- Safe to run twice? No: the column add would fail the second time (like every column add here); the live check says whether it is in. Needs 20261017000600_pipe1_orders.sql and 20261010000100_ops_readiness.sql.
--- Check: supabase/live-steps/96_order_link_origin_check.sql. Undo: supabase/rollbacks/20261203000100_order_link_origin_rollback.sql.
+-- Check: supabase/live-steps/96_order_link_origin_check.sql. Undo: supabase/rollbacks/20261203000200_order_link_origin_rollback.sql.
 
 begin;
 alter table public.ops_settings add column site_origin text not null default 'https://uselai.com'

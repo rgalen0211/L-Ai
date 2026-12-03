@@ -1,4 +1,4 @@
--- AFTER 20261203000100_order_link_origin.sql (the delivery link's origin from a settings row): one SELECT, read-only, changes nothing. Every ok must be true.
+-- AFTER 20261203000200_order_link_origin.sql (the delivery link's origin from a settings row): one SELECT, read-only, changes nothing. Every ok must be true.
 -- Run it on the same project right after the migration. Before the migration the column checks answer false, never an error. Every column is named.
 -- It reads only the catalog and the settings row: no order, no delivery and no person's data.
 select 'ops_settings has the column site_origin, text, not null, default https://uselai.com' as check_name,

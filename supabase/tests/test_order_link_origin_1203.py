@@ -1,4 +1,4 @@
-"""THE DELIVERY LINK'S ORIGIN FROM A SETTINGS ROW (migrations/20261203000100_order_link_origin.sql) on a local Postgres, with every migration in place.
+"""THE DELIVERY LINK'S ORIGIN FROM A SETTINGS ROW (migrations/20261203000200_order_link_origin.sql) on a local Postgres, with every migration in place.
 
 Run from the repo root with TEMP/TMP on D: (the storage rule):
     pgvenv/Scripts/python -m unittest supabase/tests/test_order_link_origin_1203.py -v
@@ -20,8 +20,8 @@ import test_2a_core as core  # noqa: E402
 import test_2b_credits as credits  # noqa: E402
 import test_pipe1_orders as orders  # noqa: E402
 
-MIG = core.ROOT / "migrations" / "20261203000100_order_link_origin.sql"
-RB = core.ROOT / "rollbacks" / "20261203000100_order_link_origin_rollback.sql"
+MIG = core.ROOT / "migrations" / "20261203000200_order_link_origin.sql"
+RB = core.ROOT / "rollbacks" / "20261203000200_order_link_origin_rollback.sql"
 CHECK = core.ROOT / "live-steps" / "96_order_link_origin_check.sql"
 OLD_FILE = core.ROOT / "migrations" / "20261017000600_pipe1_orders.sql"
 OLD_EXPR = "'link', 'https://uselai.com/app/#/delivery/' || d.id) end);"
