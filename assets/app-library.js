@@ -242,7 +242,7 @@
     // A stranger's three small needs on every signed-in page (WEB 11-20 stranger walk): the tab says where you are, an admin page goes back to the Admin page (not to the user's home), and a page with no way back gets one.
     function polishPage(hash) {
       const h1 = root.querySelector('h1');
-      document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram | L’Ai';
+      document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram';
       const first = root.querySelector('a.back');
       if (/^#\/admin\/./.test(hash)) { if (first) { first.setAttribute('href', '#/admin'); first.textContent = '← Admin'; } return; }
       const isHome = hash === '' || hash === '#/' || hash === '#';

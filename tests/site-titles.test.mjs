@@ -40,8 +40,8 @@ test('TAB TITLE: the page’s own heading and the product, or the product alone 
   assert.equal(run('#/films', page('My films')).document.title, 'My films | Ryagram');
   assert.equal(run('#/account', page('  Your account  ')).document.title, 'Your account | Ryagram');
   assert.equal(run('#/', page('Your projects')).document.title, 'Your projects | Ryagram');
-  assert.equal(run('#/x', page(null)).document.title, 'Ryagram | L’Ai');
-  assert.equal(run('#/x', page('   ')).document.title, 'Ryagram | L’Ai', 'a blank heading is no heading');
+  assert.equal(run('#/x', page(null)).document.title, 'Ryagram');
+  assert.equal(run('#/x', page('   ')).document.title, 'Ryagram', 'a blank heading is no heading');
 });
 
 test('ADMIN PAGES: the back link goes to the Admin page and says so; an admin page with no back link gets none from here; the Admin page itself is not an admin sub-page', () => {
