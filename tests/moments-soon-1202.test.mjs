@@ -69,7 +69,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-moments.css', 'soon-teaser-kit.js', 'soon-moments.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-moments.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202[a-z0-9]+/);
+  assert.match(html, /app-departments\.js\?v=2026120[23][a-z0-9]+/);
 });
 
 test('files are small, no network call, no inline script or style, no image or video file', () => {

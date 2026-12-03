@@ -177,7 +177,7 @@ test('WIRING: the script loads before the library, the route and the mount are b
   assert.match(lib, /if \(departmentsOn\(\)\) deptUi\(\)\.mountBar\(document\.getElementById\('dept-slot'\)\);/);
   const dat = read('assets/app-data.js');
   for (const rpc of ['my_departments', 'my_department_interests', 'register_department_interest', 'withdraw_department_interest']) assert.ok(dat.includes(`'${rpc}'`), rpc);
-  assert.match(html, /app-departments\.js\?v=20261202vm1/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
+  assert.match(html, /app-departments\.js\?v=20261203hn1/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
   assert.match(html, /app-data\.js\?v=20261129a/);
   assert.match(html, /app-library\.js\?v=20261130zf1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
 });
@@ -235,7 +235,7 @@ test('GEO ZOOM (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page li
   for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
     const { view, ui } = await pageOf('geo_zoom', opt);
     const t = textOf(view);
-    for (const w of ['Coming soon', 'Geo Zoom', 'Watch the nation. Then see your own county.', 'Every national data film gets a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    for (const w of ['Coming soon', 'Geo Zoom', 'Watch the nation. Then see your own county.', 'National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
     assert.ok(!t.includes('Perfect City'), 'not the Perfect City page');
     assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
     assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');

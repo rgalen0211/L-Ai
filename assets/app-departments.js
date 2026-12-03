@@ -31,7 +31,7 @@
     // Geo Zoom (Ryan's order of 12-02, FOR HIS YES: docs/geo-zoom-coming-soon-words-1202.md). Page-owned like Moments (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the
     // server announces the id. Its id is geo_zoom, NOT geo_intelligence (that is Perfect City). `line` is the payoff; the teaser comes from ryagramSoonKit.
     geo_zoom: { label: 'Geo Zoom', line: 'Watch the nation. Then see your own county.',
-      pitch: ['Every national data film gets a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
+      pitch: ['National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
       price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
     // Visual Director (Ryan's order of 12-02, FOR HIS YES: docs/visual-director-coming-soon-words-1202.md). Page-owned like Moments and Geo Zoom (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
     // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit.

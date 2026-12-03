@@ -114,7 +114,7 @@ test('the page draws the shared teaser for its id through the kit, and the sign-
 test('the files are loaded with ?v= stamps, the kit first, after the page script; the new stamp is recorded and the old rows are kept', () => {
   for (const f of ['soon-teaser-kit.css', 'soon-voicematch.css', 'soon-teaser-kit.js', 'soon-voicematch.js']) assert.match(html, new RegExp(`/assets/${f.replace('.', '\\.')}\\?v=[0-9a-z]+"`), f);
   assert.ok(html.indexOf('soon-teaser-kit.js') > html.indexOf('/assets/app-departments.js') && html.indexOf('soon-voicematch.js') > html.indexOf('soon-teaser-kit.js'));
-  assert.match(html, /app-departments\.js\?v=20261202vm1/); assert.match(html, /soon-voicematch\.js\?v=20261202vm1/); assert.match(html, /soon-voicematch\.css\?v=20261202vm1/);
+  assert.match(html, /app-departments\.js\?v=20261203hn1/); assert.match(html, /soon-voicematch\.js\?v=20261202vm1/); assert.match(html, /soon-voicematch\.css\?v=20261202vm1/);
   const rec = JSON.parse(read('tests/asset-versions.json'))['app-departments.js'];
   assert.ok(rec['20261202vm1']); assert.ok(rec['20261202cm1'] && rec['20261202dr1'] && rec['20261202gz1'], 'old rows are kept');
 });
