@@ -51,19 +51,18 @@ test('BEFORE A FILE IS HOSTED (an empty record): the button is off and says Not 
   assert.match(text(c), /shown here when the file is ready/);
 });
 
-test('THE COMMITTED RECORD IS app-1030e (Q248/Q255, 2026-10-26; app-1030e 2026-10-31): the invite-only function address, the exact file name, size, unzipped size and SHA-256 of the built zip; a tester card shows an ENABLED button (not a link to a file) with the name and hash on screen', async () => {
+test('THE COMMITTED RECORD IS THE BETA SETUP (WEB 12-03): the plain https address on download.ryagram.com, the exact file name, size (185.2 MB = 194,187,072 bytes) and SHA-256 of Ryagram-Setup-0.1-beta.exe; a tester card shows a link to it with the name, size and hash on screen', async () => {
   const w2 = {}; vm.runInNewContext(read('assets/windows-release.js'), { window: w2 });
   const rel = JSON.parse(JSON.stringify(w2.ryagramWindowsApp));
-  assert.deepEqual(rel, { url: 'https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/app-download', fileName: 'app-1030e.zip', sizeMb: 274, unpackedMb: 738, sha256: '6ecb8961e46fa09df81f94e5d59190343b677f5dfa3edca1ab48921a961c7550', personalUseNotice: null });
+  assert.deepEqual(rel, { url: 'https://download.ryagram.com/Ryagram-Setup-0.1-beta.exe', fileName: 'Ryagram-Setup-0.1-beta.exe', sizeMb: 185, sizeBytes: 194187072, unpackedMb: null, sha256: '114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7', personalUseNotice: null });
   assert.equal(D.windowsReady(rel), true);
-  assert.equal(D.viaDownloadFunction(rel), true);
+  assert.equal(D.viaDownloadFunction(rel), false, 'a plain https address, not the invite-only function');
   const c = await card(TESTER, rel);
-  assert.equal(all(c, n => n.tag === 'a').length, 0, 'no link to a file: the link is made when the button is pressed');
-  const b = all(c, n => n.tag === 'button')[0];
-  assert.equal(text(b), 'Download Ryagram for Windows');
-  assert.ok(!b.attrs.disabled);
-  assert.ok(text(c).includes('app-1030e.zip') && text(c).includes(rel.sha256), 'the file name and SHA-256 are on screen');
-  assert.ok(text(c).includes('about 738 MB unpacked'), 'the space line comes from the record');
+  const links = all(c, n => n.tag === 'a' && n.attrs.href === rel.url);
+  assert.equal(links.length, 1, 'one link to the file');
+  assert.equal(text(links[0]), 'Download Ryagram for Windows');
+  assert.ok(text(c).includes('Ryagram-Setup-0.1-beta.exe') && text(c).includes(rel.sha256), 'the file name and SHA-256 are on screen');
+  assert.ok(text(c).includes('185.2 MB (194,187,072 bytes)'), 'the exact size is on screen');
 });
 
 test('A READY CARD: one https link with the file name, the name and SHA-256 on screen, and the size in plain words', async () => {
