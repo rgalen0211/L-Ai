@@ -4,8 +4,8 @@
 //
 // Settings (Dashboard > Edge Functions > Secrets; none is ever in the repo or in a log):
 //   CONNECT_DB_URL        pooler (transaction mode) connection string for the role connect_runner. That role can execute connect_* only.
-//   CONNECT_CONSENT_URL   e.g. https://ryagram.com/app/#/connect/consent?request=   (the request id is appended)
-//   CONNECT_APP_URL       e.g. https://ryagram.com/app/
+//   CONNECT_CONSENT_URL   e.g. https://uselai.com/app/#/connect/consent?request=   (the request id is appended)
+//   CONNECT_APP_URL       e.g. https://uselai.com/app/
 //   CONNECT_MCP_APP       (optional) "on" shows the inline Ryagram card in assistants that render MCP Apps. Anything else = off, the connector exactly as it was.
 //   CONNECT_CHAT_EDITOR   (optional, needs CONNECT_MCP_APP) "on" opens the live editor inside the chat (the panel and its tools). Anything else = off.
 //   CONNECT_HOME_PANEL    (optional, needs CONNECT_MCP_APP) "on" lists open_ryagram_home and serves the Ryagram home panel (the person's departments). Anything else = off.
@@ -23,7 +23,7 @@ import { ConnectDb } from "./db.ts";
 
 const dbUrl = Deno.env.get("CONNECT_DB_URL") ?? "";
 const consentUrl = Deno.env.get("CONNECT_CONSENT_URL") ?? "";
-const appUrl = Deno.env.get("CONNECT_APP_URL") ?? "https://ryagram.com/app/";
+const appUrl = Deno.env.get("CONNECT_APP_URL") ?? "https://uselai.com/app/";
 // "Use Claude's published identity" (client ID metadata documents) is OFF unless this setting is exactly "on". It must stay off wherever the SQL
 // migration 20261110000100_connect_cimd.sql has not been applied: with it on, the metadata tells Claude to use that method and every sign-in would fail.
 const cimdOn = (Deno.env.get("CONNECT_CIMD") ?? "").trim().toLowerCase() === "on";

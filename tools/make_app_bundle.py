@@ -185,9 +185,6 @@ SIGNIN_SITE_SHAPE = re.compile(r"^https://[a-z0-9]{20}[.]supabase[.]co/functions
 SIGNIN_HOST_SHAPE = re.compile(r"^(?=.{4,100}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 
 
-DEFAULT_APPROVAL_HOSTS = ("ryagram.com", "uselai.com")
-
-
 def check_signin(site: str, approval_hosts, node_auto: bool = False, node_allow_c: bool = False) -> str:
     """The text the start file adds to the app line, or "" when no sign-in is asked for."""
     site = (site or "").strip()
@@ -203,7 +200,7 @@ def check_signin(site: str, approval_hosts, node_auto: bool = False, node_allow_
     if not SIGNIN_SITE_SHAPE.fullmatch(site):
         raise Refused("--signin-site must be a Ryagram node address like https://<20 letters or digits>.supabase.co/functions/v1/node (nothing else, no spaces, no query).")
     if not hosts:
-        hosts = list(DEFAULT_APPROVAL_HOSTS)   # DOMAIN SWITCH 12-04: no host named = BOTH of ours, ryagram.com first (ryagram.com primary, uselai.com still accepted)
+        raise Refused("--signin-site needs at least one --signin-approval-host (the site the person is sent to for approving this computer, for example uselai.com).")
     for h in hosts:
         if not SIGNIN_HOST_SHAPE.fullmatch(h):
             raise Refused(f"--signin-approval-host must be a plain lower-case host name like uselai.com; got {h!r}.")
@@ -549,7 +546,7 @@ def main(argv=None) -> int:
                                                        "default: the person or company that gave you this app)")
     ap.add_argument("--maker-extra", default="", help="page switches the start file turns on unless the tester sets MAKER_EXTRA himself; only --song --song-forge --edit are allowed (for example \"--song --song-forge\")")
     ap.add_argument("--signin-site", default="", help="tester builds: the Ryagram node address (https://<project>.supabase.co/functions/v1/node) the start file passes as --site, so the app shows its Sign in card; off unless given")
-    ap.add_argument("--signin-approval-host", action="append", default=[], help="with --signin-site: the host the site sends the person to for approving this computer (repeat for more), for example ryagram.com. Not given = ryagram.com and uselai.com, both")
+    ap.add_argument("--signin-approval-host", action="append", default=[], help="with --signin-site: the host the site sends the person to for approving this computer (repeat for more), for example uselai.com")
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --signin-site: the start file passes --node-auto, so the app writes its own site-film settings at first start (tools/node_settings.py) and a signed-in PC that is ready can make its own films; off unless given")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto, ONLY with Ryan's word: a tester who has just a C: drive may run the app from there (the app's own folder only; everything else on C: stays refused); off unless given")
     ap.add_argument("--node-job-kit", default="", help="the engine's node-job closure folder (python tools/export_render_kit.py --node-job --out <folder>): its ryagram/worker modules are merged into the bundle; anything else in it is refused")

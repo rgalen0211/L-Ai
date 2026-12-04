@@ -4,7 +4,7 @@
   const SLUG = /^[A-Za-z0-9_-]{22}$/;
   const REASONS = ['child_safety', 'private_information', 'harassment', 'copyright', 'other'];
 
-  // A pasted link (https://ryagram.com/film/?s=<slug>), a bare slug, or "?s=<slug>" -> the slug, or null.
+  // A pasted link (https://uselai.com/film/?s=<slug>), a bare slug, or "?s=<slug>" -> the slug, or null.
   function slugFrom(text) {
     const t = String(text || '').trim();
     if (SLUG.test(t)) return t;
@@ -15,7 +15,7 @@
   // Returns { error } or { body } (the RPC arguments).
   function build({ film, reason, email, details, website }) {
     const slug = slugFrom(film);
-    if (!slug) return { error: 'Paste the film’s link (it looks like https://ryagram.com/film/?s=…).' };
+    if (!slug) return { error: 'Paste the film’s link (it looks like https://uselai.com/film/?s=…).' };
     if (!REASONS.includes(reason)) return { error: 'Choose what the problem is.' };
     const mail = String(email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) || mail.length > 200) return { error: 'Enter an email address we can reply to.' };

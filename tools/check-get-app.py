@@ -57,7 +57,7 @@ def run(pw, hash_, mode="good"):
         calls.append(body)
         h = {"access-control-allow-origin": BASE, "content-type": "application/json"}
         if mode == "used" or body.get("t") != TOKEN or (state["redeemed"] and body.get("action") == "peek"):
-            route.fulfill(status=404, headers=h, body=json.dumps({"error": "That link has been used, has expired, or is no longer good. If you have a Ryagram account, sign in at ryagram.com and use the Download card."}))
+            route.fulfill(status=404, headers=h, body=json.dumps({"error": "That link has been used, has expired, or is no longer good. If you have a Ryagram account, sign in at uselai.com and use the Download card."}))
         elif body["action"] == "peek":
             route.fulfill(status=200, headers=h, body=json.dumps({"ok": True, "file_name": "app-1.zip", "size_bytes": 274327789}))
         else:

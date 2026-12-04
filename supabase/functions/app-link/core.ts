@@ -1,6 +1,6 @@
 // app-link (NEXT-CONNECT 162): the link in an invite email turns into a 15-minute signed link to the desktop app, ONCE. Tested in tests/app-link.test.mjs.
 //
-// The email carries a random token in the FRAGMENT of a page on ryagram.com (never in a query string, so no server or log sees it). That page asks this function two things, both by POST:
+// The email carries a random token in the FRAGMENT of a page on uselai.com (never in a query string, so no server or log sees it). That page asks this function two things, both by POST:
 //   {t, action: "peek"}    is the link good, and what would it download (file name and size)? Changes nothing: so a mail program that merely opens the page cannot use the link up.
 //   {t, action: "redeem"}  the button: the database marks the link used in ONE step (redeem_invite_app_link) and this function signs the one object of the PRIVATE bucket for 15 minutes.
 // The token is never logged, stored or put in an error; the database keeps only its SHA-256. Off until the function secret APP_LINK_ON=1 (and until the R2 secrets are set, for the button).
@@ -22,7 +22,7 @@ export interface Deps {
 }
 
 const TOKEN = /^[0-9a-f]{64}$/;
-const NOT_GOOD = "That link has been used, has expired, or is no longer good. If you have a Ryagram account, sign in at ryagram.com and use the Download card.";
+const NOT_GOOD = "That link has been used, has expired, or is no longer good. If you have a Ryagram account, sign in at uselai.com and use the Download card.";
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const origin = req.headers.get("origin");
@@ -74,6 +74,6 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return reply(200, { url, expires_in: rel.expires_seconds, file_name: rel.file_name, size_bytes: rel.size_bytes, sha256: rel.sha256 });
   } catch {
     console.error("app-link sign failed");                                                        // nothing of the secret or the key in the log
-    return reply(500, { error: "The link couldn't be made just now. Sign in at ryagram.com and use the Download card." });
+    return reply(500, { error: "The link couldn't be made just now. Sign in at uselai.com and use the Download card." });
   }
 }

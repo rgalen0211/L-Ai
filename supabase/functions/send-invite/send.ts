@@ -17,7 +17,7 @@ export interface Deps {
   appLink?: { enabled(): boolean; make(jwt: string, code: string): Promise<{ token: string; expires_at: string }> };
 }
 
-/** The page on ryagram.com that turns the token into the download. The token is in the FRAGMENT (after #), which a browser never sends to any server or log. */
+/** The page on uselai.com that turns the token into the download. The token is in the FRAGMENT (after #), which a browser never sends to any server or log. */
 export function appLinkUrl(siteUrl: string, token: string): string {
   return `${siteUrl.replace(/\/$/, "")}/get-app/#t=${encodeURIComponent(token)}`;
 }

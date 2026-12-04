@@ -1,5 +1,5 @@
 // The page behind the app link in an invite email (NEXT-CONNECT 162). OFF until the app-link function is deployed with APP_LINK_ON=1; before that every press answers "Not found" and nothing is downloaded.
-// The email's link is https://ryagram.com/get-app/#t=<token>: the token is in the FRAGMENT, which a browser never sends to any server or log. This script reads it, removes it from the address bar, asks the
+// The email's link is https://uselai.com/get-app/#t=<token>: the token is in the FRAGMENT, which a browser never sends to any server or log. This script reads it, removes it from the address bar, asks the
 // function whether the link is good (peek: changes nothing, so a mail program that merely opens this page cannot use the link up), and only when the person PRESSES THE BUTTON turns it into a 15-minute download.
 (function () {
   'use strict';
@@ -27,7 +27,7 @@
   }
   function say(text) { msg.textContent = text; }
 
-  if (!token) { say('This link is not complete. Open it again from your invite email, or sign in at ryagram.com and use the Download card.'); return; }
+  if (!token) { say('This link is not complete. Open it again from your invite email, or sign in at uselai.com and use the Download card.'); return; }
   say('Checking your link…');
   post('peek').then(function (r) {
     if (r.status === 200 && r.body && r.body.ok) {
@@ -35,7 +35,7 @@
       detail.textContent = 'This downloads ' + String(r.body.file_name || 'the Ryagram app') + (sizeWords(r.body.size_bytes) ? ' (' + sizeWords(r.body.size_bytes) + ')' : '') + ', the Ryagram app for Windows. The link works once.';
       detail.hidden = false; go.hidden = false;
     } else {
-      say(String((r.body && r.body.error) || 'That link could not be used just now. Try again in a minute, or sign in at ryagram.com and use the Download card.').slice(0, 300));
+      say(String((r.body && r.body.error) || 'That link could not be used just now. Try again in a minute, or sign in at uselai.com and use the Download card.').slice(0, 300));
     }
   }, function () { say('Could not reach Ryagram just now. Check your internet connection and open the link again.'); });
 
@@ -43,7 +43,7 @@
     go.disabled = true; say('Making your download link…');
     post('redeem').then(function (r) {
       var url = r.status === 200 && r.body ? safeDownloadUrl(r.body.url) : null;
-      if (!url) { go.hidden = true; say(String((r.body && r.body.error) || 'That link could not be used just now. Sign in at ryagram.com and use the Download card.').slice(0, 300)); return; }
+      if (!url) { go.hidden = true; say(String((r.body && r.body.error) || 'That link could not be used just now. Sign in at uselai.com and use the Download card.').slice(0, 300)); return; }
       say('Your download is starting. If it does not start, press the button below.');
       go.hidden = true;
       var a = document.createElement('a'); a.href = url; a.textContent = 'Download ' + String(r.body.file_name || 'the app'); a.className = 'button'; a.rel = 'noopener noreferrer';
