@@ -1,11 +1,11 @@
 // The tester download page (/download/, branch only; WEB 11-28). It fills the file record (name, size, SHA-256) from the SAME record the Account card uses (assets/windows-release.js, window.ryagramWindowsApp),
 // but only when that record is a setup exe (Ryagram-Setup-<version>.exe) with a 64-hex SHA-256. Anything else leaves the page's words "shown here when the file is ready". It never invents a number.
-// THE DOOR: TESTER_PAGE_DOOR is false, so the button stays closed and the page holds no link to an exe. Even when it is true the page opens a link only for a record whose address is a plain https link
+// THE DOOR: while TESTER_PAGE_DOOR is false the button stays closed and the page holds no link to an exe (12-03: it is now true). Even when it is true the page opens a link only for a record whose address is a plain https link
 // (a record that points at the invite-only app-download function needs a signed-in session, which this page does not have, so it stays closed). Flip it only with Ryan's yes, once the file is hosted.
 (function () {
   'use strict';
   if (typeof document === 'undefined') return;
-  const TESTER_PAGE_DOOR = false;
+  const TESTER_PAGE_DOOR = true;      // 12-03 (launch, FOR RYAN'S YES): the file is hosted (R2 PASS 22:05). Undo: false.
   const SETUP_NAME = /^Ryagram-Setup-[A-Za-z0-9._-]+\.exe$/;
   const FN = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/app-download$/;
   const rel = window.ryagramWindowsApp;
