@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="robots" content="noindex, nofollow">
+<title>Ryagram Karaoke: microphone</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<main>
+  <h1>Your phone is the microphone</h1>
+  <ol>
+    <li>Type the code shown on the computer.</li>
+    <li>Press <strong>Record</strong>. Your phone's recorder opens: start recording there.</li>
+    <li>On the computer, press <strong>Start</strong>. Keep the phone where it can hear the computer's count-in beeps, and sing.</li>
+    <li>When the song ends, stop the recording, then press <strong>Send</strong>.</li>
+  </ol>
+  <p><label for="code">Code</label><br><input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" size="8"></p>
+  <p><label for="take" class="button">Record</label><input id="take" type="file" accept="audio/*" capture="user"></p>
+  <p id="chosen" class="note"></p>
+  <p><button type="button" id="send" disabled>Send</button></p>
+  <p id="msg" role="alert"></p>
+  <p class="note">If your phone does not offer a recorder here, record in its own voice recorder app, then press Record and choose that recording.
+     Play the song on the computer, the TV or a speaker, not on this phone: recording on the phone usually pauses its music. Headphones help.</p>
+  <p class="note">The recording goes only to the computer in your home, is scored there, and is deleted when you are done.</p>
+</main>
+<script src="phone.js"></script>
+</body>
+</html>

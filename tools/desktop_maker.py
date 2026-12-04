@@ -836,6 +836,8 @@ V2_HTML = """<section id="v2" aria-labelledby="h-v2"><h2 id="h-v2">4. Pictures t
 
 
 SONG_LINK = '<p><a id="song-link" class="button secondary" href="/song">Sing a line to your music</a></p>'
+VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
+KAR_LINK = '<p><a id="kar-link" class="button secondary" href="/karaoke">Karaoke (Beta)</a></p>'      # only with --karaoke (Ryan-only first)
 LIVE_LINK = '<p><a id="live-link" class="button secondary" href="/live">New editor: edit your film live (after Plan)</a></p>'
 LIVE_CARD = (
     '<section class="logbox" id="live-card" aria-labelledby="h-live"><h2 id="h-live">Your film and your AI</h2>'
@@ -925,9 +927,27 @@ def _song_mod():
     return maker_song
 
 
+def _vm_mod():
+    """tools/maker_voicematch.py when the maker was started with --voice-match, else None (the routes then do not exist)."""
+    if not STATE.get("vm_on"):
+        return None
+    _tools_on_path()
+    import maker_voicematch  # noqa: PLC0415
+    return maker_voicematch
+
+
+def _kar_mod():
+    """tools/maker_karaoke.py when the maker was started with --karaoke, else None (the routes then do not exist)."""
+    if not STATE.get("kar_on"):
+        return None
+    _tools_on_path()
+    import maker_karaoke  # noqa: PLC0415
+    return maker_karaoke
+
+
 def page_html() -> str:
     page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
-    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
+    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
 
 
 def maker_js() -> str:
@@ -1427,6 +1447,8 @@ JS = r"""(function () {
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* the page still works without it */ }
   const $ = id => document.getElementById(id);
   if ($('song-link')) $('song-link').href = '/song?t=' + encodeURIComponent(T);
+  if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
+  if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
   if ($('live-link')) $('live-link').href = '/live?t=' + encodeURIComponent(T) + '&mode=compilation&project=local';
   if (new URLSearchParams(location.search).get('advanced') === '1') { document.querySelector('details.paste').hidden = false; $('manual').open = true; }
@@ -2422,6 +2444,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if ml.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
+        if path.startswith(("/api/voicematch", "/voicematch")):
+            mv = _vm_mod()
+            if mv is None:
+                self._json(404, {"error": "Not found."})
+                return
+            if mv.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+                return
+        if path.startswith(("/api/karaoke", "/karaoke")):
+            mk = _kar_mod()
+            if mk is None:
+                self._json(404, {"error": "Not found."})
+                return
+            if mk.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+                return
         if path.startswith(("/api/song", "/song")):
             ms = _song_mod()
             if ms is None:
@@ -2676,6 +2712,20 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": "Not found."})
                     return
                 if ml.post(path, body, self._json):
+                    return
+            if path.startswith("/api/voicematch"):
+                mv = _vm_mod()
+                if mv is None:
+                    self._json(404, {"error": "Not found."})
+                    return
+                if mv.post(path, body, self._json):
+                    return
+            if path.startswith("/api/karaoke"):
+                mk = _kar_mod()
+                if mk is None:
+                    self._json(404, {"error": "Not found."})
+                    return
+                if mk.post(path, body, self._json):
                     return
             if path.startswith("/api/song"):
                 ms = _song_mod()
@@ -3837,6 +3887,8 @@ def main(argv=None) -> int:
     ap.add_argument("--questions", help="a text file with one question for each line, asked after a build (default: the ten first-run questions)")
     ap.add_argument("--v2", action="store_true", help="TEST: show the pictures-and-rules section (images as inputs, the every-time-a-word-is-said rule); off by default")
     ap.add_argument("--song", action="store_true", help="TEST: serve the song page (a line sung to your music, words from your own videos); off by default")
+    ap.add_argument("--voice-match", action="store_true", help="TEST (Beta, Ryan-only first): serve the Voice Match page (how alike two recordings sound; needs the voice model file); off by default")
+    ap.add_argument("--karaoke", action="store_true", help="TEST (Beta, Ryan-only first): serve the Karaoke page (how close a sung recording was to a song's tune and timing); off by default")
     ap.add_argument("--edit", action="store_true", help="TEST: serve the edit page (reorder, trim, slides, pictures, captions, text, then render); off by default")
     ap.add_argument("--live", action="store_true", help="TEST: serve the live editor page (the same editor as the website, offline, on your own videos); needs --edit; off by default")
     ap.add_argument("--data", action="store_true", help="TEST: accept download plans from your AI (each waits for your press; needs the computer signed in); off by default")
@@ -3877,6 +3929,16 @@ def main(argv=None) -> int:
         _tools_on_path()
         import maker_song  # noqa: PLC0415
         maker_song.attach(sys.modules[__name__])
+    if a.voice_match or os.environ.get("RYAGRAM_MAKER_VOICEMATCH") == "1":
+        STATE["vm_on"] = True
+        _tools_on_path()
+        import maker_voicematch  # noqa: PLC0415
+        maker_voicematch.enable()
+    if a.karaoke or os.environ.get("RYAGRAM_MAKER_KARAOKE") == "1":
+        STATE["kar_on"] = True
+        _tools_on_path()
+        import maker_karaoke  # noqa: PLC0415
+        maker_karaoke.enable()
     if a.edit or os.environ.get("RYAGRAM_MAKER_EDIT") == "1":
         STATE["edit_on"] = True
         _tools_on_path()

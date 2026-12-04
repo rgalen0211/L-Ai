@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Karaoke (Beta)</title>
+<link rel="stylesheet" href="karaoke.css">
+</head>
+<body>
+<main>
+  <h1 id="kar-title"></h1>
+  <p id="kar-intro"></p>
+  <p id="kar-rights" class="note"></p>
+  <p id="kar-beta" class="note"></p>
+  <section class="kar-row" aria-label="Your recording"><span id="kar-take-label" class="kar-label"></span> <span id="kar-take-name" class="kar-name"></span> <button type="button" id="kar-take-btn">Choose a file</button></section>
+  <section class="kar-row" aria-label="Timing file"><span id="kar-lrc-label" class="kar-label"></span> <span id="kar-lrc-name" class="kar-name"></span> <button type="button" id="kar-lrc-btn">Choose a file</button></section>
+  <section class="kar-row" aria-label="The song's tune"><span id="kar-target-label" class="kar-label"></span> <span id="kar-target-name" class="kar-name"></span> <button type="button" id="kar-target-btn">Choose a file</button></section>
+  <p><button type="button" id="kar-go" class="primary" disabled>Score</button></p>
+  <p id="kar-msg" class="msg" role="alert"></p>
+  <section id="kar-result" class="panel" aria-label="Result" aria-live="polite" hidden></section>
+  <p><a id="kar-sing" href="#">Sing along with your phone as the microphone, with tips</a></p>
+  <p><a id="kar-back" href="/">Back</a></p>
+</main>
+<script src="karaoke.js"></script>
+</body>
+</html>

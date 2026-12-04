@@ -1,0 +1,381 @@
+"""Karaoke SING (BETA, Ryan-only first; WORKER worker-karaoke-solo-1204): solo play with the phone as the microphone, and coaching. Behind the same --karaoke switch.
+
+THE FLOW. On the computer: choose your own timing file (.lrc); optionally the song's tune (FACES' melody text or a guide vocal you own). Press Use my phone: the computer
+shows a home-Wi-Fi address and a code made new for each room (karaoke_phone.py). On the phone: Record. On the computer: Start. The computer counts in with beeps (karaoke_coach COUNT_HZ /
+GO_HZ); at Go you press play on the song in YOUR OWN player, for example your own Spotify app, and your words scroll on the computer. Stop on the phone, Send, then Score.
+Without a phone, a recording file on this computer can be chosen instead.
+
+THE ANSWER. Timing per line always (from the count-in; with a tune, from FACES' core, which also gives pitch). Coaching always (karaoke_coach): steady or wobbly long notes,
+slides, notes between two notes of the singer's own scale, fades, breaks, late or early lines; at most three tips, the best line, vibrato praised. A nudge (+/- seconds)
+re-scores the same recording when the song was started a little late.
+
+THE LYRICS RULE (in code). The words come ONLY from the file the person chooses; nothing is fetched, shipped, looked up or suggested; the words are shown on the computer's
+page only (never sent to the phone room); nothing is kept: the recording is deleted when the person presses Done, picks another, or the room closes.
+SPOTIFY: Ryagram does not connect to Spotify or any music service. The person plays the song in their own app. All words are FOR RYAN'S YES."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import karaoke_core as K      # noqa: E402
+import karaoke_coach as C     # noqa: E402
+import karaoke_phone as P     # noqa: E402
+import maker_karaoke as MK    # noqa: E402
+
+PAGE_DIR = HERE / "maker-karaoke"
+ASSETS = {"/karaoke/sing": ("sing.html", "text/html; charset=utf-8"), "/karaoke/sing.js": ("sing.js", "text/javascript; charset=utf-8"),
+          "/karaoke/sing.css": ("sing.css", "text/css; charset=utf-8")}
+SR = 16000
+NUDGE_MAX_S = 3.0
+FFMPEG_TIMEOUT_S = 120
+
+W_TITLE = "Karaoke (Beta): sing"
+W_INTRO = ("Sing along to a song you play yourself, for example in your own Spotify app. Choose your timing file (.lrc). The song's tune is optional: "
+           "with it, pitch is compared with the tune; without it, you still get timing and tips about your singing.")
+W_SPOTIFY = "Ryagram does not connect to Spotify or any music app. You play the song yourself, in your own app, when the count says Go."
+W_NEED_LRC = "The timing file is not chosen yet. Press Choose a file next to Timing file."
+W_NEED_TAKE = "There is no recording yet. Send it from the phone, or choose a recording file on this computer, then press Score."
+W_NO_LINES = "The timing file has no lines with times in it. Choose the song's .lrc timing file."
+W_DONE = "Done. The recording was deleted."
+W_TIMING_ONLY = "Pitch was not compared: no tune was chosen. Timing and tips only."
+W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's start."
+W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
+W_COACH_BETA = "Tips come from your own recording only. The limits are rough and have not been checked on real singing yet."
+
+
+def ffmpeg_path() -> str | None:
+    p = os.environ.get("FFMPEG_PATH", "")
+    if p and Path(p).is_file():
+        return p
+    return shutil.which("ffmpeg")
+
+
+def read_sound_any(path: str, which: str = "take"):
+    """(samples, 16000). wav directly; anything else through ffmpeg (the app's own copy, FFMPEG_PATH), else the engine's reader, else refused in words."""
+    if str(path).lower().endswith(".wav"):
+        a, sr = MK.read_sound(path, which)
+        return a, sr
+    ff = ffmpeg_path()
+    if ff:
+        try:
+            import ryagram_platform as RP      # noqa: PLC0415
+            hide = RP.popen_group_kwargs(RP.current(), hide_window=True)
+        except Exception:  # noqa: BLE001
+            hide = {}
+        try:
+            r = subprocess.run([ff, "-nostdin", "-v", "error", "-i", str(path), "-t", str(MK.LOOK_S), "-vn", "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+                               capture_output=True, timeout=FFMPEG_TIMEOUT_S, **hide)
+        except FileNotFoundError:
+            raise MK.Refused(MK.w_cant_open(which)) from None
+        except (OSError, subprocess.SubprocessError):
+            raise MK.Refused(MK.w_unreadable(which)) from None
+        if r.returncode != 0 or len(r.stdout) < 2:
+            raise MK.Refused(MK.w_unreadable(which))
+        return np.frombuffer(r.stdout[: len(r.stdout) // 2 * 2], dtype="<i2").astype("float64") / 32768.0, SR
+    try:
+        return MK.read_sound(path, which)
+    except MK.Refused as e:
+        if str(e) == MK.w_need_wav(which):
+            raise MK.Refused(W_NEED_FFMPEG) from None
+        raise
+
+
+def _resample(a, sr: int):
+    if sr == SR:
+        return np.asarray(a, dtype="float64")
+    n = int(round(len(a) * SR / float(sr)))
+    return np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), np.asarray(a, dtype="float64"))
+
+
+def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None) -> dict:
+    """The measurement and the words. Raises MK.Refused in words."""
+    sound_reader = sound_reader or read_sound_any
+    text_reader = text_reader or MK.read_text
+    try:
+        lines = K.parse_lrc(lrc_text)
+    except K.KarError as e:
+        raise MK.Refused(e.words) from None
+    if not lines:
+        raise MK.Refused(W_NO_LINES)
+    a, sr = sound_reader(take_path, "take")
+    x = _resample(a, sr)
+    if len(x) == 0 or float(np.sqrt(np.mean(x * x))) < K.SILENT_RMS:
+        raise MK.Refused(MK.W_TAKE_SILENT)
+    go = C.find_go(x, SR)
+    y = C.from_go(x, SR, go)
+    if nudge_s:
+        shift = int(round(abs(nudge_s) * SR))
+        y = y[shift:] if nudge_s > 0 else np.concatenate([np.zeros(shift), y])
+    if len(y) / SR < K.MIN_TAKE_S:
+        raise MK.Refused(MK.w_short("%.1f" % (len(y) / SR)))
+    contour = K.pitch_contour(y, SR)
+    if sum(1 for f in contour if f is not None) < K.MIN_VOICED_FRAMES:
+        raise MK.Refused(MK.W_NO_VOICE)
+    rms = C.frame_rms(y, SR, len(contour))
+    tune_res = None
+    if target_path:
+        if target_path.lower().endswith(MK.TEXT_EXTS):
+            try:
+                tgt = K.melody_contour(K.parse_melody(text_reader(target_path, "target")))
+            except K.KarError as e:
+                raise MK.Refused(e.words) from None
+        else:
+            ta, tsr = sound_reader(target_path, "target")
+            tgt = K.pitch_contour(_resample(ta, tsr), SR)
+        try:
+            tune_res = K.score_take(contour, tgt, lines, SR, take_is_contour=True)
+        except K.KarError as e:
+            if e.code == "target_empty":
+                raise MK.Refused(MK.W_NO_TUNE) from None
+            raise MK.Refused(MK.W_FAILED) from None
+    if tune_res is not None:
+        lags = [ln["lag_s"] if ln["heard"] else None for ln in tune_res["lines"]]
+        heard = [ln["heard"] for ln in tune_res["lines"]]
+    else:
+        ons = C.line_onsets(contour, lines)
+        lags = [o.get("lag_s") for o in ons]
+        heard = [o["heard"] for o in ons]
+    co = C.coach(contour, rms, lines, lags)
+    return words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
+
+
+def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> dict:
+    rows = []
+    for n, ln in enumerate(lines):
+        head = "%s  %s" % (MK.mmss(ln["t"]), MK._short(ln["text"]))
+        if not heard[n]:
+            rows.append({"words": "%s: could not be heard clearly." % head})
+            continue
+        bits = []
+        if lags[n] is not None:
+            bits.append(MK._lag_words(lags[n]))
+        else:
+            bits.append("sung straight on from the line before")
+        if tune_res is not None and tune_res["lines"][n]["pitch"]:
+            bits.append(MK.PITCH_LINE[tune_res["lines"][n]["pitch"]])
+        rows.append({"words": "%s: %s." % (head, ", ".join(bits))})
+    timed = [v for v in lags if v is not None]
+    if not timed:
+        raise MK.Refused(MK.W_NO_LINE)
+    mlag = float(np.median(timed))
+    timing = "Timing: mostly on time." if abs(mlag) <= K.ON_TIME_S else "Timing: about %.1f seconds %s." % (abs(mlag), "late" if mlag > 0 else "early")
+    out = {"timing_words": timing, "lines": rows, "tips": [t["words"] for t in co["tips"]], "steady_words": co["steady_words"], "vibrato_words": co["vibrato_words"],
+           "go_words": W_GO_FOUND if go_found else C.W_GO_MISSING, "caveat": MK.W_CAVEAT, "beta": W_COACH_BETA, "nudge_s": nudge_s,
+           "pitch_words": MK.PITCH_SONG[tune_res["pitch"]] if tune_res is not None and tune_res.get("pitch") else W_TIMING_ONLY}
+    out["best_words"] = ("Best line: %s at %s." % (MK._short(lines[co["best"] - 1]["text"]), MK.mmss(lines[co["best"] - 1]["t"]))) if co["best"] else None
+    if not out["tips"]:
+        out["tips"] = ["No clear thing to work on in this take. Try a harder song, or sing it again for a steadier long note."]
+    return out
+
+
+class SingService:
+    """The chosen files (paths stay here), the phone room, and one score at a time. The words of the timing file go to the computer's page only."""
+
+    def __init__(self, work_dir=None, picker=None, scorer=None, room_factory=None, exists=None):
+        self._work = Path(work_dir) if work_dir else None
+        self._picker = picker or MK.pick_path
+        self._scorer = scorer or score_take
+        self._room_factory = room_factory or (lambda work: P.Room(work).start())
+        self._exists = exists or os.path.isfile
+        self._lock = threading.Lock()
+        self._lrc = None
+        self._lrc_lines = []
+        self._target = None
+        self._take_file = None
+        self._room = None
+        self._busy = False
+
+    def work_dir(self) -> Path:
+        if self._work is None:
+            work = None
+            for name in ("desktop_maker", "__main__"):            # the running maker's own --work-dir (the app folder's work folder)
+                st = getattr(sys.modules.get(name), "STATE", None)
+                if isinstance(st, dict) and st.get("work"):
+                    work = Path(st["work"])
+                    break
+            if work is None:
+                import tempfile  # noqa: PLC0415
+                work = Path(tempfile.gettempdir())
+            self._work = work / "karaoke"
+        return self._work
+
+    def view(self) -> dict:
+        room = self._room.view() if self._room is not None else None
+        return {"title": W_TITLE, "intro": W_INTRO, "spotify": W_SPOTIFY, "rights": MK.W_RIGHTS, "beta": W_COACH_BETA, "busy": self._busy,
+                "names": {"lrc": os.path.basename(self._lrc) if self._lrc else None, "target": os.path.basename(self._target) if self._target else None,
+                          "take": os.path.basename(self._take_file) if self._take_file else None},
+                "none_chosen": MK.W_NONE_CHOSEN, "lines": [{"t": ln["t"], "text": ln["text"]} for ln in self._lrc_lines],
+                "count": {"count_hz": C.COUNT_HZ, "go_hz": C.GO_HZ, "beep_s": C.BEEP_S, "beeps": C.COUNT_BEEPS},
+                "phone": room, "has_take": bool(self._take_file or (self._room is not None and self._room.take_path))}
+
+    def choose(self, which: str) -> dict:
+        if which not in ("lrc", "target", "take"):
+            raise MK.Refused(MK.W_BAD)
+        got = self._picker(which)
+        if got:
+            low = str(got).lower()
+            ok = low.endswith(MK.LRC_EXTS) if which == "lrc" else (low.endswith(MK.SOUND_EXTS + MK.TEXT_EXTS) if which == "target" else low.endswith(MK.SOUND_EXTS))
+            if not ok:
+                raise MK.Refused(MK.w_wrong_type(which))
+            if which == "lrc":
+                try:
+                    lines = K.parse_lrc(MK.read_text(str(got), "lrc"))
+                except K.KarError as e:
+                    raise MK.Refused(e.words) from None
+                if not lines:
+                    raise MK.Refused(W_NO_LINES)
+                with self._lock:
+                    self._lrc, self._lrc_lines = str(got), lines
+            elif which == "target":
+                with self._lock:
+                    self._target = str(got)
+            else:
+                with self._lock:
+                    self._take_file = str(got)
+        return self.view()
+
+    def clear(self, which: str) -> dict:
+        if which not in ("target", "take"):
+            raise MK.Refused(MK.W_BAD)
+        with self._lock:
+            if which == "target":
+                self._target = None
+            else:
+                self._take_file = None
+        return self.view()
+
+    def phone_open(self) -> dict:
+        with self._lock:
+            if self._room is None or self._room.state == "closed":
+                try:
+                    self._room = self._room_factory(self.work_dir())
+                except P.Refused as e:
+                    raise MK.Refused(str(e)) from None
+        return self.view()
+
+    def phone_close(self) -> dict:
+        with self._lock:
+            room, self._room = self._room, None
+        if room is not None:
+            room.close()
+        return self.view()
+
+    def done(self) -> dict:
+        """The person is finished with this take: the phone's recording is deleted (a file they chose on this computer is theirs and is left alone)."""
+        if self._room is not None:
+            self._room.discard()
+        with self._lock:
+            self._take_file = None
+        v = self.view()
+        v["msg"] = W_DONE
+        return v
+
+    def score(self, nudge_s: float = 0.0) -> dict:
+        if isinstance(nudge_s, bool):
+            raise MK.Refused(MK.W_BAD)
+        try:
+            nudge_s = float(nudge_s)
+        except (TypeError, ValueError):
+            raise MK.Refused(MK.W_BAD) from None
+        if not (-NUDGE_MAX_S <= nudge_s <= NUDGE_MAX_S) or nudge_s != nudge_s:
+            raise MK.Refused(MK.W_BAD)
+        with self._lock:
+            if self._busy:
+                raise MK.Refused(MK.W_BUSY)
+            if not self._lrc:
+                raise MK.Refused(W_NEED_LRC)
+            take = str(self._room.take_path) if (self._room is not None and self._room.take_path) else self._take_file
+            if not take:
+                raise MK.Refused(W_NEED_TAKE)
+            for which, p in (("lrc", self._lrc), ("take", take)) + ((("target", self._target),) if self._target else ()):
+                if not self._exists(p):
+                    raise MK.Refused(MK.w_cant_open(which))
+            self._busy = True
+            lrc, target = self._lrc, self._target
+        try:
+            try:
+                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s)
+            except MK.Refused:
+                raise
+            except Exception:  # noqa: BLE001
+                raise MK.Refused(MK.W_FAILED) from None
+        finally:
+            with self._lock:
+                self._busy = False
+        return {"result": res, **self.view()}
+
+
+_SERVICE = {"s": None}
+
+
+def service() -> SingService:
+    if _SERVICE["s"] is None:
+        _SERVICE["s"] = SingService()
+        import atexit  # noqa: PLC0415
+        atexit.register(close_all)              # the app closing also closes the room and deletes the phone's recording
+    return _SERVICE["s"]
+
+
+def handles(path: str) -> bool:
+    return path in ASSETS or path.startswith("/api/karaoke/sing")
+
+
+def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
+    if not handles(path):
+        return False
+    if path in ASSETS:
+        if path == "/karaoke/sing" and not auth(query_ok=True):
+            return True
+        if path != "/karaoke/sing" and not host_ok():
+            send_json(403, {"error": "no"})
+            return True
+        name, ctype = ASSETS[path]
+        send(200, (PAGE_DIR / name).read_bytes(), ctype, MK.KAR_CSP)
+        return True
+    if not auth():
+        return True
+    if path == "/api/karaoke/sing":
+        send_json(200, service().view())
+    else:
+        send_json(404, {"error": "Not found."})
+    return True
+
+
+def post(path: str, body: dict, send_json) -> bool:
+    if not path.startswith("/api/karaoke/sing"):
+        return False
+    s = service()
+    try:
+        if path == "/api/karaoke/sing/choose" and set(body) == {"which"}:
+            send_json(200, s.choose(body["which"]))
+        elif path == "/api/karaoke/sing/clear" and set(body) == {"which"}:
+            send_json(200, s.clear(body["which"]))
+        elif path == "/api/karaoke/sing/phone" and set(body) == {"open"} and isinstance(body["open"], bool):
+            send_json(200, s.phone_open() if body["open"] else s.phone_close())
+        elif path == "/api/karaoke/sing/score" and set(body) <= {"nudge_s"}:
+            send_json(200, s.score(body.get("nudge_s", 0.0)))
+        elif path == "/api/karaoke/sing/done" and not body:
+            send_json(200, s.done())
+        elif path in ("/api/karaoke/sing/choose", "/api/karaoke/sing/clear", "/api/karaoke/sing/phone", "/api/karaoke/sing/score", "/api/karaoke/sing/done"):
+            raise MK.Refused(MK.W_BAD)
+        else:
+            send_json(404, {"error": "Not found."})
+    except MK.Refused as e:
+        send_json(400, {"error": str(e)})
+    return True
+
+
+def close_all() -> None:
+    """The app is closing: the room closes and the phone's recording is deleted."""
+    s = _SERVICE["s"]
+    if s is not None:
+        s.phone_close()

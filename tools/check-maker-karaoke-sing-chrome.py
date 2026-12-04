@@ -1,0 +1,169 @@
+"""Karaoke (Beta) Sing, in REAL Chrome against the REAL maker (WORKER 12-04). Invented words and a made-up tune only; nothing is requested from outside 127.0.0.1.
+
+    py tools/check-maker-karaoke-sing-chrome.py <Ryagram checkout with ryagram/local> <scratch base folder on D:>
+
+Starts the maker's own server in this process with the karaoke switch on (the file dialog replaced by stand-ins, the phone room on 127.0.0.1 only), opens Sing in
+Chrome and plays it through: choose the timing file, the words show on the computer, Use my phone shows an address and a code, a SECOND Chrome page plays the
+phone (types the code, chooses a recording, presses Send), the computer sees it arrive, Start counts in, Score shows the lines and tips, Done deletes the phone's
+recording. The phone page must never show the words or the result."""
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import wave
+from pathlib import Path
+
+import numpy as np
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+ENGINE = Path(sys.argv[1]).resolve()
+BASE = Path(sys.argv[2])
+# GAMES 17:36: Chrome's throwaway profile goes where TEMP points, so TEMP is the given scratch base (a killed run leaves nothing on C:); and the library is an
+# EMPTY folder, so nothing here can ever read the person's own videos (the 10:38 lesson). Both are set before the maker is imported.
+import os  # noqa: E402
+for _k in ("TEMP", "TMP", "TMPDIR"):
+    os.environ[_k] = str(BASE)
+tempfile.tempdir = None
+_EMPTY_LIB = Path(tempfile.mkdtemp(prefix="empty-library-", dir=str(BASE)))
+os.environ["RYAGRAM_LIBRARY_DIR"] = str(_EMPTY_LIB)
+sys.path[:0] = [str(HERE), str(ENGINE)]
+import desktop_maker as DM  # noqa: E402
+import karaoke_coach as C  # noqa: E402
+import karaoke_phone as P  # noqa: E402
+import karaoke_sing as S  # noqa: E402
+import maker_karaoke as KM  # noqa: E402
+
+FAILED = []
+SR = 16000
+LRC = "[00:02.00]paper lantern morning\n[00:04.00]copper kettle humming\n[00:06.00]window full of gulls\n[00:08.00]and the tide came walking\n"
+WORDS = ["paper lantern morning", "copper kettle humming", "window full of gulls", "and the tide came walking"]
+
+
+def check(ok, what):
+    print(("  ok   " if ok else "  FAIL ") + what)
+    if not ok:
+        FAILED.append(what)
+
+
+def tone(hz, dur, amp=0.3):
+    t = np.arange(int(dur * SR)) / SR
+    ph = 2 * np.pi * hz * t
+    y = sum(a * np.sin(k * ph) for k, a in ((1, 1.0), (2, 0.5), (3, 0.25))) * amp / 1.75
+    return y * np.minimum(1.0, np.minimum(t, dur - t) / 0.01)
+
+
+def beep(hz):
+    t = np.arange(int(C.BEEP_S * SR)) / SR
+    return 0.3 * np.sin(2 * np.pi * hz * t)
+
+
+def make_take(path):
+    x = np.zeros(int(14 * SR))
+    pre = 1.3
+    for b in range(C.COUNT_BEEPS):
+        i = int((pre + b) * SR)
+        x[i:i + int(C.BEEP_S * SR)] += beep(C.COUNT_HZ)
+    g = pre + C.COUNT_BEEPS
+    i = int(g * SR)
+    x[i:i + int(C.BEEP_S * SR)] += beep(C.GO_HZ)
+    for t, hz in ((2.0, 220), (4.0, 247), (6.0, 262), (8.0, 294)):
+        y = tone(hz, 1.0)
+        i = int((g + t) * SR)
+        x[i:i + len(y)] += y
+    a = (np.clip(x, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(a.tobytes())
+    return path
+
+
+tmp = Path(tempfile.mkdtemp(prefix="karaoke-sing-", dir=str(BASE)))
+srv = None
+try:
+    (tmp / "recipes").mkdir()
+    shutil.copy(ENGINE / "recipes" / "sam-first.json", tmp / "recipes" / "sam-first.json")
+    lrcf = tmp / "invented.lrc"
+    lrcf.write_text(LRC, encoding="utf-8")
+    takef = make_take(tmp / "phone-take.wav")
+    srv = DM.make_server(ENGINE, tmp / "recipes", tmp / "work", tmp / "films", port=0, token="tok", activity=False)
+    port = srv.server_address[1]
+    KM.enable()
+    DM.STATE["kar_on"] = True          # what --karaoke sets at start
+    picks = {"lrc": str(lrcf), "target": None, "take": None}
+    svc = S.SingService(work_dir=tmp / "karaoke-work", picker=lambda w: picks[w],
+                        room_factory=lambda work: P.Room(work, ip="127.0.0.1", allow_loopback=True).start())
+    S._SERVICE["s"] = svc
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    outside = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(channel="chrome")
+        ctx = b.new_context(viewport={"width": 1100, "height": 1500})
+        errors = []
+        ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
+        ctx.on("request", lambda r: outside.append(r.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
+        pc = ctx.new_page()
+        pc.on("pageerror", lambda e: errors.append(str(e)))
+        pc.goto(f"http://127.0.0.1:{port}/karaoke/sing?t=tok", wait_until="load")
+        pc.wait_for_function("() => document.getElementById('s-title').textContent.length > 0", timeout=10000)
+        check("Karaoke" in pc.inner_text("#s-title") and "Spotify" in pc.inner_text("#s-spotify"), "the Sing page loads with its title and the Spotify words")
+        check(pc.locator("#b-start").is_disabled() and pc.locator("#b-score").is_disabled(), "Start and Score wait until a timing file is chosen")
+        pc.click("#b-lrc")
+        pc.wait_for_function("() => document.getElementById('n-lrc').textContent.indexOf('invented.lrc') >= 0", timeout=8000)
+        check(pc.locator("#b-start").is_enabled(), "after the timing file, Start can be pressed")
+        pc.click("#b-phone")
+        pc.wait_for_function("() => /^[A-Z2-9]{6}$/.test(document.getElementById('p-code').textContent.trim())", timeout=8000)
+        addr = pc.inner_text("#p-addr").strip()
+        code = pc.inner_text("#p-code").strip()
+        check(addr.startswith("http://127.0.0.1:") and addr.endswith("/k"), "Use my phone shows the room's address (" + addr + ") and a 6-character code")
+        phone = ctx.new_page()
+        phone.set_viewport_size({"width": 390, "height": 844})
+        phone.goto(addr, wait_until="load")
+        ptxt = phone.inner_text("body")
+        check("microphone" in ptxt and not any(w in ptxt for w in WORDS), "the phone page loads and shows none of the song's words")
+        phone.fill("#code", code.lower())
+        phone.set_input_files("#take", str(takef))
+        phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
+        phone.click("#send")
+        phone.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=15000)
+        check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
+        pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
+        check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
+        pc.click("#b-start")
+        pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
+        shown = pc.inner_text("#words")
+        check(all(w in shown for w in WORDS), "Start shows the chosen file's words on the computer")
+        if pc.locator("#b-stop").is_visible():
+            pc.click("#b-stop")
+        pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
+        pc.click("#b-score")
+        pc.wait_for_function("() => !document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0", timeout=60000)
+        res = pc.inner_text("#result")
+        check(any(w in res for w in WORDS) and re.search(r"Line \d+|on time|late|early", res), "Score shows the lines with their timing: " + res[:120].replace("\n", " | "))
+        check(not re.search(r"\b[A-Za-z]:[\\/]|karaoke-take-|\.part\b", res), "the result shows no file path or file name")
+        check(pc.locator("#nudge-row").is_visible(), "the 'My song started' nudge is offered after a score")
+        phone.reload(wait_until="load")
+        ptxt = phone.inner_text("body")
+        check(not any(w in ptxt for w in WORDS) and "Line 1" not in ptxt, "after scoring, the phone page still shows no words and no result")
+        taken = svc._room.take_path if svc._room else None
+        pc.click("#b-done")
+        pc.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=8000)
+        check(taken is not None and not Path(taken).exists(), "Done deletes the phone's recording from the computer")
+        check(takef.is_file(), "the original file the 'phone' chose is untouched (it is the person's own)")
+        pc.screenshot(path=str(BASE / "karaoke-sing-chrome.png"), full_page=True)
+        check(not errors, "no page errors" + (f": {errors[:2]}" if errors else ""))
+        check(not outside, "nothing was requested from outside 127.0.0.1" + (f": {outside[:2]}" if outside else ""))
+        b.close()
+finally:
+    S.close_all()
+    if srv is not None:
+        srv.shutdown()
+        srv.server_close()
+    shutil.rmtree(tmp, ignore_errors=True)
+    check(not any(_EMPTY_LIB.iterdir()), "nothing was written into the stand-in library folder")
+    shutil.rmtree(_EMPTY_LIB, ignore_errors=True)
+print("RESULT: " + ("PASS" if not FAILED else f"FAIL ({len(FAILED)})"))
+sys.exit(1 if FAILED else 0)

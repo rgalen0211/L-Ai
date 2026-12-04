@@ -1,0 +1,96 @@
+"""Must-fail proof for Karaoke SING (WORKER 12-04): each fault breaks ONE rule in a SCRATCH COPY of tools/ and tests/, and tests/test_app_karaoke_sing.py must then FAIL.
+The unbroken copy passes first (a nonzero exit on a broken baseline is not a catch). The real tree is never written.
+
+    py -I -B tools/karaoke_sing_mutants.py <scratch base folder on D:>"""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+if len(sys.argv) < 2:
+    sys.exit("give a scratch base folder")
+BASE = Path(sys.argv[1])
+TEST = "tests/test_app_karaoke_sing.py"
+PH, CO, SI, MK = "tools/karaoke_phone.py", "tools/karaoke_coach.py", "tools/karaoke_sing.py", "tools/maker_karaoke.py"
+M = [
+    ("F01 the phone room answers any Host name", PH, 'if self.headers.get("Host", "") != room.host:', 'if False:'),
+    ("F02 wrong codes never close the room", PH, "            if self.tries >= MAX_TRIES:\n                self._close_locked()\n", ""),
+    ("F03 a type that is not sound is taken", PH, "                if ctype not in TAKE_TYPES and ctype not in LOOSE_TYPES:\n", "                if False:\n"),
+    ("F04 the size limit is gone", PH, "if n <= 0 or n > MAX_TAKE_BYTES:", "if n <= 0:"),
+    ("F05 Done keeps the phone's recording", PH, "        if old is not None:\n            Path(old).unlink(missing_ok=True)\n\n    def _close_locked", "\n    def _close_locked"),
+    ("F06 any address counts as a home network", PH, "    return a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local", "    return True"),
+    ("F07 a lone Go is trusted (no count beeps needed)", CO, "COUNT_NEEDED = 2 ", "COUNT_NEEDED = 0 "),
+    ("F08 vibrato is never recognised", CO, "    return hi > lo and float(np.max(ac[lo:hi + 1])) >= VIBRATO_CORR", "    return False"),
+    ("F09 the scale is fixed at A440, not the singer's own", CO, "    return (a / (2.0 * math.pi) * 100.0) % 100.0", "    return 0.0"),
+    ("F10 a slide says the wrong direction", CO, "{'down' if r['drift'] < 0 else 'up'}", "{'up' if r['drift'] < 0 else 'down'}"),
+    ("F11 a fade is never noticed", CO, "FADE_SHARE = 0.45 ", "FADE_SHARE = 0.0 "),
+    ("F12 the Go beep is kept in the singing", CO, "    y[: int(round(AFTER_GO_SKIP_S * sr))] = 0.0\n", ""),
+    ("F13 the nudge moves the wrong way", SI, "y = y[shift:] if nudge_s > 0 else np.concatenate([np.zeros(shift), y])", "y = y[shift:] if nudge_s < 0 else np.concatenate([np.zeros(shift), y])"),
+    ("F14 a true/false nudge is taken as a number", SI, "        if isinstance(nudge_s, bool):\n            raise MK.Refused(MK.W_BAD)\n", ""),
+    ("F15 Sing answers with the switch off", MK, '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER',
+     '    import karaoke_sing  # noqa: PLC0415\n    if karaoke_sing.handles(path):\n        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)\n'
+     '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER'),
+    ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [{"t": ln["t"], "text": ln["text"]} for ln in self._lrc_lines],', '"lines": [],'),
+    ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
+    ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
+    ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
+    ("F20 a wrong code drops the connection instead of answering the phone", PH,
+     "                if not room.check_code(code):\n                    self._drain(n)\n", "                if not room.check_code(code):\n"),
+]
+
+
+def copy_tree(dst: Path) -> None:
+    if dst.exists():
+        shutil.rmtree(dst)
+    for d in ("tools", "tests"):
+        shutil.copytree(ROOT / d, dst / d, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules"))
+
+
+def run(dst: Path) -> int:
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", NO_PROXY="127.0.0.1,localhost")
+    r = subprocess.run([sys.executable, "-I", "-B", str(dst / TEST)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=900, cwd=str(dst))
+    if r.returncode == 0 and "all checks passed" in r.stdout:
+        return 0
+    return 1 if "FAILED: " in r.stdout else 3          # 3: the test file itself did not reach its own last line (a server thread's printed error is not that)
+
+
+def edit(dst: Path, rel: str, old: str, new: str) -> bool:
+    p = dst / rel
+    raw = p.read_bytes()
+    crlf = b"\r\n" in raw
+    s = raw.decode("ascii").replace("\r\n", "\n")
+    if s.count(old) != 1:
+        return False
+    s = s.replace(old, new)
+    p.write_bytes((s.replace("\n", "\r\n") if crlf else s).encode("ascii"))
+    return True
+
+
+BASE.mkdir(parents=True, exist_ok=True)
+work = BASE / "kar-sing-mut"
+copy_tree(work)
+if run(work) != 0:
+    print("BASELINE FAILED: the unbroken copy does not pass, so no fault below would prove anything")
+    sys.exit(2)
+print("baseline  passes")
+missed, bad = [], []
+for name, rel, old, new in M:
+    copy_tree(work)
+    ok = edit(work, rel, old, new)
+    if not ok:
+        bad.append(name)
+        print("BADPATTERN " + name)
+        continue
+    rc = run(work)
+    if rc == 0:
+        missed.append(name)
+    print(("caught    " if rc == 1 else "CRASHED   " if rc == 3 else "MISSED    ") + name)
+shutil.rmtree(work, ignore_errors=True)
+print()
+if missed or bad:
+    print(f"{len(missed)} MISSED, {len(bad)} BADPATTERN")
+    sys.exit(1)
+print(f"all {len(M)} faults caught")
