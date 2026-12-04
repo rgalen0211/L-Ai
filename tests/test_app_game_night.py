@@ -109,7 +109,8 @@ try:
         check("G1.2 start on that engine is refused", str(e) == G.NOT_READY and b0.calls == [], (str(e), b0.calls))
     # CONNECT 12-03 (Ryan's walk 4): what a customer reads names no file, no folder and no branch, and does not say "engine"
     for words in (G.NOT_READY, G.NOT_READY_WATCH, b0.night.view()["why_not"]):
-        check("G1.2b the not-ready words are for a customer: no file or branch name, no 'engine'", not re.search(r"\.py|\.html|games-|branch|ryagram/|engine|1128|1129", words, re.I) and "later version of the app" in words, words)
+        check("G1.2b the not-ready words are for a customer: no file or branch name, no 'engine'", not re.search(r"\.py|\.html|games-|branch|ryagram/|engine|1128|1129", words, re.I) and ("later version of the app" in words or words == "Watch along with your stream: coming soon."), words)
+    check("G1.2c the not-ready words are exactly the ones Ryan typed (12-03 18:3x and 18:4x)", G.NOT_READY == "Game night is not part of this copy of Ryagram yet. It will come with a later version of the app." and G.NOT_READY_WATCH == "Watch along with your stream: coming soon." and G.NOT_READY != G.NOT_READY_WATCH)
     eng = tmp / "engine"
     (eng / "ryagram" / "games").mkdir(parents=True)
     (eng / "ryagram" / "games" / "one_video.py").write_text("# stand-in\n", encoding="utf-8")
