@@ -49,6 +49,9 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_gamenight.py",)   # GAMES 11-29 (GEO 1
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # NEXT-CONNECT 171: the app writes its own site-film settings at first start
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
+KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_sing.py")
+RUNTIME_TOOLS = RUNTIME_TOOLS + KARAOKE_TOOLS   # WORKER 12-04: Karaoke (Beta, off unless --karaoke); desktop_maker imports it INSIDE a function, so a start-time check never sees it
+RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-karaoke",)              # WORKER 12-04: the Karaoke, Sing and phone pages (html, js, css only; no song, lyric or melody)
 GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that makes site films (--node-auto / --node-job-kit) carries the GPU lock tool; the compilations app never calls it (nothing imports it) and its file names the house's folders
 
 
@@ -67,7 +70,10 @@ def shipped(maker_extra: str, node: bool) -> tuple:
         drop |= {"maker_live.py", "maker_live_sync.py"}
     if not node:
         drop |= set(GPU_LOCK_TOOLS)
-    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song)) if on)
+    kar = "--karaoke" in sw                                           # WORKER 12-04: Karaoke travels only in a build whose start file switches it on
+    if not kar:
+        drop |= set(KARAOKE_TOOLS)
+    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song), ("maker-karaoke", kar)) if on)
     return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages
 
 
@@ -253,7 +259,7 @@ def leak_scan(root: Path, house: bool = True) -> list:
     return found
 
 
-MAKER_EXTRA_ALLOWED = ("--song", "--song-forge", "--edit", "--live", "--data")      # the only page switches a build may bake into the start file
+MAKER_EXTRA_ALLOWED = ("--song", "--song-forge", "--edit", "--live", "--data", "--karaoke")      # the only page switches a build may bake into the start file
 
 
 def check_maker_extra(extra: str) -> str:

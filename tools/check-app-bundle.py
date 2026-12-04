@@ -141,7 +141,7 @@ check(any((out / "python" / "Lib" / "site-packages").glob(f"{LIB}*")), f"the lib
 check((out / "ffmpeg" / "ffmpeg.exe").is_file() and (out / "ffmpeg" / "ffprobe.exe").is_file() and not (out / "ffmpeg" / "ffplay.exe").exists(), "ffmpeg.exe and ffprobe.exe only")
 check((out / "ryagram" / "local" / "engine.py").is_file() and (out / "recipes" / "sam-first.json").is_file() and (out / "ENGINE-MANIFEST.json").is_file(), "the engine, the recipes and the kit's own record of the engine heads are there")
 check(all((out / "tools" / t).is_file() for t in mab.shipped("", False)[0]) and (out / "tools" / "desktop_maker.py").is_file() and (out / "tools" / "ryagram_signin.py").is_file() and (out / "tools" / "verify_bundle.py").is_file(), "the app tools (maker, sign-in, node loop, the self-check) are there")
-check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
+check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song", "maker-karaoke"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
 check(not any((out / "tools" / d).exists() for d in mab.RUNTIME_PAGE_DIRS) and not any((out / "tools" / t).exists() for t in ("maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py")),
       "CONNECT 11-28: a build that switches no page on carries NO edit, live or song page folder, none of their modules, and no GPU lock tool")
 bat = (out / "Open Ryagram.bat").read_text(encoding="ascii")
@@ -619,14 +619,15 @@ for extra, node, want_tools, want_pages in (
         ("--song --song-forge", False, {"maker_song.py"}, {"maker-song"}),
         ("--edit", False, {"maker_song.py", "maker_edit.py"}, {"maker-edit"}),
         ("--edit --live", False, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py"}, {"maker-edit", "maker-live"}),
-        ("--edit --song --live", True, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}, {"maker-edit", "maker-live", "maker-song"})):
+        ("--edit --song --live", True, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}, {"maker-edit", "maker-live", "maker-song"}),
+        ("--karaoke", False, set(mab.KARAOKE_TOOLS), {"maker-karaoke"})):                      # WORKER 12-04: Karaoke only with its switch
     t_, p_ = mab.shipped(extra, node)
-    pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}
+    pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} | set(mab.KARAOKE_TOOLS)
     check(set(t_) & pagemods == want_tools and set(p_) == want_pages and len(t_) == len(set(t_)) and set(mab.RUNTIME_TOOLS) - pagemods <= set(t_), f"shipped({extra!r}, node={node}): page modules {sorted(want_tools) or 'none'}, page folders {sorted(want_pages) or 'none'}, every other tool always")
 w = world("j1")
 mab.build(args(w, maker_extra="--edit --song --live"))
 o = w["out"]
-check(all((o / "tools" / d / "page.html").is_file() for d in mab.RUNTIME_PAGE_DIRS) and (o / "tools" / "maker_live_sync.py").is_file() and not (o / "tools" / "gpu_lock.py").exists() and vb.check(o) == [],
+check(all((o / "tools" / d / "page.html").is_file() for d in ("maker-edit", "maker-live", "maker-song")) and not (o / "tools" / "maker-karaoke").exists() and (o / "tools" / "maker_live_sync.py").is_file() and not (o / "tools" / "gpu_lock.py").exists() and vb.check(o) == [],
       "a build with --edit --song --live carries all three page folders and their modules (and still no GPU lock: it is not a site-film build)")
 w = world("j2")
 mab.build(args(w, maker_extra="--song"))

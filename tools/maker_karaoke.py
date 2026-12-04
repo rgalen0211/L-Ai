@@ -327,9 +327,15 @@ def service() -> Service:
 
 # ---------------------------------------------------------------------------------------------- the doors (the maker's handler calls these)
 def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
-    if not (path in ASSETS or path.startswith("/api/karaoke")):
+    if not (path in ASSETS or path.startswith(("/api/karaoke", "/karaoke/"))):
         return False
     if not on():
+        send_json(404, {"error": "Not found."})
+        return True
+    import karaoke_sing  # noqa: PLC0415  WORKER worker-karaoke-solo-1204: Sing (solo, phone as microphone, coaching), behind the same switch
+    if karaoke_sing.handles(path):
+        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)
+    if path not in ASSETS and not path.startswith("/api/karaoke"):
         send_json(404, {"error": "Not found."})
         return True
     if path in ASSETS:
@@ -356,6 +362,9 @@ def post(path: str, body: dict, send_json) -> bool:
     if not on():
         send_json(404, {"error": "Not found."})
         return True
+    import karaoke_sing  # noqa: PLC0415
+    if path.startswith("/api/karaoke/sing"):
+        return karaoke_sing.post(path, body, send_json)
     try:
         if path == "/api/karaoke/choose":
             if set(body) != {"which"}:

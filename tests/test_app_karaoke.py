@@ -342,7 +342,7 @@ words_all = [getattr(KM, n) for n in dir(KM) if n.startswith("W_") and isinstanc
 check("K75 every fixed sentence is plain ASCII with no exclamation mark and no path", all(w.isascii() and "!" not in w and not re.search(r":[/\\]", w) for w in words_all), [w for w in words_all if not w.isascii()])
 check("K76 the module, core and page files are ASCII only", src.isascii() and core_src.isascii() and js.isascii() and html.isascii() and css.isascii(), [n for n, t in (("mod", src), ("core", core_src), ("js", js), ("html", html), ("css", css)) if not t.isascii()])
 check("K77 it keeps nothing and makes no voice print: no file is written, no embedding, no model, no cache", not re.search(r"open\([^)]*['\"][wa]b?['\"]|write_bytes|write_text|sqlite|VoiceMatch|embed_wave|torch|onnx", src + core_src) and "np.save" not in src + core_src)
-check("K78 the page folder holds only the three page files: no song, lyric or melody ships", sorted(p.name for p in (tools / "maker-karaoke").iterdir()) == ["karaoke.css", "karaoke.html", "karaoke.js"] and not list(tools.glob("*.lrc")))
+check("K78 the page folder holds only the named page files (Karaoke, Sing and the phone page; WORKER 12-04): no song, lyric or melody ships", sorted(p.name for p in (tools / "maker-karaoke").iterdir()) == sorted(f"{page}.{ext}" for page in ("karaoke", "sing", "phone") for ext in ("css", "html", "js")) and not list(tools.glob("*.lrc")))
 
 tmp.cleanup()
 

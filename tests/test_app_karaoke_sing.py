@@ -1,0 +1,342 @@
+"""Karaoke SING (Beta, Ryan-only first), WORKER 12-04: solo play, the phone as the microphone, the count-in, timing with or without a tune, and coaching. Plain Python,
+numpy and SYNTHETIC audio only (generated tones with known pitches, onsets, wobbles and fades). NOTHING here is real singing: the thresholds are NOT proven on a voice.
+Every line of words, note and file name is invented. The phone room runs for real on 127.0.0.1 only.
+
+    py -I -B tests/test_app_karaoke_sing.py          (exit 0 = every check passed)
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+tools = ROOT / "tools"
+sys.path.insert(0, str(tools))
+import karaoke_coach as C  # noqa: E402
+import karaoke_core as K  # noqa: E402
+import karaoke_phone as P  # noqa: E402
+import karaoke_sing as S  # noqa: E402
+import maker_karaoke as KM  # noqa: E402
+
+FAILS = []
+SR = 16000
+
+
+def check(name, ok, detail=""):
+    print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else "  <- " + str(detail)[:300].encode("ascii", "backslashreplace").decode()))
+    if not ok:
+        FAILS.append(name)
+
+
+def tone(hz, dur, amp=0.3, vib=0.0, rate=5.5, fade=False, slide=0.0, shake=0.0, seed=1):
+    t = np.arange(int(dur * SR)) / SR
+    cents = vib * np.sin(2 * np.pi * rate * t) + slide * t / dur
+    if shake:
+        rng = np.random.default_rng(seed)
+        w = np.convolve(rng.normal(0, 1, len(t)), np.ones(800) / 800, "same")
+        cents = cents + w / max(1e-9, np.abs(w).max()) * shake
+    f = hz * 2 ** (cents / 1200)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    y = sum(a * np.sin(k * ph) for k, a in ((1, 1.0), (2, 0.5), (3, 0.25))) * amp / 1.75
+    env = np.minimum(1.0, np.minimum(t, dur - t) / 0.01)
+    y = y * env
+    if fade:
+        y = y * np.linspace(1.0, 0.12, len(y))
+    return y
+
+
+def beep(hz):
+    t = np.arange(int(C.BEEP_S * SR)) / SR
+    return 0.3 * np.sin(2 * np.pi * hz * t)
+
+
+def take(parts, pre=1.3, total=24.0, count=3, go=True):
+    """A recording: `pre` seconds, then the count-in beeps one a second, then Go; `parts` = [(song time, samples)]."""
+    x = np.zeros(int(total * SR))
+    first = pre + (C.COUNT_BEEPS - count)
+    for b in range(count):
+        i = int((first + b) * SR)
+        x[i:i + int(C.BEEP_S * SR)] += beep(C.COUNT_HZ)
+    g = pre + C.COUNT_BEEPS
+    if go:
+        i = int(g * SR)
+        x[i:i + int(C.BEEP_S * SR)] += beep(C.GO_HZ)
+    for t, y in parts:
+        i = int((g + t) * SR)
+        x[i:i + len(y)] += y
+    return x, g
+
+
+LRC = ("[00:02.00] paper lantern morning\n[00:04.00] copper kettle humming\n[00:06.00] seven sleepy pigeons\n"
+       "[00:08.00] marble staircase evening\n[00:10.00] velvet ribbon river\n[00:12.00] tin roof thunder whistle\n")
+LINES = K.parse_lrc(LRC)
+
+
+def coach_of(x):
+    g = C.find_go(x, SR)
+    y = C.from_go(x, SR, g)
+    c = K.pitch_contour(y, SR)
+    on = C.line_onsets(c, LINES)
+    lags = [o.get("lag_s") for o in on]
+    return C.coach(c, C.frame_rms(y, SR, len(c)), LINES, lags), on, g
+
+
+# ================================================================================================== the count-in
+x, g = take([(2.0, tone(220, 1.0))])
+check("S01 the Go beep is found where it was played (recording started 1.3 s before the count)", C.find_go(x, SR) is not None and abs(C.find_go(x, SR) - g) <= 0.03, (C.find_go(x, SR), g))
+x2, g2 = take([(2.0, tone(220, 1.0))], pre=7.9)
+check("S02 ... and when the recording started much earlier", C.find_go(x2, SR) is not None and abs(C.find_go(x2, SR) - g2) <= 0.03)
+lone = np.zeros(6 * SR)
+lone[SR:2 * SR] = tone(1320, 1.0)
+check("S03 MUST-FAIL: a high note sung alone is not taken as Go", C.find_go(lone, SR) is None)
+x3, _ = take([(2.0, tone(220, 1.0))], count=1)
+check("S04 MUST-FAIL: Go after only one count beep is not trusted (two are needed)", C.find_go(x3, SR) is None)
+x4, _ = take([(2.0, tone(220, 1.0))], go=False)
+check("S05 MUST-FAIL: count beeps with no Go: nothing is found", C.find_go(x4, SR) is None)
+y = C.from_go(x, SR, C.find_go(x, SR))
+check("S06 from Go on, the Go beep itself is silenced (it is not singing)", float(np.max(np.abs(y[: int(C.AFTER_GO_SKIP_S * SR)]))) == 0.0 and len(y) < len(x))
+
+# ================================================================================================== timing with no tune
+x, _ = take([(2.0, tone(220, 1.0)), (4.6, tone(247, 0.7)), (5.6, tone(262, 1.0))])
+co, on, _ = coach_of(x)
+check("S07 a line sung on time has a lag near 0", on[0]["heard"] and abs(on[0].get("lag_s", 9)) <= 0.06, on[0])
+check("S08 a line sung 0.6 s late is measured as late", on[1]["heard"] and abs(on[1].get("lag_s", 9) - 0.6) <= 0.06, on[1])
+check("S09 a line sung 0.4 s early is measured as early", on[2]["heard"] and abs(on[2].get("lag_s", 9) + 0.4) <= 0.06, on[2])
+check("S10 a line nobody sang is not heard", on[4]["heard"] is False, on[4])
+xj, _ = take([(2.0, tone(220, 2.6))])
+_, onj, _ = coach_of(xj)
+check("S11 singing straight through a line's time is 'joined' (no made-up start)", onj[1].get("joined") is True and "lag_s" not in onj[1], onj[1])
+
+# ================================================================================================== coaching
+steady = [(2.0, tone(220, 1.2)), (4.0, tone(247, 1.2)), (6.0, tone(262, 1.2)), (8.0, tone(294, 1.2)), (10.0, tone(330, 1.2)), (12.0, tone(349, 1.2))]
+co, _, _ = coach_of(take(steady)[0])
+check("S12 six steady, on-time, held notes: no tip about the singing, and the steady words", all(t["words"].startswith("No clear") for t in []) and not co["tips"] and co["steady_words"] == "Your long notes were steady.", co["tips"])
+check("S13 ... and a best line is named", co["best"] in range(1, 7))
+var = list(steady)
+var[1] = (4.0, tone(247, 1.2, shake=160, seed=3))
+co, _, _ = coach_of(take(var)[0])
+check("S14 an IRREGULAR shake on a long note gives the wobble tip for that line", any(t["kind"] == "wobble" and t["n"] == 2 for t in co["tips"]), co["tips"])
+var = list(steady)
+var[2] = (6.0, tone(262, 1.2, vib=70, rate=5.5))
+co, _, _ = coach_of(take(var)[0])
+check("S15 a REGULAR vibrato is praised, never a wobble tip", not any(t["kind"] == "wobble" for t in co["tips"]) and co["vibrato_words"] == "Nice vibrato on line 3.", (co["tips"], co["vibrato_words"]))
+var = list(steady)
+var[3] = (8.0, tone(294, 1.2, slide=-140))
+co, _, _ = coach_of(take(var)[0])
+check("S16 a note that slides down while held gives the slide tip, saying down", any(t["kind"] == "drift" and t["n"] == 4 and "down" in t["words"] for t in co["tips"]), co["tips"])
+var = list(steady)
+var[4] = (10.0, tone(330, 1.4, fade=True))
+co, _, _ = coach_of(take(var)[0])
+check("S17 a line that fades gives the fade tip", any(t["kind"] == "fade" and t["n"] == 5 for t in co["tips"]), co["tips"])
+var = list(steady)
+var[5] = (12.0, np.concatenate([tone(349, 0.6), np.zeros(int(0.55 * SR)), tone(349, 0.6)]))
+co, _, _ = coach_of(take(var)[0])
+check("S18 a break inside a line gives the break tip", any(t["kind"] == "break" and t["n"] == 6 for t in co["tips"]), co["tips"])
+var = list(steady)
+var[1] = (4.0, tone(247 * 2 ** (50 / 1200), 1.2))
+co, _, _ = coach_of(take(var)[0])
+check("S19 one line held half way between two notes of the singer's own scale gives the between-notes tip", any(t["kind"] == "between" and t["n"] == 2 for t in co["tips"]), co["tips"])
+sharp = [(t, tone(hz * 2 ** (30 / 1200), 1.2)) for (t, _), hz in zip(steady, (220, 247, 262, 294, 330, 349))]
+co, _, _ = coach_of(take(sharp)[0])
+check("S20 the whole song a little sharp is NOT punished (the scale is the singer's own)", not any(t["kind"] == "between" for t in co["tips"]), co["tips"])
+bad = [(2.0, tone(220, 1.2, shake=160, seed=5)), (4.6, tone(247, 1.2)), (6.0, tone(262, 1.4, fade=True)), (8.0, tone(294, 1.2, slide=-150)), (10.7, tone(330, 1.2)), (12.0, tone(349, 1.2, shake=160, seed=9))]
+co, _, _ = coach_of(take(bad)[0])
+check("S21 many faults: at most three tips, the strongest first", 1 <= len(co["tips"]) <= C.MAX_TIPS and co["tips"] == sorted(co["tips"], key=lambda t: -t["weight"]), co["tips"])
+allw = [t["words"] for t in co["tips"]] + [C.W_GO_MISSING]
+check("S22 every tip names its line, says what to do, is plain ASCII and has no grade word", all(re.match(r"^Line \d+", t["words"]) for t in co["tips"]) and all(w.isascii() and not re.search(r"grade|talent|rank|bad singer|terrible|score of", w, re.I) for w in allw))
+
+# ================================================================================================== the whole answer (wav files, no ffmpeg)
+tmp = tempfile.TemporaryDirectory(dir=os.environ.get("TEMP") or None)
+tdir = Path(tmp.name)
+
+
+def wav(path, x):
+    a = (np.clip(x, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(a.tobytes())
+    return str(path)
+
+
+lrcf = tdir / "invented.lrc"
+lrcf.write_text(LRC, encoding="utf-8")
+tk = wav(tdir / "take.wav", take([(2.0, tone(220, 1.0)), (4.6, tone(247, 1.0)), (6.0, tone(262, 1.0)), (8.0, tone(294, 1.0))])[0])
+r = S.score_take(tk, LRC, None)
+check("S23 no tune: timing and tips, and it says pitch was not compared", r["pitch_words"] == S.W_TIMING_ONLY and r["go_words"] == S.W_GO_FOUND and r["tips"], r)
+check("S24 the late line is named in the line-by-line words", any("copper kettle humming: 0.6 seconds late" in ln["words"] for ln in r["lines"]), r["lines"])
+r2 = S.score_take(tk, LRC, None, nudge_s=0.6)
+check("S25 the nudge (my song started 0.6 s late) moves every line 0.6 s earlier", any("copper kettle humming: on time" in ln["words"] for ln in r2["lines"]) and any("paper lantern morning: 0.6 seconds early" in ln["words"] for ln in r2["lines"]), r2["lines"])
+mel = tdir / "tune.txt"
+mel.write_text("2.0 3.0 57\n4.0 5.0 59\n6.0 7.0 60\n8.0 9.0 62\n", encoding="utf-8")
+try:
+    rt = S.score_take(wav(tdir / "take2.wav", take([(2.0, tone(220, 1.0)), (4.0, tone(247, 1.0)), (6.0, tone(262, 1.0)), (8.0, tone(294, 1.0))])[0]), LRC, str(mel))
+    check("S26 with a tune: FACES' pitch words come back, with timing and tips", rt["pitch_words"] == "Pitch: mostly on the tune." and rt["timing_words"] == "Timing: mostly on time.", (rt["pitch_words"], rt["timing_words"]))
+except KM.Refused as e:
+    check("S26 with a tune: FACES' pitch words come back, with timing and tips", False, str(e))
+ng = wav(tdir / "nogo.wav", take([(2.0, tone(220, 1.0)), (4.0, tone(247, 1.0))], go=False)[0])
+check("S27 no count-in heard: it still scores and says the timing is rough, with what to do", S.score_take(ng, LRC, None)["go_words"] == C.W_GO_MISSING)
+sil = wav(tdir / "silent.wav", np.zeros(5 * SR))
+
+
+def refused(fn, words=None):
+    try:
+        fn()
+        return False
+    except KM.Refused as e:
+        return words is None or str(e) == words
+
+
+check("S28 MUST-FAIL: a silent recording is refused in words", refused(lambda: S.score_take(sil, LRC, None), KM.W_TAKE_SILENT))
+check("S29 MUST-FAIL: a timing file with no timed lines is refused in words", refused(lambda: S.score_take(tk, "just words, no times\n", None)))
+m4a = tdir / "take.m4a"
+m4a.write_bytes(b"not really audio")
+old_ff = os.environ.pop("FFMPEG_PATH", None)
+S_ff = S.ffmpeg_path
+S.ffmpeg_path = lambda: None
+check("S30 a phone file with no ffmpeg and no engine reader is refused with what to do", refused(lambda: S.read_sound_any(str(m4a)), S.W_NEED_FFMPEG) or refused(lambda: S.read_sound_any(str(m4a))))
+S.ffmpeg_path = S_ff
+if old_ff is not None:
+    os.environ["FFMPEG_PATH"] = old_ff
+
+# ================================================================================================== the phone room (127.0.0.1 only)
+room = P.Room(tdir / "work", ip="127.0.0.1", allow_loopback=True).start()
+
+
+def req(m, path, body=None, h=None, host=None):
+    try:
+        return _req(m, path, body, h, host)
+    except (OSError, http.client.HTTPException) as e:           # a dropped or stalled answer is a FAIL of that check, never a crash of the file
+        return None, repr(e).encode(), {}
+
+
+def _req(m, path, body=None, h=None, host=None):
+    c = http.client.HTTPConnection("127.0.0.1", room.port, timeout=5)
+    hh = {"Host": host or room.host}
+    hh.update(h or {})
+    c.request(m, path, body=body, headers=hh)
+    x = c.getresponse()
+    b = x.read()
+    hd = dict(x.getheaders())
+    c.close()
+    return x.status, b, hd
+
+
+st, body, hd = req("GET", "/k")
+check("S31 the phone page is served with a strict policy and no caching", st == 200 and "script-src 'self'" in hd.get("Content-Security-Policy", "") and hd.get("Cache-Control") == "no-store")
+served = b"".join(req("GET", a)[1] for a in ("/k", "/k.js", "/k.css"))
+check("S32 LYRICS RULE: nothing the phone can fetch holds any line of the timing file", not any(ln["text"].encode() in served for ln in LINES) and b"[00:" not in served)
+check("S33 every other path is 404 (no words, no result, no file names for the phone)", all(req("GET", pth)[0] == 404 for pth in ("/api/karaoke/sing", "/lines", "/karaoke/sing", "/k/take", "/../tools/karaoke_sing.py")))
+check("S34 MUST-FAIL: another Host name is refused", req("GET", "/k", host="evil.example:80")[0] == 403)
+st, _, _ = req("POST", "/k/take", b"RIFFstand-in", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+first = room.take_path
+check("S35 the right code and a sound type: the recording arrives in the work folder", st == 200 and room.state == "received" and first is not None and first.is_file() and first.parent == tdir / "work")
+check("S36 MUST-FAIL: a type that is not sound is refused", req("POST", "/k/take", b"<html>", {"X-Ryagram-Code": room.code, "Content-Type": "text/html"})[0] == 415)
+try:
+    c = http.client.HTTPConnection("127.0.0.1", room.port, timeout=5)
+    c.putrequest("POST", "/k/take", skip_host=True)
+    c.putheader("Host", room.host)
+    c.putheader("X-Ryagram-Code", room.code)
+    c.putheader("Content-Type", "audio/wav")
+    c.putheader("Content-Length", str(P.MAX_TAKE_BYTES + 1))
+    c.endheaders()
+    big = c.getresponse().status
+    c.close()
+except (OSError, http.client.HTTPException):
+    big = None
+check("S37 MUST-FAIL: a recording over the size limit is refused before it is read", big == 413)
+st, _, _ = req("POST", "/k/take", b"RIFFsecond", {"X-Ryagram-Code": room.code.lower(), "Content-Type": "audio/x-m4a"})
+check("S38 a second recording replaces the first, and the first is deleted (the code is not case-sensitive)", st == 200 and not first.exists() and room.take_path.suffix == ".m4a")
+room.discard()
+check("S39 Done: the recording is deleted and the room waits for the next one", room.take_path is None and room.state == "waiting" and not any((tdir / "work").glob("karaoke-take-*")))
+req("POST", "/k/take", b"RIFFthird", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+for _ in range(P.MAX_TRIES):
+    req("POST", "/k/take", b"x", {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
+time.sleep(0.5)
+check("S40 MUST-FAIL: five wrong codes close the room and delete the recording", room.state == "closed" and room.take_path is None and not any((tdir / "work").glob("karaoke-take-*")))
+check("S41 the code alphabet has no look-alike characters, and codes differ", not set("0O1IL") & set(P.CODE_ALPHABET) and len({P.new_code() for _ in range(50)}) == 50)
+check("S42 only home-network addresses are used (never a public or loopback one)", P.is_home_address("192.168.1.20") and P.is_home_address("10.0.0.5") and not P.is_home_address("8.8.8.8")
+      and not P.is_home_address("127.0.0.1") and not P.is_home_address("169.254.1.1"))
+clock = [0.0]
+r_old = P.Room(tdir / "work2", ip="127.0.0.1", allow_loopback=True, ttl_s=10, clock=lambda: clock[0]).start()
+clock[0] = 11.0
+check("S43 the room closes itself after its time", r_old.view()["state"] == "closed")
+
+# ================================================================================================== the service and its doors
+picks = {"lrc": str(lrcf), "target": None, "take": tk}
+svc = S.SingService(work_dir=tdir / "w3", picker=lambda w: picks[w], room_factory=lambda work: P.Room(work, ip="127.0.0.1", allow_loopback=True).start())
+S._SERVICE["s"] = svc
+sent = []
+j = lambda c, o: sent.append((c, o))        # noqa: E731
+KM._FLAG["on"] = False
+os.environ.pop("RYAGRAM_MAKER_KARAOKE", None)
+pg = []
+KM.get("/karaoke/sing", "t=x", lambda c, b, t, csp=None: pg.append(c), j, lambda **k: True, lambda: True)
+check("S44 with the switch off, Sing's page and every Sing door say Not found", not pg and sent[-1][0] == 404 and KM.post("/api/karaoke/sing/score", {}, j) and sent[-1][0] == 404
+      and KM.get("/api/karaoke/sing", "", None, j, lambda **k: True, lambda: True) and sent[-1][0] == 404)
+KM.enable()
+KM.get("/karaoke/sing", "", lambda c, b, t, csp=None: pg.append((c, csp)), j, lambda **k: True, lambda: True)
+check("S45 with the switch on, the page is served with the strict policy", pg and pg[-1][0] == 200 and "connect-src 'self'" in pg[-1][1])
+denied = []
+KM.get("/api/karaoke/sing", "", None, j, lambda **k: denied.append(1) or False, lambda: True)
+check("S46 the Sing doors ask for the app's own key (auth) like every other door", denied == [1])
+sent.clear()
+KM.post("/api/karaoke/sing/score", {}, j)
+check("S47 Score with nothing chosen says to choose the timing file", sent[-1] == (400, {"error": S.W_NEED_LRC}), sent[-1])
+KM.post("/api/karaoke/sing/choose", {"which": "lrc"}, j)
+v = sent[-1][1]
+check("S48 the computer's page gets the words of the CHOSEN timing file (and only that one)", sent[-1][0] == 200 and [ln["text"] for ln in v["lines"]] == [ln["text"] for ln in LINES])
+KM.post("/api/karaoke/sing/score", {}, j)
+check("S49 Score with no recording says how to get one", sent[-1] == (400, {"error": S.W_NEED_TAKE}), sent[-1])
+KM.post("/api/karaoke/sing/phone", {"open": True}, j)
+ph = sent[-1][1]["phone"]
+check("S50 Use my phone: the address and the code are shown on the computer", ph["state"] == "waiting" and ph["address"].startswith("http://127.0.0.1:") and len(ph["code"]) == 6)
+rm = svc._room
+c = http.client.HTTPConnection("127.0.0.1", rm.port, timeout=5)
+c.request("POST", "/k/take", body=open(tk, "rb").read(), headers={"Host": rm.host, "X-Ryagram-Code": rm.code, "Content-Type": "audio/wav"})
+c.getresponse().read()
+c.close()
+KM.post("/api/karaoke/sing/score", {"nudge_s": 0}, j)
+check("S51 the phone's recording is scored through the doors, with tips and no path in the answer", sent[-1][0] == 200 and sent[-1][1]["result"]["tips"] and not re.search(r"\b[A-Za-z]:(?:\\\\|/(?!/))|work[/\\]|karaoke-take|w3", json.dumps(sent[-1][1])), str(sent[-1])[:300])
+for bad in ({"nudge_s": True}, {"nudge_s": 9}, {"nudge_s": "nan"}, {"nudge_s": 0, "x": 1}):
+    KM.post("/api/karaoke/sing/score", bad, j)
+    if sent[-1][0] != 400:
+        break
+check("S52 MUST-FAIL: a nudge that is not a number in range, or an extra key, is refused", sent[-1][0] == 400, sent[-1])
+taken = rm.take_path
+KM.post("/api/karaoke/sing/done", {}, j)
+check("S53 Done deletes the phone's recording (and says so)", sent[-1][0] == 200 and sent[-1][1]["msg"] == S.W_DONE and not taken.exists() and rm.take_path is None)
+KM.post("/api/karaoke/sing/choose", {"which": "take"}, j)
+KM.post("/api/karaoke/sing/done", {}, j)
+check("S54 a recording the person chose on this computer is theirs: Done leaves it on disk", Path(tk).is_file())
+KM.post("/api/karaoke/sing/phone", {"open": False}, j)
+check("S55 closing the phone room shuts it", rm.state == "closed" and sent[-1][1]["phone"] is None)
+KM.post("/api/karaoke/sing/other", {}, j)
+nf = sent[-1][0]
+KM.post("/api/karaoke/sing/choose", {"which": "lrc", "x": 1}, j)
+check("S56 an unknown Sing door is 404 and an extra key is 400", nf == 404 and sent[-1][0] == 400)
+check("S57 the older Karaoke doors still answer (Sing did not take them over)", KM.get("/api/karaoke", "", None, j, lambda **k: True, lambda: True) and sent[-1][0] == 200 and "intro" in sent[-1][1])
+
+# ================================================================================================== the rules in the files
+src = "".join((tools / f).read_text(encoding="ascii") for f in ("karaoke_sing.py", "karaoke_phone.py", "karaoke_coach.py"))
+pages = "".join((tools / "maker-karaoke" / f).read_text(encoding="ascii") for f in ("sing.html", "sing.js", "phone.html", "phone.js"))
+check("S58 no music service, lyrics site or outside address is contacted (no such import, no outside URL)", not re.search(r"urllib\.request|requests|spotify\.com|api\.|musixmatch|genius|lyrics\.", src + pages, re.I)
+      and not re.search(r"https?://(?!127\.0\.0\.1)", pages))
+check("S59 no voice print: nothing here makes an embedding (Karaoke is not Voice Match)", "voicematch" not in src.lower().replace("ryagram.voicematch", "") and "embed" not in src.lower())
+check("S60 the page says plainly that Ryagram does not connect to Spotify, and to use only what the person has the right to use", "does not connect to Spotify" in S.W_SPOTIFY and S.W_SPOTIFY in json.dumps(svc.view()) and KM.W_RIGHTS == svc.view()["rights"])
+check("S61 the pages have no inline script or style and no 'Ryan'", "<script>" not in pages and "style=" not in pages and "Ryan" not in pages)
+
+tmp.cleanup()
+print()
+print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed (real singing and a real phone: NOT RUN, not proven here)")
+sys.exit(1 if FAILS else 0)

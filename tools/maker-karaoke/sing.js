@@ -1,0 +1,105 @@
+(function () {
+  'use strict';
+  const T = new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }());
+  try { sessionStorage.setItem('maker-token', T); } catch (e) { /* works without it */ }
+  const $ = id => document.getElementById(id);
+  let V = null, poll = null, run = null, audio = null;
+  async function api(path, body) {
+    const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Maker-Token': T, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+    return j;
+  }
+  function p(text, cls) { const e = document.createElement('p'); if (cls) e.className = cls; e.textContent = text; return e; }
+  function say(t) { $('msg').textContent = t || ''; }
+  function paint(v) {
+    V = v;
+    $('s-title').textContent = v.title; $('s-intro').textContent = v.intro; $('s-spotify').textContent = v.spotify; $('s-rights').textContent = v.rights; $('s-beta').textContent = v.beta;
+    $('n-lrc').textContent = v.names.lrc || v.none_chosen;
+    $('n-target').textContent = v.names.target || v.none_chosen; $('x-target').hidden = !v.names.target;
+    $('n-take').textContent = v.names.take ? ('Chosen: ' + v.names.take) : '';
+    const ph = v.phone, open = !!(ph && ph.state !== 'closed');
+    $('phone').hidden = !open; $('b-phone').hidden = open; $('b-phone-off').hidden = !open;
+    if (open) {
+      $('p-addr').textContent = ph.address; $('p-code').textContent = ph.code;
+      $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : 'Waiting for the phone to send a recording.';
+    }
+    $('b-start').disabled = !v.lines.length;
+    $('b-score').disabled = !(v.names.lrc && v.has_take) || v.busy;
+    $('b-done').hidden = !v.has_take;
+    $('back').href = '/karaoke?t=' + encodeURIComponent(T);
+    if (open && ph.state === 'waiting' && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 2000);
+    if ((!open || ph.state !== 'waiting') && poll) { clearInterval(poll); poll = null; }
+  }
+  function beep(ctx, at, hz, len) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.5, at + 0.01); g.gain.setValueAtTime(0.5, at + len - 0.02); g.gain.linearRampToValueAtTime(0, at + len);
+    o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + len + 0.02);
+  }
+  function stopWords() {
+    if (run) { cancelAnimationFrame(run); run = null; }
+    $('b-stop').hidden = true; $('b-start').hidden = false; $('stage').hidden = true;
+  }
+  function start() {
+    const c = V.count, lines = V.lines;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audio = audio || new Ctx();
+    const t0 = audio.currentTime + 0.3, go = t0 + c.beeps;
+    for (let b = 0; b < c.beeps; b++) beep(audio, t0 + b, c.count_hz, c.beep_s);
+    beep(audio, go, c.go_hz, c.beep_s);
+    const ol = $('words'); ol.replaceChildren(...lines.map(l => { const li = document.createElement('li'); li.textContent = l.text; return li; }));
+    $('stage').hidden = false; $('b-start').hidden = true; $('b-stop').hidden = false;
+    let cur = -1;
+    const tick = () => {
+      const now = audio.currentTime - go;
+      $('count').textContent = now < 0 ? String(Math.ceil(-now)) : (now < 1.2 ? 'Go' : '');
+      let k = -1; for (let i = 0; i < lines.length; i++) { if (lines[i].t <= now) k = i; }
+      if (k !== cur) {
+        cur = k;
+        Array.from(ol.children).forEach((li, i) => { li.className = i === k ? 'now' : (i === k + 1 ? 'next' : (i < k ? 'done' : '')); });
+        if (k >= 0 && ol.children[k]) ol.children[k].scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      const last = lines.length ? lines[lines.length - 1].t + 8 : 0;
+      if (now > last) { stopWords(); return; }
+      run = requestAnimationFrame(tick);
+    };
+    run = requestAnimationFrame(tick);
+  }
+  function showResult(r) {
+    const box = $('result');
+    box.replaceChildren(p(r.timing_words, 'head'), p(r.pitch_words, 'head'), p(r.go_words, 'note'));
+    if (r.steady_words) box.append(p(r.steady_words));
+    if (r.vibrato_words) box.append(p(r.vibrato_words));
+    if (r.best_words) box.append(p(r.best_words));
+    const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
+    const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
+    const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);
+    r.lines.forEach(l => box.append(p(l.words, 'line')));
+    box.append(p(r.caveat, 'note'), p(r.beta, 'note'));
+    box.hidden = false; $('nudge-row').hidden = false;
+  }
+  async function score(nudge) {
+    say(''); $('b-score').disabled = true; $('b-rescore').disabled = true;
+    try { const r = await api('/api/karaoke/sing/score', { nudge_s: nudge }); paint(r); showResult(r.result); } catch (e) { say(e.message); }
+    $('b-rescore').disabled = false; if (V) paint(V);
+  }
+  function wire(id, fn) { $(id).addEventListener('click', ev => { if (!ev.isTrusted) return; fn(ev.currentTarget); }); }
+  async function act(btn, path, body) { btn.disabled = true; say(''); try { const v = await api(path, body); paint(v); if (v.msg) say(v.msg); } catch (e) { say(e.message); } btn.disabled = false; }
+  wire('b-lrc', b => act(b, '/api/karaoke/sing/choose', { which: 'lrc' }));
+  wire('b-target', b => act(b, '/api/karaoke/sing/choose', { which: 'target' }));
+  wire('x-target', b => act(b, '/api/karaoke/sing/clear', { which: 'target' }));
+  wire('b-take', b => act(b, '/api/karaoke/sing/choose', { which: 'take' }));
+  wire('b-phone', b => act(b, '/api/karaoke/sing/phone', { open: true }));
+  wire('b-phone-off', b => act(b, '/api/karaoke/sing/phone', { open: false }));
+  wire('b-start', () => start());
+  wire('b-stop', () => stopWords());
+  wire('b-score', () => { $('nudge').value = '0'; $('nudge-v').textContent = 'on time'; score(0); });
+  wire('b-rescore', () => score(parseFloat($('nudge').value) || 0));
+  wire('b-done', b => { $('result').hidden = true; $('nudge-row').hidden = true; act(b, '/api/karaoke/sing/done', {}); });
+  $('nudge').addEventListener('input', () => {
+    const n = parseFloat($('nudge').value) || 0;
+    $('nudge-v').textContent = n === 0 ? 'on time' : (Math.abs(n).toFixed(1) + ' seconds ' + (n > 0 ? 'late' : 'early'));
+  });
+  api('/api/karaoke/sing').then(paint).catch(e => say(e.message));
+})();

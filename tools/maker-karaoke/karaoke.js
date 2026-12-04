@@ -16,6 +16,7 @@
     KINDS.forEach(k => { $('kar-' + k + '-label').textContent = v.labels[k]; $('kar-' + k + '-name').textContent = v.names[k] || v.none_chosen; });
     $('kar-go').disabled = !(v.names.take && v.names.lrc && v.names.target) || v.busy;
     $('kar-back').href = '/?t=' + encodeURIComponent(T);
+    $('kar-sing').href = '/karaoke/sing?t=' + encodeURIComponent(T);
   }
   function showResult(res) {
     const box = $('kar-result'); box.replaceChildren(line(res.pitch_words, 'kar-head'), line(res.timing_words, 'kar-head'), line(res.sure_words));

@@ -1,0 +1,239 @@
+"""Karaoke: the phone as the microphone (BETA, Ryan-only first; WORKER worker-karaoke-solo-1204). Standard library only.
+
+RECORD, THEN SEND. A phone's browser gives a live microphone only on https or localhost, and this room is plain http on the home Wi-Fi, so the phone page does not ask
+for the microphone: it has a file input that opens the phone's own recorder (or lets the person pick a recording, for example from Voice Memos). The finished recording
+is sent to this computer on Send. There is no live meter.
+
+THE ROOM. One small web server on this computer's home Wi-Fi address (a private address only: 10.x, 172.16-31.x, 192.168.x), on a port the system picks, for at most
+ROOM_TTL_S. It answers ONLY: GET /k (the page), /k.js, /k.css, and POST /k/take (one recording, with the room's one-time code). Everything else is 404. The Host header must
+be this exact address (no other name reaches it). MAX_TRIES wrong codes close the room. A second recording replaces the first.
+
+WHAT IT NEVER DOES. It never sends anything to the phone except its own page: NOT the song's words (the lyrics rule: the words are on the computer only), not the file
+names, not the result. It keeps the recording in the app's work folder only until it is scored and the person is done (discard()), and deletes it when the room closes.
+No voice print is made (Karaoke is not Voice Match). All words are FOR RYAN'S YES."""
+from __future__ import annotations
+
+import hmac
+import http.server
+import ipaddress
+import os
+import secrets
+import socket
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PAGE_DIR = HERE / "maker-karaoke"
+ROOM_TTL_S = 1800
+MAX_TAKE_BYTES = 60_000_000          # about 10 minutes of a phone's compressed audio, with room to spare
+MAX_TRIES = 5
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"         # no 0, O, 1, I or L
+CODE_LEN = 6
+TAKE_TYPES = {"audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
+              "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/3gpp": ".3gp", "video/3gpp": ".3gp",
+              "audio/amr": ".amr", "audio/flac": ".flac", "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+PHONE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/k.js": ("phone.js", "text/javascript; charset=utf-8"), "/k.css": ("phone.css", "text/css; charset=utf-8")}
+
+W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a phone cannot reach it. Connect the computer to your home Wi-Fi, "
+              "or choose a recording file on this computer instead.")
+W_CLOSED = "The phone room is closed. Press Use my phone again on the computer."
+
+
+class Refused(ValueError):
+    """A plain sentence for the person."""
+
+
+def lan_ip() -> str:
+    """This computer's address on the home network, found by asking the system which address it WOULD use (a UDP socket that is never sent on). Private only."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))                 # TEST-NET-1: nothing is sent, the system only picks the outgoing address
+        ip = s.getsockname()[0]
+    except OSError:
+        raise Refused(W_NOT_HOME) from None
+    finally:
+        s.close()
+    if not is_home_address(ip):
+        raise Refused(W_NOT_HOME)
+    return ip
+
+
+def is_home_address(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
+
+
+class Room:
+    """One phone room. start() returns at once; the server runs on its own thread until close() or ROOM_TTL_S."""
+
+    def __init__(self, work_dir, ip: str | None = None, allow_loopback: bool = False, ttl_s: float = ROOM_TTL_S, clock=time.monotonic):
+        self.work = Path(work_dir)
+        self._ip_given, self._allow_loopback, self._ttl, self._clock = ip, allow_loopback, ttl_s, clock
+        self.code = new_code()
+        self.state = "new"                 # new -> waiting -> received ... -> closed
+        self.tries = 0
+        self.take_path: Path | None = None
+        self.take_bytes = 0
+        self._lock = threading.Lock()
+        self._srv = None
+        self._opened = None
+
+    # ------------------------------------------------------------------ life
+    def start(self) -> "Room":
+        ip = self._ip_given or lan_ip()
+        if not (is_home_address(ip) or (self._allow_loopback and ip == "127.0.0.1")):
+            raise Refused(W_NOT_HOME)
+        self.work.mkdir(parents=True, exist_ok=True)
+        room = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            server_version = "Ryagram"
+            sys_version = ""
+
+            def log_message(self, *a):        # nothing about the phone is logged
+                pass
+
+            def _send(self, code, body=b"", ctype="application/json; charset=utf-8", csp=None):
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                if csp:
+                    self.send_header("Content-Security-Policy", csp)
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+
+            def _json(self, code, words):
+                import json
+                self._send(code, json.dumps(words).encode("utf-8"))
+
+            def _door(self) -> bool:
+                if room.expired():
+                    room.close()
+                if room.state == "closed":
+                    self._json(410, {"error": W_CLOSED})
+                    return False
+                if self.headers.get("Host", "") != room.host:
+                    self._send(403, b"")
+                    return False
+                return True
+
+            def do_GET(self):
+                if not self._door():
+                    return
+                path = self.path.split("?", 1)[0]
+                if path not in ASSETS:
+                    self._send(404, b"")
+                    return
+                name, ctype = ASSETS[path]
+                self._send(200, (PAGE_DIR / name).read_bytes(), ctype, PHONE_CSP)
+
+            def do_POST(self):
+                if not self._door():
+                    return
+                if self.path != "/k/take":
+                    self._send(404, b"")
+                    return
+                code = self.headers.get("X-Ryagram-Code", "").strip().upper()
+                if not room.check_code(code):
+                    self._json(403, {"error": "That code is not right. Look at the code on the computer and type it again." if room.state != "closed" else W_CLOSED})
+                    return
+                ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                ext = TAKE_TYPES.get(ctype)
+                try:
+                    n = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    n = -1
+                if ext is None:
+                    self._json(415, {"error": "That is not a sound recording this app can read. Record again with the phone's recorder."})
+                    return
+                if n <= 0 or n > MAX_TAKE_BYTES:
+                    self._json(413, {"error": "That recording is empty or too long (about 10 minutes at most). Record the song again."})
+                    return
+                room.receive(self.rfile, n, ext)
+                self._json(200, {"ok": True, "words": "Sent. Look at the computer for your result."})
+
+        self._srv = http.server.ThreadingHTTPServer((ip, 0), H)
+        self._srv.daemon_threads = True
+        self.ip, self.port = ip, self._srv.server_address[1]
+        self.host = f"{ip}:{self.port}"
+        self.address = f"http://{self.host}/k"
+        self._opened = self._clock()
+        self.state = "waiting"
+        threading.Thread(target=self._srv.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+        return self
+
+    def expired(self) -> bool:
+        return self._opened is not None and self._clock() - self._opened > self._ttl
+
+    def check_code(self, code: str) -> bool:
+        with self._lock:
+            if self.state == "closed":
+                return False
+            if len(code) == CODE_LEN and hmac.compare_digest(code, self.code):
+                return True
+            self.tries += 1
+            if self.tries >= MAX_TRIES:
+                self._close_locked()
+            return False
+
+    def receive(self, stream, n: int, ext: str) -> None:
+        tmp = self.work / ("karaoke-take-" + secrets.token_hex(8) + ext)
+        left = n
+        with open(tmp, "wb") as f:
+            while left > 0:
+                chunk = stream.read(min(1 << 16, left))
+                if not chunk:
+                    break
+                f.write(chunk)
+                left -= len(chunk)
+        if left > 0:
+            tmp.unlink(missing_ok=True)
+            return
+        with self._lock:
+            old = self.take_path
+            self.take_path, self.take_bytes, self.state = tmp, n, "received"
+        if old is not None:
+            Path(old).unlink(missing_ok=True)
+
+    def discard(self) -> None:
+        """The person is done with this recording: it is deleted; the room waits for the next one."""
+        with self._lock:
+            old, self.take_path, self.take_bytes = self.take_path, None, 0
+            if self.state == "received":
+                self.state = "waiting"
+        if old is not None:
+            Path(old).unlink(missing_ok=True)
+
+    def _close_locked(self) -> None:
+        self.state = "closed"
+        old, self.take_path = self.take_path, None
+        if old is not None:
+            Path(old).unlink(missing_ok=True)
+        srv, self._srv = self._srv, None
+        if srv is not None:
+            threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
+
+    def close(self) -> None:
+        with self._lock:
+            if self.state != "closed":
+                self._close_locked()
+
+    def view(self) -> dict:
+        """What the COMPUTER's page shows (never sent to the phone)."""
+        if self.expired():
+            self.close()
+        return {"state": self.state, "address": getattr(self, "address", None), "code": self.code if self.state != "closed" else None,
+                "received_mb": round(self.take_bytes / 1_000_000, 1) if self.take_path else None}
