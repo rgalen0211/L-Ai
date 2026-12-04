@@ -234,14 +234,21 @@ def _req(m, path, body=None, h=None, host=None):
 
 st, body, hd = req("GET", "/k")
 check("S31 the phone page is served with a strict policy and no caching", st == 200 and "script-src 'self'" in hd.get("Content-Security-Policy", "") and hd.get("Cache-Control") == "no-store")
-served = b"".join(req("GET", a)[1] for a in ("/k", "/k.js", "/k.css"))
+served = b"".join(req("GET", a)[1] for a in ("/k", "/phone.js", "/phone.css"))
 check("S32 LYRICS RULE: nothing the phone can fetch holds any line of the timing file", not any(ln["text"].encode() in served for ln in LINES) and b"[00:" not in served)
-check("S33 every other path is 404 (no words, no result, no file names for the phone)", all(req("GET", pth)[0] == 404 for pth in ("/api/karaoke/sing", "/lines", "/karaoke/sing", "/k/take", "/../tools/karaoke_sing.py")))
+check("S33 every other path is 404 (no words, no result, no file names for the phone)", all(req("GET", pth)[0] == 404 for pth in ("/api/karaoke/sing", "/lines", "/karaoke/sing", "/k/take", "/../tools/karaoke_sing.py", "/sing.js", "/karaoke.js", "/k.js")))
+check("S33b the phone page loads only its own two files, and both are served", all(req("GET", a)[0] == 200 for a in ("/phone.js", "/phone.css")) and b'src="phone.js"' in req("GET", "/k")[1])
 check("S34 MUST-FAIL: another Host name is refused", req("GET", "/k", host="evil.example:80")[0] == 403)
-st, _, _ = req("POST", "/k/take", b"RIFFstand-in", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+WAVB, M4AB = b"RIFF\x24\x00\x00\x00WAVEfmt stand-in", b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00stand-in"
+st, _, _ = req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 first = room.take_path
 check("S35 the right code and a sound type: the recording arrives in the work folder", st == 200 and room.state == "received" and first is not None and first.is_file() and first.parent == tdir / "work")
 check("S36 MUST-FAIL: a type that is not sound is refused", req("POST", "/k/take", b"<html>", {"X-Ryagram-Code": room.code, "Content-Type": "text/html"})[0] == 415)
+st, body, _ = req("POST", "/k/take", b"<html><script>x</script></html>", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+check("S36b MUST-FAIL (GAMES 15:36): a body that is not sound is refused by its CONTENT even when it claims audio/wav, and nothing is kept", st == 415 and room.take_path == first and not any((tdir / "work").glob("*.part")), (st, body))
+st, body, _ = req("POST", "/k/take", b"x" * 2000, {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
+check("S36c a refused body is read to the end, so the phone gets the words (not a broken connection)", st == 403 and b"code is not right" in body, (st, body))
+room.tries = 0
 try:
     c = http.client.HTTPConnection("127.0.0.1", room.port, timeout=5)
     c.putrequest("POST", "/k/take", skip_host=True)
@@ -255,11 +262,12 @@ try:
 except (OSError, http.client.HTTPException):
     big = None
 check("S37 MUST-FAIL: a recording over the size limit is refused before it is read", big == 413)
-st, _, _ = req("POST", "/k/take", b"RIFFsecond", {"X-Ryagram-Code": room.code.lower(), "Content-Type": "audio/x-m4a"})
-check("S38 a second recording replaces the first, and the first is deleted (the code is not case-sensitive)", st == 200 and not first.exists() and room.take_path.suffix == ".m4a")
+st, _, _ = req("POST", "/k/take", M4AB, {"X-Ryagram-Code": room.code.lower(), "Content-Type": ""})
+check("S38 a second recording (an m4a sent with NO type, as iOS can) replaces the first, is named by its content, and the first is deleted (the code is not case-sensitive)", st == 200 and not first.exists() and room.take_path.suffix == ".m4a")
+check("S38b the content check knows the phone formats (wav, m4a, mov, 3gp, ogg, webm, flac, amr, caf, mp3, aac) and refuses text", [P.sniff(h) for h in (WAVB, M4AB, b"\x00\x00\x00\x14ftypqt  ", b"\x00\x00\x00\x14ftyp3gp4", b"OggS\x00", b"\x1aE\xdf\xa3", b"fLaC", b"#!AMR\n", b"caff\x00", b"ID3\x04", b"\xff\xf1\x50", b"\xff\xfb\x90")] == [".wav", ".m4a", ".mov", ".3gp", ".ogg", ".webm", ".flac", ".amr", ".caf", ".mp3", ".aac", ".mp3"] and P.sniff(b"<!doctype html>") is None)
 room.discard()
 check("S39 Done: the recording is deleted and the room waits for the next one", room.take_path is None and room.state == "waiting" and not any((tdir / "work").glob("karaoke-take-*")))
-req("POST", "/k/take", b"RIFFthird", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 for _ in range(P.MAX_TRIES):
     req("POST", "/k/take", b"x", {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
 time.sleep(0.5)

@@ -5,7 +5,7 @@ for the microphone: it has a file input that opens the phone's own recorder (or 
 is sent to this computer on Send. There is no live meter.
 
 THE ROOM. One small web server on this computer's home Wi-Fi address (a private address only: 10.x, 172.16-31.x, 192.168.x), on a port the system picks, for at most
-ROOM_TTL_S. It answers ONLY: GET /k (the page), /k.js, /k.css, and POST /k/take (one recording, with the room's one-time code). Everything else is 404. The Host header must
+ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, and POST /k/take (one recording, with the room's one-time code). Everything else is 404. The Host header must
 be this exact address (no other name reaches it). MAX_TRIES wrong codes close the room. A second recording replaces the first.
 
 WHAT IT NEVER DOES. It never sends anything to the phone except its own page: NOT the song's words (the lyrics rule: the words are on the computer only), not the file
@@ -32,13 +32,49 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"         # no 0, O, 1, I or L
 CODE_LEN = 6
 TAKE_TYPES = {"audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
               "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/3gpp": ".3gp", "video/3gpp": ".3gp",
-              "audio/amr": ".amr", "audio/flac": ".flac", "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+              "audio/amr": ".amr", "audio/flac": ".flac", "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm", "audio/x-caf": ".caf"}
+
+
+LOOSE_TYPES = ("", "application/octet-stream", "binary/octet-stream")      # GAMES 15:36: iOS may send a recording with no type or a generic one: the content decides
+
+
+def sniff(head: bytes) -> str | None:
+    """The file kind from its first bytes (the CONTENT decides, never the name or the type the phone claims). None: not a recording this app reads."""
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return ".wav"
+    if head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand == b"qt  ":
+            return ".mov"
+        if brand[:3] in (b"3gp", b"3g2"):
+            return ".3gp"
+        if brand in (b"M4A ", b"M4B "):
+            return ".m4a"
+        return ".mp4"
+    if head[:4] == b"OggS":
+        return ".ogg"
+    if head[:4] == b"\x1aE\xdf\xa3":
+        return ".webm"
+    if head[:4] == b"fLaC":
+        return ".flac"
+    if head[:5] == b"#!AMR":
+        return ".amr"
+    if head[:4] == b"caff":
+        return ".caf"
+    if head[:3] == b"ID3":
+        return ".mp3"
+    if len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xF6) == 0xF0:
+        return ".aac"
+    if len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0:
+        return ".mp3"
+    return None
 PHONE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/k.js": ("phone.js", "text/javascript; charset=utf-8"), "/k.css": ("phone.css", "text/css; charset=utf-8")}
+ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"), "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 
 W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a phone cannot reach it. Connect the computer to your home Wi-Fi, "
               "or choose a recording file on this computer instead.")
 W_CLOSED = "The phone room is closed. Press Use my phone again on the computer."
+W_NOT_SOUND = "That is not a sound recording this app can read. Record again with the phone's recorder, then press Send."
 
 
 class Refused(ValueError):
@@ -146,24 +182,40 @@ class Room:
                 if self.path != "/k/take":
                     self._send(404, b"")
                     return
-                code = self.headers.get("X-Ryagram-Code", "").strip().upper()
-                if not room.check_code(code):
-                    self._json(403, {"error": "That code is not right. Look at the code on the computer and type it again." if room.state != "closed" else W_CLOSED})
-                    return
-                ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-                ext = TAKE_TYPES.get(ctype)
                 try:
                     n = int(self.headers.get("Content-Length", ""))
                 except ValueError:
                     n = -1
-                if ext is None:
-                    self._json(415, {"error": "That is not a sound recording this app can read. Record again with the phone's recorder."})
-                    return
-                if n <= 0 or n > MAX_TAKE_BYTES:
+                if n <= 0 or n > MAX_TAKE_BYTES:                       # checked BEFORE anything is read; the connection is closed after the words
+                    self.close_connection = True
                     self._json(413, {"error": "That recording is empty or too long (about 10 minutes at most). Record the song again."})
                     return
-                room.receive(self.rfile, n, ext)
+                code = self.headers.get("X-Ryagram-Code", "").strip().upper()
+                if not room.check_code(code):
+                    self._drain(n)
+                    self._json(403, {"error": "That code is not right. Look at the code on the computer and type it again." if room.state != "closed" else W_CLOSED})
+                    return
+                ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                if ctype not in TAKE_TYPES and ctype not in LOOSE_TYPES:
+                    self._drain(n)
+                    self._json(415, {"error": W_NOT_SOUND})
+                    return
+                got = room.receive(self.rfile, n)
+                if got == "short":
+                    return                                               # the phone went away mid-send: nothing is kept, nobody to answer
+                if got == "not sound":
+                    self._json(415, {"error": W_NOT_SOUND})
+                    return
                 self._json(200, {"ok": True, "words": "Sent. Look at the computer for your result."})
+
+            def _drain(self, n):
+                """A refused body is read to the end (within the cap), so the phone's browser gets the words instead of a broken connection."""
+                left = n
+                while left > 0:
+                    chunk = self.rfile.read(min(1 << 16, left))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
 
         self._srv = http.server.ThreadingHTTPServer((ip, 0), H)
         self._srv.daemon_threads = True
@@ -189,24 +241,34 @@ class Room:
                 self._close_locked()
             return False
 
-    def receive(self, stream, n: int, ext: str) -> None:
-        tmp = self.work / ("karaoke-take-" + secrets.token_hex(8) + ext)
-        left = n
-        with open(tmp, "wb") as f:
+    def receive(self, stream, n: int) -> str:
+        """Reads exactly n bytes into the work folder, then names the file by its CONTENT. 'ok', 'short' (the phone went away: nothing kept) or 'not sound' (deleted)."""
+        part = self.work / ("karaoke-take-" + secrets.token_hex(8) + ".part")
+        left, head = n, b""
+        with open(part, "wb") as f:
             while left > 0:
                 chunk = stream.read(min(1 << 16, left))
                 if not chunk:
                     break
+                if len(head) < 16:
+                    head += chunk[: 16 - len(head)]
                 f.write(chunk)
                 left -= len(chunk)
         if left > 0:
-            tmp.unlink(missing_ok=True)
-            return
+            part.unlink(missing_ok=True)
+            return "short"
+        ext = sniff(head)
+        if ext is None:
+            part.unlink(missing_ok=True)
+            return "not sound"
+        tmp = part.with_suffix(ext)
+        part.rename(tmp)
         with self._lock:
             old = self.take_path
             self.take_path, self.take_bytes, self.state = tmp, n, "received"
         if old is not None:
             Path(old).unlink(missing_ok=True)
+        return "ok"
 
     def discard(self) -> None:
         """The person is done with this recording: it is deleted; the room waits for the next one."""
