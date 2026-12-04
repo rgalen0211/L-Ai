@@ -141,6 +141,6 @@ test('SOURCE: the page posts to no address it was handed (a fixed function name)
 
 test('WIRING: the stamps moved so a returning visitor gets the button', () => {
   const html = read('app/index.html');
-  assert.match(html, /app-device\.js\?v=20261203dr1/);
-  assert.match(html, /app-data\.js\?v=20261204sh1/);
+  assert.match(html, /app-device\.js\?v=20261203dl1/);
+  assert.match(html, /app-data\.js\?v=20261129a/);
 });

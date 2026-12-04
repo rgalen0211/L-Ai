@@ -56,7 +56,6 @@
   // The delayed-rendering notice and the help form show once SQL 20261010000100 is applied (opsTools: true), or in mock mode.
   // The guided builder (#/build) shows once the guided-builder function is deployed (guidedBuilder: true), or in mock mode.
   const intakeOn = () => window.ryagramSwitches?.featureOn('intake') === true;
-  const shareOn = () => window.ryagramSwitches?.featureOn('shareFilm') === true || !!window.ryagramMock;      // Share your film (assets/film-share.js)
   const myFilmsOn = () => window.ryagramSwitches?.featureOn('myFilms') === true;
   // The zoom map prototype (#/labs/map, assets/app-zoom-map.js; GEO 11-27): only for an account whose per-account switch zoomMap is on; no top-bar entry.
   const zoomMapOn = () => window.ryagramSwitches?.featureOn('zoomMap') === true && !!window.ryagramZoomMap;
@@ -375,7 +374,7 @@
     let wizardCache = null;
     const wizardUi = () => wizardCache || (wizardCache = window.ryagramTesterWizard.create({ h, data, errorLine, startHref: () => (startOn() ? '#/start' : '#/') }));
     let filmsCache = null;
-    const filmsUi = () => filmsCache || (filmsCache = window.ryagramFilms.create({ h, data, J: window.ryagramJobs, busy, showError, errorLine, date, shareOn }));
+    const filmsUi = () => filmsCache || (filmsCache = window.ryagramFilms.create({ h, data, J: window.ryagramJobs, busy, showError, errorLine, date }));
     let builderCache = null;
     const builderUi = () => builderCache || (builderCache = window.ryagramBuilder.create({ h, data, busy, showError, errorLine, date }));
     // "Your look" (assets/app-looks.js): built once, with this page's helpers.
@@ -1625,16 +1624,6 @@
       const error = errorLine();
       const pageUrl = slug => (window.ryagramMock ? `/film/?mock&s=${slug}` : `${location.origin}/film/?s=${slug}`);
 
-      // Share your film (assets/film-share.js; switch shareFilm): Download the video and the ready caption, from the film's PUBLIC page data; this panel's own Copy link stays the only one.
-      function shareBlock(slug, url) {
-        const S = window.ryagramFilmShare;
-        if (!S || !shareOn()) return null;
-        const holder = h('div', { class: 'film-share-holder' });
-        S.fetchPage(slug).then(pub => holder.replaceChildren(S.make({ h, page: pub, url, noLink: true, local: !!window.ryagramMock })))
-          .catch(() => holder.replaceChildren(h('p', { class: 'form-note', role: 'status' }, S.WORDS.loadError)));
-        return holder;
-      }
-
       async function draw() {
         let page;
         try { page = await data.filmPage(v.id); } catch (err) { el.replaceChildren(heading, error); showError(error, err); return; }
@@ -1652,7 +1641,7 @@
           el.replaceChildren(heading,
             h('p', {}, `On since ${date(page.published_at)}. Anyone with the link can watch this film and read its sources.`),
             h('p', { class: 'share-link' }, h('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
-            h('div', { class: 'actions-row' }, copy, stop), error, shareBlock(page.slug, url));
+            h('div', { class: 'actions-row' }, copy, stop), error);
           return;
         }
         const title = h('input', { id: 'share-title-input', maxlength: '120', value: page?.title || project.title, autocomplete: 'off' });

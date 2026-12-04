@@ -33,17 +33,3 @@
 .film-remix-error{color:#9b2c2c;margin:0}.film-remix-final{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.film-remix-final p{margin:0;flex:1 1 240px}
 .film-remix .button{min-height:44px}
 .film-page .page-nav a{display:inline-flex;align-items:center;min-height:44px}
-/* Share your film (WEB 12-02; assets/film-share.js): orange primary only for Copy link, 44px taps, one column at 390 */
-.film-share{margin:0 0 28px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
-.film-share h2{margin:0 0 12px;font-size:1.15rem}
-.film-share-actions{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
-.film-share .button,.film-share-row .button{min-height:44px}
-.film-share-link,.film-share-caption{display:block;box-sizing:border-box;width:100%;max-width:100%;font:inherit;font-size:.92rem;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);margin:0 0 12px}
-.film-share-caption{resize:vertical;line-height:1.45}
-.film-share label{display:block;margin:0 0 6px;font-weight:700}
-.film-share-novideo,.film-share-note{color:var(--muted);font-size:.92rem;margin:0;align-self:center}
-.film-share-note:empty{display:none}
-.film-share-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;width:100%;margin:8px 0 0}
-.film-share-row .film-share-label{font-weight:700;margin-right:4px}
-.film-share-row .film-share-note,.film-share-row .film-share-caption{flex:1 1 100%;margin:0}
-.film-share-publish{margin:8px 0 0;font-size:.92rem}.film-share-publish a{display:inline-block;padding:10px 0}

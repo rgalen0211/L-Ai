@@ -178,8 +178,8 @@ test('WIRING: the script loads before the library, the route and the mount are b
   const dat = read('assets/app-data.js');
   for (const rpc of ['my_departments', 'my_department_interests', 'register_department_interest', 'withdraw_department_interest']) assert.ok(dat.includes(`'${rpc}'`), rpc);
   assert.match(html, /app-departments\.js\?v=20261203hn2/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
-  assert.match(html, /app-data\.js\?v=20261204sh1/);
-  assert.match(html, /app-library\.js\?v=20261204sh1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
+  assert.match(html, /app-data\.js\?v=20261129a/);
+  assert.match(html, /app-library\.js\?v=20261203dl1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
 });
 
 test('THE MOCK MIRRORS THE PROPOSED SERVER: five departments (one works), interest once per person per department, an unannounced id refused, withdraw removes it', async () => {
@@ -333,23 +333,4 @@ test('TAP TARGETS: link-as-button, list links, folded summaries and padded links
   assert.match(css, /:where\(\.ryagram-app details\)>summary\{min-height:44px;/);
   assert.match(css, /\.comp-link\{display:inline-block;padding:12px 0;margin:-12px 0\}/);
   assert.match(read('assets/film.css'), /\.film-page \.page-nav a\{display:inline-flex;align-items:center;min-height:44px\}/);
-});
-
-test('LAUNCH FLIP (step 82a): with the shipped config (compilations: true) a signed-in person with NO account switch list gets the real Compilations page, not the generic working page or Coming soon', async () => {
-  const cfgWin = {}; vm.runInNewContext(read('assets/ryagram-config.js'), { window: cfgWin });
-  const sw = { ryagramConfig: cfgWin.ryagramConfig }; vm.runInNewContext(read('assets/app-switches.js'), { window: sw });
-  const saved = [win.ryagramConfig, win.ryagramSwitches];
-  win.ryagramConfig = cfgWin.ryagramConfig; win.ryagramSwitches = sw.ryagramSwitches;
-  try {
-    assert.equal(cfgWin.ryagramConfig.compilations, true);
-    await sw.ryagramSwitches.load({ mySwitches: async () => [] }, cfgWin.ryagramConfig);                  // an empty account list
-    assert.equal(sw.ryagramSwitches.featureOn('compilations'), true, 'on with no list');
-    for (const rows of [[{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'working' }], [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }]]) {
-      const ui = Dp.create({ h: hh, data: { connectAccess: async () => true, myDepartments: async () => rows, myDepartmentInterests: async () => [], listProjects: async () => [] }, pages: { compilations: () => ['REAL-COMPILATIONS-PAGE'] } });
-      assert.deepEqual(await ui.pageView('compilations'), ['REAL-COMPILATIONS-PAGE'], JSON.stringify(rows));
-    }
-    const oldSw = { ryagramConfig: { ...cfgWin.ryagramConfig, compilations: 'account' } }; vm.runInNewContext(read('assets/app-switches.js'), { window: oldSw }); await oldSw.ryagramSwitches.load({ mySwitches: async () => [] }); win.ryagramSwitches = oldSw.ryagramSwitches;                                                         // the old shipped value: the same person (no list) gets the Coming soon page
-    const ui = Dp.create({ h: hh, data: { connectAccess: async () => true, myDepartments: async () => [{ id: 'compilations', status: 'soon' }], myDepartmentInterests: async () => [], listProjects: async () => [] }, pages: { compilations: () => ['REAL-COMPILATIONS-PAGE'] } });
-    assert.notDeepEqual(await ui.pageView('compilations'), ['REAL-COMPILATIONS-PAGE'], "control: with 'account' and no list the real page is NOT shown");
-  } finally { win.ryagramConfig = saved[0]; win.ryagramSwitches = saved[1]; }
 });

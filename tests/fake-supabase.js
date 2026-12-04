@@ -957,7 +957,6 @@
     if (typeof location !== 'undefined' && /[?&]tester/.test(location.search || '') && !db.account_settings.length) db.account_settings.push({ owner_id: 'u-ryan', upload_retention: 'keep', local_compute: true });      // ?tester: a tester account in mock mode
     // ?appdoor (WEB 11-28): the mock of the day the SERVER lets a Compilations account download the app (CONNECT's/BUILDER's migration, NOT live): the card's door constant reads window.ryagramAppDoorMock, and the
     // release record is a MOCK setup-exe record (made-up name, size and SHA-256: no such file exists). Never part of the live page, which does not load this file.
-    if (typeof location !== 'undefined' && typeof window !== 'undefined' && /[?&]doorshut/.test(location.search || '')) window.ryagramAppDoorMock = false;      // 12-03: the shipped door is open; this forces the closed state for the check
     if (typeof location !== 'undefined' && typeof window !== 'undefined' && /[?&]appdoor/.test(location.search || '')) {
       window.ryagramAppDoorMock = true;
       window.ryagramWindowsApp = Object.freeze({ url: 'https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/app-download', fileName: 'Ryagram-Setup-0.0.0-mock.exe', sizeMb: 290, unpackedMb: null, sha256: 'd'.repeat(64), personalUseNotice: null });
@@ -1254,11 +1253,6 @@
     };
     return client;
   }
-
-  // The public film-page JSON a published mock film would have (assets/film-share.js reads it with fetchPage; the real function is not called in mock mode). Made-up words only.
-  if (typeof window !== 'undefined') window.ryagramMockPublicPage = async slug => ({
-    title: 'Fast food and obesity (mock)', video_url: '/assets/ryagram-reel.webm', poster_url: null,
-    summary: { headline: 'Fast food and obesity', subhead: 'Same states? 48 states and DC, 2012-2023.', datasets: [{ label: 'Mock', sources: [{ name: 'CDC, Behavioral Risk Factor Surveillance System (BRFSS)' }, { name: 'U.S. Census Bureau, County Business Patterns (CBP)' }] }] } });
 
   if (typeof module !== 'undefined') module.exports = { createFakeClient };
   else root.createFakeClient = createFakeClient;

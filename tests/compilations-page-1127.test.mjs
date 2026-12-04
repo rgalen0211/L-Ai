@@ -22,8 +22,8 @@ test('NO PATHS, NO EMPTIES, NO OVERSIZE: a path, a slash, a drive letter, dots, 
   assert.ok(!C.buildRequest({ phrase: 'x', folders: Array.from({ length: 8 }, (_, i) => 'f' + i).join(',') }).error, 'eight folders are allowed (FACES 1 to 8; the server takes 1 to 10)');
   assert.ok(C.buildRequest({ phrase: 'see C:' + BS + 'temp', folders: 'A' }).error, 'a place in the words');
 });
-test('SWITCH: compilations is ON for everyone (launch step 82a), the department module promotes it only behind featureOn, the page only calls the proposed RPC and reads under RLS', () => {
-  assert.match(read('assets/ryagram-config.js'), /^\s*compilations: true,/m);
+test('SWITCH: compilations is an account switch, the department module promotes it only behind featureOn, the page only calls the proposed RPC and reads under RLS', () => {
+  assert.match(read('assets/ryagram-config.js'), /^\s*compilations: 'account',/m);
   const d = read('assets/app-departments.js');
   assert.ok(d.includes("featureOn('compilations') === true") && d.includes("if (id === 'compilations' && compilationsOn()"));
   const data = read('assets/app-data.js');
@@ -126,11 +126,4 @@ test('WEB fold3 (FACES honest launch words; WORKER 11:49): no promise of a film,
   assert.ok(!C.buildRequest({ phrase: 'x', folders: 'A', title: 'My compilation' }).error);
   assert.match(C.buildRequest({ phrase: 'x', folders: 'a,b,c,d,e,f,g,h,i' }).error, /at most 8/);
   assert.ok(pg.includes('title: title.value'));
-});
-
-test("FOLDER FIELD WORDS (Ryan's walk 4 finding 4, FOR RYAN'S YES): the field asks which folders to SEARCH, never reads as the output folder", () => {
-  const src = read('assets/app-compilations.js');
-  assert.ok(src.includes('Which folders should Ryagram search? Give each a short name (you’ll point to it in the app).'));
-  assert.ok(src.includes('These are the folders of videos Ryagram should search, not where the film goes.'));
-  assert.ok(!src.includes('Your folders (the names, one per line)'), 'the old label is gone');
 });
