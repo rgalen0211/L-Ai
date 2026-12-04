@@ -1569,10 +1569,11 @@ JS = r"""(function () {
       node.hidden = false;
       node.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Getting your film ready...'));
       let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
-      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'metadata', 'aria-label': 'Your film' });
+      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'Your film' });      // walk 5 A4: a READY player: it loads the film now and starts it (the press that opened it is the person's own; a browser that refuses to start it on its own leaves the player ready to press)
       v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
       v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T) + '#t=0.1';
       node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
+      if (typeof v.play === 'function') { try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* the player stays ready to press */ } }
     }
     return { node, open };
   }
