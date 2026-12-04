@@ -24,3 +24,11 @@
 /* zm6 spacing: Try again no longer touches the caption under it; the small-states line no longer touches the whole-map year line. */
 #zm-retry { margin-bottom: 12px; }
 #zm-small { margin-bottom: 12px; }
+/* Compare (GEO 12-04): the county, its state and the shipped total side by side; at 390 px the table scrolls inside its own box, never the page. */
+.zm-cmp-wrap { max-width: 100%; overflow-x: auto; margin: 8px 0; }
+.zm-cmp-table { border-collapse: collapse; }
+.zm-cmp-table th, .zm-cmp-table td { padding: 4px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line, #3a3a44); }
+.zm-cmp-table thead th { white-space: normal; vertical-align: bottom; }
+.zm-cmp-table th:first-child { text-align: left; }
+.zm-cmp-table tr.zm-cmp-now th, .zm-cmp-table tr.zm-cmp-now td { font-weight: 600; }
+#zm-cmp-open, #zm-cmp-stop { margin: 8px 0; }

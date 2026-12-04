@@ -30,7 +30,20 @@
     compareInside: (many) => `Colours compare ${many} inside this state only, not with other states.`,
     oneEquivalent: (name) => `${name} (one county equivalent)`,
     noFigure: 'Grey: no published figure.',
-    usYear: (y) => `The whole map shows July 1, ${y} (estimated).`
+    usYear: (y) => `The whole map shows July 1, ${y} (estimated).`,
+    // Compare a picked county with its state and the nation (GEO 12-04). DRAFT FOR RYAN'S YES: every word from here to the end of WORDS.
+    cmpOpen: 'Compare with the state and the nation',
+    cmpStop: 'Stop comparing',
+    cmpHeading: (county, st) => `Compare: ${county}, ${st}`,
+    cmpYear: 'Year (July 1)',
+    cmpShare: 'Share of the state',
+    cmpChange: (from, to) => `Change, ${from} to ${to}`,
+    cmpPickLater: (from) => `Pick a later year to see the change since ${from}.`,
+    nation: (n, dc) => `The ${n} contiguous states${dc ? ' and DC' : ''}`,
+    notInMap: 'Alaska, Hawaii and Puerto Rico are not in this map, so they are not in this total.',
+    cmpSource: 'All figures are Census Bureau estimates for July 1. The share is calculated from them.',
+    oneShare: (name) => `${name} is one county equivalent, so its share of the whole is always 100%. No share column.`,
+    cmpOn: (county, st) => `Comparing ${county}, ${st} with the state and the nation.`
   };
   // What a state's areas are called: Connecticut's are planning regions (since 2022), every other state's are counties.
   const areaWords = (fp) => (fp === '09'
@@ -136,7 +149,7 @@
     status.textContent = '';
     const YEARS = us.value.years;
     const byId = new Map(us.states.map((s) => [s.id, s]));
-    const state = { fp: null, county: null, counties: null, countyBreaks: [], yi: YEARS.length - 1, legend: null };
+    const state = { fp: null, county: null, counties: null, countyBreaks: [], yi: YEARS.length - 1, legend: null, compare: false };
     const year = () => YEARS[state.yi];
     const at = (x) => (Array.isArray(x.pop) && Number.isFinite(x.pop[state.yi]) ? x.pop[state.yi] : null);
     const usBreaks = levelBreaks(us.states);
@@ -224,6 +237,45 @@
       return h('li', { id }, `Change since ${YEARS[0]}: ${c == null ? 'no figure' : c}`, c == null ? null : h('span', { class: 'zm-label' }, ` calculated, July 1, ${YEARS[0]} to July 1, ${year()}`));
     };
 
+    // Compare (GEO 12-04): the picked county beside its state and the total of the shipped states, no new data. The states file holds the
+    // contiguous states and DC only (Alaska, Hawaii and Puerto Rico are left out), so that total is named by what it covers, never "United States".
+    const nation = YEARS.map((_, i) => (us.states.every((x) => Array.isArray(x.pop) && Number.isFinite(x.pop[i])) ? us.states.reduce((a, x) => a + x.pop[i], 0) : null));
+    const nationName = WORDS.nation(us.states.filter((x) => x.id !== '11').length, us.states.some((x) => x.id === '11'));
+    const cell = (pops, i) => (Array.isArray(pops) && Number.isFinite(pops[i]) ? fmt(pops[i]) : 'no figure');
+    const share = (part, whole) => (Number.isFinite(part) && Number.isFinite(whole) && whole ? `${(100 * part / whole).toFixed(1)}%` : 'no figure');
+    const cmpChange = (pops) => change(pops, state.yi);
+    function compareBlock(c, s) {
+      const one = state.counties.counties.length === 1;      // DC: the county is the whole, so a share column would say 100% five times; one plain line instead
+      const th = (t, scope = 'col') => h('th', { scope }, t);
+      const hdr = h('tr', {}, th(WORDS.cmpYear), th(c.name), th(s.name), th(nationName), one ? null : th(WORDS.cmpShare));
+      const rows = YEARS.map((yy, i) => h('tr', { class: i === state.yi ? 'zm-cmp-now' : null, 'data-year': String(yy) }, th(String(yy), 'row'),
+        h('td', {}, cell(c.pop, i)), h('td', {}, cell(s.pop, i)), h('td', {}, cell(nation, i)), one ? null : h('td', {}, share(c.pop[i], s.pop[i]))));
+      const chg = (pops) => h('td', {}, cmpChange(pops) ?? 'no figure');
+      const changeRow = state.yi === 0 ? null
+        : h('tr', { id: 'zm-cmp-change' }, th(WORDS.cmpChange(YEARS[0], year()), 'row'), chg(c.pop), chg(s.pop), chg(nation), one ? null : h('td', {}, ''));
+      const table = h('table', { class: 'zm-cmp-table', id: 'zm-cmp-table' }, h('thead', {}, hdr), h('tbody', {}, rows, changeRow));
+      return [h('h3', { id: 'zm-cmp-head', tabindex: '-1' }, WORDS.cmpHeading(c.name, s.name)),
+        h('div', { class: 'zm-cmp-wrap', id: 'zm-cmp-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'zm-cmp-head' }, table),      // a narrow screen scrolls the table in its own box
+        state.yi === 0 ? h('p', { class: 'meta', id: 'zm-cmp-later' }, WORDS.cmpPickLater(YEARS[0])) : null,
+        one ? h('p', { class: 'meta', id: 'zm-cmp-one' }, WORDS.oneShare(c.name)) : null,
+        h('p', { class: 'meta', id: 'zm-cmp-source' }, WORDS.cmpSource),
+        h('p', { class: 'meta', id: 'zm-cmp-notinmap' }, WORDS.notInMap),
+        h('button', { class: 'button secondary', type: 'button', id: 'zm-cmp-stop', onclick: () => setCompare(false) }, WORDS.cmpStop)].filter(Boolean);
+    }
+    const announceCompare = () => {
+      const s = state.fp && byId.get(state.fp);
+      const c = state.compare && s && state.counties && state.counties.counties.find((x) => x.id === state.county);
+      status.textContent = c ? WORDS.cmpOn(c.name, s.name) : '';
+    };
+    // Open: focus goes to the compare heading; Stop: back to the Compare button (both buttons are replaced when the panel is redrawn, so focus never sits on a gone element).
+    function setCompare(on) {
+      state.compare = on;
+      drawDetail();
+      announceCompare();
+      const to = detail.querySelector && detail.querySelector(on ? '[id="zm-cmp-head"]' : '[id="zm-cmp-open"]');
+      if (to && to.focus) to.focus();
+    }
+
     function drawDetail() {
       const y = year();
       const s = state.fp && byId.get(state.fp);
@@ -243,6 +295,8 @@
             h('li', {}, `People in ${y}: ${at(c) == null ? 'no figure' : fmt(at(c))}`, at(c) == null ? null : h('span', { class: 'zm-label' }, ` estimated, July 1, ${y}`)),
             changeLine(c, 'zm-county-change'),
             at(c) != null && at(s) ? h('li', {}, `Share of ${s.name} in ${y}: ${(100 * at(c) / at(s)).toFixed(1)}%`, h('span', { class: 'zm-label' }, ' calculated')) : null));
+        if (state.compare) out.push(...compareBlock(c, s));
+        else out.push(h('button', { class: 'button secondary', type: 'button', id: 'zm-cmp-open', onclick: () => setCompare(true) }, WORDS.cmpOpen));
       } else if (state.counties && state.counties.counties.length > 1) out.push(h('p', { class: 'meta', id: 'zm-pick-hint' }, `Click a ${w.one}, or pick it from the list, to see its number.`));
       // no hint while the counties load (the loading line says what is happening) or for a place of one county equivalent (it is picked already)
       if (state.yi === 0) out.push(h('p', { class: 'meta', id: 'zm-2020' }, WORDS.year2020));
@@ -283,10 +337,12 @@
 
     function pickCounty(id, { byUser = true } = {}) {
       state.county = id || null;
+      if (!state.county) state.compare = false;           // All of the state: nothing to compare; a new county keeps the comparison, now for that county
       gCounties.querySelectorAll('path').forEach((p) => p.classList.toggle('zm-picked', p.getAttribute('data-id') === state.county));
       const sel = countyWrap.querySelector('select');
       if (sel) sel.value = state.county || '';
       drawDetail();
+      if (state.compare) announceCompare();
       // On a phone the numbers sit well below the map: bring them into view (no smooth motion if the reader asked for less). Focus stays
       // where it was (the map or the list), and the live panel announces the numbers.
       const name = state.county && byUser && detail.querySelector && detail.querySelector('#zm-county-name');
@@ -299,7 +355,7 @@
     async function zoomTo(fp, { fromList = false } = {}) {
       const s = byId.get(fp);
       if (!s) return;
-      state.fp = fp; state.county = null; state.counties = null; state.countyBreaks = [];
+      state.fp = fp; state.county = null; state.counties = null; state.countyBreaks = []; state.compare = false;
       stateSel.value = fp;
       retry.hidden = true;
       wholeMap();                                     // the last state's counties, zoom, dimming, legend and caption go at once: never the old state over the new name
@@ -354,7 +410,7 @@
     }
 
     function backOut() {
-      state.fp = null; state.county = null; state.counties = null; state.countyBreaks = [];
+      state.fp = null; state.county = null; state.counties = null; state.countyBreaks = []; state.compare = false;
       stateSel.value = '';
       status.textContent = '';
       retry.hidden = true;

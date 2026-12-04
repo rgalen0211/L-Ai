@@ -259,6 +259,7 @@ test('the legend reads as plain ranges in every mode: bands, one band per figure
   assert.equal(win.ryagramZoomMapCounties['09'].counties.length, 9);
 });
 
+const focusLog = [];      // every element the page moved focus to (the compare tests read it)
 // A small stand-in DOM, enough for assets/app-library.js's mount() and route() on #/labs/map.
 function fakeDom() {
   const made = [], appendedToHead = [];
@@ -266,7 +267,7 @@ function fakeDom() {
     const e = { tagName: String(tag).toUpperCase(), children: [], attrs: {}, className: '', textContent: '', parentElement: null, listeners: {},
       classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
-      addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }, removeEventListener() {}, focus() {}, before() {}, remove() {},
+      addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }, removeEventListener() {}, focus() { focusLog.push(this); }, before() {}, remove() {},
       fire(type, ev = {}) { for (const fn of this.listeners[type] || []) fn({ target: this, ...ev }); },
       get firstChild() { return this.children[0] || null; },
       append(...kids) { for (const k of kids) { const c = typeof k === 'string' ? { text: k } : k; if (c && typeof c === 'object') c.parentElement = this; this.children.push(c); } },
@@ -533,4 +534,143 @@ test('BETA: the tag and the line come from the shared control\'s words; the feed
   assert.match(src, /if \(key === feedbackKey\) return;/);
   assert.match(src, /WORDS\.usHint\)\); drawFeedback\(\); return; \}/, 'the whole map draws the control too (the early return once skipped it)');
   assert.match(src, /feedbackBox\.replaceChildren\(\.\.\.\(el \? \[el\] : \[\]\)\);/);
+});
+
+// GEO 12-04: compare a picked county with its state and the nation (the total of the shipped states). No new data, no network: every figure is one the
+// page already has. The states file holds the 48 contiguous states and DC only, so the total is named by what it covers, never "United States".
+const cmpWords = () => { const w = {}; vm.runInNewContext(read('assets/app-zoom-map.js'), { window: w, document: {} }); return w.ryagramZoomMap.WORDS; };
+const cmpRows = (root) => { const t = find(root, 'zm-cmp-table'); return t ? t.children[1].children.map((tr) => tr.children.map(textOf)) : null; };
+const cmpHead = (root) => find(root, 'zm-cmp-table').children[0].children[0].children.map(textOf);
+const clickState = (root, id) => paths(root, 'zm-state').find((p) => p.attrs['data-id'] === id).fire('click');
+// Open Alpha State, pick a county, press Compare; returns the page (src: a planted module for a must-fail).
+async function openCompare(payload = TINY, fp = '01', county = '01001', src = null) {
+  const page = await routeLabsMap(true, payload, src);
+  clickState(page.root, fp);
+  await tick(() => paths(page.root, 'zm-county').length === payload.counties[fp].counties.length);
+  if (payload.counties[fp].counties.length > 1) find(page.root, 'zm-county').fire('change', { target: { value: county } });
+  find(page.root, 'zm-cmp-open').fire('click');
+  return page;
+}
+
+test('compare: the button shows only with a county picked, and is a real button', async () => {
+  const W = cmpWords();
+  const { root } = await routeLabsMap(true, TINY);
+  assert.equal(find(root, 'zm-cmp-open'), null, 'whole map: no compare button');
+  clickState(root, '01');
+  await tick(() => paths(root, 'zm-county').length === 2);
+  assert.equal(find(root, 'zm-cmp-open'), null, 'a state with no county picked: no compare button');
+  find(root, 'zm-county').fire('change', { target: { value: '01001' } });
+  const b = find(root, 'zm-cmp-open');
+  assert.ok(b);
+  assert.deepEqual([b.tagName, b.attrs.type, textOf(b)], ['BUTTON', 'button', 'Compare with the state and the nation']);
+  assert.equal(W.cmpOpen, 'Compare with the state and the nation');
+  assert.equal(find(root, 'zm-cmp-table'), null, 'not comparing until it is pressed');
+});
+
+test('compare: county, state and the total of the shipped states for 2020 to 2024, the share of the state, the change, and the plain lines (invented payload)', async () => {
+  const { root } = await openCompare();
+  // North Alpha County 10..50, Alpha State 100..500, the total of the three invented states 1,600 / 1,700 / 1,800 / 1,900 / 2,000
+  assert.deepEqual(cmpHead(root), ['Year (July 1)', 'North Alpha County', 'Alpha State', 'The 3 contiguous states', 'Share of the state']);
+  assert.deepEqual(cmpRows(root), [
+    ['2020', '10', '100', '1,600', '10.0%'], ['2021', '20', '200', '1,700', '10.0%'], ['2022', '30', '300', '1,800', '10.0%'],
+    ['2023', '40', '400', '1,900', '10.0%'], ['2024', '50', '500', '2,000', '10.0%'],
+    ['Change, 2020 to 2024', '+40 (+400.0%)', '+400 (+400.0%)', '+400 (+25.0%)', '']]);
+  assert.equal(textOf(find(root, 'zm-cmp-head')), 'Compare: North Alpha County, Alpha State');
+  assert.equal(textOf(find(root, 'zm-cmp-source')), 'All figures are Census Bureau estimates for July 1. The share is calculated from them.');
+  assert.equal(textOf(find(root, 'zm-cmp-notinmap')), 'Alaska, Hawaii and Puerto Rico are not in this map, so they are not in this total.');
+  assert.equal(find(root, 'zm-status').textContent, 'Comparing North Alpha County, Alpha State with the state and the nation.', 'the live status line announces it');
+  assert.equal(find(root, 'zm-cmp-stop').tagName, 'BUTTON');
+  assert.equal(focusLog.at(-1), find(root, 'zm-cmp-head'), 'focus moves to the compare heading');
+  assert.equal(find(root, 'zm-cmp-head').attrs.tabindex, '-1');
+  assert.equal(find(root, 'zm-cmp-wrap').attrs.tabindex, '0', 'the scrolling box takes the keyboard');
+  assert.ok(find(root, 'zm-county-facts'), 'the county\'s own numbers stay above the table');
+  // another year: the change runs from 2020 to that year; 2020 itself has no change row, one plain line instead
+  find(root, 'zm-year').fire('change', { target: { value: '2022' } });
+  assert.deepEqual(cmpRows(root).at(-1), ['Change, 2020 to 2022', '+20 (+200.0%)', '+200 (+200.0%)', '+200 (+12.5%)', '']);
+  find(root, 'zm-year').fire('change', { target: { value: '2020' } });
+  assert.equal(cmpRows(root).length, 5);
+  assert.equal(textOf(find(root, 'zm-cmp-later')), 'Pick a later year to see the change since 2020.');
+  // another county of the same state: the comparison follows it (South Alpha 60..100: its share falls from 60.0% to 20.0%)
+  find(root, 'zm-year').fire('change', { target: { value: '2024' } });
+  find(root, 'zm-county').fire('change', { target: { value: '01003' } });
+  assert.deepEqual(cmpRows(root).map((r) => r[4]), ['60.0%', '35.0%', '26.7%', '22.5%', '20.0%', '']);
+  assert.deepEqual(cmpRows(root).at(-1).slice(1, 4), ['+40 (+66.7%)', '+400 (+400.0%)', '+400 (+25.0%)']);
+});
+
+test('compare: Stop comparing, Back, another state and All of the state each leave compare mode cleanly', async () => {
+  const { root } = await openCompare();
+  find(root, 'zm-cmp-stop').fire('click');
+  assert.equal(find(root, 'zm-cmp-table'), null, 'Stop comparing: the table goes');
+  assert.ok(find(root, 'zm-cmp-open'), 'and the Compare button is back');
+  assert.equal(focusLog.at(-1), find(root, 'zm-cmp-open'), 'focus goes back to the Compare button');
+  assert.equal(find(root, 'zm-status').textContent, '');
+  find(root, 'zm-county').fire('change', { target: { value: '01003' } });
+  assert.equal(find(root, 'zm-cmp-table'), null, 'a new pick after Stop is not a comparison');
+  // Back to all states, then the same county again: not comparing
+  find(root, 'zm-cmp-open').fire('click');
+  assert.ok(find(root, 'zm-cmp-table'));
+  find(root, 'zm-back').fire('click');
+  assert.equal(find(root, 'zm-cmp-table'), null, 'Back: no table on the whole map');
+  assert.equal(find(root, 'zm-status').textContent, '');
+  clickState(root, '01');
+  await tick(() => paths(root, 'zm-county').length === 2);
+  find(root, 'zm-county').fire('change', { target: { value: '01001' } });
+  assert.equal(find(root, 'zm-cmp-table'), null, 'after Back, a pick is not a comparison');
+  // All of the state
+  find(root, 'zm-cmp-open').fire('click');
+  find(root, 'zm-county').fire('change', { target: { value: '' } });
+  find(root, 'zm-county').fire('change', { target: { value: '01001' } });
+  assert.equal(find(root, 'zm-cmp-table'), null, 'All of the state ends the comparison');
+  // another state from the list
+  find(root, 'zm-cmp-open').fire('click');
+  find(root, 'zm-state').fire('change', { target: { value: '09' } });
+  await tick(() => paths(root, 'zm-county').length === 2 && find(root, 'zm-county').children.some((o) => o.value === '09110'));
+  find(root, 'zm-county').fire('change', { target: { value: '09110' } });
+  assert.equal(find(root, 'zm-cmp-table'), null, 'another state ends the comparison');
+  // Connecticut naming: a planning region with its state
+  find(root, 'zm-cmp-open').fire('click');
+  assert.equal(textOf(find(root, 'zm-cmp-head')), 'Compare: Upper Delta Planning Region, Delta State');
+  assert.deepEqual(cmpRows(root)[0], ['2020', '10', '1,000', '1,600', '1.0%']);
+});
+
+test('compare: a place of one county equivalent (DC-like) has no share column and says why in one line', async () => {
+  const { root } = await openCompare(TINY_DC, '11');
+  assert.deepEqual(cmpHead(root), ['Year (July 1)', 'Gamma District', 'Gamma District', 'The 3 contiguous states and DC']);
+  assert.deepEqual(cmpRows(root)[4], ['2024', '740', '740', '2,740']);
+  assert.equal(textOf(find(root, 'zm-cmp-one')), 'Gamma District is one county equivalent, so its share of the whole is always 100%. No share column.');
+  find(root, 'zm-cmp-stop').fire('click');
+  assert.equal(find(root, 'zm-cmp-table'), null);
+});
+
+test('compare on the real data: Franklin County, Ohio, Ohio and the 48 contiguous states and DC, figures exactly as in the data files', async () => {
+  // The case that applies: the states file has no United States total, only the 48 contiguous states and DC (Alaska, Hawaii, Puerto Rico left out).
+  assert.deepEqual([...us.leftOut], ['02', '15', '72']);
+  assert.ok(!('total' in us) && !('nation' in us) && !us.states.some((s) => /United States/.test(s.name)), 'no US total in the shipped data');
+  assert.equal(us.states.filter((s) => s.id !== '11').length, 48);
+  const real = { us, counties: { '39': win.ryagramZoomMapCounties['39'] } };
+  const { root } = await openCompare(real, '39', '39049');
+  const c = win.ryagramZoomMapCounties['39'].counties.find((x) => x.id === '39049');
+  const s = us.states.find((x) => x.id === '39');
+  const total = [0, 1, 2, 3, 4].map((i) => us.states.reduce((a, x) => a + x.pop[i], 0));
+  const f = (n) => n.toLocaleString('en-US');
+  assert.deepEqual(cmpHead(root), ['Year (July 1)', c.name, 'Ohio', 'The 48 contiguous states and DC', 'Share of the state']);
+  assert.ok(!cmpHead(root).some((t) => /United States/.test(t)), 'the sum is never called the United States');
+  assert.deepEqual(cmpRows(root).slice(0, 5), [2020, 2021, 2022, 2023, 2024].map((y, i) => [String(y), f(c.pop[i]), f(s.pop[i]), f(total[i]), `${(100 * c.pop[i] / s.pop[i]).toFixed(1)}%`]));
+  assert.deepEqual([c.pop[0], c.pop[4]], [1324505, 1356303]);
+  const W = cmpWords();
+  const ch = (p) => { const w = {}; vm.runInNewContext(read('assets/app-zoom-map.js'), { window: w, document: {} }); return w.ryagramZoomMap.change(p, 4); };
+  assert.deepEqual(cmpRows(root)[5], [W.cmpChange(2020, 2024), ch(c.pop), ch(s.pop), ch(total), '']);
+  assert.equal(cmpRows(root)[5][1], '+31,798 (+2.4%)', 'Franklin County, 2020 to 2024, worked by hand from the two figures above');
+});
+
+test('compare: the words are in WORDS marked DRAFT, the table scrolls in its own box, and nothing new is fetched', () => {
+  const src = read('assets/app-zoom-map.js');
+  assert.match(src, /DRAFT FOR RYAN'S YES: every word from here to the end of WORDS/);
+  const W = cmpWords();
+  for (const k of ['cmpOpen', 'cmpStop', 'cmpHeading', 'cmpYear', 'cmpShare', 'cmpChange', 'cmpPickLater', 'nation', 'notInMap', 'cmpSource', 'oneShare', 'cmpOn']) assert.ok(W[k], k);
+  assert.equal(W.cmpStop, 'Stop comparing');
+  assert.equal(W.cmpSource, 'All figures are Census Bureau estimates for July 1. The share is calculated from them.');
+  assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src.replace(/'http:\/\/www\.w3\.org\/2000\/svg'/, '')), 'no network call');
+  const css = read('assets/zoom-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.zm-cmp-wrap \{[^}]*max-width: 100%;[^}]*overflow-x: auto;/);
 });
