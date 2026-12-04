@@ -11,8 +11,6 @@ T2 | NEW Beta label, DRAFT | Beta
 T3 | NEW What Beta means, one line, DRAFT | What Beta means: Ryagram is still being tested, so things may change or not work as they should.
 T4 | NEW intro, WEB 12-03: for everyone | This page is for everyone who wants the Ryagram app on Windows.
 T5 | reused (card line) | The Ryagram app for your Windows computer. Your films are made on it.
-T46 | NEW, WEB 12-04, FOR RYAN'S YES: the bold lead of the line above the button | Why an app?
-T47 | NEW, WEB 12-04, FOR RYAN'S YES (Ryan's exact words, 12-04): the rest of that line | Ryagram's app does the heavy lifting on your own computer, so your videos never leave it: nothing is uploaded, there are no file-size limits, and it's free to run. Your AI plans the film; the app finds the moments in your own library and builds it.
 T42 | NEW, WEB 12-03, FOR RYAN'S YES: Game night is in the app | Game night (Beta) is in the app.
 T43 | NEW, WEB 12-03, FOR RYAN'S YES: the unsigned fact, near the button | Windows will say "Unknown publisher" because the installer is not code-signed.
 T45 | NEW, WEB 12-03, FOR RYAN'S YES (Ryan, from walk 5): the grey box, step 2 | When Windows first shows a grey box titled "Open File - Security Warning" with "The publisher could not be verified", check that the file name is the one on this page, then press Run.
