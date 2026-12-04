@@ -1648,7 +1648,7 @@ JS = r"""(function () {
     if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
     return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
   }
-  // walk 5 A4 (Ryan 12-04 09:0x: 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
+  // walk 5 A4 (12-04, 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
   function filmPlayer(pid) {
     const node = el('div', { class: 'play-box' });
     node.hidden = true;
@@ -1894,7 +1894,7 @@ JS = r"""(function () {
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
         plan.disabled = true;
-        // Ryan 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
+        // 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
         const missing = (r.folders || []).filter(f => !f.chosen);
         for (const f of missing) {
           msg.textContent = 'Choose where \u201c' + f.name + '\u201d is on this computer.';
