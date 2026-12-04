@@ -43,6 +43,10 @@ HF = "  function feedbackView() {\n    const node = el('div', { class: 'feedback
 m("E07", DM, (HF + "return v.hint_email;", HF + 'return "' + OLD + '";'), "F8.4")
 m("E08", FB, ('"hint_email": S_EMAIL', '"hint_email": "' + OLD + '"'), "F8.3")
 m("E09", DM, (HF + "return v.hint_email;", HF + 'return "' + NEW + '";'), "F8.5")
+m("E11", TEST, ('    return Path(os.environ.get("RYAGRAM_BUILDER_REPO") or Path(__file__).resolve().parents[1])',
+                r'    return Path(os.environ.get("RYAGRAM_BUILDER_REPO") or r"C:\Users\Ryan\Documents\GitHub\L-Ai")'), "F8.8")   # WORKER 12-04: the OLD fixed default
+m("E12", TEST, ('    return Path(os.environ.get("RYAGRAM_BUILDER_REPO") or Path(__file__).resolve().parents[1])',
+                '    return Path(__file__).resolve().parents[1]'), "F8.8")   # WORKER 12-04: the override is dropped
 m("E10", FB, ('we already know which account sent this."   #', 'we already know which account sent this ."   #'), "F8.7", {"RYAGRAM_BUILDER_MIGRATION_FILE": "@FX"})
 
 

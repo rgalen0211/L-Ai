@@ -612,6 +612,12 @@ check("v20 F8.6 the sentence is read out of a migration text, and the app's cons
       _server_email_sentence(FIXTURE_MIG) == F.S_EMAIL and _server_email_sentence("nothing here") is None and _server_email_sentence(FIXTURE_MIG.replace("already know which account", "know who")) != F.S_EMAIL, None)
 
 
+def _builder_repo():
+    """The L-Ai repository whose git F8.7 reads: RYAGRAM_BUILDER_REPO when set, else THIS test file's own repository (WORKER 12-04), never a fixed checkout.
+    A clone or worktree elsewhere reads its own refs; a copy that is not in a repository (a fault runner's scratch copy) finds no .git, so F8.7 says SKIPPED."""
+    return Path(os.environ.get("RYAGRAM_BUILDER_REPO") or Path(__file__).resolve().parents[1])
+
+
 def _builder_migration_sentence():
     """(ref, path, sentence) from BUILDER's newest builder-*beta-feedback* branch, read only through git show/grep in the L-Ai repo; None when the repo or the file is not there."""
     only = os.environ.get("RYAGRAM_BUILDER_MIGRATION_FILE")          # a plain file to read instead of git (the fault runner and a hand check use it)
@@ -619,7 +625,7 @@ def _builder_migration_sentence():
         t_ = Path(only)
         s_ = _server_email_sentence(t_.read_text(encoding="utf-8")) if t_.is_file() else None
         return ("file", t_.name, s_) if s_ else None
-    repo = Path(os.environ.get("RYAGRAM_BUILDER_REPO", r"C:\Users\Ryan\Documents\GitHub\L-Ai"))
+    repo = _builder_repo()
     if not (repo / ".git").exists():
         return None
 
@@ -646,6 +652,20 @@ elif bm[2] == OLD_EMAIL:
     print(f"SKIPPED  v20 F8.7 BUILDER's migration ({bm[0]}: {bm[1]}) still holds the OLD sentence; not yet changed there. The app's S_EMAIL must equal BUILDER's NEW sentence once it lands")
 else:
     check(f"v20 F8.7 the app's email sentence equals BUILDER's migration sentence word for word ({bm[0]})", bm[2] == F.S_EMAIL, (bm[2], F.S_EMAIL))
+
+_saved = os.environ.pop("RYAGRAM_BUILDER_REPO", None)
+try:
+    _own = _builder_repo()
+    os.environ["RYAGRAM_BUILDER_REPO"] = str(Path(tempfile.gettempdir()) / "some-other-checkout")
+    _over = _builder_repo()
+finally:
+    os.environ.pop("RYAGRAM_BUILDER_REPO", None)
+    if _saved is not None:
+        os.environ["RYAGRAM_BUILDER_REPO"] = _saved
+_this_src = Path(__file__).read_text(encoding="utf-8")
+check("v24 F8.8 F8.7 reads THIS test's own repository by default (never a fixed checkout); RYAGRAM_BUILDER_REPO still overrides it",
+      _own == Path(__file__).resolve().parents[1] and _over == Path(tempfile.gettempdir()) / "some-other-checkout"
+      and ("GitHub" + "\\" + "L-Ai") not in _this_src and ("GitHub" + "/" + "L-Ai") not in _this_src, (_own, _over))
 
 print(f"\n{'FAILED: ' + str(len(FAILS)) if FAILS else 'ALL PASSED'}")
 sys.exit(1 if FAILS else 0)
