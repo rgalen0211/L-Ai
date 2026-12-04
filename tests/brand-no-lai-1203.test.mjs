@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
-const CONSULTING = new Set(['index.html', 'privacy-policy.html', 'thank-you.html', 'workflow-audit-thanks.html', 'workflow-audit/index.html', 'legal-drafts/privacy-policy.html']);
+const CONSULTING = new Set(['consulting/index.html', 'privacy-policy.html', 'thank-you.html', 'workflow-audit-thanks.html', 'workflow-audit/index.html', 'legal-drafts/privacy-policy.html']);
 const pages = [];
 const walk = d => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
   if (['node_modules', '.git', 'supabase', 'tests', 'tools', 'assets', 'proposals', 'docs'].includes(e.name)) continue;
