@@ -178,7 +178,7 @@
           haveApp === false && !rows.some(r => r && r.run && typeof r.run.state === 'string') ? h('p', { class: 'form-note comp-noapp' }, WORDS.noApp) : null,      // no get-app link: that page is for invited testers only (FACES 11-27)
           rows.length ? h('ul', { class: 'project-list comp-rows' }, rows.map(r => h('li', {},
             h('strong', {}, cut(r.title || 'A compilation', 120)), h('span', { class: 'meta' }, ` ${requestLine(r, date)}`),
-            h('p', { class: 'form-note comp-run' }, isSong(r) ? WORDS.songRow : runLine(r.run, WORDS)),
+            h('p', { class: 'form-note comp-run', role: 'status' }, isSong(r) ? WORDS.songRow : runLine(r.run, WORDS)),
             feedbackFor(r)))) : h('p', { class: 'form-note' }, 'No compilation requests yet. Start one on the first tab.')].filter(Boolean));
       }
       await drawRequests();
