@@ -111,8 +111,7 @@ window.ryagramConfig = Object.freeze({
   // The live editor (#/editor/data and #/editor/compilation): scrub, change the look, edit tracks, ask your AI; NEXT-WEB 152, proposals/WEB-LIVE-EDITOR.md. Off until Ryan has seen it; this first version runs on a stand-in drawing and clip list.
   liveEditor: 'account',
   // The Compilations department (phrase finder: find every time a phrase is said in the person's OWN footage; the footage, the matches and the film stay on their computer): a working page for an account that has this switch (WEB 11-27, wave 8, branch web-compilations-1127). Needs BUILDER's set_my_compilation_request. OFF for everyone until Ryan flips it for his own account; the department stays Coming soon for everybody else.
-  // LAUNCH 12-03 (compilations flip restacked, WEB): compilations is now true = OPEN FOR EVERYONE, in the same step the server opens the department for everyone (otherwise others get the generic working page). Undo: 'account' (only named accounts).
-  compilations: true,
+  compilations: 'account',
   // The one-tap Beta feedback control "Tell us what broke / rate this result" (WEB 11-29, assets/beta-feedback.js; docs/beta-feedback-words-1129.md): four closed choices and an optional note under each Compilations build.
   // OFF (false) until BUILDER's migration 20261129000100_beta_feedback.sql is applied and Ryan says yes to the words. Then set it to 'account' (featureOn() reads the person's own list) for his own account first. Off = nothing drawn, no call.
   betaFeedback: false,

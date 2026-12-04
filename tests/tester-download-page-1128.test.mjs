@@ -38,7 +38,7 @@ test('the CSP is valid: self only, no inline script or style, no network', () =>
 });
 
 test('closed door: no link to an exe, a disabled button, the closed sentence', () => {
-  assert.match(js, /const TESTER_PAGE_DOOR = true;/);
+  assert.match(js, /const TESTER_PAGE_DOOR = false;/);
   assert.ok(!/\.exe"/.test(html), 'no exe in an attribute');
   assert.ok(![...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].some(m => /\.exe|download|supabase|r2\./i.test(m[1])), 'no link to a file');
   assert.ok(!/<a\b[^>]*\bdownload\b/.test(html));
