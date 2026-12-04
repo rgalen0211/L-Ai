@@ -123,6 +123,16 @@
       h('p', {}, intro), h('p', {}, btn), holder);
   }
 
+  // "Share your film" (assets/film-share.js; words FOR RYAN'S YES in docs/share-your-film-words-1202.md): only for a real film with a stored video, never on a sample page, and only when the site switch
+  // shareFilm is exactly true (this page has no account, so 'account' means hidden) or in local mock mode.
+  function shareSection(page) {
+    const S = window.ryagramFilmShare;
+    if (!S || !page.video_url || page.sample || sampleName) return null;
+    if (!(mock || window.ryagramConfig?.shareFilm === true)) return null;
+    const url = `${location.origin}${location.pathname}${SLUG.test(slug) ? `?s=${slug}` : mock ? '?mock' : ''}`;
+    return S.make({ h, page, url, local: mock });
+  }
+
   function render(page) {
     const s = page.summary || {};
     document.title = `${page.title} | Made with Ryagram`;
@@ -140,6 +150,7 @@
       h('figure', { class: 'film-player' }, video,
         h('figcaption', {}, h('strong', { class: 'film-ai-label' }, AI_LABEL), ' · Made with Ryagram · ', h('a', { href: '#sources' }, 'View sources'),
           page.sample && page.preview_url && /^\/(?!\/)[a-z0-9\/_-]*$/.test(page.preview_url) ? [' · ', h('a', { href: page.preview_url }, 'Drag through the film')] : null)),
+      shareSection(page),
       h('div', { class: 'film-cta' },
         h('div', {}, h('p', {}, 'Have a question? Ryagram makes the data answer it.'),
           h('p', { class: 'film-meta' }, 'Anyone 18 or older can make a free Ryagram account. Already have one? ', h('a', { href: '/app/' }, 'Sign in'), '.')),
