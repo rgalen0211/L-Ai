@@ -68,7 +68,7 @@ m("F03", RQ, ('        except Exception:  # noqa: BLE001\n            self._hole
 m("F04", RQ, ('data.get("hole_pass") is False', 'not data.get("hole_pass")'), "H7 a settings file that is with a zero")
 m("F05", RQ, ('isinstance(data, dict) and data.get("schema") == self.SCHEMA and data.get("hole_pass") is False', 'isinstance(data, dict) and data.get("hole_pass") is False'), "H7 a settings file that is of another schema")
 m("F06", RQ, ('            self._hole = bool(on)\n            if self.path:', '            self._hole = bool(on)\n            if False:'), "H7 switching it off writes one small file")
-m("F07", DM, ('settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME))', 'settings=None)'), "H7 the settings file's name is the one the app's start writes")
+m("F07", DM, ('settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME), local=STATE["local"])', 'settings=None, local=STATE["local"])'), "H7 the settings file's name is the one the app's start writes")
 # ---- the door, the status, the card
 m("D02", DM, ('if set(body) != {"on"} or not isinstance(body["on"], bool):', 'if "on" not in body or not isinstance(body["on"], bool):'), "H8 the door takes exactly one key")
 m("D03", DM, ('"run": r.status(), "hole": r.hole_pass_view()}', '"run": r.status()}'), "H8 the card's status holds the second-listen choice")
@@ -150,6 +150,10 @@ def main():
     n = sum(1 for x in M if (not ids or x["id"] in ids))
     c = sum(1 for x in M if (not ids or x["id"] in ids) and results.get(x["id"], {}).get("status") == "CAUGHT")
     print(f"CAUGHT {c} of {n}", flush=True)
+    bad = [i for i, r in results.items() if r.get("status") == "BADPATTERN" and (not ids or i in ids)]
+    if bad:                                     # a fault whose target line is gone proves nothing: it must fail the run, not pass
+        print("BADPATTERN (stale fault, re-aim it):", ", ".join(bad), flush=True)
+        sys.exit(1)
 
 
 main()

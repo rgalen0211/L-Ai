@@ -168,6 +168,10 @@ def main():
         shutil.rmtree(d, ignore_errors=True)
         OUT.write_text(json.dumps(results, indent=1))
     OUT.write_text(json.dumps(results, indent=1))
+    bad = [i for i, r in results.items() if r.get("status") == "BADPATTERN" and (not ids or i in ids)]
+    if bad:                                     # a fault whose target line is gone proves nothing: it must fail the run, not pass
+        print("BADPATTERN (stale fault, re-aim it):", ", ".join(bad), flush=True)
+        sys.exit(1)
 
 
 main()
