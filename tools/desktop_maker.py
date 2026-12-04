@@ -1638,7 +1638,7 @@ JS = r"""(function () {
       im.src = url('/api/calibrate-thumb') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
       return im;
     }
-    // CONNECT 12-03 (Ryan's walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
+    // CONNECT 12-03 (walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
     // (it is the clip Build will make), and asks for it to be heard again before an answer. Build uses the same numbers for every clip and does not plan again.
     const padInputs = {};
     const fmtS = n => Number(n).toFixed(2) + ' s';
