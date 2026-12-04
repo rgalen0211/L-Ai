@@ -20,6 +20,14 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 ENGINE = Path(sys.argv[1]).resolve()
 BASE = Path(sys.argv[2])
+# GAMES 17:36: Chrome's throwaway profile goes where TEMP points, so TEMP is the given scratch base (a killed run leaves nothing on C:); and the library is an
+# EMPTY folder, so nothing here can ever read the person's own videos (the 10:38 lesson). Both are set before the maker is imported.
+import os  # noqa: E402
+for _k in ("TEMP", "TMP", "TMPDIR"):
+    os.environ[_k] = str(BASE)
+tempfile.tempdir = None
+_EMPTY_LIB = Path(tempfile.mkdtemp(prefix="empty-library-", dir=str(BASE)))
+os.environ["RYAGRAM_LIBRARY_DIR"] = str(_EMPTY_LIB)
 sys.path[:0] = [str(HERE), str(ENGINE)]
 import desktop_maker as DM  # noqa: E402
 import karaoke_coach as C  # noqa: E402
@@ -155,5 +163,7 @@ finally:
         srv.shutdown()
         srv.server_close()
     shutil.rmtree(tmp, ignore_errors=True)
+    check(not any(_EMPTY_LIB.iterdir()), "nothing was written into the stand-in library folder")
+    shutil.rmtree(_EMPTY_LIB, ignore_errors=True)
 print("RESULT: " + ("PASS" if not FAILED else f"FAIL ({len(FAILED)})"))
 sys.exit(1 if FAILED else 0)
