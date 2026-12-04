@@ -26,6 +26,7 @@ import threading
 import time
 from pathlib import Path
 
+import ryagram_local_requests as _lr    # CONNECT 12-03 (walk 5 A6): a request written in the app is never sent anywhere, its answers included
 import ryagram_padding as _pad               # CONNECT 12-03: the clip window for the person's overall padding
 
 CONFIRMS_NEEDED = 10                    # PLACEHOLDER (FOR RYAN'S YES): how many confirmed matches earn one free render. The app only shows it.
@@ -63,6 +64,7 @@ W_NEED_ALL = "Answer every clip to send."
 W_NEED_TICK = "Tick the box above to send."
 W_SENT = "Sent. Thank you."
 W_COULD_NOT_PLAY = "This clip could not be played here."
+W_LOCAL = "This one was written here: its answers stay on this computer."
 W_NOTHING = "There are no matches to check yet."
 SEND_WORDS = {"ok": W_SENT, "offline": "Ryagram could not be reached. Your answers are saved on this computer; press Send again later.",
               "refused": "Ryagram did not take the answers. They are saved on this computer.", "app_refused": "The answers could not be sent. They are saved on this computer.",
@@ -476,6 +478,8 @@ class Calibrate:
     def set_opt_in(self, project_id: str, sha: str, on) -> dict:
         if not isinstance(on, bool):
             raise Refused("Bad request.")
+        if _lr.is_local(project_id):
+            raise Refused(W_LOCAL)
         with self._lock:
             lst = self._data["lists"].get(self.key(project_id, sha))
             if not lst:
@@ -498,6 +502,8 @@ class Calibrate:
 
     def send(self, project_id: str, sha_full: str) -> dict:
         """The one send: only when every playable row is answered, the opt-in is ticked and the list was not sent. The word is the closed result; a send the site took locks the answers."""
+        if _lr.is_local(project_id):
+            raise Refused(W_LOCAL)                      # a request written in this app: nothing about it leaves this computer
         k = self.key(project_id, sha_full)
         with self._lock:
             lst = self._data["lists"].get(k)

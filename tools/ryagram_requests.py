@@ -5,7 +5,9 @@ module lets the desktop app, signed in as THIS computer, READ those requests and
 
 WHAT IT NEVER DOES: the READING half starts nothing (no job, no plan, no build); the RUN half (RequestRunner, below) starts a plan or a build ONLY when the person presses it; it uploads nothing (there is no upload, signed address or file in this module, and the one call it makes is the read
 POST /node/compilation-requests); it sends no video, sound or path anywhere; it writes no file; it shows only plain text cut to fixed lengths (never markup, never a path or address). The site
-answers only with THIS person's requests (the computer's token resolves the person; no argument names an owner). The finished compilation stays on this computer: nothing here hosts it."""
+answers only with THIS person's requests (the computer's token resolves the person; no argument names an owner). The finished compilation stays on this computer: nothing here hosts it.
+
+A request the person wrote in the app (ryagram_local_requests, id shaped by is_local) runs through the same RequestRunner but is never reported: no report, heartbeat or close for it is sent, and report_run refuses one."""
 from __future__ import annotations
 
 import json
@@ -21,6 +23,7 @@ import unicodedata
 from pathlib import Path
 
 import maker_checklist as _mc          # the guided-footage checklist (NEXT-CONNECT 161): the item key and the folder-name rule live there
+import ryagram_local_requests as _lr    # CONNECT 12-03 (walk 5 A6): requests written in the app; their ids, and the rule that nothing about them is reported
 import ryagram_padding as _pad         # CONNECT 12-03 (Ryan's walk 4 finding 3): the overall clip padding chosen on the Check-each-match step
 
 ROUTE = "/node/compilation-requests"
@@ -84,7 +87,7 @@ def _clean(row) -> dict | None:
     mode = req.get("mode") if req.get("mode") in MODES else "phrase"
     search = req.get("search") if req.get("search") in SEARCHES else "every"
     pid = row.get("project_id")
-    pid = pid if isinstance(pid, str) and _UUID.match(pid) else ""
+    pid = pid if isinstance(pid, str) and _UUID.match(pid) and not _lr.is_local(pid) else ""      # a local-looking id from the site is never believed: it could stand for a request made here
     raw_list = req.get("checklist") if isinstance(req.get("checklist"), list) else []
     checklist = [c for c in (_item(x, pid, i) for i, x in enumerate(raw_list[:MAX_CHECKLIST])) if c]
     names = [f.strip() for f in (req.get("folders") if isinstance(req.get("folders"), list) else [])[:MAX_FOLDERS] if isinstance(f, str)]
@@ -419,6 +422,8 @@ def report_run(signin, payload, *, sha256=None) -> str:
                 body[k] = v
         if sha256 is not None:
             body["request_sha256"] = sha256
+        if _lr.is_local(body.get("project_id")):
+            return "app_refused"                                # a request written in this app is never reported: nothing about it leaves this computer
         if not (isinstance(body.get("project_id"), str) and _UUID.match(body["project_id"]) and isinstance(body.get("request_sha256"), str) and _SHA.match(body["request_sha256"])):
             return "app_refused"
         if body.get("state") not in REPORT_STATES or ("error_code" in body and body["error_code"] not in ERROR_CODES):
@@ -477,6 +482,7 @@ class RunReporter:
 
     def __init__(self, signin, project_id: str, sha256: str, *, send=None, on_final=None, clock=time.time, sleep=None, on_open=None):
         self.signin, self.project_id, self.sha = signin, project_id, sha256
+        self.local = _lr.is_local(project_id)       # a request written in this app: its steps are kept here for the page and NOTHING is sent (no report, no heartbeat, no repeat of a final)
         self.on_open = on_open                      # called when the site first takes a report of this run (the open-run file is written then, whenever that is)
         self.clock = clock
         self._sleep = sleep
@@ -536,6 +542,11 @@ class RunReporter:
         for k, v in _clean_counts(counts).items():
             self.counts[k] = v                          # whole numbers within the caps, never a float: one odd number must not drop the whole report
         p = {"project_id": self.project_id, "request_sha256": self.sha, "state": state, "error_code": error_code, **self.counts}
+        if self.local:
+            self.sent.append(p)                         # kept in memory (the runner reads the last one); never handed to a sender
+            self.started = True
+            self.final = state in FINAL_STATES
+            return True
         if self.progress and not self.progress_off and state not in FINAL_STATES:      # BUILDER rule 2: only with a running state
             p.update(self.progress)
         res, p = self._deliver(p)
@@ -571,7 +582,7 @@ class RunReporter:
         """A final report (done, failed, cancelled) that got no answer is sent again (up to 3 tries), once, before the next run begins: until the site has it, it holds the old run open and answers the next
         Plan `moved_past`. Returns whether it is delivered now (any answer counts; `offline` keeps it to try again). Nothing is sent when no final was lost."""
         with self._lock:
-            if not (self.final and self.final_lost and self.sent):
+            if self.local or not (self.final and self.final_lost and self.sent):
                 return not self.final_lost
             try:
                 res = self._word(self._send(dict(self.sent[-1])))
@@ -591,7 +602,7 @@ class RunReporter:
         offline heartbeat is simply tried again after the next interval. Returns whether one was sent."""
         with self._lock:
             now = self.clock()
-            if self.final or self.beats_off or not self.sent or now - self.last_at < interval_s or now - self.last_try < min(interval_s, HEARTBEAT_RETRY_S):
+            if self.local or self.final or self.beats_off or not self.sent or now - self.last_at < interval_s or now - self.last_try < min(interval_s, HEARTBEAT_RETRY_S):
                 return False
             p = {**self.sent[-1], **{k: v for k, v in self.counts.items() if v is not None}}
             p = {k: v for k, v in p.items() if k not in PROGRESS_KEYS}
@@ -900,6 +911,22 @@ def match_count_view(places, clips, videos, showing=None):
     return {"places": p, "videos": v, "words": words, "shown": showing_words(showing) if p else ""}
 
 
+class _NoLocal:
+    """Stands in when a runner was made without a local store: it holds no request, so a local id is simply not on the list."""
+
+    def request_for(self, project_id):
+        return None
+
+    def recheck(self, project_id, sha):
+        return "changed"
+
+    def folders_dropped(self, project_id):
+        return False
+
+    def folders_over_cap(self, project_id):
+        return False
+
+
 class RequestRunner:
     """Plan and Build for one listed request, on this computer. `plan` runs `python -m ryagram.local draft-request ... --preview --report-file ... --project ... --request-sha256 ...`; `build` runs `build-edit` on the draft.
     Every report goes through report_run with the site's own fingerprint, and goes out from a background thread, never from the page's request (an offline report can take ~20 s to give up).
@@ -911,8 +938,9 @@ class RequestRunner:
     belongs to a run this process holds."""
 
     def __init__(self, airq, signin, folders: FolderMap, *, engine_dir, work_dir, out_dir, python=None, popen=subprocess.Popen, kill=None, poll_s: float = 0.4, send=None,
-                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None, settings=None):
+                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None, settings=None, local=None):
         self.airq, self.signin, self.folders = airq, signin, folders
+        self.local = local                                  # CONNECT 12-03 (walk 5 A6): the requests written in this app (ryagram_local_requests.LocalRequests), or None
         self.settings = settings if settings is not None else RequestSettings()      # v19: the person's choices for Plan (an in-memory default when no file is given)
         self._today = today or (lambda: time.strftime("%Y-%m-%d"))       # the date in a film's name (injected for tests)
         self.engine_dir, self.work_dir, self.out_dir = Path(engine_dir), Path(work_dir), Path(out_dir)
@@ -934,8 +962,14 @@ class RequestRunner:
         self.last_rep = None            # the last run's reporter, so a NEW plan can close it as cancelled
 
     # --- what the page shows
+    def _src(self, project_id):
+        """Who holds this request: the local store for an id made in this app (when there is one), else the site's list. A local id is never looked up at the site."""
+        if _lr.is_local(project_id):
+            return self.local if self.local is not None else _NoLocal()
+        return self.airq
+
     def listing(self, project_id: str) -> dict:
-        got = self.airq.request_for(project_id)
+        got = self._src(project_id).request_for(project_id)
         names = [f for f in (got[0].get("folders") or []) if isinstance(f, str)] if got else []
         return {"folders": [{"name": n, "chosen": c} for n, c in self.folders.chosen(project_id, names).items()]}
 
@@ -1127,16 +1161,17 @@ class RequestRunner:
 
     # --- Plan
     def plan(self, project_id: str, model: str = "base") -> dict:
-        cached, seen = self.airq.request_for(project_id), "unknown"
+        src = self._src(project_id)
+        cached, seen = src.request_for(project_id), "unknown"
         if cached and not self.busy():
             try:
-                seen = self.airq.recheck(project_id, cached[1])     # one more question to the site, off the lock: a request it no longer holds is never run from the cache
+                seen = src.recheck(project_id, cached[1])     # one more question to the site, off the lock: a request it no longer holds is never run from the cache
             except Exception:  # noqa: BLE001
                 seen = "unknown"
         with self._lock:
             if self.job and self.job["state"] in ("planning", "building"):
                 raise RunRefused("Something is already running here. Cancel it or wait for it to finish.")
-            got = self.airq.request_for(project_id)
+            got = src.request_for(project_id)
             if not got:
                 raise RunRefused("That request is not on this computer's list any more. Wait a moment for the list to refresh, then try again.")
             if seen == "changed":
@@ -1146,7 +1181,7 @@ class RequestRunner:
                 raise RunRefused(old)                   # said before anything runs; nothing is reported to the site
             req, sha = got
             prev = self.last_rep                        # a run left open on the site (planned, never built) is closed before the next one starts
-            rep = RunReporter(self.signin, project_id, sha, send=self._send, on_final=lambda ok, _p=project_id, _s=sha: self._clear_open(ok, _p, _s), clock=self.clock, sleep=self._sleep, on_open=lambda: self._save_open(project_id, sha))
+            rep = RunReporter(self.signin, project_id, sha, send=self._send, on_final=lambda ok, _p=project_id, _s=sha: self._clear_open(ok, _p, _s), clock=self.clock, sleep=self._sleep, on_open=None if _lr.is_local(project_id) else (lambda: self._save_open(project_id, sha)))      # a request made here holds nothing open on the site, so no open-run file
             self.last_rep = rep
             rep.older = prev                            # the run before it, until the site has answered its final report: a Plan that is refused or fails at once keeps it owed
             names = [n for n in (req.get("folders") or []) if isinstance(n, str)]
@@ -1154,9 +1189,9 @@ class RequestRunner:
             job = {"kind": "plan", "project_id": project_id, "rep": rep, "state": "planning", "sha": sha, "names": names, "cancelled": False, "phrase": req.get("phrase")}
             self.job = job
             self.touch()
-            bad = "request_invalid" if self.airq.folders_dropped(project_id) else ("song_request" if req.get("song") is True or req.get("mode") == "song" else self._folder_problem(names, have))
+            bad = "request_invalid" if src.folders_dropped(project_id) else ("song_request" if req.get("song") is True or req.get("mode") == "song" else self._folder_problem(names, have))
             if bad:
-                return self._fail(job, bad, prev, CAP_WORDS if bad == "request_invalid" and self.airq.folders_over_cap(project_id) else None)
+                return self._fail(job, bad, prev, CAP_WORDS if bad == "request_invalid" and src.folders_over_cap(project_id) else None)
             wd = self._fresh_wd(sha)
             pd = self._fresh_plan(wd, sha)
             reqfile = pd / "request.json"
@@ -1470,13 +1505,14 @@ class RequestRunner:
                     kept = not job["cancelled"]
                     if kept:
                         job["state"], job["drafted_at"], job["found"] = "drafted", self.clock(), found
-                        job["words"], job["next"] = "Ready to build. The preview and the draft are on this computer; no film has been written yet.", "Press Build. Keep this page open: if you close it, the plan is closed on Ryagram."
+                        job["words"], job["next"] = "Ready to build. The preview and the draft are on this computer; no film has been written yet.", ("Press Build." if rep.local else "Press Build. Keep this page open: if you close it, the plan is closed on Ryagram.")
                 if kept:
                     sent = bool(rep._progress_sent)
                     rep.clear_progress()                # the plan is done: the video numbers are not left on the site while it waits for Build
                     if sent:
                         rep.heartbeat(0)
-                    threading.Thread(target=lambda: self._guard(self._reap, job), daemon=True).start()
+                    if not rep.local:                   # a plan made here is open nowhere else: it waits for Build as long as the app is open
+                        threading.Thread(target=lambda: self._guard(self._reap, job), daemon=True).start()
                 else:
                     rep.cancel()
                 return

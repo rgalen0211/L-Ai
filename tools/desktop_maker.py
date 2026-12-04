@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1186,6 +1186,8 @@ PAGE = """<!doctype html>
 <progress id="airq-model-bar" max="100" value="0" hidden aria-label="Download progress"></progress>
 <p class="note" id="airq-model-status" role="status"></p></div>
 <ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p><div id="airq-fb"></div></section>
+<section class="logbox" id="newreq" aria-labelledby="h-newreq" hidden><h2 id="h-newreq">New compilation</h2><div id="newreq-form"></div>
+<h3 id="newreq-h" hidden>Made on this computer</h3><ul id="newreq-list"></ul></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
 <p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
 <p id="links-film" class="note"></p>
@@ -1394,6 +1396,12 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .calibrate-play{display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s1)}.calibrate-thumb{display:block;width:112px;height:63px;object-fit:cover;background:#000;border-radius:var(--radius-sm)}
 .calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list .calibrate-list{padding:0}
+/* ---- CONNECT 12-03 (walk 5 A6): the New compilation box and the list of what was made here (its own rules; the AI list's are untouched) */
+#newreq-list{list-style:none;margin:var(--s3) 0;padding:0}
+#newreq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
+#newreq-list .runreq{margin-top:var(--s3)}#newreq-list .runreq ul{padding-left:20px}#newreq-list .runreq li{margin:var(--s2) 0}
+#newreq-list .calibrate-list{padding:0}
+.newreq-form label{display:block;margin:var(--s3) 0 var(--s2)}.newreq-form label.logswitch{display:flex}.newreq-form .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s3) 0}
 .calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .calibrate-n{overflow-wrap:anywhere}
 .calibrate-row.current .calibrate-n{font-weight:600}
@@ -1503,8 +1511,45 @@ JS = r"""(function () {
   }
   const FB = feedbackView();
   if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
+  // NEW COMPILATION (CONNECT 12-03, Ryan's walk 5 finding A6): the person writes a request HERE instead of through their AI: the words to look for, the folder NAMES (one on each line) and one switch. It is made and
+  // kept on this computer only (nothing is sent) and runs through the same Plan, Check each match and Build as a request the AI wrote. A press the browser did not make itself (isTrusted false) saves nothing.
+  function newRequestView(onSaved) {
+    const phrase = el('input', { type: 'text', id: 'newreq-phrase', autocomplete: 'off' });
+    const folders = el('textarea', { id: 'newreq-folders', rows: '3', spellcheck: 'false' });
+    const order = el('input', { type: 'checkbox', id: 'newreq-order' });
+    const msg = el('p', { class: 'note', role: 'status', id: 'newreq-msg' });
+    const go = el('button', { type: 'button', class: 'button primary', onclick: ev => { if (!ev.isTrusted) return; save(); } }, 'Save');
+    async function save() {
+      go.disabled = true; msg.textContent = '';
+      const names = String(folders.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      try {
+        const r = await api('/api/local-request-save', { phrase: String(phrase.value || ''), folders: names, search: order.checked ? 'words' : 'every' });
+        msg.textContent = r.words || ''; phrase.value = ''; folders.value = ''; order.checked = false;
+        if (onSaved) onSaved();
+      } catch (e) { msg.textContent = e.message; }
+      go.disabled = false;
+    }
+    const node = el('div', { class: 'newreq-form', role: 'group', 'aria-label': 'New compilation' }, el('p', { class: 'note' }, 'Made and kept on this computer. Nothing is sent.'),
+      el('label', { for: 'newreq-phrase' }, 'Words to look for'), phrase, el('label', { for: 'newreq-folders' }, 'Folder names, one on each line'), folders,
+      el('label', { class: 'logswitch', for: 'newreq-order' }, order, ' Find the words in this order, one place each'), el('div', { class: 'actions' }, go), msg);
+    return { node, save };
+  }
+  const NR = newRequestView(() => { refreshRequests(); });
+  if ($('newreq-form')) $('newreq-form').replaceChildren(NR.node);
+  let localSig = '';
+  function drawLocal(r) {      // what was written here: the same Plan, Check each match and Build block as the AI's requests; shown only while this computer is signed in
+    const list = r && r.on && Array.isArray(r.local) ? r.local : null;
+    if ($('newreq')) $('newreq').hidden = !list;
+    if (!list || !$('newreq-list')) return;
+    const sig = JSON.stringify(list);       // the same list again is not drawn again, so a run that is going keeps its block
+    if (sig === localSig) return;
+    localSig = sig;
+    $('newreq-h').hidden = !list.length;
+    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d', runBlock(x))));
+  }
   let reqSig = '';
   function drawRequests(r) {
+    drawLocal(r);
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
     const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
@@ -1681,13 +1726,13 @@ JS = r"""(function () {
       answerBtns = {};
       const cur = v.items.find(i => i.id === playingId);                  // the video always holds a clip, so its own play control works: the one chosen, else the first not yet answered
       if (!v.sent && (!cur || cur.answer || cur.unplayable)) { const nx = v.items.find(i => !i.answer && !i.unplayable); if (nx) setClip(nx); }
-      const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
+      const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });      // (a request written here has no opt-in and no Send: v.local)
       const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
       const at = Math.max(0, v.items.findIndex(i => i.id === playingId)) + 1;
       const pbox = padBox(v);
       node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), el('p', { class: 'calibrate-which', role: 'status' }, 'Check each match: clip ' + at + ' of ' + v.items.length), player, el('p', { class: 'note' }, v.hint), ...(pbox ? [pbox] : []), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
         el('p', {}, el('strong', { class: 'calibrate-progress' }, v.progress_words)),
-        el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words)));
+        ...(v.local ? [el('p', { class: 'note', role: 'status' }, msg)] : [el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words))]));
       node.hidden = false;
     }
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
@@ -2661,6 +2706,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_build(body))
             elif path == "/api/request-hole-pass":
                 self._json(200, request_hole_pass(body))
+            elif path == "/api/local-request-save":
+                self._json(200, local_request_save(body))
             elif path == "/api/request-cancel":
                 self._json(200, _runner().cancel())
             elif path == "/api/request-open-folder":
@@ -2956,6 +3003,8 @@ def calibrate_view(project_id: str) -> dict:
     c = _calib()
     c.ensure(pid, src, src["have"])
     v = c.view(pid, src["sha"])
+    if v.get("available") and _local_mod().is_local(pid):          # CONNECT 12-03 (walk 5 A6): a request written here has no opt-in and no Send, and no free render to earn
+        v = {**v, "local": True, "opt_in": False, "can_send": False, "progress_words": f"Confirmed: {v['confirmed']}."}
     pv = _runner().pad_view(pid) if v.get("available") else None          # CONNECT 12-03: the two padding sliders (Start earlier, End later), only while the draft waits for Build
     if pv:
         v["pad"] = {**pv, "words": CALIBRATE_PAD_WORDS}
@@ -3187,6 +3236,12 @@ def _requests_mod():
     return ryagram_requests
 
 
+def _local_mod():
+    _tools_on_path()
+    import ryagram_local_requests
+    return ryagram_local_requests
+
+
 def _calibrate_mod():
     _tools_on_path()
     import ryagram_calibrate
@@ -3269,6 +3324,8 @@ def ai_requests_status() -> dict:
         _tools_on_path()
         import maker_checklist  # noqa: PLC0415
         r = {**r, "requests": maker_checklist.decorate(r["requests"], _checklist_roots(), _checklist_ticks().get())}
+    if r.get("on") and STATE.get("local") is not None:
+        r = {**r, "local": STATE["local"].listing()}           # CONNECT 12-03 (walk 5 A6): what the person wrote here; a separate list, so the live card never offers one to the site
     return r
 
 
@@ -3299,6 +3356,18 @@ def request_run_status(project_id: str) -> dict:
     r = _runner()
     r.touch()
     return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view()}
+
+
+def local_request_save(body: dict) -> dict:
+    """CONNECT 12-03 (walk 5 A6): the person's own request, written here: the words, the folder names and one switch (exactly those three keys). It is checked by the same limits the connector uses, and kept in one file
+    on this computer; nothing is sent. The press that made it must be the person's own (the page checks isTrusted); this door takes only the closed body."""
+    store = STATE.get("local")
+    if store is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    try:
+        return store.save(body)
+    except _local_mod().LocalRefused as e:
+        raise Problem(str(e)) from None
 
 
 def request_hole_pass(body: dict) -> dict:
@@ -3512,6 +3581,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["links"] = None
     STATE["node"] = None
     STATE["airq"] = None
+    STATE["local"] = None
     STATE["runner"] = None
     STATE["calib"] = None
     STATE["feedback"] = None
@@ -3522,10 +3592,11 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     if STATE.get("signin") is not None:              # NEXT-CONNECT 120: a private link to a finished film. A card only if the flag file in this folder says on; nothing is sent unless the person presses the button.
         STATE["links"] = _links_mod().PrivateLinks(STATE["signin"], STATE["work"], films_dir=STATE["out"], log=lambda ev: act(ev))
         STATE["airq"] = _requests_mod().AiRequests(STATE["signin"])      # NEXT-CONNECT 131b: shows what the person's AI asked for; read-only, starts and uploads nothing
+        STATE["local"] = _local_mod().LocalRequests(Path(STATE["work"]) / _local_mod().FILE_NAME)      # CONNECT 12-03 (walk 5 A6): the requests the person wrote here, kept in one file in the work folder; nothing about them is sent
         _rq = _requests_mod()                                            # FACES 11-27 (G1): Plan and Build on a request, here; reports only counts and a closed code, folders stay in a file on this computer
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
                                             kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME,
-                                            settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME))
+                                            settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME), local=STATE["local"])
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         STATE["feedback_games"] = _feedback_mod().Feedback(STATE["signin"], part="games")      # FACES 11-29 (v15): the Game night card's own form; part games is fixed HERE, the page never names one; its open press and 5 s gap are its own
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
