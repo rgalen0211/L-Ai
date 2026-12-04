@@ -1626,7 +1626,7 @@ JS = r"""(function () {
     if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
     return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
   }
-  // walk 5 A4 (12-04, 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
+  // walk 5 A4 (12-04, 'player loaded with first frame'): a press on 'Ready player' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
   function filmPlayer(pid) {
     const node = el('div', { class: 'play-box' });
     node.hidden = true;
@@ -1894,7 +1894,7 @@ JS = r"""(function () {
       const foundBox = found ? el('div', { class: 'found-card', role: 'group', 'aria-label': 'What was found' }, el('p', {}, el('strong', {}, found.words)), found.shown ? el('p', { class: 'note' }, found.shown) : null) : null;
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
       const fp = filmPlayer(x.project_id);
-      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play it here');
+      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');
       const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
       const hole = r.hole && r.hole.available ? r.hole : null;

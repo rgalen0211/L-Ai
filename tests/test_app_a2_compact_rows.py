@@ -196,7 +196,7 @@ async function make(run, folders, ui, hole) {
   // ---- 10. a finished film stays in view beside its buttons, outside Details; the old buttons are all there
   const bb = await make({ project_id: 'p-1', state: 'built', film: 'purple.mp4', found: FOUND }, CH, { summary: 'S', extra: [], open: () => false, remember() {} });
   const card = find(bb, n => n.attrs && n.attrs.class === 'film-card')[0];
-  out.filmCard = !!card && find(detOf(bb), n => n === card).length === 0 && flat(card).includes('purple.mp4') && !!btn(card, 'Open the folder') && !!btn(card, 'Play it here');
+  out.filmCard = !!card && find(detOf(bb), n => n === card).length === 0 && flat(card).includes('purple.mp4') && !!btn(card, 'Open the folder') && !!btn(card, 'Ready player');
   out.foundInDet = find(detOf(bb), n => n.attrs && n.attrs.class === 'found-card').length === 1;
   btn(bb, 'Open the folder').attrs.onclick(); await tick(); out.openCall = CALLS.filter(c => c[0] === '/api/request-open-folder');
   // ---- 11. while it runs, its progress is shown (outside Details)
@@ -255,7 +255,7 @@ else:
     check("A8 the state word: Not started, Needs folders (a name with no folder), Planning, Ready to build, Building, Done, Stopped (failed or cancelled); another request's run reads as Not started",
           o.get("stateWords") == {"none": "Not started", "needs": "Needs folders", "planning": "Planning", "drafted": "Ready to build", "building": "Building", "built": "Done", "failed": "Stopped", "cancelled": "Stopped", "other": "Not started"}, o.get("stateWords"))
     check("A9 a failure is said under the row, with Details shut, once; the run's other words wait inside Details", o.get("failVisible") is True and o.get("failOnce") is True and o.get("draftWordsInDet") is True, o)
-    check("A10 a finished film keeps its card in view (outside Details) with Open the folder and Play it here; what was found is behind Details; Open the folder still asks the app", o.get("filmCard") is True and o.get("foundInDet") is True and o.get("openCall") == [["/api/request-open-folder", {"project_id": "p-1"}]], o)
+    check("A10 a finished film keeps its card in view (outside Details) with Open the folder and Ready player; what was found is behind Details; Open the folder still asks the app", o.get("filmCard") is True and o.get("foundInDet") is True and o.get("openCall") == [["/api/request-open-folder", {"project_id": "p-1"}]], o)
     check("A11 while it plans or builds, the progress ring and words are shown", o.get("progressShown") is True, o)
     check("A12 a block built with no list around it still shows its phrase as its line, with Details shut", o.get("noUi") is True, o)
 
