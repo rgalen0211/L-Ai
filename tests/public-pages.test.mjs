@@ -30,7 +30,6 @@ const OUTSIDE = {
   'supabase.com': 'a vendor privacy policy, linked from our privacy policy as its source',
   'stripe.com': 'a vendor privacy policy, linked from our privacy policy as its source',
   'resend.com': 'a vendor privacy policy, linked from our privacy policy as its source',
-  'www.facebook.com': 'a vendor privacy policy, linked from our privacy policy as its source',
   'support.claude.com': 'Anthropic\'s help page, the source of the connect guide\'s Claude steps (connect-ai, unlisted draft)',
 };
 
