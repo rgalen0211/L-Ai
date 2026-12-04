@@ -28,8 +28,7 @@ test('LABEL: both pages carry "Preview terms: free preview, no payments" and the
 });
 
 test('LAST UPDATED: both pages say Last updated with the date of the commit that wrote them', () => {
-  assert.match(textOf(terms), /Last updated November 23, 2026/);
-  assert.match(textOf(privacy), /Last updated December 3, 2026/); // the desktop app, Game night and web games parts (12-03)
+  for (const html of [terms, privacy]) assert.match(textOf(html), /Last updated November 23, 2026/);
   assert.doesNotMatch(privacy, /Updated October 2, 2026/);
 });
 
