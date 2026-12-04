@@ -35,6 +35,22 @@ def check(name, ok, detail=""):
         FAILS.append(name)
 
 
+class guard:
+    """A part of this test that stops with an error is a FAILED check (with the error), never a crash of the whole run: a fault that breaks a part is then caught, not hidden."""
+    n = 0
+
+    def __enter__(self):
+        guard.n += 1
+        self.k = guard.n
+        return self
+
+    def __exit__(self, et, ev, tb):
+        if et is not None and issubclass(et, Exception):
+            check(f"part {self.k} ran to its end", False, repr(ev))
+            return True
+        return False
+
+
 def refused(fn, *a):
     try:
         fn(*a)
@@ -80,7 +96,7 @@ check("A13 the limits are the connector's own: the same name rule, the same plac
       and js2py(m_place.group(1)) == LR._PLACE.pattern and int(m_phrase.group(1)) == LR.PHRASE_MAX and LR.MAX_FOLDERS <= int(m_fold.group(1)) and LR.MAX_FOLDERS == RR.MAX_FOLDERS, (m_name and m_name.group(1), m_place and m_place.group(1), m_phrase and m_phrase.groups(), m_fold and m_fold.groups()))
 check("A14 the copies of the app's own path and link rules are the plan step's, letter for letter", LR._PATHISH.pattern == RR._PATHISH.pattern and LR._LINKISH.pattern == RR._LINKISH.pattern and LR._PATHISH.flags == RR._PATHISH.flags and LR._LINKISH.flags == RR._LINKISH.flags, None)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     f = Path(tmp) / "work" / LR.FILE_NAME
     st = LR.LocalRequests(f)
     check("A15 nothing is kept before the first save and no file is made", st.listing() == [] and not f.exists(), None)
@@ -115,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
     st2 = LR.LocalRequests(f)
     check("A23 a new start reads the same list back", [x["project_id"] for x in st2.listing()] == [x["project_id"] for x in st.listing()] and st2.request_for(lid)[1] == sha, None)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     f = Path(tmp) / "w" / LR.FILE_NAME
     st = LR.LocalRequests(f)
     words = []
@@ -125,7 +141,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("A24 at most MAX_KEPT (20) are kept: the newest; the oldest go; the person is told when one went, not before", len(ph) == LR.MAX_KEPT == 20 and ph[0] == "phrase 22" and ph[-1] == "phrase 3" and words[19] == LR.W_SAVED and words[20] == LR.W_SAVED_DROPPED, (len(ph), ph[:1], ph[-1:], words[19:21]))
     check("A25 the file holds the same 20, and a new start reads 20", len(json.loads(f.read_text(encoding="utf-8"))["requests"]) == 20 and len(LR.LocalRequests(f).listing()) == 20, None)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     f = Path(tmp) / LR.FILE_NAME
     ok_req = LR.make(GOOD)
     cases = [{**ok_req, "song": True}, {**ok_req, "phrase": "see C:\\Users\\Ana\\Videos"}, {**ok_req, "folders": nine}, {**ok_req, "extra": 1}, {**ok_req, "folders": ["a/b"]}, {**ok_req, "search": "song"}, {**ok_req, "note": "hi"}, {**ok_req, "rules": [{"x": 1}]}, "text", {**ok_req, "phrase": "a" * 201}, ok_req]
@@ -252,7 +268,7 @@ def make_runner(tmp, *, choose=True, local_request=GOOD, page_grace_s=1e6, send=
     return si, run, have, store, local_id
 
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear(); BUILT.clear()
     si, run, have, store, LID = make_runner(tmp)
     listing = run.listing(LID)
@@ -277,7 +293,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("B9 the film is remembered for Play it here by its local id, and found again", run.film_to_play(LID) == Path(tmp) / "films" / st["film"] and json.loads((Path(tmp) / "work" / RR.FILMS_NAME).read_text(encoding="utf-8")).get(LID) == st["film"], None)
     check("B10 the film's name comes from the phrase and the day (it never holds the id)", st["film"].startswith("purple banana") and LID not in st["film"], st["film"])
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear(); BUILT.clear()
     si, run, have, store, LID = make_runner(tmp)
     run.plan(SITE_PID)
@@ -292,7 +308,7 @@ with tempfile.TemporaryDirectory() as tmp:
     st = run.status()
     check("B13 Cancel on a local plan that is waiting for Build: stopped, in the usual words, and nothing about it sent", st.get("state") == "cancelled" and st.get("words") == RR.CANCELLED_WORDS[0] and not any(LID in json.dumps(c) for c in si.all), st)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear()
     si, run, have, store, LID = make_runner(tmp, choose=False)
     out = run.plan(LID)
@@ -300,7 +316,7 @@ with tempfile.TemporaryDirectory() as tmp:
     st = run.status()
     check("B14 a name with no folder chosen stops Plan in words (folder_not_chosen), the engine is not run, and nothing is sent", out == {"started": False, "error_code": "folder_not_chosen"} and st.get("state") == "failed" and CALLS == [] and si.all == [], (out, st, si.all))
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear()
     sent = []
     si, run, have, store, LID = make_runner(tmp, send=lambda p: sent.append(p) or True)
@@ -310,7 +326,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run.join(10)
     check("B15 even the app's own report sender is never handed a step of a local run", sent == [] and run.status().get("state") == "built", sent)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     si = SignIn()
     got = RR.report_run(si, {"project_id": LID, "state": "planning"}, sha256=sha)
     check("B16 report_run itself refuses a local id (app_refused) and does not ask the site", got == "app_refused" and si.all == [], (got, si.all))
@@ -337,7 +353,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run3.join(10)
     check("B20 a left-over open-run file that names a local id sends nothing at the next start, and is cleared", sir.reports() == [] and not OPEN.exists(), (sir.reports(), OPEN.exists()))
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear()
     si, run, have, store, LID = make_runner(tmp, page_grace_s=0.01)
     run.plan(LID)
@@ -345,7 +361,7 @@ with tempfile.TemporaryDirectory() as tmp:
     time.sleep(0.5)
     st1 = run.status()
     check("B21 a local plan waiting for Build is NOT closed because the page was quiet (nothing is open anywhere else): it stays ready", st1.get("state") == "drafted", st1)
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear()
     si, run, have, store, LID = make_runner(tmp, page_grace_s=0.01)
     run.plan(SITE_PID)
@@ -354,7 +370,7 @@ with tempfile.TemporaryDirectory() as tmp:
     st2 = run.status()
     check("B22 CONTROL: a site plan IS closed on Ryagram when the page is quiet", st2.get("state") == "cancelled" and "closed on Ryagram" in st2.get("words", ""), st2)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     REQFILES.clear(); CALLS.clear()
     si, run, have, store, LID = make_runner(tmp, with_local=False)
     try:
@@ -373,7 +389,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows = odd.status(force=True)["requests"]
     check("B24 a site row that carries a local-looking project id is never believed: its id is blank, it cannot run, and the local request of that id is not reachable through the site's list", rows[0]["project_id"] == "" and odd.request_for(LID) is None, rows)
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, guard():
     clk = Clock()
     si = SignIn()
     cal = C.Calibrate(Path(tmp) / "c.json", Path(tmp) / "clips", si, clock=clk, cutter=lambda s, a, b, d: Path(d).write_bytes(b"CUT") or True, framer=lambda *a: False, seed=3, prober=lambda p: 100.0)
@@ -411,7 +427,7 @@ except Exception as e:  # noqa: BLE001
     D = None
     check("C0 desktop_maker imports", False, repr(e))
 if D is not None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, guard():
         REQFILES.clear(); CALLS.clear(); BUILT.clear()
         si, run, have, store, _l = make_runner(tmp, local_request=None)
         cal = C.Calibrate(Path(tmp) / "work" / "calibrate-answers.json", Path(tmp) / "work" / "calibrate-clips", si, clock=Clock(), cutter=lambda s, a, b, d: Path(d).write_bytes(b"CUT") or True, framer=lambda *a: False, seed=3, prober=lambda p: 100.0)
@@ -574,7 +590,7 @@ let refreshed = 0; function refreshRequests() { refreshed++; }
         print("SKIPPED  D6 to D13 the box runs in node (no node on PATH, or the function was not found): NOT RUN, not a pass")
         FAILS.append("node missing")
     else:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, guard():
             jf = Path(tmp) / "nr.js"
             jf.write_text(JS, encoding="utf-8")
             r = subprocess.run(["node", str(jf)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
@@ -612,7 +628,7 @@ let refreshed = 0; function refreshRequests() { refreshed++; }
                            "opt_in": False, "optin_words": "OPTINWORDS", "optin_note": "OPTINNOTE", "sent": False, "can_send": False, "send_words": "SENDWORDS", "send_label": "Send my answers",
                            "items": [{"n": 1, "id": "aaaaaaaaaaaa", "phrase": "purple banana", "answer": None, "unplayable": False}]}))
     if shutil.which("node") and cv_src:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, guard():
             jf = Path(tmp) / "cal.js"
             jf.write_text(JSC, encoding="utf-8")
             r = subprocess.run(["node", str(jf)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
