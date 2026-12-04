@@ -144,8 +144,8 @@
         h('label', { for: 'comp-phrase' }, 'The words to find'), phrase,
         h('p', { id: 'comp-phrase-note', class: 'form-note' }, 'Up to 200 characters.'),
         h('label', { for: 'comp-search' }, 'How to find them'), search,
-        h('label', { for: 'comp-folders' }, 'Your folders (the names, one per line)'), folders,
-        h('p', { id: 'comp-folders-note', class: 'form-note' }, 'Type only a folder’s name, like Interviews. Never where it is on your computer.'),
+        h('label', { for: 'comp-folders' }, 'Which folders should Ryagram search? Give each a short name (you’ll point to it in the app).'), folders,
+        h('p', { id: 'comp-folders-note', class: 'form-note' }, 'These are the folders of videos Ryagram should search, not where the film goes. One name per line, like Interviews. Type only the name, never where it is on your computer.'),
         h('p', { class: 'form-note' }, WORDS.folderNote, ' ', WORDS.folderAsk),      // the folder picker is gone (FACES 11-27: it read as an upload): names are typed
         h('label', { for: 'comp-note' }, 'A note to yourself (optional)'), note,
         h('div', { class: 'actions-row' }, save), status, error);
