@@ -395,13 +395,13 @@ def write_start_files_mac(out: Path, has_model: bool, maker_extra: str = "", fac
     (out / mac_launcher.FINDER_COMMAND).write_bytes(mac_launcher.finder_command_text(app.read_text(encoding="ascii")).encode("ascii"))
     txt = ("RYAGRAM (test build for a Mac)\n\n"
            "1. Right-click (or Control-click)  Open Ryagram.command  in this folder and choose Open. It checks that every file is as it was built, then opens the app in your browser.\n"
-           "2. This test build is not signed by Apple. If your Mac says it cannot be opened: open System Settings, Privacy & Security, scroll down, and press Open Anyway next to the file name. "
+           "2. This test build is not signed by Apple. If your Mac says it cannot be opened: on macOS 13 or newer open System Settings, Privacy & Security, scroll down; on macOS 11 or 12 open System Preferences, Security & Privacy, General. Press Open Anyway next to the file name. "
            "Do that ONLY for the file name you were given with this app.\n"
            "3. Films are saved in the  films  folder here. Nothing outside this folder is changed, except the sign-in your Mac keeps for you in its Keychain.\n"
            "   The licences of the software written by others that this folder contains are in docs/THIRD-PARTY-NOTICES.txt.\n"
            + ("" if has_model else "4. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is the only step that uses the internet, and every file is checked before it is kept.\n")
            + ("" if not face_model else "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models/yunet.onnx, that only finds where faces are. It never says who anyone is.\n")
-           + "If your Mac asks whether Python may accept incoming network connections: say Allow only if you will use a phone with the app (game night). The app works without it.\n"
+           + "If your Mac asks whether Python may accept incoming network connections: say Allow only if you will use a phone with the app (game night, or the phone as a karaoke microphone). The app works without it.\n"
            + "To find a phrase in your own videos: open  Open phrase finder.command  the same way. It uses the same listening model as the app.\n")
     (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
 
