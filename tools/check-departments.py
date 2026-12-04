@@ -87,8 +87,8 @@ def main():
                 if not phone:
                     p.locator('.soon-group summary').click()          # a desktop list opens on a click; on a phone the items sit open under their heading in the Menu
                 soon = p.locator('.soon-group ul li')
-                check(soon.count() == 6 and all(x in p.locator('.soon-group ul').inner_text() for x in ('Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts')), 'the Coming soon group lists the six not-built departments')
-                check(p.locator('.soon-group .soon-tag').count() == 6, 'each one is marked "soon"')
+                check(soon.count() == 11 and all(x in p.locator('.soon-group ul').inner_text() for x in ('Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Community', 'Voice Match')), 'the Coming soon group lists the eleven not-built departments')
+                check(p.locator('.soon-group .soon-tag').count() == 11, 'each one is marked "soon"')
                 p.screenshot(path=str(OUT / f'bar-soon-open-{name}.png'), full_page=False)
                 # 2. the Data films page
                 p.evaluate("location.hash = '#/d/data_films'")
@@ -101,7 +101,7 @@ def main():
                 p.evaluate("location.hash = '#/d/compilations'")
                 p.wait_for_selector('h1:has-text("Compilations")', timeout=10000)
                 t = p.inner_text('main')
-                check('coming soon' in t.lower() and 'Say a phrase.' in t and p.locator('.soon-picture').count() == 1 and 'Tell me when it’s ready' in t, 'Compilations: tag, line, picture and the button')
+                check('coming soon' in t.lower() and 'Save a request for a phrase' in t and p.locator('.soon-picture').count() == 1 and 'Tell me when it’s ready' in t, 'Compilations: tag, line, picture and the button')
                 check('DRAFT WORDING' not in t, 'the draft-wording note is gone from the page (the words are approved)')
                 p.screenshot(path=str(OUT / f'soon-before-{name}.png'), full_page=True)
                 p.click('#soon-notify')

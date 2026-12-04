@@ -52,7 +52,7 @@ test('ROUTES: #/d/<id> only for ids the page knows', () => {
 test('APPROVED WORDING (Ryan 2026-10-28 10:59, Q244): the draft note is gone from the module and the page; Games is flagged as a placeholder; no date, price or plan anywhere', () => {
   assert.equal(Dp.DRAFT_NOTE, undefined);
   assert.doesNotMatch(read('assets/app-departments.js'), /DRAFT WORDING|DRAFT_NOTE|soon-draft/);
-  assert.deepEqual(Object.keys(Dp.KNOWN), ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'forecasts', 'studio']);
+  assert.deepEqual(Object.keys(Dp.KNOWN), ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'forecasts', 'studio', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match']);
   assert.equal(Dp.KNOWN.games.placeholder, true);
   const lines = Object.values(Dp.KNOWN).filter(k => k.line).map(k => k.line).join(' ');
   assert.doesNotMatch(lines, /\$|\bprice|\bplan\b|\b20\d\d\b|\bsoon\b.*\b(by|in)\b \d|\bwill be (ready|available) (on|by)\b/i);
@@ -81,7 +81,7 @@ const press = async (view, id) => { const b = all(wrap(view), n => n.attrs && n.
 test('A COMING SOON PAGE: tag, heading, one line, the picture only where there is one, the button, the draft note; no email or send path', async () => {
   const { view } = await pageOf('compilations');
   const t = textOf(view);
-  assert.ok(t.includes('Coming soon') && t.includes('Compilations') && t.includes('Say a phrase.') && t.includes('Tell me when it’s ready') && !t.includes('DRAFT WORDING'));
+  assert.ok(t.includes('Coming soon') && t.includes('Compilations') && t.includes('Save a request for a phrase') && t.includes('Tell me when it’s ready') && !t.includes('DRAFT WORDING'));
   assert.equal(all(wrap(view), n => n.attrs && /soon-picture/.test(n.attrs.class || '')).length, 1, 'Compilations has its picture');
   const g = await pageOf('games');
   assert.equal(all(wrap(g.view), n => n.attrs && /soon-picture/.test(n.attrs.class || '')).length, 0, 'Games has none yet');
@@ -133,7 +133,7 @@ test('A FAILING OR EMPTY my_departments() IS NOT AN EMPTY BAR: the page falls ba
     assert.ok(textOf(g.view).includes('Coming soon') && textOf(g.view).includes('Games'), JSON.stringify(opt));
     const m = await w.ui.load();
     assert.deepEqual(plain(m.working), ['data_films']);
-    assert.deepEqual(plain(m.soon), ['compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts']);
+    assert.deepEqual(plain(m.soon), ['compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match']);
   }
   const ok = await pageOf('games', { rows: [{ id: 'data_films', status: 'working' }] });      // a list the server DID give is obeyed: no fallback
   assert.ok(textOf(ok.view).includes('isn’t available'));
@@ -144,9 +144,9 @@ test('THE CARDS ROW on Your projects is the same list as the bar: a link and Ope
   win.ryagramConfig = { ...(win.ryagramConfig || {}), departments: true, aiFirst: true, connectAi: true };
   const row = await ui.cardsRow();
   const t = textOf([row]);
-  for (const w of ['Departments', 'Data films', 'Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Open', 'soon']) assert.ok(t.includes(w), w);
+  for (const w of ['Departments', 'Data films', 'Compilations', 'Perfect City', 'Games', 'Animation Studio', 'Studio', 'Forecasts', 'Moments', 'Geo Zoom', 'Visual Director', 'Community', 'Voice Match', 'Open', 'soon']) assert.ok(t.includes(w), w);
   const hrefs = all(wrap([row]), n => n.tag === 'a').map(n => n.attrs.href);
-  assert.deepEqual(plain(hrefs), ['#/d/data_films', '#/d/compilations', '#/d/geo_intelligence', '#/d/games', '#/d/animation_studio', '#/d/studio', '#/d/forecasts']);
+  assert.deepEqual(plain(hrefs), ['#/d/data_films', '#/d/compilations', '#/d/geo_intelligence', '#/d/games', '#/d/animation_studio', '#/d/studio', '#/d/forecasts', '#/d/moments', '#/d/geo_zoom', '#/d/visual_director', '#/d/community', '#/d/voice_match']);
   win.ryagramConfig = { ...win.ryagramConfig, departments: false };
   assert.equal(await ui.cardsRow(), null);
 });
@@ -177,9 +177,9 @@ test('WIRING: the script loads before the library, the route and the mount are b
   assert.match(lib, /if \(departmentsOn\(\)\) deptUi\(\)\.mountBar\(document\.getElementById\('dept-slot'\)\);/);
   const dat = read('assets/app-data.js');
   for (const rpc of ['my_departments', 'my_department_interests', 'register_department_interest', 'withdraw_department_interest']) assert.ok(dat.includes(`'${rpc}'`), rpc);
-  assert.match(html, /app-departments\.js\?v=20261123a/);
-  assert.match(html, /app-data\.js\?v=20261123a/);
-  assert.match(html, /app-library\.js\?v=20261126w4/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
+  assert.match(html, /app-departments\.js\?v=20261203hn2/);        // GAMES 11-27: the games block on push 1 (games-on-push1-1127); Compilations page promotion (WEB 11-27)
+  assert.match(html, /app-data\.js\?v=20261129a/);
+  assert.match(html, /app-library\.js\?v=20261203br1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
 });
 
 test('THE MOCK MIRRORS THE PROPOSED SERVER: five departments (one works), interest once per person per department, an unannounced id refused, withdraw removes it', async () => {
@@ -213,12 +213,124 @@ test('FORECASTS (Ryan 11-20, draft words): a page-owned Coming soon page that sh
   assert.deepEqual(named.calls, [['register', 'forecasts']]);
 });
 
+test('MOMENTS (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Forecasts: in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then Studio’s button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('moments', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Moments', 'Tell it how you want to feel.', 'Say “make me laugh” or “give me hope”.', 'It finds the moments in your own videos', 'a beginning, a build and a payoff', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('moments') && !m.working.includes('moments'));
+    assert.ok(m.soon.indexOf('moments') > m.soon.indexOf('forecasts') || !m.soon.includes('forecasts'), 'after the others');
+  }
+  const named = await pageOf('moments', { rows: [{ id: 'data_films', status: 'working' }, { id: 'moments', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'moments']]);
+});
+
+test('GEO ZOOM (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Moments: id geo_zoom (Perfect City stays geo_intelligence), in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then the Studio button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('geo_zoom', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Geo Zoom', 'Watch the nation. Then see your own county.', 'National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.ok(!t.includes('Perfect City'), 'not the Perfect City page');
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('geo_zoom') && !m.working.includes('geo_zoom'));
+    assert.ok(m.soon.indexOf('geo_zoom') > m.soon.indexOf('moments'), 'after the others');
+  }
+  const named = await pageOf('geo_zoom', { rows: [{ id: 'data_films', status: 'working' }, { id: 'geo_zoom', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'geo_zoom']]);
+});
+
+test('VISUAL DIRECTOR (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Geo Zoom: id visual_director, in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then the Studio button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('visual_director', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Visual Director', 'Your AI draws every scene. Ryagram makes the film.', 'Tell your own AI the story and it draws each scene.', 'Ryagram keeps your characters and places looking the same from scene to scene.', 'Then it cuts the scenes into a finished film: a DIY remodel, a recipe, a how-to, an illustrated book.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('visual_director') && !m.working.includes('visual_director'));
+    assert.ok(m.soon.indexOf('visual_director') > m.soon.indexOf('geo_zoom'), 'after the others');
+  }
+  const named = await pageOf('visual_director', { rows: [{ id: 'data_films', status: 'working' }, { id: 'visual_director', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'visual_director']]);
+});
+
+test('COMMUNITY (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Visual Director: id community, in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then the Studio button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('community', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Community', 'Share how you make your films. Or sell it.', 'Save how you made a film as a recipe: the steps, the look and the frames.', 'Share it in a public channel, or keep it in a private one for your team or your fans.', 'Sell your recipes and frame templates, or use other people’s. Only films you made yourself can be shared.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('community') && !m.working.includes('community'));
+    assert.ok(m.soon.indexOf('community') > m.soon.indexOf('visual_director'), 'after the others');
+  }
+  const named = await pageOf('community', { rows: [{ id: 'data_films', status: 'working' }, { id: 'community', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'community']]);
+});
+
+test('VOICE MATCH (Ryan 12-02, words FOR HIS YES): a page-owned Coming soon page like Community: id voice_match, in the Coming soon list for every account, never working, its payoff and three lines and price line on the page, NO sign-up button until the server names the id, then the Studio button words', async () => {
+  for (const opt of [{}, { fail: true }, { rows: [{ id: 'data_films', status: 'working' }] }, { rows: [{ id: 'data_films', status: 'working' }, { id: 'games', status: 'soon' }] }]) {
+    const { view, ui } = await pageOf('voice_match', opt);
+    const t = textOf(view);
+    for (const w of ['Coming soon', 'Voice Match', 'Do your best impression. See how close you got.', 'Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and pronunciation tell you what to tweak.', 'Included with a Ryagram subscription.']) assert.ok(t.includes(w), JSON.stringify(opt) + ': ' + w);
+    assert.equal(all(wrap(view), n => n.attrs && n.attrs.id === 'soon-notify').length, 0, 'no button the server would refuse');
+    assert.ok(t.includes('Nothing to sign up for yet'), 'it says why there is no button');
+    const m = await ui.load();
+    assert.ok(m.soon.includes('voice_match') && !m.working.includes('voice_match'));
+    assert.ok(m.soon.indexOf('voice_match') > m.soon.indexOf('community'), 'after the others');
+  }
+  const named = await pageOf('voice_match', { rows: [{ id: 'data_films', status: 'working' }, { id: 'voice_match', status: 'soon' }] });
+  const btn = all(wrap(named.view), n => n.attrs && n.attrs.id === 'soon-notify');
+  assert.equal(btn.length, 1); assert.ok(textOf(btn).includes('Be first to try it'));
+  await press(named.view, 'soon-notify');
+  assert.deepEqual(named.calls, [['register', 'voice_match']]);
+});
+
 test('FORECASTS WORDS: no price, date or promise, and nothing that reads as a prediction being real data', () => {
   const k = Dp.KNOWN.forecasts;
   assert.ok(k && k.label === 'Forecasts' && typeof k.line === 'string');
   assert.doesNotMatch(k.line, /\$|\bprice|\b20\d\d\b|\bwill (be|happen)\b|\baccurate\b|\bguarantee/i);
   assert.match(k.line, /never shown as a fact/);
-  assert.deepEqual(plain(Dp.PAGE_ONLY), ['forecasts']);
+  assert.deepEqual(plain(Dp.PAGE_ONLY.slice(0, 5)), ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community']);        // (tolerant: later page-only ids follow)
+  assert.ok(Dp.PAGE_ONLY.includes('voice_match'));
   assert.ok(Dp.ORDER.includes('forecasts') && Dp.FALLBACK.some(r => r.id === 'forecasts' && r.status === 'soon'));
   assert.equal(Dp.idFromHash('#/d/forecasts'), 'forecasts');
+});
+
+test('BACK LINK: the app .back link is at least 44 px high (walks measured 40 px at 768 and 1280)', () => {
+  const css = fs.readFileSync(new URL('../assets/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.back\{display:inline-flex;align-items:center;min-height:44px;/);
+});
+
+test('SOON PAGE BACK LINK: a Coming soon page carries its own "← All projects" link with class back, first, before the tag (measured 87x44 at 360/390/768/1280)', () => {
+  const src = read('assets/app-departments.js');
+  assert.match(src, /return \[h\('a', \{ href: '#\/', class: 'back' \}, '← All projects'\), h\('span', \{ class: 'soon-tag soon-tag-big' \}/);
+  assert.match(read('assets/app.css'), /\.back\{display:inline-flex;align-items:center;min-height:44px;/);
+});
+
+test('TAP TARGETS: link-as-button, list links, folded summaries and padded links are 44 px high at every width', () => {
+  const css = read('assets/app.css');
+  assert.match(css, /\.project-list a\{display:flex;align-items:center;min-height:44px\}/);
+  assert.match(css, /\.ryagram-app \.button\.small\{min-height:44px\}/);
+  assert.match(css, /:where\(\.ryagram-app details\)>summary\{min-height:44px;/);
+  assert.match(css, /\.comp-link\{display:inline-block;padding:12px 0;margin:-12px 0\}/);
+  assert.match(read('assets/film.css'), /\.film-page \.page-nav a\{display:inline-flex;align-items:center;min-height:44px\}/);
 });

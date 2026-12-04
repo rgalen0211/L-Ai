@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST = path.join('tests', 'game-offstate-1119.test.mjs');
 const M = [
-  ['the TV page still names the draft game in its tab', 'game-tv/index.html', "<title>Not available yet | L'Ai</title>", "<title>Guess the next line, TV screen (draft) | L'Ai</title>"],
+  ['the TV page still names the draft game in its tab', 'game-tv/index.html', "<title>Not available yet | Ryagram</title>", "<title>Guess the next line, TV screen (draft) | Ryagram</title>"],
   ['the phone page loses one help link', 'game-phone/index.html', `      <li><a href="/app/">Sign in to the app</a></li>\n`, ''],
   ['the TV page keeps a second h1 inside the hidden game', 'game-tv/index.html', '<div id="game-tv" hidden></div>', '<div id="game-tv" hidden><h1>Guess the next line (draft TV screen)</h1></div>'],
   ['the phone footer is back in its old order', 'game-phone/index.html', '<a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a>', '<a href="/ai-content/">AI content</a><a href="/privacy-policy.html">Privacy Policy</a>'],
-  ['the TV script never brings the game title back', 'assets/game-tv.js', `    if (enabled) document.title = "Guess the next line, TV screen (draft) | L'Ai";`, '    if (false) document.title = "";'],
+  ['the TV script never brings the game title back', 'assets/game-tv.js', `    if (enabled) document.title = "Guess the next line, TV screen (draft) | Ryagram";`, '    if (false) document.title = "";'],
   ['the phone script sets the game title even when OFF', 'assets/game-phone.js', '    if (enabled) document.title = ', '    if (true) document.title = '],
   ['switches-off goes back to finding only a <p>, so it stops checking the game pages', 'tests/switches-off.test.mjs', 'if (/<(?:p|section) id="not-available"[ >]/.test(code[f])) {', 'if (/<p id="not-available">/.test(code[f])) {'],
 ];

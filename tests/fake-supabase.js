@@ -31,7 +31,7 @@
   }
 
   function createFakeClient(seed = {}, { user = { id: 'u-ryan', email: 'ryan@example.com' } } = {}) {
-    const db = { projects: [], versions: [], artifacts: [], jobs: [], ai_sessions: [], ai_messages: [], film_pages: [], film_requests: [], engine_profiles: [], render_orders: [],
+    const db = { projects: [], versions: [], artifacts: [], jobs: [], ai_sessions: [], ai_messages: [], film_pages: [], film_requests: [], engine_profiles: [], render_orders: [], compilation_requests: [],
                  account_settings: [], credit_ledger: [], funnel_events: mockFunnelEvents(), version_sources: [], datasets: [], dataset_ingests: [], ...structuredClone(seed) };
     // ?aiconnected in the address starts the mock with one connected AI (Claude), so the AI-first door can be walked in Chrome without the consent redirect leaving the page.
     if (typeof location !== 'undefined' && /[?&]aiconnected/.test(location.search || '')) db.connected = [{ client_id: 'client-claude', client_name: 'Claude', scopes: ['read', 'write', 'render_free'], connected_at: new Date().toISOString(), last_used_at: null, calls_30d: 0 }];
@@ -381,7 +381,8 @@
       // Mock of my_switches() (Q576): the signed-in person's OWN per-account switch names; ?switcherr makes it fail (every 'account' switch must then stay off), ?noswitches returns an empty list.
       my_switches() {
         if (typeof location !== 'undefined' && /[?&]switcherr/.test(location.search || '')) return fail('no');
-        return { data: typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor'] : ['myFilms']), error: null };      // ?editoron: this account is on the live-editor list too
+        const extra = typeof location !== 'undefined' && /[?&]gameson/.test(location.search || '') ? ['games'] : [];      // ?gameson (GAMES 11-27): this account is on the games list too
+        return { data: (typeof location !== 'undefined' && /[?&]noswitches/.test(location.search || '') ? [] : (typeof location !== 'undefined' && /[?&]compon/.test(location.search || '') ? ['myFilms', 'compilations', ...extra] : typeof location !== 'undefined' && /[?&]editoron/.test(location.search || '') ? ['myFilms', 'liveEditor', ...extra] : ['myFilms', ...extra])).concat(typeof location !== 'undefined' && /[?&]zoommap/.test(location.search || '') ? ['zoomMap'] : []), error: null };      // ?editoron: this account is on the live-editor list too
       },
       my_access() {
         if (typeof location !== 'undefined' && /[?&]accesserr/.test(location.search || '')) return fail('no');
@@ -764,6 +765,50 @@
 
       // Mock of the order functions (PIPE-1, SQL 20261017000600). With seed.autoRender === false a full render waits for approval (credits held); otherwise it starts at once through the
       // direct path, so the older mock flows keep working. The real rules are tested against Postgres.
+      // Mock of BUILDER's my_compilation_set (builder-compilations-server-1127, 11-27): an app-session writer for the person's OWN project; the schema, the 32 KB cap and the account switch 'compilations' are checked like the connector's twin.
+      my_compilation_set({ p_project, p_request }) {
+        const p = db.projects.find(x => x.id === p_project);
+        if (!p) return fail('That project is not yours.');
+        if (typeof location !== 'undefined' && /[?&]compfail/.test(location.search || '')) return fail('Couldn’t save the request.');      // ?compfail: the save error state
+        if (!p_request || typeof p_request !== 'object' || p_request.schema !== 'ryagram.compilation-request/0' || JSON.stringify(p_request).length > 32768) return fail('That request is not valid.');
+        if (typeof location !== 'undefined' && !/[?&]compon/.test(location.search || '') && !seed.compilationsOn) return fail('Compilations are not on for this account yet.');
+        const row = { project_id: p_project, owner_id: user.id, request: structuredClone(p_request), request_sha256: 'sha-' + JSON.stringify(p_request).length, updated_at: now() };
+        const i = db.compilation_requests.findIndex(r => r.project_id === p_project);
+        if (i >= 0) db.compilation_requests[i] = row; else db.compilation_requests.push(row);
+        return { data: row.request_sha256, error: null };
+      },
+      // Mock of my_compilation_get: {request, sha256, updated_at, run}; the mock's run advances when the URL has ?comprun=<state> (a stand-in for the desktop app's report).
+      my_compilation_get({ p_project }) {
+        const r = db.compilation_requests.find(x => x.project_id === p_project);
+        if (!r) return { data: null, error: null };
+        const st = typeof location !== 'undefined' ? (/[?&]comprun=([a-z]+)/.exec(location.search || '') || [])[1] : null;
+        return { data: { request: r.request, sha256: r.request_sha256, updated_at: r.updated_at, run: st ? { state: st, matches: st === 'planning' ? null : 7, clips: st === 'done' ? 7 : null, film_seconds: st === 'done' ? 41 : null, error_code: st === 'failed' ? ((/[?&]compcode=([a-z_]+)/.exec(location.search || '') || [])[1] || 'not_said') : null } : null }, error: null };
+      },
+      // Mock of BUILDER's my_beta_feedback_add / my_beta_feedback_list (builder-beta-feedback-1129, 11-29; nothing applied): the same closed lists, the same fixed refusal sentences, 30 a day. ?betafbfail makes the add fail with an unknown error; ?betafbfull answers as the 31st today.
+      my_beta_feedback_add({ p_part, p_subject_kind, p_subject_id, p_choice, p_note }) {
+        const q = typeof location !== 'undefined' ? (location.search || '') : '';
+        const parts = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map'];      // zoom_map: BUILDER 081b734b (GEO 11-30)
+        if (/[?&]betafbfail/.test(q)) return fail('internal error 12345');
+        if (!parts.includes(p_part)) return fail('That part of Ryagram is not taking feedback.');
+        if (!['worked', 'wrong_result', 'broke', 'too_slow'].includes(p_choice)) return fail('Pick one: it worked, the result is wrong, it broke, or it was too slow.');
+        const kinds = ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view'];      // BUILDER 081b734b
+        if (!kinds.includes(p_subject_kind) || (p_subject_kind === 'none') !== (p_subject_id == null)) return fail('That is not something feedback can be about.');
+        if (p_subject_kind === 'game_room' && !/^[A-Z0-9]{4,8}$/.test(p_subject_id)) return fail('That is not a game room code.');
+        if (p_subject_kind === 'map_view' && !/^[0-9]{2}-[0-9]{5}-[0-9]{4}$/.test(p_subject_id)) return fail('That is not something feedback can be about.');      // the server's shape (081b734b)
+        if (p_subject_kind === 'geo_spot' && !/^[a-z0-9_]{1,40}-[a-z_]{1,30}-n?[0-9]{1,6}-n?[0-9]{1,6}$/.test(p_subject_id)) return fail('That is not something feedback can be about.');
+        if (p_subject_kind === 'project' && !db.projects.some(x => x.id === p_subject_id)) return fail('That project is not one of yours.');
+        if (p_subject_kind === 'compilation_run' && !/^run-/.test(String(p_subject_id))) return fail('That build is not one of yours.');
+        const note = p_note == null ? '' : String(p_note).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+        if (note.length > 300) return fail('The note is at most 300 characters.');
+        if (/[a-z]:[\\/]|:\/\/|\.(mp4|mov|mkv)\b/i.test(note)) return fail('Leave out file names, folders and links: say what happened in your own words.');
+        if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(note)) return fail('Leave out email addresses: we already know which account sent this.');
+        db.beta_feedback = db.beta_feedback || [];
+        if (/[?&]betafbfull/.test(q) || db.beta_feedback.length >= 30) return fail('You have sent 30 notes today. Thank you: try again tomorrow.');
+        const row = { id: id(), part: p_part, subject_kind: p_subject_kind, subject_id: p_subject_id, choice: p_choice, note: note.trim() ? note : null, created_at: now() };
+        db.beta_feedback.push(row);
+        return { data: { saved: true, id: row.id, left_today: 30 - db.beta_feedback.length }, error: null };
+      },
+      my_beta_feedback_list() { return { data: structuredClone((db.beta_feedback || []).slice().reverse().slice(0, 50)), error: null }; },
       request_final_render({ p_preview_job, p_idempotency_key }) {
         if (!/^[A-Za-z0-9_-]{8,100}$/.test(p_idempotency_key || '')) return fail('The idempotency key must be 8 to 100 letters, digits, - or _.');
         if (db.render_orders.some(o => o.idempotency_key === p_idempotency_key)) return fail('key_reused: this key belongs to another request; use a new key.');
@@ -912,7 +957,8 @@
     if (typeof location !== 'undefined' && /[?&]tester/.test(location.search || '') && !db.account_settings.length) db.account_settings.push({ owner_id: 'u-ryan', upload_retention: 'keep', local_compute: true });      // ?tester: a tester account in mock mode
     // (the account the mock switches to by signing in as 'other...' is a plain account, so a tab that goes admin -> sign out -> other account can be walked)
     const adminMock = () => !(seed.admin === false || (typeof location !== 'undefined' && /[?&]nonadmin/.test(location.search || '')) || (session && session.user && session.user.id === 'u-other'));
-    let session = user ? { user } : null;
+    // ?signedout: the mock starts with NO session (a visitor with no account), so the signed-out pages can be walked; signing in from the form still works.
+    let session = user && !(typeof location !== 'undefined' && /[?&]signedout(&|$|#)/.test(location.search || '')) ? { user } : null;
     const authListeners = new Set();
     const client = {
       db, log, jobChanged, now, newId: id,

@@ -1,0 +1,5 @@
+/* Shared Coming soon teaser frame (WEB 12-02): the hidden description and the label line. Scenes bring their own CSS. */
+.sk{margin:16px auto;max-width:720px}
+.sk-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.sk-label{margin:6px 0 0;color:var(--muted,#9a99a3);font:400 13px/1.4 var(--sans,system-ui,sans-serif);text-align:center}
+@media (prefers-reduced-motion:reduce){.sk *{animation:none!important;transition:none!important}}

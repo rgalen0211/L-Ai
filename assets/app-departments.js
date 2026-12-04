@@ -7,7 +7,7 @@
   // The public wording below is APPROVED as drafted (Ryan 2026-10-28 10:59, Q303 / Q244): the draft note that used to sit on every Coming soon page is gone.
   const KNOWN = {
     data_films: { label: 'Data films', page: true, sentence: 'Questions answered with public data, drawn as a short animated film, with every source shown.' },
-    compilations: { label: 'Compilations', line: 'Say a phrase. Ryagram finds every time it is said in your own footage and strings the moments together. Soon it will turn your clips into songs, too.', picture: 'phrase' },
+    compilations: { label: 'Compilations', line: 'Save a request for a phrase in your footage. The film needs the Ryagram app, not open to everyone yet.', picture: 'phrase' },
     geo_intelligence: { label: 'Perfect City', line: 'Ask about places with free public data: who lives near a spot, what is close by, and how counties have changed. Every number says whether it was counted, calculated or estimated.' },
     games: { label: 'Games', line: 'Play with your own data and footage in small games you can share.', placeholder: true },
     animation_studio: { label: 'Animation Studio', line: 'Simple cartoons you direct: characters you can pose, with mouths that move to your voice.' },
@@ -16,17 +16,45 @@
     // and says plainly that a forecast is never shown as a fact. It has no sign-up button until the server announces the id (a database row, CONNECT's: the same one-line migration Studio had).
     forecasts: { label: 'Forecasts', line: 'See where a trend could go next, drawn as a short film. Every forecast says how it was made and is never shown as a fact.' },
     studio: { label: 'Studio', line: 'Your podcast’s camera crew and editor in one: Ryagram works with your cameras, cuts to the right camera as people talk, and finds the moments worth sharing.',
-      sections: [['What is coming', ['Ryagram works with the cameras you already have in your multi-camera setup and switches between them for you.',
-        'It cuts on what is said, not only on who is talking: a reaction shot after the joke, a wide shot when it gets heated, a push-in on the serious line.',
-        'The same pass finds the substantial and funny moments and makes Shorts from them. Your own AI can drive it. Then you polish the result in the live editor.']],
-        ['Not built yet', ['None of this works today.', 'There is no price and no date.']]] }
+      // WEB 12-02 (Ryan's order, FOR HIS YES: docs/studio-coming-soon-words-1202.md): the page leads with the payoff (`lead`, shown in place of `line`), three punchy lines (`pitch`), the price line, its own sign-up
+      // button words and the looping teaser. `line` stays word for word as CONNECT's chat home panel and tests/home-panel-departments.json carry it (Q639); the SITE page no longer shows it.
+      lead: 'Your podcast’s camera crew and editor, in one.',
+      pitch: ['It switches between your cameras for you.',
+        'It cuts on what is said: the reaction after the joke, the wide shot when it gets heated, the push-in on the serious line.',
+        'It finds your best moments and turns them into Shorts.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Moments (Ryan's order of 12-02, FOR HIS YES: docs/moments-coming-soon-words-1202.md). A page-owned Coming soon page like Forecasts (PAGE_ONLY): it shows in the Coming soon menu for everyone, never as a top-bar tab,
+    // and has NO sign-up button until the server announces the id (a database row, BUILDER's one-line department row). `line` is the payoff; `pitch`, `price` and `button` as on the Studio page; the teaser comes from ryagramSoonKit.
+    moments: { label: 'Moments', line: 'Tell it how you want to feel. It cuts a short film from your own videos.',
+      pitch: ['Say “make me laugh” or “give me hope”.', 'It finds the moments in your own videos that carry that feeling.', 'It cuts them into a short film with a beginning, a build and a payoff.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Geo Zoom (Ryan's order of 12-02, FOR HIS YES: docs/geo-zoom-coming-soon-words-1202.md). Page-owned like Moments (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the
+    // server announces the id. Its id is geo_zoom, NOT geo_intelligence (that is Perfect City). `line` is the payoff; the teaser comes from ryagramSoonKit.
+    geo_zoom: { label: 'Geo Zoom', line: 'Watch the nation. Then see your own county.',
+      pitch: ['National data films with county data get a “See this for your county?” button.', 'Pick your county and the film rebuilds around it.', 'Same story, same data, drawn for where you live.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Visual Director (Ryan's order of 12-02, FOR HIS YES: docs/visual-director-coming-soon-words-1202.md). Page-owned like Moments and Geo Zoom (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
+    // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit.
+    visual_director: { label: 'Visual Director', line: 'Your AI draws every scene. Ryagram makes the film.',
+      pitch: ['Tell your own AI the story and it draws each scene.', 'Ryagram keeps your characters and places looking the same from scene to scene.', 'Then it cuts the scenes into a finished film: a DIY remodel, a recipe, a how-to, an illustrated book.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Community (Ryan's order of 12-02, FOR HIS YES: docs/community-coming-soon-words-1202.md). Page-owned like Visual Director (PAGE_ONLY): in the Coming soon menu for everyone, never a top-bar tab, and NO
+    // sign-up button until the server announces the id. `line` is the payoff; the teaser comes from ryagramSoonKit. No price, fee or payout words: any money terms are Ryan's and the attorney's.
+    community: { label: 'Community', line: 'Share how you make your films. Or sell it.',
+      pitch: ['Save how you made a film as a recipe: the steps, the look and the frames.', 'Share it in a public channel, or keep it in a private one for your team or your fans.', 'Sell your recipes and frame templates, or use other people’s. Only films you made yourself can be shared.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' },
+    // Voice Match (Ryan's order of 12-02, FOR HIS YES: docs/voice-match-coming-soon-words-1202.md). A game idea (GAMES owns it; GAMES said on 12-02 it does not ship as a Beta this week). Page-owned like Community (PAGE_ONLY):
+    // in the Coming soon menu for everyone, never a top-bar tab, and NO sign-up button until the server announces the id. The score is described, never promised as exact; no real voice or person is named.
+    voice_match: { label: 'Voice Match', line: 'Do your best impression. See how close you got.',
+      pitch: ['Pick a voice and say a line your way.', 'Ryagram scores your impression out of 100.', 'Tips on pitch, tone, timing and pronunciation tell you what to tweak.'],
+      price: 'Included with a Ryagram subscription.', button: 'Be first to try it' }
   };
   // What the bar shows when the server's list is missing, empty or fails, and for an account the connector does not count as invited (an administrator account never is): the page's own default, so EVERY
   // signed-in account can steer to every department by hand (Ryan 06:24, the standing rule since 11-07: anything the AI can do, the website can also do). Data films works for everyone; the rest are Coming soon.
-  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }];
-  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts'];
+  const FALLBACK = [{ id: 'data_films', status: 'working' }, { id: 'compilations', status: 'soon' }, { id: 'geo_intelligence', status: 'soon' }, { id: 'games', status: 'soon' }, { id: 'animation_studio', status: 'soon' }, { id: 'studio', status: 'soon' }, { id: 'forecasts', status: 'soon' }, { id: 'moments', status: 'soon' }, { id: 'geo_zoom', status: 'soon' }, { id: 'visual_director', status: 'soon' }, { id: 'community', status: 'soon' }, { id: 'voice_match', status: 'soon' }];
+  const ORDER = ['data_films', 'compilations', 'geo_intelligence', 'games', 'animation_studio', 'studio', 'forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
   // Ids this page shows as Coming soon for EVERY account even when the server's list does not name them (so a new department's page is reachable before its database row exists): a page with words and no promise.
-  const PAGE_ONLY = ['forecasts'];
+  const PAGE_ONLY = ['forecasts', 'moments', 'geo_zoom', 'visual_director', 'community', 'voice_match'];
   // More words on two Coming soon pages (NEXT-WEB 200, from proposals/DEPARTMENTS-BRIEF-1102.md), shown only when the site switch departmentDetails is exactly true (OFF). DRAFT WORDS FOR RYAN: what is coming,
   // how numbers and people will be treated, and what is not built yet, said without a price or a date. Nothing here promises a feature the brief does not list.
   const DETAILS = {
@@ -97,7 +125,9 @@
   const flagOn = () => window.ryagramConfig?.departments === true && window.ryagramConfig?.aiFirst === true && window.ryagramConfig?.connectAi === true;
 
   // ---------------------------------------------------------------- the bar and the pages
-  function create({ h, data, startUi }) {
+  // The Compilations department is a WORKING page only for an account that has the per-account switch 'compilations' (WEB 11-27, wave 8): the page's own switch, like liveEditor, so the server's row can stay 'soon' for everyone else.
+  const compilationsOn = () => !!(window.ryagramSwitches && window.ryagramSwitches.featureOn('compilations') === true);
+  function create({ h, data, startUi, pages = {} }) {
     let model = null, cleanup = () => {}, mountToken = 0;
     // May this account start films by talking to an AI? The SAME gate #/start itself uses (app-start.js canStart: connectAccess() exactly true; a failing check is no). Every way into #/start on these pages asks this,
     // and the Coming soon sign-up asks it too (the server's register_department_interest answers only an invited account). Without app-start.js loaded the answer is no.
@@ -110,6 +140,11 @@
       const announced = new Set(Array.isArray(rows) ? rows.filter(r => r && typeof r.id === 'string').map(r => r.id) : []);       // what the server itself named (the sign-up button needs it)
       if (!hasAny(model)) { model = normalize(FALLBACK); }       // the server did not answer or listed nothing this page knows: the page's own default, never an empty bar
       for (const id of PAGE_ONLY) if (!model.working.includes(id) && !model.soon.includes(id)) model.soon = ORDER.filter(x => model.soon.includes(x) || x === id);
+      if (gamesHostOn()) { model.soon = model.soon.filter(x => x !== 'games'); if (!model.working.includes('games')) model.working = ORDER.filter(x => model.working.includes(x) || x === 'games'); }
+      else if (announced.has('games') && !model.working.includes('games') && !model.soon.includes('games')) model.soon = ORDER.filter(x => model.soon.includes(x) || x === 'games');        // the server says Games works (CC1 08:10: departments_for reads switches_on) but the host screen is not here: Coming soon, never gone from the bar
+      if (compilationsOn() && typeof pages.compilations === 'function' && !model.working.includes('compilations')) {      // promoted by the switch: the bar lists it with the working ones
+        model.soon = model.soon.filter(x => x !== 'compilations'); model.working = ORDER.filter(x => model.working.includes(x) || x === 'compilations');
+      }
       model.announced = announced;
       return model;
     }
@@ -182,6 +217,17 @@
 
     const homeLink = () => h('a', { class: 'button primary', id: 'department-home', href: '#/' }, 'Back to your projects');
     const unavailable = () => [h('h1', { tabindex: '-1' }, WORDS.unavailable), h('p', { class: 'form-intro', role: 'status' }, 'It may belong to a different account, or it may have been removed.'), homeLink()];
+
+    // GAMES 11-27: the Games department WORKS for an account whose switch list names `games` (featureOn('games')): its page hosts a live round of Guess the next line
+    // (assets/app-games.js). Everyone else keeps the Coming soon page. The four game scripts must all be loaded, or the page stays Coming soon (never a broken host screen).
+    const gamesHostOn = () => !!(window.ryagramGamesHost && window.ryagramGamesHost.on() && window.ryagramGameRoom && window.ryagramGameScore && window.ryagramGameRounds);
+    let gamesHost = null;
+    function gamesPage() {
+      if (gamesHost) { gamesHost.close(); gamesHost = null; }
+      const slot = h('div', { class: 'games-host', id: 'games-host' });
+      gamesHost = window.ryagramGamesHost.mount(slot, { h, Room: window.ryagramGameRoom, Score: window.ryagramGameScore, Rounds: window.ryagramGameRounds, cfg: window.ryagramConfig });
+      return [h('h1', { tabindex: '-1' }, KNOWN.games.label), h('p', { class: 'form-intro' }, 'Two word games for a room: Guess the next line, where a line stops and everyone types what comes next, and Fill the gap, where one word is missing.'), slot];
+    }
 
     // The picture slots: every frame is hidden until its file loads; the group stays hidden until a frame has, so no file means no empty frame. Text alt only, never a caption of my own.
     function stillsBlock(id) {
@@ -257,21 +303,23 @@
         } else {
           area.replaceChildren(h('button', { class: 'button primary', type: 'button', id: 'soon-notify', onclick: async () => {
             try { await data.registerDepartmentInterest(id); noted = true; msg.textContent = ''; draw(); } catch { msg.textContent = WORDS.saveError; }
-          } }, WORDS.button));
+          } }, k.button || WORDS.button));
         }
       };
       draw();
       const more = detailsFor(id, window.ryagramConfig);
-      const studioEls = Array.isArray(k.sections) ? k.sections.flatMap(([title, items]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, items.map(t => h('li', {}, t)))]) : [];
+      const studioEls = Array.isArray(k.pitch) ? [h('ul', { class: 'soon-more soon-pitch' }, k.pitch.map(t => h('li', {}, t))), k.price ? h('p', { class: 'soon-price' }, k.price) : null] : [];
       const moreEls = more ? [h('p', { class: 'form-note', role: 'note' }, 'Draft wording, not yet approved.'), ...SECTIONS.flatMap(([key, title]) => [h('h2', {}, title), h('ul', { class: 'soon-more' }, more[key].map(t => h('li', {}, t)))])] : [];
-      return [h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.line),
-              k.picture === 'phrase' ? phrasePicture() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
+      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('span', { class: 'soon-tag soon-tag-big' }, WORDS.tag), h('h1', { tabindex: '-1' }, k.label), h('p', { class: 'form-intro' }, k.lead || k.line),
+              k.picture === 'phrase' ? phrasePicture() : null, id === 'studio' && window.StudioTeaser ? window.StudioTeaser.make() : null, id !== 'studio' && window.ryagramSoonKit ? window.ryagramSoonKit.teaser(id) : null, id === 'geo_intelligence' && window.PerfectCityIllustration ? window.PerfectCityIllustration.make() : null, id === 'geo_intelligence' && locationPreviewOn(window.ryagramConfig) ? locationPicture() : null, stillsBlock(id), ...studioEls, ...moreEls, area, msg];
     }
 
     // #/d/<id>. An id this account's list does not include, or any failure, is the plain "not available" page with a way home: never a blank page.
     async function pageView(id) {
       const m = model || await load();
       if (!m || !known(id)) return unavailable();
+      if (id === 'games' && m.working.includes(id) && gamesHostOn()) return gamesPage();
+      if (id === 'compilations' && compilationsOn() && typeof pages.compilations === 'function') return pages.compilations();
       if (m.working.includes(id)) return workingPage(id);
       if (m.soon.includes(id)) return soonPage(id);
       return unavailable();

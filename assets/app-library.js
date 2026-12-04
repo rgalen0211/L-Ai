@@ -57,6 +57,8 @@
   // The guided builder (#/build) shows once the guided-builder function is deployed (guidedBuilder: true), or in mock mode.
   const intakeOn = () => window.ryagramSwitches?.featureOn('intake') === true;
   const myFilmsOn = () => window.ryagramSwitches?.featureOn('myFilms') === true;
+  // The zoom map prototype (#/labs/map, assets/app-zoom-map.js; GEO 11-27): only for an account whose per-account switch zoomMap is on; no top-bar entry.
+  const zoomMapOn = () => window.ryagramSwitches?.featureOn('zoomMap') === true && !!window.ryagramZoomMap;
   const waitingOn = () => window.ryagramWaiting?.on() === true;
   const wizardOn = () => window.ryagramTesterWizard?.flagOn() === true;
   const builderOn = () => window.ryagramConfig?.guidedBuilder === true || !!window.ryagramMock;
@@ -78,6 +80,10 @@
   const editorOffView = () => [h('h1', { tabindex: '-1' }, 'The live editor isn’t on for this account'),
     h('p', { class: 'form-intro', role: 'status' }, 'Your films and projects are all still here. The live editor is being switched on one account at a time, and this one is not on the list yet.'),
     h('a', { class: 'button primary', id: 'editor-off-home', href: '#/' }, 'Back to your projects')];
+  // The zoom map address for an account without the switch zoomMap: one plain line, like the live editor's, never the library with no word (GEO 11-27).
+  const zoomMapOffView = () => [h('h1', { tabindex: '-1' }, 'Not switched on'),
+    h('p', { class: 'form-intro', role: 'status', id: 'zoom-map-off' }, 'This page is not switched on for this account.'),
+    h('a', { class: 'button primary', id: 'zoom-map-off-home', href: '#/' }, 'Back to your projects')];
   // Departments in the top bar and their pages (#/d/<id>): behind `departments`, which needs the door (app-departments.js). Off by default.
   const departmentsOn = () => window.ryagramDepartments?.flagOn() === true;
   // Invitees only (Ryan 13:49): even with the flag on, the consent page and Connected AIs show only to an account the server says is invited. Fails closed. Asked each time (one small call), never cached,
@@ -188,6 +194,8 @@
         else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null);
         else if (intakeOn() && window.ryagramIntake && hash === '#/new') view = intakeUi().intakeView(onStop);
         else if (wizardOn() && hash === '#/tester-start') view = await wizardUi().wizardView(onStop);
+        else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
+        else if (!zoomMapOn() && hash === '#/labs/map') view = zoomMapOffView();
         else if (myFilmsOn() && window.ryagramFilms && hash === '#/films') view = await filmsUi().filmsView(onStop);
         else if (builderOn() && hash === '#/build/sample') view = await builderUi().builderView(onStop, { sample: true });   // the tutorial's sample: makes nothing (NEXT-BUILDER 38)
         else if (looksOn() && hash === '#/looks') view = await looksUi().listView();
@@ -234,7 +242,7 @@
     // A stranger's three small needs on every signed-in page (WEB 11-20 stranger walk): the tab says where you are, an admin page goes back to the Admin page (not to the user's home), and a page with no way back gets one.
     function polishPage(hash) {
       const h1 = root.querySelector('h1');
-      document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram | L’Ai';
+      document.title = h1 && h1.textContent.trim() ? `${h1.textContent.trim()} | Ryagram` : 'Ryagram';
       const first = root.querySelector('a.back');
       if (/^#\/admin\/./.test(hash)) { if (first) { first.setAttribute('href', '#/admin'); first.textContent = '← Admin'; } return; }
       const isHome = hash === '' || hash === '#/' || hash === '#';
@@ -352,6 +360,7 @@
     const intakeUi = () => intakeCache || (intakeCache = window.ryagramIntake.create({ h }));
     let waitingCache = null;
     const waitingUi = () => waitingCache || (waitingCache = window.ryagramWaiting.create({ h, data, busy, showError, errorLine }));
+    let focusOrderUntil = 0;                       // after 'Yes, render it' the page rebuilds and the Render button is gone: for 8 seconds, if focus fell to the page, it goes to the new 'Waiting for approval' line (GAMES 21:16, keyboard and screen-reader users keep their place)
     let activeSeen = false;                                                      // 'active' is remembered for this sign-in; anything else is asked again on the next page
     async function waitingGate(gate) {                                           // gate.unknown: my_access failed twice, so the page says it could not check (no list claim), still closed; one object per route() call, never shared
       if (!waitingOn() || !window.ryagramWaiting) return false;
@@ -375,9 +384,19 @@
     let connectCache = null;
     let startCache = null;
     let editorCache = null;
-    const editorUi = () => editorCache || (editorCache = window.ryagramEditorPage.create({ h, data }));
+    const editorUi = () => {
+      if (editorCache) return editorCache;
+      if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data });      // the Beta feedback control under the editor (off unless the 'betaFeedback' switch or mock mode)
+      return (editorCache = window.ryagramEditorPage.create({ h, data, feedback: window.ryagramBetaFeedback }));
+    };
     let deptCache = null;
-    const deptUi = () => deptCache || (deptCache = window.ryagramDepartments.create({ h, data, startUi }));
+    let compCache = null;      // the Compilations page (assets/app-compilations.js), built once; the department module shows it only behind the 'compilations' account switch
+    const compUi = () => {
+      if (compCache) return compCache;
+      if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data });      // the Beta feedback control (off unless the 'betaFeedback' switch or mock mode)
+      return (compCache = window.ryagramCompilations.create({ h, data, busy, showError, errorLine, date, feedback: window.ryagramBetaFeedback }));
+    };
+    const deptUi = () => deptCache || (deptCache = window.ryagramDepartments.create({ h, data, startUi, pages: window.ryagramCompilations ? { compilations: () => compUi().pageView() } : {} }));
     const startUi = () => startCache || (startCache = window.ryagramStart.create({ h, data, refresh: () => route() }));
     const connectUi = () => connectCache || (connectCache = window.ryagramConnect.create({ h, data, busy, showError, errorLine, date }));
     let deviceCache = null;
@@ -403,8 +422,9 @@
       } }, h('label', { for: 'np-title' }, 'Name your film'), h('div', { class: 'inline-row' }, input, create), error);
 
       const S = window.ryagramSite;
+      const HOME_FILMS_MAX = 4;      // the newest four; the whole row now shows with no inner scroll box (Ryan 11-26), so a long list would make the page long: 'All my films' holds the rest (GAMES 22:01 LOW)
       const list = projects.length
-        ? h('ul', { class: 'film-grid' }, projects.map(p => S.filmCard({ h, project: p, data, version: p.latest && p.latest.id,
+        ? h('ul', { class: 'film-grid' }, (myFilmsOn() && window.ryagramFilms ? projects.slice(0, HOME_FILMS_MAX) : projects).map(p => S.filmCard({ h, project: p, data, version: p.latest && p.latest.id,
             parts: [p.latest ? `Version ${p.latest.number}` : 'No versions yet', p.latest && p.latest.state ? badge(p.latest.state) : null, p.updated_at && !isNaN(new Date(p.updated_at)) ? `updated ${date(p.updated_at)}` : null], edit: editLink(p.id, 'button secondary small') })))
         : h('p', { class: 'form-intro' }, builderOn() ? 'No films yet. The quickest way to start is the big card above: pick a ready-made film and the first picture is free.' : 'No films yet. Name your first film above, then pick a ready-made film to start from.');
       const credits = creditsOn() ? h('p', { class: 'credit-balance' }, 'Loading credits…') : null;
@@ -491,7 +511,7 @@
       let got = null, problem = '';
       try { got = await data.deliveryUrl(id); } catch (err) { problem = err.message; }
       return [h('a', { href: '#/', class: 'back' }, '\u2190 All projects'), h('h1', { tabindex: '-1' }, 'Your film'),
-        got ? [h('video', { controls: true, preload: 'metadata', src: got.url }), h('p', {}, h('a', { class: 'button secondary', href: got.url, rel: 'noopener noreferrer', target: '_blank' }, 'Open or download')),
+        got ? [h('video', { class: 'delivery-video', controls: true, preload: 'metadata', src: got.url }), h('p', {}, h('a', { class: 'button secondary', href: got.url, rel: 'noopener noreferrer', target: '_blank' }, 'Open or download')),
                h('p', { class: 'form-note' }, `${AI_LABEL}. This film is kept for 30 days, then deleted. This link works for an hour; come back to this page for a new one.`)]
             : h('p', { class: 'app-error', role: 'alert' }, problem)];
     }
@@ -1875,6 +1895,7 @@
           try {
             await data.requestFinalRender(previewJobId, `app-${previewJobId.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
             requested = true;
+            focusOrderUntil = Date.now() + 8000;
             await loadOrders();
             await refresh();
           } catch (err) {
@@ -1902,6 +1923,9 @@
         }
         openOrders = rows.some(o => J.orderOpen(o.state));
         orderBox.replaceChildren(...(shown.length ? [h('ul', { class: 'order-list' }, shown)] : []));      // (replaceChildren(null) would print the word "null")
+        const firstOrder = orderBox.querySelector('li');
+        const here = document.activeElement;
+        if (Date.now() < focusOrderUntil && firstOrder && (!here || here === document.body || here.tagName === 'H1' || !here.isConnected)) { firstOrder.setAttribute('tabindex', '-1'); firstOrder.focus(); }
       }
 
       function syncControls() {
