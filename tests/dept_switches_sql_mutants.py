@@ -16,7 +16,7 @@ W.SCRATCH = W.ROOT / ".mut_dept_switches"
 W.RUN_TMP = W.base.BASE_TEMP / f"dept_switches-mut-{os.getpid()}"
 
 W.MUTANTS[:] = [
-    ('Perfect City reads the wrong switch name', "when 'geo_intelligence' then 'perfectCity' end", "when 'geo_intelligence' then 'geoIntelligence' end"),
+    ('Perfect City reads the wrong switch name', "when 'geo_intelligence' then 'perfectCity' end", "when 'geo_intelligence' then 'geoIntelligence' end /* was: when 'geo_intelligence' then 'perfectCity' end */"),   # the old text kept in a comment: 20261204000100 looks for it (blind guard)
     ('a worker counts', '     and not exists (select 1 from public.workers w where w.user_id = p_owner)', '     and true'),
     ('the bar is not changed', '    execute replace(def, o, nw);', '    null;'),
 ]

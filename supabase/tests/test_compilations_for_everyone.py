@@ -31,6 +31,7 @@ MIG = core.ROOT / "migrations" / "20261127000300_compilations_for_everyone.sql"
 RB = core.ROOT / "rollbacks" / "20261127000300_compilations_for_everyone_rollback.sql"
 STEP = core.ROOT / "live-steps" / "81_compilations_check.sql"
 RB_PROGRESS = core.ROOT / "rollbacks" / "20261128000100_compilation_progress_rollback.sql"   # a later migration on top of this one (counts-only progress)
+RB_NEXT = core.ROOT / "rollbacks" / "20261204000100_next_installer_server_rollback.sql"   # the next installer's change (BUILDER 12-04): step 81 pins the 1-to-8 folder words it replaces
 RB_LABELS = core.ROOT / "rollbacks" / "20261128000400_compilation_match_labels_rollback.sql"   # and the free-render labels on top of the runs
 REQ = {"schema": "ryagram.compilation-request/0", "phrase": "great news", "search": "every", "mode": "phrase", "folders": ["Holiday 2025"], "note": "short ones first"}
 setUpModule = credits.setUpModule
@@ -608,6 +609,7 @@ class Compilations(unittest.TestCase):
 
     # ------------------------------------------------------------------ live step 81 and the rollback
     def test_step_81_pass_after_stop_before_and_the_rollback_restores_device_decide(self):
+        self.d().execute(RB_NEXT.read_text(encoding="utf-8"))   # live order: step 81 runs before 98 (20261204000100), so it is checked on the text before that change
         self.undo_progress()
         rows = self.d().execute(STEP.read_text(encoding="utf-8")).fetchall()
         self.assertTrue(rows[0][1].startswith("PASS") and all(r[2] for r in rows), rows)
