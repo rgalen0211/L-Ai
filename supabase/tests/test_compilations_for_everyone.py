@@ -30,6 +30,8 @@ THIRD = "55555555-5555-5555-5555-555555555555"
 MIG = core.ROOT / "migrations" / "20261127000300_compilations_for_everyone.sql"
 RB = core.ROOT / "rollbacks" / "20261127000300_compilations_for_everyone_rollback.sql"
 STEP = core.ROOT / "live-steps" / "81_compilations_check.sql"
+RB_PROGRESS = core.ROOT / "rollbacks" / "20261128000100_compilation_progress_rollback.sql"   # a later migration on top of this one (counts-only progress)
+RB_LABELS = core.ROOT / "rollbacks" / "20261128000400_compilation_match_labels_rollback.sql"   # and the free-render labels on top of the runs
 REQ = {"schema": "ryagram.compilation-request/0", "phrase": "great news", "search": "every", "mode": "phrase", "folders": ["Holiday 2025"], "note": "short ones first"}
 setUpModule = credits.setUpModule
 
@@ -52,6 +54,13 @@ class Compilations(unittest.TestCase):
 
     def d(self):
         return self.db.as_(None).c
+
+    def undo_progress(self):
+        """The two tests of 000300's exact shape (12 columns; its own undo) first undo 20261128000400 and 20261128000100 when applied: the undo order is 0400, 0100, then 0300."""
+        if self.admin("select to_regclass('ryagram_private.match_label_rules') is not null"):   # 20261128000400 (free-render labels) sits on compilation_runs: undo it first
+            self.d().execute(RB_LABELS.read_text(encoding="utf-8"))
+        if self.admin("select to_regclass('public.compilation_runs') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'percent')"):
+            self.d().execute(RB_PROGRESS.read_text(encoding="utf-8"))
 
     def ledger_rows(self):
         return self.admin("select count(*) from public.credit_ledger")
@@ -130,6 +139,7 @@ class Compilations(unittest.TestCase):
         self.assertEqual(self.admin("select state::text from jobs where owner_id = %s", RYAN), "queued", "Ryan's sheet stays for the house worker")
 
     def test_a_hand_changed_device_decide_is_refused_and_nothing_changes(self):
+        self.undo_progress()   # the later migrations on compilation_runs go first
         self.d().execute(RB.read_text(encoding="utf-8"))
         d0 = self.admin("select pg_get_functiondef('public.device_decide(text, boolean)'::regprocedure)")
         self.d().execute(d0.replace("then 'approved' else 'denied' end", "then 'approved' else 'denied' end ").replace(
@@ -233,6 +243,7 @@ class Compilations(unittest.TestCase):
         self.assertTrue(self.report(tok, a, sa, "planning"), "a day later it is open again")
 
     def test_the_runs_hold_no_path_no_transcript_no_video_and_a_person_reads_only_their_own(self):
+        self.undo_progress()
         cols = {r[0] for r in self.db.as_(None).all("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs'")}
         self.assertEqual(cols, {"id", "owner_id", "project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code", "started_at", "updated_at", "ended_at"})
         self.switch_on(OTHER); self.switch_on(THIRD)
@@ -571,6 +582,7 @@ class Compilations(unittest.TestCase):
         self.assertIn("or ryagram_private.compilations_on(p_owner)) then", self.admin("select prosrc from pg_proc where oid = 'public.request_app_download(uuid, text)'::regprocedure").replace(chr(13), ""))
 
     def test_the_rollback_puts_request_app_download_back(self):
+        self.undo_progress()   # the later migrations on compilation_runs go first
         self.d().execute(RB.read_text(encoding="utf-8"))
         self.assertNotIn("compilations_on", self.admin("select prosrc from pg_proc where oid = 'public.request_app_download(uuid, text)'::regprocedure"))
         self.assertNotIn("compilations_on", self.admin("select prosrc from pg_proc where oid = 'public.connect_whoami(text)'::regprocedure"), "the AI's desktop_app answer is put back too")
@@ -597,6 +609,7 @@ class Compilations(unittest.TestCase):
 
     # ------------------------------------------------------------------ live step 81 and the rollback
     def test_step_81_pass_after_stop_before_and_the_rollback_restores_device_decide(self):
+        self.undo_progress()
         rows = self.d().execute(STEP.read_text(encoding="utf-8")).fetchall()
         self.assertTrue(rows[0][1].startswith("PASS") and all(r[2] for r in rows), rows)
         self.d().execute(RB.read_text(encoding="utf-8"))
