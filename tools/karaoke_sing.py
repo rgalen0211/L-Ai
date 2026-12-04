@@ -1,7 +1,7 @@
 """Karaoke SING (BETA, Ryan-only first; WORKER worker-karaoke-solo-1204): solo play with the phone as the microphone, and coaching. Behind the same --karaoke switch.
 
 THE FLOW. On the computer: choose your own timing file (.lrc); optionally the song's tune (FACES' melody text or a guide vocal you own). Press Use my phone: the computer
-shows a home-Wi-Fi address and a one-time code (karaoke_phone.py). On the phone: Record. On the computer: Start. The computer counts in with beeps (karaoke_coach COUNT_HZ /
+shows a home-Wi-Fi address and a code made new for each room (karaoke_phone.py). On the phone: Record. On the computer: Start. The computer counts in with beeps (karaoke_coach COUNT_HZ /
 GO_HZ); at Go you press play on the song in YOUR OWN player, for example your own Spotify app, and your words scroll on the computer. Stop on the phone, Send, then Score.
 Without a phone, a recording file on this computer can be chosen instead.
 

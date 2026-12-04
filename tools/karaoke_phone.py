@@ -5,7 +5,7 @@ for the microphone: it has a file input that opens the phone's own recorder (or 
 is sent to this computer on Send. There is no live meter.
 
 THE ROOM. One small web server on this computer's home Wi-Fi address (a private address only: 10.x, 172.16-31.x, 192.168.x), on a port the system picks, for at most
-ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, and POST /k/take (one recording, with the room's one-time code). Everything else is 404. The Host header must
+ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, and POST /k/take (one recording, with the room's code: new for each room, 5 wrong tries close it). Everything else is 404. The Host header must
 be this exact address (no other name reaches it). MAX_TRIES wrong codes close the room. A second recording replaces the first.
 
 WHAT IT NEVER DOES. It never sends anything to the phone except its own page: NOT the song's words (the lyrics rule: the words are on the computer only), not the file
