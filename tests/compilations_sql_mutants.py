@@ -45,12 +45,13 @@ W.MUTANTS[:] = [
 ]
 
 # BUILDER 12-03 (test_mutant_blind_guard on live main): 20261128000100_compilation_progress.sql defines node_compilation_report and
-# my_compilation_get AGAIN, so a fault planted in 0300's copy never runs. These nine plant in that LAST definition instead (each text occurs once there).
+# my_compilation_get AGAIN, so a fault planted in 0300's copy never runs. These twelve plant in that LAST definition instead (each text occurs once there).
 PROGRESS = "supabase/migrations/20261128000100_compilation_progress.sql"
 IN_PROGRESS = {
     'two builds at once', 'an old request may report', 'a silent build still reads as running', 'a heartbeat does not keep a build alive',
     'a folder problem uses up the 30 a day', 'a build that matched, then reported a folder failure, escapes the 30 a day',
     'a silent build is never closed as stale', 'the closed list of reasons removed', 'a run may move backwards',
+    '3000 builds a day', 'no outer cap on runs a day', 'a new build may start at matching',  # the run itself found these three (MISSED), the guard did not
 }
 W.MUTANTS[:] = [(m[0], [(PROGRESS, m[1], m[2])]) if m[0] in IN_PROGRESS else m for m in W.MUTANTS]
 
