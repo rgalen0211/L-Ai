@@ -10,7 +10,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tracked = execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
 const scanned = tracked.filter(f => /\.(html|js|css|txt|yml)$|^CNAME$/.test(f) && !/^(directory-drafts|landing-drafts|legal-drafts|tests|proposals|docs|supabase\/(functions|migrations|tests|pipe1|directory)|tools)\//.test(f));
 const ALLOWED = {
-  'index.html': 'the consulting page (L\'Ai) stays on its own domain', 'workflow-audit/index.html': 'consulting', 'workflow-audit-thanks.html': 'consulting', 'thank-you.html': 'consulting', 'assets/workflow-audit.js': 'consulting contact',
+  'consulting/index.html': 'the consulting page (L\'Ai) stays on its own domain', 'workflow-audit/index.html': 'consulting', 'workflow-audit-thanks.html': 'consulting', 'thank-you.html': 'consulting', 'assets/workflow-audit.js': 'consulting contact',
   'assets/app-device.js': 'the app approval host is baked into installed apps: "approve the code on uselai.com" stays (GEO 5a)',
   'assets/ryagram.js': 'the stored signup-source value and the legal contact address',
   'assets/app-library.js': 'the cost note example and the stored visit source label',
