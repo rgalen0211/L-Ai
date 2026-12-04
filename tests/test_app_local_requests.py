@@ -552,7 +552,7 @@ if D is not None:
     check("D5 it sits beside What your AI asked for, after it, in the same page", page.index('id="airq"') < page.index('id="newreq"') < page.index('id="links"'), None)
     JS = MOCK + r"""
 const DOM = {}; const $ = id => (DOM[id] = DOM[id] || { id, hidden: true, textContent: '', kids: [], replaceChildren(...k) { this.kids = k.flat(); } });
-const runCalls = []; function runBlock(x) { runCalls.push(x.project_id); return el('div', { class: 'runreq-stub' }); }
+const runCalls = []; function runBlock(x) { runCalls.push(x.project_id); return el('div', { class: 'runreq-stub' }, (x.ui && x.ui.summary) || ''); }      // the real block puts the summary in its row line
 let refreshed = 0; function refreshRequests() { refreshed++; }
 %s
 %s

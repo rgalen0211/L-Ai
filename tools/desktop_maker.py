@@ -1554,7 +1554,7 @@ JS = r"""(function () {
     if (sig === localSig) return;
     localSig = sig;
     $('newreq-h').hidden = !list.length;
-    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d', runBlock(x))));
+    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, runBlock({ ...x, ui: { ...(x.ui || {}), summary: 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d' } }))));      // the row's own line says what it is (once)
   }
   let reqSig = '';
   const reqOpen = new Set();      // A2: the requests whose Details are open (kept here, so a list drawn again does not close them)
