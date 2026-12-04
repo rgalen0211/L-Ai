@@ -104,8 +104,21 @@ class SwitchSteps(g.GuardMatches):
         self.keys(6)
         self.d().execute(g.RB.read_text(encoding="utf-8"))
         self.stops(None, "review guard")
-        self.run_on(self.numbers(guard="false"))
+        try:
+            self.run_on(self.numbers(guard="false"))
+        except psycopg.Error as e:
+            self.db.c.execute("rollback")
+            self.fail(f"need_guard false must go on without the guard: {e}")
         self.assertEqual(self.state()[0], True)
+
+    def test_a_loop_without_the_guard_stops_even_when_the_guard_function_is_there(self):
+        self.keys(6)
+        self.d().execute(r"""do $x$ declare d text := pg_get_functiondef('ryagram_private.match_labels_release_owner(uuid)'::regprocedure); begin
+          execute regexp_replace(d, '\n *continue when ryagram_private\.training_review_holds\(''match_labels''[^\n]*', '', 'g'); end $x$""")
+        n = self.d().execute("select count(*) from pg_proc where proname = 'training_review_holds'").fetchone()[0]
+        self.assertEqual(n, 1, "the guard function is still there")
+        self.assertNotIn("training_review_holds", self.d().execute("select pg_get_functiondef('ryagram_private.match_labels_release_owner(uuid)'::regprocedure)").fetchone()[0])
+        self.stops(None, "review guard")
 
     def test_the_old_per_account_rule_stops(self):
         self.keys(6)
