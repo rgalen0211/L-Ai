@@ -442,8 +442,8 @@ try:
         check("v17 11 the runner's sentence and the app's are the same sentence", RR.NOT_HERE_WORDS == D.PLAY_NOT_HERE, (RR.NOT_HERE_WORDS, D.PLAY_NOT_HERE))
         check("v17 11 the old doors are still there: the open-folder door and the last-film door", "open-folder" in D.ENDPOINTS and "request-open-folder" in D.ENDPOINTS and hasattr(D, "film_inside") and hasattr(D.Handler, "_film"), None)
         s, h, b = req(port, "GET", "/film?t=" + TOKEN)
-        check("w5 A4 a press on 'Play it here' asks the player to start the film (open(true)); the page's film link still only shows it (open() with no start)", "fp.open(true).then(" in js and "fp.open();" in js and "if (autoplay) {" in fp_src and "v.play()" in fp_src and "scrollIntoView" in fp_src, None)
-        check("w5 A4 a browser that refuses to start the film on its own leaves the controls and shows no error (the refusal is swallowed)", "pr.catch(" in fp_src and "controls: true" in fp_src, None)
+        check("w5 A4 (Ryan 12-04) a press on 'Play it here' shows the ready player on its first frame (open(true)) and NEVER starts the film; the page's film link still only shows it (open())", "fp.open(true).then(" in js and "fp.open();" in js and "if (fromPress) {" in fp_src and "v.play(" not in fp_src and "scrollIntoView" in fp_src and "#t=0.1" in fp_src, None)
+        check("w5 A4 the player has its own controls (the person presses play) and no code starts the film", "controls: true" in fp_src and ".play(" not in fp_src and "autoplay" not in fp_src.lower(), None)
         check("v17 11 the older last-film door still answers (404 sentence when no film was made by the maker itself)", s in (200, 404) and not any(k.startswith("access-control-") for k in h), s)
 finally:
     if srv is not None:

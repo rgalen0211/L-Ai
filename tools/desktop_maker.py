@@ -1626,23 +1626,19 @@ JS = r"""(function () {
     if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
     return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
   }
-  // walk 5 A4: a press on 'Play it here' calls open(true): the player comes into view and the film starts; the film link on the page calls open() and only shows it
+  // walk 5 A4 (Ryan 12-04 09:0x: 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
   function filmPlayer(pid) {
     const node = el('div', { class: 'play-box' });
     node.hidden = true;
-    async function open(autoplay) {
+    async function open(fromPress) {
       node.hidden = false;
       node.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Getting your film ready...'));
       let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
-      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'Your film' });      // walk 5 A4: a READY player: it loads the film now and starts it (the press that opened it is the person's own; a browser that refuses to start it on its own leaves the player ready to press)
+      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'Your film' });      // walk 5 A4: a READY player: it loads the film now and waits on its first frame (nothing starts by itself: the person presses play)
       v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
-      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T) + '#t=0.1';
+      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T) + '#t=0.1';      // #t=0.1: the browser shows the first frame, not a black box
       node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
-      if (autoplay) {
-        try { node.scrollIntoView({ block: 'nearest' }); } catch (e) { /* an old page: it stays where it is */ }
-        const go = () => { const pr = v.play(); if (pr && pr.catch) pr.catch(() => { /* the browser asked for a press: the controls are there */ }); };
-        if (v.readyState >= 2) go(); else v.addEventListener('loadeddata', go, { once: true });
-      }
+      if (fromPress) { try { node.scrollIntoView({ block: 'nearest' }); } catch (e) { /* an old page: it stays where it is */ } }
     }
     return { node, open };
   }
