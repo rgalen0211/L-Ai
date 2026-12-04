@@ -28,6 +28,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from verify_bundle import sha256_file, APP_DIRS, SKIP_NAMES, SKIP_SUFFIX           # noqa: E402
+import mac_launcher                                                                  # noqa: E402  WORKER mac-build-1204: the macOS start files and the zip that keeps them startable
+
+PLATFORMS = ("windows", "macos")         # WORKER mac-build-1204: the folder a build is FOR. windows is the default and its path is the one that was here before.
+FFMPEG_EXES = {"windows": ("ffmpeg.exe", "ffprobe.exe"), "macos": ("ffmpeg", "ffprobe")}
 
 LARGE_BYTES = 1_000_000
 # THE FACE FINDER (Ryan 2026-10-28 08:55, relayed by CC1): ONLY the YuNet detection model ships, pinned by its SHA-256 here, in the self-check (verify_bundle.py) and in the maker. A different file, or any of
@@ -137,6 +141,47 @@ def copy_python(home: Path, dst: Path) -> None:
     (dst / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
 
 
+MAC_PY_DROP_TOP = {"include", "share", "__pycache__"}
+
+
+def mac_stdlib(home: Path) -> Path:
+    """lib/python3.N inside a python-build-standalone macOS install (the one folder that matches)."""
+    found = sorted(p for p in (home / "lib").glob("python3.*") if p.is_dir())
+    if len(found) != 1:
+        raise Refused(f"{home} is not a macOS Python install of the expected shape (lib/python3.N: found {len(found)}).")
+    return found[0]
+
+
+def copy_python_mac(home: Path, dst: Path) -> Path:
+    """WORKER mac-build-1204: a relocatable macOS Python (python-build-standalone 'install_only'): bin/python3, lib/python3.N with tkinter. Returns the bundle's site-packages."""
+    std = mac_stdlib(home)
+    for need in (home / "bin" / "python3", std / "tkinter", std / "lib-dynload"):
+        if not need.exists():
+            raise Refused(f"{home} is not a full macOS Python install (no {need.relative_to(home).as_posix()}); the app or its file picker would not start.")
+    if not list((std / "lib-dynload").glob("_tkinter*.so")):
+        raise Refused("That macOS Python has no _tkinter, so the file picker would not open.")
+
+    def ignore(d, names):
+        dp = Path(d)
+        drop = MAC_PY_DROP_TOP if dp == home else (LIB_DROP_DIRS - {"site-packages"}) if dp == std else {"__pycache__"}      # the runtime's OWN libraries travel (installed for macOS on the runner)
+        return [n for n in names if n in drop or n.endswith(".pyc") or (dp == std and n.startswith("config-3."))]
+    shutil.copytree(home, dst, ignore=ignore)                     # links are copied as the files they name: a zip keeps no links
+    site = dst / std.relative_to(home) / "site-packages"
+    site.mkdir(parents=True, exist_ok=True)
+    return site
+
+
+def mac_closure(home: Path, roots) -> dict:
+    """{distribution name: version} of the libraries ALREADY installed in the macOS runtime (pip ran there, for macOS). The PC that packs it cannot read them as its own,
+    so they are read from the runtime's metadata; every library asked for must be among them."""
+    site = mac_stdlib(home) / "site-packages"
+    have = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(): d.version for d in md.distributions(path=[str(site)])}
+    for r in roots:
+        if re.sub(r"[-_.]+", "-", r).lower() not in have:
+            raise Refused(f"The macOS runtime has no '{r}' installed, so the app would not start. (It is installed on the build runner, for macOS.)")
+    return dict(sorted(have.items()))
+
+
 def list_files(root: Path):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(n for n in dirnames if n not in SKIP_NAMES)
@@ -155,7 +200,7 @@ def leak_scan(root: Path) -> list:
         if parts & FORBIDDEN_DIRS:
             found.append(f"{rel}: a folder that must never travel ({sorted(parts & FORBIDDEN_DIRS)[0]})")
             continue
-        ours = Path(rel).parts[0] in APP_DIRS or rel in ("START-HERE.txt", "Open Ryagram.bat", FORGE_BAT, FINDER_BAT)
+        ours = Path(rel).parts[0] in APP_DIRS or rel in ("START-HERE.txt", "Open Ryagram.bat", FORGE_BAT, FINDER_BAT, mac_launcher.COMMAND_NAME, mac_launcher.FINDER_COMMAND)
         # the file-type rule is for OUR folders; a library may legitimately ship a .pem (certifi's public CA list) or a .db, so libraries are held to the NAME rule only
         if p.name in FORBIDDEN_NAMES or (ours and p.suffix.lower() in FORBIDDEN_SUFFIX):
             found.append(f"{rel}: a file that must never travel")
@@ -344,10 +389,27 @@ def write_start_files(out: Path, has_model: bool, maker_extra: str = "", forge_b
     (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
 
 
-def ffmpeg_version_text(ffd: Path) -> str:
+def write_start_files_mac(out: Path, has_model: bool, maker_extra: str = "", face_model: bool = False, signin: str = "") -> None:
+    """WORKER mac-build-1204: the macOS twins of the .bat files (mac_launcher, same steps, LF endings) and START-HERE.txt in Mac words. A TEST build: unsigned."""
+    app = mac_launcher.write_command_file(out, maker_extra, signin)
+    (out / mac_launcher.FINDER_COMMAND).write_bytes(mac_launcher.finder_command_text(app.read_text(encoding="ascii")).encode("ascii"))
+    txt = ("RYAGRAM (test build for a Mac)\n\n"
+           "1. Right-click (or Control-click)  Open Ryagram.command  in this folder and choose Open. It checks that every file is as it was built, then opens the app in your browser.\n"
+           "2. This test build is not signed by Apple. If your Mac says it cannot be opened: open System Settings, Privacy & Security, scroll down, and press Open Anyway next to the file name. "
+           "Do that ONLY for the file name you were given with this app.\n"
+           "3. Films are saved in the  films  folder here. Nothing outside this folder is changed, except the sign-in your Mac keeps for you in its Keychain.\n"
+           "   The licences of the software written by others that this folder contains are in docs/THIRD-PARTY-NOTICES.txt.\n"
+           + ("" if has_model else "4. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is the only step that uses the internet, and every file is checked before it is kept.\n")
+           + ("" if not face_model else "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models/yunet.onnx, that only finds where faces are. It never says who anyone is.\n")
+           + "If your Mac asks whether Python may accept incoming network connections: say Allow only if you will use a phone with the app (game night). The app works without it.\n"
+           + "To find a phrase in your own videos: open  Open phrase finder.command  the same way. It uses the same listening model as the app.\n")
+    (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
+
+
+def ffmpeg_version_text(ffd: Path, exe: str = "ffmpeg.exe") -> str:
     """'ffmpeg -version' of the build being packed (a program already on this PC, run once; nothing is fetched). Empty when it cannot be run."""
     try:
-        r = subprocess.run([str(ffd / "ffmpeg.exe"), "-version"], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([str(ffd / exe), "-version"], capture_output=True, text=True, timeout=30)
         return r.stdout if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -364,14 +426,17 @@ def check_face_model(path: Path) -> None:
         raise Refused(f"{path.name} is not the YuNet file this build is pinned to (expected {YUNET_BYTES} bytes, SHA-256 {YUNET_SHA256}).")
 
 
-def write_notices(a, out: Path, ffd: Path) -> dict:
+def write_notices(a, out: Path, ffd: Path, site: Path | None = None, exe: str = "ffmpeg.exe") -> dict:
     """docs/THIRD-PARTY-NOTICES.txt inside the folder (NEXT-CONNECT 133; CC1 20:01). With --public the build is REFUSED when something a public download needs is missing."""
     import third_party_notices as tpn
     supp = getattr(a, "licence_supplements", "") or ""
-    libs = tpn.libraries(out / "python" / "Lib" / "site-packages", Path(supp) if supp else None)
+    site = site or out / "python" / "Lib" / "site-packages"               # WORKER mac-build-1204: a macOS folder keeps them in python/lib/python3.N/site-packages
+    libs = tpn.libraries(site, Path(supp) if supp else None)
     py_lic = out / "python" / "LICENSE.txt"
+    if not py_lic.is_file() and site.parent.name.startswith("python3."):
+        py_lic = site.parent / "LICENSE.txt"                                 # python-build-standalone keeps it beside the standard library
     python_licence = py_lic.read_text(encoding="utf-8", errors="replace") if py_lic.is_file() else ""
-    vt = ffmpeg_version_text(ffd)
+    vt = ffmpeg_version_text(ffd) if exe == "ffmpeg.exe" else ffmpeg_version_text(ffd, exe)      # the Windows call exactly as before
     ff = tpn.ffmpeg_facts(vt) if vt else None
     lic_file = Path(getattr(a, "ffmpeg_license", "") or ffd.parent / "LICENSE")
     readme_file = Path(getattr(a, "ffmpeg_readme", "") or ffd.parent / "README.txt")
@@ -409,6 +474,12 @@ def check_support(text: str) -> str:
 
 def build(a) -> dict:
     out, kit, ffd = Path(a.out), Path(a.kit), Path(a.ffmpeg_dir)
+    platform = getattr(a, "platform", "windows") or "windows"
+    if platform not in PLATFORMS:
+        raise Refused(f"--platform must be one of {', '.join(PLATFORMS)}.")
+    if platform == "macos" and (getattr(a, "forge_bat", False) or getattr(a, "word_builder", False)):
+        raise Refused("The Mac test build has no word-builder add-on yet: leave out --forge-bat and --word-builder.")
+    exes = FFMPEG_EXES[platform]
     app_repo = Path(a.app_repo)
     pyhome = Path(a.python_home)
     model = Path(a.model_dir) if a.model_dir else None
@@ -420,7 +491,7 @@ def build(a) -> dict:
     signin = check_signin(getattr(a, "signin_site", "") or "", getattr(a, "signin_approval_host", None) or [], bool(getattr(a, "node_auto", False)), bool(getattr(a, "node_allow_c", False)))
     node_kit = Path(a.node_job_kit) if getattr(a, "node_job_kit", "") else None
     node_add = check_node_job_kit(node_kit, kit) if node_kit else []
-    if not a.allow_any_drive and not re.match(r"^[dD]:", str(out.resolve())):
+    if os.name == "nt" and not a.allow_any_drive and not re.match(r"^[dD]:", str(out.resolve())):      # the storage rule is this PC's; a macOS build runner has no D:
         raise Refused(f"--out must be on D: (the storage rule), not {out}.")
     if out.exists() and any(out.iterdir()):
         raise Refused(f"{out} already has files. A bundle is built into a new, empty folder (a rebuild never overwrites an earlier one).")
@@ -430,7 +501,7 @@ def build(a) -> dict:
             raise Refused(f"The kit folder {kit} has no {need} folder (it should be a built kit: ryagram, recipes, docs, KIT-MANIFEST.json).")
     if not (kit / "KIT-MANIFEST.json").is_file():
         raise Refused(f"The kit folder {kit} has no KIT-MANIFEST.json, so the engine heads inside it are not recorded.")
-    for exe in ("ffmpeg.exe", "ffprobe.exe"):
+    for exe in exes:
         if not (ffd / exe).is_file():
             raise Refused(f"{ffd} has no {exe}. (Ryan row: ffmpeg would have to be downloaded; this script downloads nothing.)")
     if model and not model.is_dir():
@@ -441,8 +512,8 @@ def build(a) -> dict:
     for d in RUNTIME_PAGE_DIRS:
         if not (app_repo / "tools" / d).is_dir():
             raise Refused(f"The app repo has no tools/{d} folder (the page the app serves).")
-    closure = requirement_closure(a.libraries)
-    need = sum(f.stat().st_size for f in list_files(pyhome)) + sum((ffd / e).stat().st_size for e in ("ffmpeg.exe", "ffprobe.exe")) + 400_000_000
+    closure = mac_closure(pyhome, a.libraries) if platform == "macos" else requirement_closure(a.libraries)
+    need = sum(f.stat().st_size for f in list_files(pyhome)) + sum((ffd / e).stat().st_size for e in exes) + 400_000_000
     probe = out
     while not probe.exists():                      # measure the drive the folder will live on BEFORE making anything
         probe = probe.parent
@@ -452,12 +523,16 @@ def build(a) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     try:
-        copy_python(pyhome, out / "python")
+        if platform == "macos":
+            site = copy_python_mac(pyhome, out / "python")
+        else:
+            copy_python(pyhome, out / "python")
+            site = out / "python" / "Lib" / "site-packages"
         n_files = 0
-        for name in sorted(closure):
-            n_files += copy_distribution(name, out / "python" / "Lib" / "site-packages")
+        for name in ([] if platform == "macos" else sorted(closure)):          # macOS: the runtime's libraries came with it
+            n_files += copy_distribution(name, site)
         (out / "ffmpeg").mkdir()
-        for e in ("ffmpeg.exe", "ffprobe.exe"):
+        for e in exes:
             shutil.copy2(ffd / e, out / "ffmpeg" / e)
         shutil.copytree(kit / "ryagram", out / "ryagram", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         for rel in node_add:
@@ -481,10 +556,13 @@ def build(a) -> dict:
         (out / "films").mkdir()
         word_builder = bool(getattr(a, "word_builder", False))
         signin = " ".join(x for x in (signin, support) if x)        # the support words ride in the same slot of the start file
-        write_start_files(out, has_model=bool(model), maker_extra=maker_extra, forge_bat=bool(getattr(a, "forge_bat", False)), word_builder=word_builder, face_model=bool(face_model), signin=signin)
+        if platform == "macos":
+            write_start_files_mac(out, has_model=bool(model), maker_extra=maker_extra, face_model=bool(face_model), signin=signin)
+        else:
+            write_start_files(out, has_model=bool(model), maker_extra=maker_extra, forge_bat=bool(getattr(a, "forge_bat", False)), word_builder=word_builder, face_model=bool(face_model), signin=signin)
         if word_builder:
             write_word_builder(out, app_repo)
-        notices = write_notices(a, out, ffd)
+        notices = write_notices(a, out, ffd, site, exes[0])
         leaks = leak_scan(out)
         if leaks:
             raise Refused("The leak scan stopped the build:\n  " + "\n  ".join(leaks[:20]))
@@ -506,8 +584,9 @@ def build(a) -> dict:
             "schema": "ryagram.app-bundle/0", "built_at": time.strftime("%Y-%m-%d %H:%M"), "built_by": "tools/make_app_bundle.py",
             "app_head": heads["app"]["head"], "app_branch": heads["app"]["branch"], "engine_manifest": "ENGINE-MANIFEST.json (the kit's own record of the engine heads)",
             "python": sys.version.split()[0] if Path(a.python_home).resolve() == Path(sys.base_prefix).resolve() else "see python/",
-            "libraries": closure, "ffmpeg_sha256": {e: large[f"ffmpeg/{e}"]["sha256"] for e in ("ffmpeg.exe", "ffprobe.exe")},
+            "libraries": closure, "ffmpeg_sha256": {e: large[f"ffmpeg/{e}"]["sha256"] for e in exes},
             "model": model.name if model else None, "face_model": ({"file": YUNET_FILE, "bytes": YUNET_BYTES, "sha256": YUNET_SHA256, "what": "YuNet face DETECTOR (MIT); finds faces, never says who"} if face_model else None), "large_files": large, "large_file_count": len(large), "app_file_count": len(sums),
+            **({"platform": "macos", "signed": False} if platform == "macos" else {}),
             "downloads_made": 0, "note": "Nothing was downloaded to build this folder; every part was copied from this PC. verify_bundle.py checks it at every start.",
         }
         (out / "BUNDLE-MANIFEST.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
@@ -521,7 +600,10 @@ def build(a) -> dict:
         zp = out.with_name(out.name + ".zip")
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             for p in list_files(out):
-                z.write(p, Path(out.name) / p.relative_to(out))
+                if platform == "macos":
+                    mac_launcher.add_to_zip(z, p, Path(out.name) / p.relative_to(out))      # the start files, Python and ffmpeg keep their run permission
+                else:
+                    z.write(p, Path(out.name) / p.relative_to(out))
         result.update(zip=str(zp), zip_name=zp.name, zip_bytes=zp.stat().st_size, zip_sha256=sha256_file(zp))
     return result
 
@@ -554,6 +636,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto, ONLY with Ryan's word: a tester who has just a C: drive may run the app from there (the app's own folder only; everything else on C: stays refused); off unless given")
     ap.add_argument("--node-job-kit", default="", help="the engine's node-job closure folder (python tools/export_render_kit.py --node-job --out <folder>): its ryagram/worker modules are merged into the bundle; anything else in it is refused")
     ap.add_argument("--allow-any-drive", action="store_true", help="tests only")
+    ap.add_argument("--platform", choices=PLATFORMS, default="windows", help="the computer the folder is FOR (default windows). macos: an unsigned TEST build, run by a macOS Python on a Mac build runner")
     a = ap.parse_args(argv)
     try:
         r = build(a)

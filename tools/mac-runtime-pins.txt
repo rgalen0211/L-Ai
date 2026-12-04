@@ -1,0 +1,25 @@
+# The Mac runtime pins (WORKER mac-build-1204): the same versions the Windows bundle ships (faster-whisper and everything it needs, read from the build PC 12-04).
+# colorama is left out: it is needed on Windows only. A pin with no macOS wheel is REPORTED by the runner job, never swapped by it.
+faster-whisper==1.2.1
+ctranslate2==4.8.2
+numpy==2.5.3
+pyyaml==6.0.3
+huggingface-hub==1.33.0
+click==8.5.0
+filelock==4.0.3
+fsspec==2026.9.0
+hf-xet==1.6.0
+httpx==0.28.1
+anyio==4.15.1
+idna==3.20
+typing-extensions==4.16.0
+certifi==2026.7.22
+httpcore==1.0.9
+h11==0.16.0
+packaging==26.3
+tqdm==4.70.1
+tokenizers==0.23.2
+onnxruntime==1.30.0
+flatbuffers==25.12.19
+protobuf==7.36.2
+av==18.1.0

@@ -127,8 +127,58 @@ class WindowsCredentialStore:
             raise SignInError("The Windows Credential Manager would not remove the saved sign-in. Remove it in Windows: Control Panel, Credential Manager, Windows Credentials.", "store")
 
 
+KEYCHAIN_PROGRAM = "/usr/bin/security"                # the system's own Keychain tool; nothing new is installed
+KEYCHAIN_ACCOUNT = "Ryagram"
+KEYCHAIN_NOT_FOUND = 44                               # security's exit code for "The specified item could not be found in the keychain."
+KEYCHAIN_TARGET_RE = re.compile(r"^[A-Za-z0-9/:._\-]{1,300}$")      # Ryagram/node/<site>: nothing a quoted security -i line reads specially
+
+
+class KeychainStore:
+    """macOS login Keychain through the system `security` program (WORKER mac-build-1204, plan row 5). The token goes IN through stdin (`security -i`), never on a
+    command line, so no process list shows it; it comes OUT on the program's own pipe (`-w`), never a file. A write is read back before it counts. Any program the
+    person runs can ask the Keychain for it, as on Windows; the page says so."""
+
+    def __init__(self, run=None):
+        if run is None:
+            if sys.platform != "darwin":
+                raise SignInError("Signing in needs the macOS Keychain, which this computer does not have. Nothing was stored.", "store")
+            import subprocess
+            run = subprocess.run
+        self._run = run
+
+    @staticmethod
+    def _target(target):
+        if not KEYCHAIN_TARGET_RE.fullmatch(target or ""):      # fullmatch: '$' alone lets a trailing newline through, which would start a second security -i line
+            raise SignInError("The sign-in could not be kept: its Keychain name has characters it may not have. Nothing was stored.", "store")
+        return target
+
+    def read(self, target):
+        r = self._run([KEYCHAIN_PROGRAM, "find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", self._target(target), "-w"], capture_output=True, text=True, timeout=30)
+        if r.returncode == KEYCHAIN_NOT_FOUND:
+            return None
+        if r.returncode != 0:
+            raise SignInError(f"The macOS Keychain would not read the saved sign-in (code {r.returncode}).", "store")
+        return (r.stdout or "").rstrip("\n")
+
+    def write(self, target, secret):
+        target = self._target(target)
+        if not TOKEN_RE.fullmatch(secret or "") or len(secret.encode("utf-8")) > MAX_BLOB:
+            raise SignInError("The sign-in token is not of the shape the app keeps, so nothing was stored.", "store")
+        line = f'add-generic-password -U -a {KEYCHAIN_ACCOUNT} -s "{target}" -w "{secret}"\n'
+        r = self._run([KEYCHAIN_PROGRAM, "-i"], input=line, capture_output=True, text=True, timeout=30)
+        if r.returncode != 0 or self.read(target) != secret:          # security -i can say 0 when its one line failed: the read-back is the proof
+            raise SignInError("The macOS Keychain would not save the sign-in. Nothing was stored.", "store")
+
+    def delete(self, target):
+        r = self._run([KEYCHAIN_PROGRAM, "delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", self._target(target)], capture_output=True, text=True, timeout=30)
+        if r.returncode not in (0, KEYCHAIN_NOT_FOUND):
+            raise SignInError("The macOS Keychain would not remove the saved sign-in. Remove it in Keychain Access: search for Ryagram.", "store")
+
+
 def default_store():
     """The real store, or a refusal. There is NO file fallback: a token that cannot be stored safely is not stored."""
+    if sys.platform == "darwin":
+        return KeychainStore()
     return WindowsCredentialStore()
 
 
