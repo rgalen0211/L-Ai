@@ -1992,6 +1992,11 @@ JS = r"""(function () {
   const GFB = gameNightFeedbackView();      // v15 (FACES 11-29): rate tonight / tell us what broke, after the night has ended; part games is fixed by the app
   if ($('gn-fb')) $('gn-fb').replaceChildren(GFB.node);
   function drawGameNight(v) {
+    // GAMES 12-04, walk 5 G6 and G7: a phone on mobile data cannot reach the room at all, so the words are on this card; the first
+    // night, the firewall box Windows shows names 'Python' (the room runs on the app's own Python). New words, waiting for the owner's yes.
+    const GN_BEFORE_WIFI = 'Each phone must be on the same Wi-Fi as this computer. A phone on mobile data cannot join.';
+    const GN_BEFORE_FIREWALL = 'The first time, Windows may ask whether to allow "Python" on networks: that is the Ryagram game room. Allow it on private networks, like your home Wi-Fi, so phones can join.';
+    const GN_RUNNING_WIFI = 'If a phone cannot open the address, check that it is on this Wi-Fi and not on mobile data.';
     const body = $('gn-body'); if (!body) return;
     const msg = t => { $('gn-msg').textContent = t || ''; };
     const btn = (label, cls, fn) => el('button', { type: 'button', class: 'button ' + cls, onclick: async ev => { ev.currentTarget.disabled = true; try { drawGameNight(await fn()); } catch (e) { msg(e.message); refreshGameNight(); } } }, label);
@@ -1999,6 +2004,7 @@ JS = r"""(function () {
     if (!v.ready) { kids.push(el('p', { class: 'note' }, v.why_not)); body.replaceChildren(...kids); GFB.hide(); return; }
     if (v.state === 'idle' || v.state === 'ended' || v.state === 'failed') {
       kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it (your library is only read). The clips play on the TV screen; phones on your home Wi-Fi join with the code, and the code is the only lock: anyone on your Wi-Fi who has it can join. Nothing is uploaded, and the clips are deleted when the night ends.'));
+      kids.push(el('p', { class: 'note', id: 'gn-before' }, GN_BEFORE_WIFI + ' ' + GN_BEFORE_FIREWALL));      // GAMES 12-04 walk 5 G6, G7
       kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
       if (v.watch_ready) {
         kids.push(el('p', {}, 'Or watch along with your own stream: play the episode in your streaming app on the TV, and this computer tells you when to pause and the phones guess the next line. Pick your own copy of the episode, or just its subtitle file (.srt or .vtt): only its lines are read (or your library\'s transcript of your copy).'));
@@ -2007,6 +2013,7 @@ JS = r"""(function () {
     } else {
       kids.push(el('p', {}, el('strong', {}, v.video)));
       if (v.code) kids.push(el('p', {}, 'Room code ', el('strong', { id: 'gn-code' }, v.code), v.phone ? ' \u00b7 phones open ' : '', v.phone ? el('strong', { id: 'gn-phone' }, v.phone) : ''));
+      if (v.phone) kids.push(el('p', { class: 'note', id: 'gn-wifi' }, GN_RUNNING_WIFI));      // GAMES 12-04 walk 5 G7
       if (v.state === 'starting') kids.push(el('p', { class: 'note' }, 'Getting the night ready: reading the video\'s lines and opening the room...'));
       if (v.has_tv && v.state === 'running') kids.push(btn(v.mode === 'watch' ? 'Open the host screen (on this computer)' : 'Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
       if (v.state === 'starting' || v.state === 'running') kids.push(btn('End the night', 'secondary', () => api('/api/gamenight-end', {})));
