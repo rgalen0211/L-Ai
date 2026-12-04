@@ -31,7 +31,7 @@ def m(mid, f, old, new, expect):
 # ---- the matches list and its answers (ryagram_calibrate.py)
 m("C01", CAL, "if t0 is None or self.clock() - t0 < need:", "if False:", "C4 an answer for a clip that was never fetched")
 m("C02", CAL, "if t0 is None or self.clock() - t0 < need:", "if t0 is None:", "C4 an answer right after the fetch")
-m("C03", CAL, 'need = MIN_LISTEN_S if it["kind"] == "gold" else max(MIN_CLIP_S, min(it.get("out_s", 0) - it.get("in_s", 0), MAX_CLIP_S) - LISTEN_SLACK_S)', "need = MIN_LISTEN_S", "C4 ... and still refused at 1.5 s")
+m("C03", CAL, 'need = MIN_LISTEN_S if it["kind"] == "gold" else max(MIN_CLIP_S, min(win[1] - win[0], MAX_CLIP_S) - LISTEN_SLACK_S)', "need = MIN_LISTEN_S", "C4 ... and still refused at 1.5 s")
 # C03b (a floor of 1.5 s instead of 0.3 s for a clip shorter than 1.5 s) cannot differ since v18: every own clip is padded to at least 2.3 s, so it is no longer planted (equivalent mutant)
 m("C04", CAL, "        if answer not in ANSWERS:\n            raise Refused(\"Bad request.\")\n        k = self.key(project_id, sha)\n        with self._lock:\n            lst = self._data[\"lists\"].get(k)\n            if not lst:\n                raise Refused(\"Press Plan on this request first, so the matches are listed.\")\n            it = self._item(lst, iid)\n            if lst[\"sent\"]:",
   "        if False:\n            raise Refused(\"Bad request.\")\n        k = self.key(project_id, sha)\n        with self._lock:\n            lst = self._data[\"lists\"].get(k)\n            if not lst:\n                raise Refused(\"Press Plan on this request first, so the matches are listed.\")\n            it = self._item(lst, iid)\n            if lst[\"sent\"]:", "C4 only 'confirm' and 'reject'")
@@ -69,7 +69,7 @@ m("D01", DM, 'if set(body) != {"project_id", "item", "answer"} or not isinstance
 m("D02", DM, "        elif path == \"/api/calibrate-clip\":\n            if self._auth(query_ok=True):", "        elif path == \"/api/calibrate-clip\":\n            if True:", "C11 a wrong token, another Host, an unknown row")
 m("D03", DM, 'if set(body) != {"project_id"}:\n        raise Problem("Bad request.")\n    pid = _run_project(body)\n    src = _calib_src(pid)\n    res = ', 'if False:\n        raise Problem("Bad request.")\n    pid = _run_project(body)\n    src = _calib_src(pid)\n    res = ', "C11 Send (a bad body refused first)")
 m("D04", DM, 'if set(body) != {"project_id", "on"}:', "if False:", "C11 ... and refuses a yes that is not a true, and an extra key")
-m("D05", DM, '"calibrate-optin", "calibrate-send", "feedback", "feedback-open"', '"calibrate-optin", "feedback", "feedback-open"', "C11 the new doors are in the activity log's closed list")
+m("D05", DM, '"calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open"', '"calibrate-optin", "calibrate-pad", "feedback", "feedback-open"', "C11 the new doors are in the activity log's closed list")
 m("D06", DM, '"calibrate_answer": (), "calibrate_sent": ()', '"calibrate_answer": ("count",), "calibrate_sent": ()', "C11 the new doors are in the activity log's closed list")
 # m("D07", DM, "    src = _runner().calibration_source(pid)\n    if not src:\n        return {\"available\": False}\n    c = _calib()", "    src = _runner().calibration_source(pid) or {\"sha\": \"\", \"have\": {}, \"phrase\": \"\", \"clips\": []}\n    c = _calib()", "C11 not signed in")
 m("D08", DM, '    _calib_call(_calib().answer, pid, src["sha"], body["item"], body["answer"])\n    act("calibrate_answer")\n    return calibrate_view(pid)', '    act("calibrate_answer")\n    return calibrate_view(pid)', "C11 after the clip had time to play, the press is stored")
@@ -84,9 +84,9 @@ m("J07", DM, "type: 'checkbox', checked: !!v.opt_in,", "type: 'checkbox', checke
 m("J08", DM, "{ item: it.id, answer: a });", "{ item: it.id, answer: a, text: it.phrase });", "C12 a synthetic press on Confirm sends nothing")
 m("J09", DM, "cal.ensureLoaded(); else cal.hide();", "cal.ensureLoaded(); else cal.ensureLoaded();", "C12 while planning, with no run")
 m("J10", DM, "async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate'))", "async function load(force) { if (false) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate'))", "C12 the card is hidden until it is loaded, loads once")
-m("J11", DM, "plan.disabled = true; pv.show(null, 'Looking through your videos on this computer...'); try", "plan.disabled = true; try", "O1 pressing Plan shows the ring")
+m("J11", DM, "pv.show(null, 'Looking through your videos on this computer...');\n        try { await api('/api/request-plan'", "try { await api('/api/request-plan'", "O1 pressing Plan shows the ring")
 m("J12", DM, "build.disabled = true; pv.show(null, 'Building your film on this computer...'); try", "build.disabled = true; try", "O1 pressing Build shows the ring")
-m("J13", DM, "plan.disabled = true; pv.show(", "pv.show(", "O1 pressing Plan shows the ring")
+m("J13", DM, "plan.disabled = true;", "", "O1 pressing Plan shows the ring")
 m("J14", DM, "vbar.hidden = !vknown || one; lVid.hidden = !vknown || one; if (vknown) vbar.value = p.file_pct;", "vbar.hidden = true; lVid.hidden = true;", "O2 while listening both bars show")
 m("J15", DM, "bar.hidden = !known; lAll.hidden = !known; if (known) bar.value = p.overall;\n        vbar", "bar.hidden = false; lAll.hidden = false; bar.value = known ? p.overall : 0;\n        vbar", "O2 before the engine has said anything")
 m("J16", DM, '<details class="advanced" id="manual">', '<details class="advanced" id="manual" open>', "O3 the hand-made section is one")
@@ -100,7 +100,7 @@ m("R01", REQ, '"file_pct": view.get("file_percent") if kind != "build" and phase
 m("R02", REQ, '"file_pct": view.get("file_percent") if kind != "build" and phase == "listening" else None}', '"file_pct": view.get("file_percent")}', "O2 while building there is the overall percent")
 m("R03", REQ, 'if not j or j["project_id"] != project_id or j["state"] not in ("drafted", "building", "built") or not j.get("draft"):', 'if not j or j["project_id"] != project_id or not j.get("draft"):', "C11 while Plan is still running there is no draft to list")
 m("R04", REQ, 'if not j or j["project_id"] != project_id or j["state"] not in ("drafted", "building", "built") or not j.get("draft"):', 'if not j or j["state"] not in ("drafted", "building", "built") or not j.get("draft"):', "C11 another request's id has no draft")
-m("R05", REQ, 'return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": self.folders.get(project_id)}', 'return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": {}}', "C11 after Plan the runner hands over")
+m("R05", REQ, 'return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": self.folders.get(project_id), "baked": _pad.baked(edit)}', 'return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": {}, "baked": _pad.baked(edit)}', "C11 after Plan the runner hands over")
 m("R06", REQ, 'if seconds < 60', 'if seconds < 60', "O2")   # placeholder replaced below (kept out of the run)
 M[:] = [x for x in M if x["id"] not in ("C34", "R06")]
 
