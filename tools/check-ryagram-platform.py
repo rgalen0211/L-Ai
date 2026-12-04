@@ -165,6 +165,7 @@ else:
             "#!/bin/bash" + NL + 'echo "ARGS: $*" >> "' + log.as_posix() + '"' + NL
             + 'echo "ENV: FFMPEG_PATH=$FFMPEG_PATH MODEL=$RYAGRAM_MODEL_DIR NOUSER=$PYTHONNOUSERSITE PATH0=${PATH%%:*}" >> "' + log.as_posix() + '"' + NL
             + 'case "$*" in *verify_bundle.py*) exit ' + str(verify_rc) + ";; esac" + NL + "exit 0" + NL).encode("ascii"))
+        (root / "python" / "bin" / "python3").chmod(0o755)      # WORKER 12-04: a real Mac runs only an executable file (Git Bash ignores the bit); runner 47424300585
         return root, log
 
     def run(root, extra_env=None, text=None, timeout=60):
@@ -177,7 +178,9 @@ else:
     r = run(root)
     calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     args = [c for c in calls if c.startswith("ARGS:")]
-    check(r.returncode == 0 and len(args) == 2 and "verify_bundle.py" in args[0] and "desktop_maker.py" in args[1], f"it ran the self-check, then the app (rc {r.returncode}; {r.stderr.strip()[:120]})")
+    ncalls = len(args)
+    args += [""] * (2 - len(args))      # a missing call FAILS the checks below instead of crashing the file
+    check(r.returncode == 0 and ncalls == 2 and "verify_bundle.py" in args[0] and "desktop_maker.py" in args[1], f"it ran the self-check, then the app (rc {r.returncode}; {r.stderr.strip()[:120]})")
     check(' --work-dir ' in args[1] and "My Ryagram/work" in args[1] and "My Ryagram/films" in args[1] and "--open" in args[1] and plat_signin.replace('"', "") in args[1].replace('"', ""), "the app got the work and films folders inside the folder (a space in its name is fine), --open, the sign-in text")
     check(args[1].rstrip().endswith("--song"), "MAKER_EXTRA defaulted to the baked switches and came last: " + args[1][-40:])
     env_line = next(c for c in calls if c.startswith("ENV:"))
