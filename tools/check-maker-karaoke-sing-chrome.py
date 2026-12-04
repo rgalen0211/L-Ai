@@ -100,7 +100,8 @@ try:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     outside = []
     with sync_playwright() as pw:
-        b = pw.chromium.launch(channel="chrome")
+        chrome = os.environ.get("RYAGRAM_TEST_CHROME")          # CC1 18:44: the headless shell every other browser check uses; else the installed Chrome
+        b = pw.chromium.launch(executable_path=chrome) if chrome else pw.chromium.launch(channel="chrome")
         ctx = b.new_context(viewport={"width": 1100, "height": 1500})
         errors = []
         ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
@@ -128,7 +129,7 @@ try:
         phone.set_input_files("#take", str(takef))
         phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
         phone.click("#send")
-        phone.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=15000)
+        phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
         check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
         pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
         check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
