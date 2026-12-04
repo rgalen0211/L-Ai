@@ -3900,7 +3900,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-config", default=os.environ.get("RYAGRAM_NODE_CONFIG", ""), help="r9, off unless given, needs --site: a worker-shaped settings file (see tools/ryagram_node_render.py) that lets THIS computer make the signed-in person's own site films; every film goes through the GPU lock; with anything missing the maker says what and takes no jobs")
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --site: write the settings for making this person's own site films into the app's own folder at start (tools/node_settings.py) and use them as --node-config would; make() still decides, in words, whether this computer is ready")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto: let the app's OWN folder be on C: (a tester who has only C:); OFF unless a build made with Ryan's word passes it. Anything else on C: is still refused")
-    ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example uselai.com")
+    ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example ryagram.com")
     ap.add_argument("--settings", default="", help="the file the Windows setup wrote (RYAGRAM-SETTINGS.json): where the films and the work files go, as the person chose. When it exists it replaces --work-dir and --out-dir; the folder names are read here, never passed on a command line")
     a = ap.parse_args(argv)
     if a.support and not SUPPORT_OK.match(a.support):

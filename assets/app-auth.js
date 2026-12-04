@@ -19,8 +19,8 @@
   const button = form.querySelector('button[type="submit"]');
   const setPassword = $('set-password');
 
-  // Auth emails link through OUR domain (deliverability: the sender is uselai.com, so the link must be too):
-  //   https://uselai.com/app/#/auth?token_hash=<hash>&type=<signup|invite|magiclink|recovery|email_change|email>      (#/auth/confirm?... is the same)
+  // Auth emails link through OUR domain (deliverability: the sender is ryagram.com, so the link must be too):
+  //   https://ryagram.com/app/#/auth?token_hash=<hash>&type=<signup|invite|magiclink|recovery|email_change|email>      (#/auth/confirm?... is the same)
   // The token sits in the address FRAGMENT, which browsers never send to any server, and the page takes it out of the address bar at once. It is NOT
   // checked when the page opens: the person presses a button, and only then does verifyOtp run. An email scanner that opens the link (even one that runs
   // scripts) therefore cannot spend it. Links already sent as /app/?reset=<hash> and /app/?invite=<hash> work the same way.
@@ -98,7 +98,7 @@
   }
 
   // Mock mode (/app/?mock): fake data and a pretend worker, for testing the
-  // screens without Supabase. Only on this computer, never on uselai.com.
+  // screens without Supabase. Only on this computer, never on ryagram.com.
   const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
   if (LOCAL_HOSTS.includes(location.hostname) && query.has('mock')) {
     const files = ['/tests/fake-supabase.js', '/tests/fake-editor-rpcs.js', '/tests/mock-worker.js', '/tests/mock-app.js'];

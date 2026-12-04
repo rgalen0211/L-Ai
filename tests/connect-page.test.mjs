@@ -17,7 +17,7 @@ test('READY: the real connector address everywhere it is needed, no draft banner
   const cfg = fs.readFileSync(path.join(root, 'assets/ryagram-config.js'), 'utf8');
   const project = /supabaseUrl:\s*'(https:\/\/[a-z0-9]+\.supabase\.co)'/.exec(cfg)[1];
   const addr = `${project}/functions/v1/connect/mcp`;                           // the address of the project the site itself talks to, then the connector function and its MCP path
-  const urls = [...page.matchAll(/https?:\/\/[^\s"<)]+/g)].map(m => m[0]).filter(u => !/fonts\.(googleapis|gstatic)\.com|uselai\.com|support\.claude\.com/.test(u));
+  const urls = [...page.matchAll(/https?:\/\/[^\s"<)]+/g)].map(m => m[0]).filter(u => !/fonts\.(googleapis|gstatic)\.com|uselai.com|ryagram.com|support\.claude\.com/.test(u));
   assert.ok(urls.length >= 5, urls.length);
   for (const u of urls) assert.equal(u.replace(/[.,;]+$/, ''), addr, `the only outside address on the page is the connector: ${u}`);
   assert.match(page, /claude mcp add --transport http ryagram https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/connect\/mcp</);

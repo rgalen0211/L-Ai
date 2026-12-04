@@ -79,8 +79,9 @@
   // 20261128000300_app_setup_exe (app_releases.file_name may end in .exe) and CONNECT's release record. The card must not appear for a Compilations account until the node, the connector and this page are all live, so the button stays behind
   // this constant (testers keep theirs). Flip it to true only when an active .exe release row exists.
   // The one other way it is true is the mock: tests/fake-supabase.js sets window.ryagramAppDoorMock for ?appdoor (never in the live page, which does not load the mock).
-  const APP_DOWNLOAD_COMPILATIONS_DOOR = false;
-  const doorOpen = () => APP_DOWNLOAD_COMPILATIONS_DOOR === true || (typeof window !== 'undefined' && window.ryagramAppDoorMock === true);
+  // 12-03 (launch, FOR RYAN'S YES): TRUE. The setup file is hosted (R2, CONNECT's PASS 22:05) and the committed record names it; with the Compilations flip every account sees the card, so the card now shows the plain file link. Undo: false.
+  const APP_DOWNLOAD_COMPILATIONS_DOOR = true;
+  const doorOpen = () => (typeof window !== 'undefined' && window.ryagramAppDoorMock === false) ? false : (APP_DOWNLOAD_COMPILATIONS_DOOR === true || (typeof window !== 'undefined' && window.ryagramAppDoorMock === true));      // the mock may also force it CLOSED (?doorshut, tests only) so the closed state stays tested
   // FOR RYAN'S YES (DRAFT, WEB 11-28): the honest line while the setup file is not released (BUILDER 11-28: the server's door for a Compilations account is already live, so this is about the FILE, not the account). It is the whole card
   // for an account the button is not on for: no button, no file, no steps.
   const NOT_OPEN = 'The Ryagram app is not ready to download yet.';
