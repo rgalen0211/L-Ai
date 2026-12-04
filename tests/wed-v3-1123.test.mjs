@@ -34,10 +34,10 @@ test('M3 Privacy: the Keep me posted section names the field as the form asks it
   assert.ok(read('legal-drafts/privacy-policy.html').includes('your answer to “What do you do?”'));
 });
 
-test('M3 Privacy: the page description names Ryagram accounts and updates (the old consulting topics were trimmed 12-04)', () => {
+test('M3 Privacy: the page description names Ryagram accounts as well as inquiries, the Workflow Audit and updates', () => {
   const d = read('privacy-policy.html').match(/<meta name="description" content="([^"]*)"/)[1];
   assert.match(d, /Ryagram account/);
-  assert.match(d, /Ryagram update/); assert.doesNotMatch(d, /Workflow Audit/);
+  assert.match(d, /inquiry/); assert.match(d, /Workflow Audit/); assert.match(d, /Ryagram update/);
 });
 
 test('M5 report page: no "public" film while film pages are off', () => {
