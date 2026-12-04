@@ -19,7 +19,7 @@ export interface OAuthDeps {
   store: AuthStore;
   /** Public address of this function, no trailing slash, e.g. https://<ref>.supabase.co/functions/v1/connect */
   baseUrl: string;
-  /** Where the browser is sent to decide; the request id is appended, e.g. https://uselai.com/app/#/connect/consent?request= */
+  /** Where the browser is sent to decide; the request id is appended, e.g. https://ryagram.com/app/#/connect/consent?request= */
   consentUrl: string;
   /** Client ID Metadata Documents ("Use Claude's published identity"). Absent = not supported: the metadata does not advertise it and an https client_id is refused. */
   cimd?: CimdDeps;
@@ -60,7 +60,7 @@ export const authorizationServerMetadata = (base: string, cimd = false, prepared
   token_endpoint_auth_methods_supported: ["none"],
   revocation_endpoint_auth_methods_supported: ["none"],
   scopes_supported: scopesAdvertised(preparedData),
-  service_documentation: "https://uselai.com/",
+  service_documentation: "https://ryagram.com/",
   ...(cimd ? { client_id_metadata_document_supported: true } : {}),
 });
 /** The same server described the OpenID way, because clients that follow the MCP discovery order for an issuer with a path try
@@ -74,7 +74,7 @@ export const openIdShapedMetadata = (base: string, cimd = false, preparedData = 
 });
 export const protectedResourceDoc = (base: string, preparedData = false) => ({
   resource: `${base}/mcp`, authorization_servers: [base], bearer_methods_supported: ["header"],
-  scopes_supported: scopesAdvertised(preparedData), resource_name: "Ryagram", resource_documentation: "https://uselai.com/",
+  scopes_supported: scopesAdvertised(preparedData), resource_name: "Ryagram", resource_documentation: "https://ryagram.com/",
 });
 
 /** The plain words behind an OAuth error code from the database. */

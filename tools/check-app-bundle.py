@@ -492,6 +492,13 @@ both = (w["out"] / "Open Ryagram.bat").read_text(encoding="ascii")
 frg = (w["out"] / mab.FORGE_BAT).read_text(encoding="ascii")
 check(' --site "' + SITE + '" --approval-host uselai.com --approval-host www.uselai.com %OPEN%' in both and frg.replace("MAKER_EXTRA=--song --song-forge", "MAKER_EXTRA=--song") == both, "two approval hosts are both passed, and the fill-missing-words start file carries the same sign-in")
 
+# DOMAIN SWITCH 12-04: a site with NO approval host named gets BOTH of ours, ryagram.com first; naming a host replaces the default
+w = world("dh")
+mab.build(args(w, maker_extra="--song", signin_site=SITE))
+dh = next(l for l in (w["out"] / "Open Ryagram.bat").read_text(encoding="ascii").splitlines() if "desktop_maker.py" in l)
+check(dh.endswith(' --site "' + SITE + '" --approval-host ryagram.com --approval-host uselai.com %OPEN% %MAKER_EXTRA%') and mab.DEFAULT_APPROVAL_HOSTS == ("ryagram.com", "uselai.com"), "a site with no approval host named bakes BOTH ryagram.com and uselai.com, ryagram.com first (ryagram.com primary, uselai.com still accepted)")
+check(mab.check_signin(SITE, ["uselai.com"]).endswith("--approval-host uselai.com") and "ryagram.com" not in mab.check_signin(SITE, ["uselai.com"]), "naming one host still bakes only that one (the explicit choice wins over the default)")
+
 w = world("na")
 mab.build(args(w, maker_extra="--song", signin_site=SITE, signin_approval_host=["uselai.com"], node_auto=True))
 nabat = (w["out"] / "Open Ryagram.bat").read_text(encoding="ascii")
@@ -513,8 +520,7 @@ for label, over in (("a plain http site", dict(signin_site="http://jxtkfishqfxup
     w = world("p")
     good, why = refused(w, "--signin-site must be", **over)
     check(good and not w["out"].exists(), f"MUST-FAIL: {label} is refused and nothing is built: {why[:90]}")
-for label, over, frag in (("a site with no approval host", dict(signin_site=SITE), "needs at least one"),
-                          ("an approval host with no site", dict(signin_approval_host=["uselai.com"]), "needs --signin-site"),
+for label, over, frag in (("an approval host with no site", dict(signin_approval_host=["uselai.com"]), "needs --signin-site"),
                           ("an approval host with a command", dict(signin_site=SITE, signin_approval_host=["uselai.com&calc"]), "plain lower-case host"),
                           ("an approval host with a space", dict(signin_site=SITE, signin_approval_host=["uselai.com --x"]), "plain lower-case host"),
                           ("an approval host with a path", dict(signin_site=SITE, signin_approval_host=["uselai.com/x"]), "plain lower-case host"),

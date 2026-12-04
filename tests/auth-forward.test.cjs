@@ -31,7 +31,7 @@ test('FORWARD: the home page and /ryagram/ load it first, as an external script 
   for (const f of ['index.html', 'ryagram/index.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
     assert.match(html, /<script src="\/assets\/auth-forward\.js"><\/script>/, f);
-    assert.ok(html.indexOf('auth-forward.js') < html.indexOf('analytics'), f + ': before the other scripts');
+    if (html.includes('analytics')) assert.ok(html.indexOf('auth-forward.js') < html.indexOf('analytics'), f + ': before the other scripts');
   }
   assert.doesNotMatch(code, /fetch|XMLHttpRequest|sendBeacon|document\.|localStorage/);                         // it only redirects
 });

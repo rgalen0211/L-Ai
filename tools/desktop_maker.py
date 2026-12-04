@@ -1648,7 +1648,7 @@ JS = r"""(function () {
     if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
     return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
   }
-  // walk 5 A4 (Ryan 12-04 09:0x: 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
+  // walk 5 A4 (12-04, 'player loaded with first frame'): a press on 'Play it here' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
   function filmPlayer(pid) {
     const node = el('div', { class: 'play-box' });
     node.hidden = true;
@@ -1894,7 +1894,7 @@ JS = r"""(function () {
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
         plan.disabled = true;
-        // Ryan 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
+        // 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
         const missing = (r.folders || []).filter(f => !f.chosen);
         for (const f of missing) {
           msg.textContent = 'Choose where \u201c' + f.name + '\u201d is on this computer.';
@@ -3900,7 +3900,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-config", default=os.environ.get("RYAGRAM_NODE_CONFIG", ""), help="r9, off unless given, needs --site: a worker-shaped settings file (see tools/ryagram_node_render.py) that lets THIS computer make the signed-in person's own site films; every film goes through the GPU lock; with anything missing the maker says what and takes no jobs")
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --site: write the settings for making this person's own site films into the app's own folder at start (tools/node_settings.py) and use them as --node-config would; make() still decides, in words, whether this computer is ready")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto: let the app's OWN folder be on C: (a tester who has only C:); OFF unless a build made with Ryan's word passes it. Anything else on C: is still refused")
-    ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example uselai.com")
+    ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example ryagram.com")
     ap.add_argument("--settings", default="", help="the file the Windows setup wrote (RYAGRAM-SETTINGS.json): where the films and the work files go, as the person chose. When it exists it replaces --work-dir and --out-dir; the folder names are read here, never passed on a command line")
     a = ap.parse_args(argv)
     if a.support and not SUPPORT_OK.match(a.support):
