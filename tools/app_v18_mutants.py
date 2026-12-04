@@ -35,7 +35,7 @@ m("F03", CAL, ("return round(max(0.0, a - pad), 3), round(b + pad, 3)", "return 
 m("F04", CAL, ('"in_s": pa, "out_s": pb,', '"in_s": round(a, 3), "out_s": round(b, 3),'), "the list holds the padded windows")
 m("F05", CAL, ('iid = item_id(project_id, c.get("file_name", ""), a, b)', 'iid = item_id(project_id, c.get("file_name", ""), a - 1.0, b + 1.0)'), "row ids come from the draft's own window")
 m("F06", CAL, ('if it["out_s"] > fl and fl - it["in_s"] >= MIN_CLIP_S:', 'if False and fl - it["in_s"] >= MIN_CLIP_S:'), "a phrase near a file's end")
-m("F07", CAL, ('(k + it["id"] + "|pad" + str(CLIP_PAD_S))', '(k + it["id"])'), "an unpadded clip left by the v17 app")
+m("F07", CAL, ('tag = "|pad" + str(CLIP_PAD_S)', 'tag = ""'), "an unpadded clip left by the v17 app")
 m("F08", CAL, ('if got.get("pad") != CLIP_PAD_S:', 'if False:'), "a list kept from an older app")
 m("F09", CAL, ('                    got["pad"] = CLIP_PAD_S\n', ''), "and a second ensure does not pad it again")
 m("F10", CAL, ('if t0 is None or self.clock() - t0 < need:', 'if t0 is None:'), "an answer right after the fetch is refused")
@@ -136,6 +136,10 @@ def main():
     n = sum(1 for x in M if (not ids or x["id"] in ids))
     c = sum(1 for x in M if (not ids or x["id"] in ids) and results.get(x["id"], {}).get("status") == "CAUGHT")
     print(f"CAUGHT {c} of {n}", flush=True)
+    bad = [i for i, r in results.items() if r.get("status") == "BADPATTERN" and (not ids or i in ids)]
+    if bad:                                     # a fault whose target line is gone proves nothing: it must fail the run, not pass as 36 of 37
+        print("BADPATTERN (stale fault, re-aim it):", ", ".join(bad), flush=True)
+        sys.exit(1)
 
 
 main()

@@ -72,7 +72,7 @@ m("P41", DM, ("new URLSearchParams(location.search).get('film') ||", "new URLSea
 m("P42", DM, ('PLAY_OK_WORDS = "This plays from this computer only. Nothing is sent anywhere."', 'PLAY_OK_WORDS = "This pl' + CYR_A + 'ys from this computer only. Nothing is sent anywhere."'), "v17 11 the sentence PLAY_OK_WORDS")
 m("P43", DM, ('PLAY_NOT_HERE = "This film is not on this computer. A film plays only on the computer that made it."', 'PLAY_NOT_HERE = "This film is not on this computer."'), "v17 11 the sentence PLAY_NOT_HERE")
 m("P44", DM, ("    if (sig !== reqSig) { reqSig = sig;", "    if (true) { reqSig = sig;"), "v17 11 the list of the AI's requests")
-m("P45", DM, ("      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play it here');", "      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open().then(() => { playBtn.disabled = false; }); } }, 'Play');"), "v17 11 the button next to")
+m("P45", DM, ("      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play it here');", "      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play');"), "v17 11 the button next to")
 m("P46", DM, ('Content-Range", f"bytes {start}-{end}/{size}")', 'Content-Range", f"bytes {start}-{end}/{size - 1}")'), "v17 4 bytes=0-99")
 
 
@@ -143,6 +143,10 @@ def main():
     n = sum(1 for x in M if (not ids or x["id"] in ids))
     c = sum(1 for x in M if (not ids or x["id"] in ids) and results.get(x["id"], {}).get("status") == "CAUGHT")
     print(f"CAUGHT {c} of {n}", flush=True)
+    bad = [i for i, r in results.items() if r.get("status") == "BADPATTERN" and (not ids or i in ids)]
+    if bad:                                     # a fault whose target line is gone proves nothing: it must fail the run, not pass as 38 of 39
+        print("BADPATTERN (stale fault, re-aim it):", ", ".join(bad), flush=True)
+        sys.exit(1)
 
 
 main()
