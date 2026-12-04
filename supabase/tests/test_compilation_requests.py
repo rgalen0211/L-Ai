@@ -24,7 +24,7 @@ import test_2a_core as core  # noqa: E402
 import test_connect as tc  # noqa: E402
 from test_connect import ALICE, BOB, h, setUpModule  # noqa: E402,F401  (setUpModule is what unittest calls)
 
-REQ = {"schema": "ryagram.compilation-request/0", "phrase": "great news", "search": "every", "mode": "phrase", "note": "short ones first"}
+REQ = {"schema": "ryagram.compilation-request/0", "phrase": "great news", "search": "every", "mode": "phrase", "folders": ["Videos"], "note": "short ones first"}      # folders: with the server train (20261127000300) the writer wants 1 to 8 folder NAMES in every request
 
 
 class CompilationRequests(core.Base):
@@ -36,6 +36,15 @@ class CompilationRequests(core.Base):
         c.execute("insert into public.connect_access (user_id) values (%s), (%s)", (ALICE, BOB))
         c.execute("insert into public.connect_redirect_allowlist (redirect_uri, kind, label) values (%s, 'exact', 'claude'), ('loopback', 'loopback', 'loopback')", (tc.URI,))
         self.counter = 0
+        self.open_accounts()
+
+    def open_accounts(self):
+        """Since migration 20261127000400 the AI's writer refuses an account Compilations are not open for: these older tests are about the writer's own rules, so Alice and Bob are invited testers here
+        (the gate itself is proved in test_connect_compilation_status.py, which overrides this to open nobody)."""
+        self.db.as_(None).c.execute("insert into public.account_settings (owner_id, local_compute) values (%s, true), (%s, true) on conflict (owner_id) do update set local_compute = true", (ALICE, BOB))
+        # with the server train (20261127000300) the gate asks compilations_on: the department switch, for an INVITED account (connect_access), as test_compilations_for_everyone opens it; local_compute alone no longer opens the writer
+        self.db.as_(None).c.execute("insert into public.connect_access (user_id, enabled) values (%s, true), (%s, true) on conflict (user_id) do update set enabled = true", (ALICE, BOB))
+        self.db.as_(None).c.execute("insert into public.account_settings (owner_id, switches_on) values (%s, '{compilations}'), (%s, '{compilations}') on conflict (owner_id) do update set switches_on = case when 'compilations' = any(coalesce(public.account_settings.switches_on, '{}')) then public.account_settings.switches_on else array_append(coalesce(public.account_settings.switches_on, '{}'), 'compilations') end", (ALICE, BOB))
 
     runner = tc.Connect.runner
     app = tc.Connect.app
