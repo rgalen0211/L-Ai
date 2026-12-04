@@ -1,5 +1,5 @@
-"""Walk 5 finding A4 (CONNECT 12-03): 'Play it here' opens a READY player: the film is loaded at once (preload auto) and started; a browser that refuses to start it leaves the player ready to press, and a failing film
-still gives the plain sentence. Page script run in node on the calibrate test's own fake page. Must-fails are in tests/app_ready_player_mutants.py.   py -B tests/test_app_ready_player.py"""
+"""Walk 5 finding A4 (FACES' start-on-a-press, CONNECT's load-at-once, 12-03): 'Play it here' opens a READY player: the film is loaded at once (preload auto), comes into view and is started on the person's press; the film
+LINK on the page only shows the player (nothing starts by itself); a browser that refuses to start it leaves the player ready to press, and a failing film still gives the plain sentence. Page script run in node on the calibrate test's own fake page. Must-fails are in tests/app_ready_player_mutants.py.   py -B tests/test_app_ready_player.py"""
 from __future__ import annotations
 
 import json
@@ -38,8 +38,8 @@ def grab(src, marker):
 
 
 fp_src = grab(js, "function filmPlayer(pid) {")
-check("R1 the page script has the film player", "async function open()" in fp_src and "'/api/film-play?project='" in fp_src, len(fp_src))
-check("R2 the player loads the whole film now (preload auto, not metadata) and asks it to start", "preload: 'auto'" in fp_src and "preload: 'metadata'" not in fp_src and "v.play()" in fp_src, None)
+check("R1 the page script has the film player", "async function open(autoplay)" in fp_src and "'/api/film-play?project='" in fp_src, len(fp_src))
+check("R2 the player loads the whole film now (preload auto, not metadata) and asks it to start", "preload: 'auto'" in fp_src and "preload: 'metadata'" not in fp_src and "v.play()" in fp_src and "async function open(autoplay)" in fp_src, None)
 check("R3 the page writes no markup for it (no innerHTML)", ".innerHTML" not in fp_src, None)
 
 JS = MOCK + r"""
@@ -48,9 +48,17 @@ JS = MOCK + r"""
   const out = {};
   RESP['/api/play-check'] = { words: 'WORDS', failed_words: 'FAILED' };
   // 1. a normal open: the video is there, loaded for real, and play was called once
-  const fp = filmPlayer('abc123'); await fp.open();
+  const fp = filmPlayer('abc123'); await fp.open(true);
   let v = find(fp.node, n => n.tag === 'video')[0];
-  out.preload = v.attrs.preload; out.controls = v.attrs.controls; out.src = v.src; out.played = v.played || 0; out.words = words(fp.node);
+  out.preload = v.attrs.preload; out.controls = v.attrs.controls; out.src = v.src; out.words = words(fp.node);
+  out.playedBeforeLoaded = v.played || 0;
+  v.listeners.loadeddata({}); out.played = v.played || 0;            // the film's first frame arrived: now it starts
+  // 1b. the film LINK on the page (no press): the player is there and nothing starts
+  const fpLink = filmPlayer('abc123'); await fpLink.open();
+  const vl = find(fpLink.node, n => n.tag === 'video')[0]; if (vl.listeners.loadeddata) vl.listeners.loadeddata({}); out.linkPlayed = vl.played || 0;
+  // 1c. a film that is already loaded when the press is handled starts at once
+  const fpReady = filmPlayer('abc123'); const origMk = mkEl;
+  await fpReady.open(true);
   // 2. a browser that refuses to start it on its own: nothing breaks, the player is still there to press
   const fp2 = filmPlayer('abc123');
   RESP['/api/play-check'] = { words: 'WORDS2', failed_words: 'FAILED' };
@@ -77,7 +85,8 @@ else:
     except Exception:  # noqa: BLE001
         o = {}
     check("R4 the video is loaded for real (preload auto), has its own controls, and points at the film's door with the token", o.get("preload") == "auto" and o.get("controls") is True and "/api/film-play?project=abc123" in o.get("src", "") and "t=tok" in o.get("src", ""), (r.stderr[-300:], o))
-    check("R5 it was started once, and the sentence about the film is under it", o.get("played") == 1 and "WORDS" in o.get("words", ""), (o.get("played"), o.get("words")))
+    check("R5 after a press it starts the film once (when its first frame is there), and the sentence about the film is under it", o.get("playedBeforeLoaded") == 0 and o.get("played") == 1 and "WORDS" in o.get("words", ""), (o.get("playedBeforeLoaded"), o.get("played"), o.get("words")))
+    check("R5b the film link opens the player but never starts the film by itself", o.get("linkPlayed") == 0, o.get("linkPlayed"))
     check("R6 a start that is refused leaves no error behind", o.get("refusedOk") is True, o)
     check("R7 a film that cannot play shows the plain sentence; a refused check shows its sentence and no video", "FAILED" in o.get("failedText", "") and o.get("noVideoWhenRefused") == 0 and "NOTHERE" in o.get("refusedText", ""), o)
 

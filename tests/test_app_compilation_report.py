@@ -2920,6 +2920,22 @@ check("v14 4 the preview's own count of places is never the larger number (1 of 
 check("v14 4 a line of any other shape (a path, markup, extra words, not a string) gives no words at all", all(sw(x) == "" for x in ("Showing 6 of 41 places, 28 s of 3 min 12 s; C:" + BSL + "Users" + BSL + "Ana" + BSL + "a.mp4", "Showing 6 of 41 places, 28 s of <b>3 min</b>", "x Showing 6 of 41 places, 28 s of 3 min 12 s", None, 5, "")), None)
 check("v14 4 the words hold no old 'Showing' wording and no file or folder name, only the fixed sentence and numbers", "Showing" not in sw("Showing 6 of 41 places, 28 s of 3 min 12 s") and re.fullmatch(r"The short preview uses [0-9a-z ]+, [0-9a-z ]+\.", sw("Showing 6 of 41 places, 28 s of 3 min 12 s")) is not None, None)
 
+# ---- walk 5 A3: the folder chosen for a name is remembered for the next request with the same name (local file only; the request's own choice wins; a folder that is gone is not offered)
+with tempfile.TemporaryDirectory() as tmp:
+    d1, d2 = Path(tmp) / "one", Path(tmp) / "two"
+    d1.mkdir(); d2.mkdir()
+    fm = RR.FolderMap(Path(tmp) / "r.json")
+    fm.set("p1", "Alpha", d1)
+    check("v22 A3 a second request that asks for the same folder name starts with the folder chosen before", fm.get("p2") == {"Alpha": str(d1)} and fm.chosen("p2", ["Alpha", "Beta"]) == {"Alpha": True, "Beta": False}, fm.get("p2"))
+    fm.set("p2", "Alpha", d2)
+    check("v22 A3 the choice made for THIS request wins, and the old request keeps its own", fm.get("p2")["Alpha"] == str(d2) and fm.get("p1")["Alpha"] == str(d1) and fm.get("p3")["Alpha"] == str(d2), fm.get("p3"))
+    fm2 = RR.FolderMap(Path(tmp) / "r.json")
+    check("v22 A3 the memory is kept in the same local file across a restart", fm2.get("p9") == {"Alpha": str(d2)}, fm2.get("p9"))
+    d2.rmdir()
+    check("v22 A3 a remembered folder that is gone is not offered (the person is asked again)", "Alpha" not in RR.FolderMap(Path(tmp) / "r.json").get("p9"), RR.FolderMap(Path(tmp) / "r.json").get("p9"))
+    check("v22 A3 a name that was never chosen is not guessed", fm.get("p2").get("Gamma") is None)
+    check("v22 A3 nothing in the module sends the folder map", "folders.get" not in "".join(re.findall(r"signin[.]api[(][^)]*[)]", Path(RR.__file__).read_text(encoding="utf-8"))))
+
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed")
 sys.exit(1 if FAILS else 0)

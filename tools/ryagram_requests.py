@@ -659,6 +659,9 @@ class RunReporter:
             self.step("cancelled")
 
 
+REMEMBERED_KEY = "*names"     # in request-folders.json next to the project ids: {folder name: the folder last chosen for it}. A project id from the site never starts with "*".
+
+
 class FolderMap:
     """Which real folder on THIS computer each folder NAME of a request means: {project_id: {name: path}}. It lives in one file here and goes nowhere: no function of this module sends it."""
 
@@ -676,6 +679,7 @@ class FolderMap:
     def set(self, project_id: str, name: str, folder) -> None:
         with self._lock:
             self._map.setdefault(project_id, {})[name] = str(folder)
+            self._map.setdefault(REMEMBERED_KEY, {})[name] = str(folder)       # walk 5 A3: the next request with the same folder name starts with this folder
             if self.path:
                 try:
                     self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -684,8 +688,11 @@ class FolderMap:
                     pass                                # kept for this session; the next press asks again
 
     def get(self, project_id: str) -> dict:
+        """The folders for ONE request: what the person chose for it, plus (walk 5 A3) the folder they chose last time for any name of the same spelling, while that folder is still there. The request's own choice always wins."""
         with self._lock:
-            return dict(self._map.get(project_id, {}))
+            out = {n: v for n, v in self._map.get(REMEMBERED_KEY, {}).items() if os.path.isdir(v)}
+            out.update(self._map.get(project_id, {}))
+            return out
 
     def chosen(self, project_id: str, names) -> dict:
         """{name: True/False} for the page: has the person chosen a folder for this name? (never the path)"""

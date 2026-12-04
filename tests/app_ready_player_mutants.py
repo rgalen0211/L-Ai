@@ -23,9 +23,10 @@ BASE.mkdir(parents=True, exist_ok=True)
 DM = "tools/desktop_maker.py"
 M = [
     (DM, "the player is loaded only as far as its first frame", "preload: 'auto', 'aria-label': 'Your film' });", "preload: 'metadata', 'aria-label': 'Your film' });"),
-    (DM, "the player is not started", "      if (typeof v.play === 'function') { try { const pr = v.play();", "      if (false) { try { const pr = v.play();"),
+    (DM, "the player is not started", "const go = () => { const pr = v.play();", "const go = () => { const pr = null;"),
+    (DM, "the film link starts the film by itself", "      if (autoplay) {", "      if (true) {"),
     (DM, "a film that cannot play shows no sentence", "v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });", "v.addEventListener('error', () => { });"),
-    (DM, "the player is started twice", "      if (typeof v.play === 'function') { try { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }", "      if (typeof v.play === 'function') { try { v.play(); const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }"),
+    (DM, "the player is started twice", "if (v.readyState >= 2) go(); else v.addEventListener('loadeddata', go, { once: true });", "go(); if (v.readyState >= 2) go(); else v.addEventListener('loadeddata', go, { once: true });"),
 ]
 
 
