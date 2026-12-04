@@ -49,6 +49,9 @@ SETTINGS_SCHEMA = "ryagram.app-folders/0"
 POINTER_NAME = "RYAGRAM-FILES-FOLDER.txt"               # one line, UTF-8: the folder the uninstaller asks about (it never parses the settings file)
 FILES_FOLDER_MAX = 120                                  # letters in the films-and-work folder's full name; the app refuses more (desktop_maker.FOLDER_MAX_CHARS)
 PATH_LIMIT = 259                                        # Windows' longest ordinary path
+ICON_NAME = "Ryagram.ico"                               # walk 5 finding A1b (CONNECT 12-04): the setup's own icon, the Start menu shortcut's and the Apps list entry's. The site's icon file, byte for byte (favicon.ico at the root of this checkout), copied beside the script and installed next to the program; it is NOT part of the bundle (so the bundle's file list and checks do not change)
+ICON_SHA256 = "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8d"
+ICON_SOURCE = HERE.parent / "favicon.ico"
 DISPLAY_VERSION = "0.1 Beta"                              # what Windows' list of installed apps shows (the file name keeps the build label, for example 1129s)
 
 ISS = r'''; Written by tools/make_app_installer.py. Do not edit by hand: the next build overwrites it.
@@ -67,6 +70,8 @@ OutputBaseFilename=__BASENAME__
 Compression=lzma2/normal
 SolidCompression=no
 UninstallDisplayName=Ryagram
+SetupIconFile=__OUT_DIR__\__ICON__
+UninstallDisplayIcon={app}\__ICON__
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
@@ -87,6 +92,7 @@ Name: "{code:FilesFolder}\work"; Flags: uninsneveruninstall
 
 [Files]
 Source: "__BUNDLE__\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "__OUT_DIR__\__ICON__"; DestDir: "{app}"; Flags: ignoreversion
 Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{code:FilesFolder}\films"; Flags: uninsneveruninstall
 Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{code:FilesFolder}\work"; Flags: uninsneveruninstall
 Source: "__OUT_DIR__\RYAGRAM-FOLDER.txt"; DestDir: "{app}\models"; Flags: uninsneveruninstall
@@ -102,7 +108,7 @@ Type: files; Name: "{app}\__SETTINGS__"
 Type: files; Name: "{app}\__POINTER__"
 
 [Icons]
-Name: "{autoprograms}\Ryagram"; Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Comment: "Open Ryagram"; Flags: runminimized
+Name: "{autoprograms}\Ryagram"; Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Comment: "Open Ryagram"; IconFilename: "{app}\__ICON__"; Flags: runminimized
 
 [Run]
 Filename: "{app}\Open Ryagram.bat"; WorkingDir: "{app}"; Description: "Open Ryagram now"; Flags: postinstall nowait skipifsilent shellexec runminimized
@@ -695,6 +701,7 @@ def render_iss(bundle: Path, out: Path, version: str, display_version: str = Non
          .replace("__VERSION__", version)
          .replace("__OUT_DIR__", str(out).replace("/", "\\"))
          .replace("__BASENAME__", f"Ryagram-Setup-{version}")
+         .replace("__ICON__", ICON_NAME)
          .replace("__BUNDLE__", str(bundle).replace("/", "\\"))
          .replace("__MAX_APP_CHARS__", str(max_app_chars(bundle)))
          .replace("__MAX_FILES_CHARS__", str(FILES_FOLDER_MAX))
@@ -767,7 +774,7 @@ def check_reads_settings(bundle: Path) -> None:
 
 
 def build(bundle: Path, iscc: Path, out: Path, version: str, *, allow_any_drive: bool = False, signature_runner=run_signature_check, compiler_pins: dict = None,
-          check_name: bool = True, check_folder: bool = True, folder_pins: dict = None, require_settings: bool = True) -> dict:
+          check_name: bool = True, check_folder: bool = True, folder_pins: dict = None, require_settings: bool = True, icon_source=None) -> dict:
     if not VERSION_OK.match(version or ""):
         raise Refused("The version label may only hold letters, digits, dot, dash and underscore (up to 20).")
     bundle, out = Path(bundle).resolve(), Path(out).resolve()
@@ -801,6 +808,10 @@ def build(bundle: Path, iscc: Path, out: Path, version: str, *, allow_any_drive:
         if shutil.disk_usage(out).free < need_free(bundle):
             raise Refused(f"Not enough free space in {out} (about {need_free(bundle) >> 20} MB needed).")
         (out / "RYAGRAM-FOLDER.txt").write_bytes(MARKER_TEXT.encode("ascii"))
+        icon = Path(icon_source) if icon_source else ICON_SOURCE
+        if not icon.is_file() or verify_bundle.sha256_file(icon) != ICON_SHA256:
+            raise Refused(f"The Ryagram icon ({icon}) is missing or is not the site's icon file the setup is pinned to, so no setup is built.")
+        (out / ICON_NAME).write_bytes(icon.read_bytes())
         iss = out / "app.iss"
         iss.write_bytes(render_iss(bundle, out, version).encode("ascii"))
         r = subprocess.run([str(iscc), "/Q", str(iss)], capture_output=True, text=True, timeout=3600)
