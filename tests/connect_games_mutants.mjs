@@ -95,7 +95,7 @@ const pageMutants = [
   ['PAGE: the room no longer locks itself when the game starts', A, 's.lockedByHost = s.locked; s.locked = true;', 's.lockedByHost = s.locked;'],
   ['PAGE: the undo for a Remove is gone', A, "'Allow again'", "'Undo'"],
   ['PAGE: leaving the Games page no longer closes the room', A, "if (location.hash !== '#/d/games') close();", 'if (false) close();'],
-  ['PAGE: the draft banner says the code is a password', A, 'and anyone with the room code can join: it is not a password.', 'and anyone with the room code can join: it is a password.'],
+  ['PAGE: the draft banner says the code is a password', A, 'made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is not a password.', 'made-up script. The game saves nothing to an account or a file, but every name and guess goes to everyone in this room, and anyone with the room code can join: it is a password.'],
   ['PAGE: the host makes a server call', A, 'const local = () =>', "const ping = () => fetch('/x'); const local = () =>"],
   ['PAGE: the phone keeps its seat for ever (local storage)', P, 'sessionStorage.setItem(SEAT_KEY', 'localStorage.setItem(SEAT_KEY'],
   ['PAGE: the phone says the idle close is 30 minutes', P, 'closed because nothing happened for 15 minutes.', 'closed because nothing happened for 30 minutes.'],
