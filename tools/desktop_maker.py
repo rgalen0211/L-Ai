@@ -1365,7 +1365,15 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 /* ---- FACES v9: the request card (progress, the listening-model block, its buttons), on the same tokens */
 #airq-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
-#airq-list .runreq{margin-top:var(--s3)}#airq-list .runreq ul{padding-left:20px}#airq-list .runreq li{margin:var(--s2) 0}
+#airq-list>li.req{padding:var(--s3) var(--s4)}
+.req-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.req-sum{flex:1 1 14em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.req-state{font-weight:600;white-space:nowrap}
+.req-btns{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
+.runreq:not(.open) .calibrate-card{display:none}
+.runreq p.note:empty{display:none}
+#airq-list .runreq{margin-top:0}#airq-list .runreq ul{padding-left:20px}#airq-list .runreq li{margin:var(--s2) 0}
 .runreq .button{min-width:44px}.runreq .actions{margin:var(--s3) 0}
 .progress-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .progress-card .row{gap:var(--s3);margin-bottom:var(--s3)}.progress-card progress{margin:var(--s2) 0}
@@ -1505,13 +1513,17 @@ JS = r"""(function () {
   const FB = feedbackView();
   if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
   let reqSig = '';
+  const reqOpen = new Set();      // A2: the requests whose Details are open (kept here, so a list drawn again does not close them)
   function drawRequests(r) {
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
     const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
     if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
       const what = (x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
-      const kids = [what + (x.title ? ' (project: ' + x.title + ')' : '') + (x.note ? ' \u2014 ' + x.note : '')];
+      const summary = what + (x.title ? ' (project: ' + x.title + ')' : '');      // A2: one line; the AI's note and everything else are behind Details
+      const rkey = x.project_id || summary;
+      const kids = [];
+      if (x.note) kids.push(el('p', { class: 'note' }, x.note));
       if ((x.checklist || []).length) {
         // guided footage (NEXT-CONNECT 161): footage YOU get yourself, with a tick for each item; Ryagram downloads nothing
         kids.push(el('p', { class: 'note' }, 'Footage your AI suggests you get yourself. Ryagram downloads nothing: put the files in the folder named on each line, and the line ticks itself.'));
@@ -1524,8 +1536,14 @@ JS = r"""(function () {
           return el('li', {}, box, el('label', { for: 'ck-' + c.key }, ' ' + parts.join(' \u2014 ')));
         })));
       }
-      if (x.project_id && (x.folders || []).length) kids.push(runBlock(x));
-      return el('li', {}, ...kids);
+      const remember = on => { if (on) reqOpen.add(rkey); else reqOpen.delete(rkey); };
+      if (x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, runBlock({ ...x, ui: { summary, extra: kids, open: () => reqOpen.has(rkey), remember } }));
+      // a request with no folders to choose: the same one line, with its Details
+      let open = reqOpen.has(rkey);
+      const det = el('div', { class: 'req-details' }, ...kids);
+      det.hidden = !open;
+      const more = el('button', { type: 'button', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; more.textContent = open ? 'Hide details' : 'Details'; if (more.setAttribute) more.setAttribute('aria-expanded', open ? 'true' : 'false'); remember(open); } }, open ? 'Hide details' : 'Details');
+      return el('li', { class: 'req' }, el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), kids.length ? more : null), det);
     })); }
     $('airq-msg').textContent = (r && r.message) || '';
     if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
@@ -1793,8 +1811,12 @@ JS = r"""(function () {
     return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
   }
   // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
+  // A2: each request is ONE row (what it is, where it stands, its buttons); the folders, the switch, the notes, what was found and the matches card are behind Details, open in place.
+  // `x.ui` (put there by the list, optional): { summary, extra: nodes for the details, open: () => bool, remember: bool => void }
   function runBlock(x) {
-    const box = el('div', { class: 'runreq' });
+    const opts = x.ui || {};
+    let open = !!(opts.open && opts.open());
+    const box = el('div', { class: open ? 'runreq open' : 'runreq' });
     const msg = el('p', { class: 'note', role: 'status' });
     const top = el('div', {}), pv = progressView(), cal = calibrateView(x);
     box.replaceChildren(top, pv.node, cal.node);
@@ -1823,7 +1845,14 @@ JS = r"""(function () {
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
       const hole = r.hole && r.hole.available ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
-      top.replaceChildren(el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), el('div', { class: 'actions' }, plan, build, cancel), el('p', { class: 'note' }, words), ...[foundBox, filmBox].filter(Boolean), msg);
+      const needs = (r.folders || []).some(f => !f.chosen);
+      const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started')))));
+      const summary = opts.summary || x.phrase || '';
+      const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
+      det.hidden = !open;
+      const moreBtn = el('button', { type: 'button', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = open ? 'runreq open' : 'runreq'; moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
+      const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel, moreBtn));
+      top.replaceChildren(row, ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (busy) timer = setTimeout(draw, 2000);
