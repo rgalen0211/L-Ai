@@ -18,6 +18,8 @@ on:
       - 'tools/ryagram_platform.py'
       - 'tools/check-*mac*.py'
       - 'tools/check-signin-keychain.py'
+      - 'tools/check-ryagram-platform.py'
+      - 'tools/mac_runtime_manifest.py'
 permissions:
   contents: read
 concurrency:
