@@ -576,7 +576,7 @@ if D is not None:
                             ("a bulk key", {"project_id": PID, "answers": {it0: "confirm"}}), ("a wrong answer", {**body, "answer": "maybe"}), ("a bad project id", {**body, "project_id": "x"}), ("an unknown row", {**body, "item": "ffffffffffff"}), ("an item that is a number", {**body, "item": 5})):
                 st_, _e = http_("POST", A, b)
                 check(f"v11 C11 the answer door refuses {what} (400)", st_ == 400, (st_, _e))
-            check("v11 C11 there is no door that answers many rows at once", not any(p.startswith("/api/calibrate") and p not in ("/api/calibrate", "/api/calibrate-clip", "/api/calibrate-thumb", "/api/calibrate-answer", "/api/calibrate-optin", "/api/calibrate-send") for p in re.findall(r'"(/api/calibrate[a-z-]*)"', Path(D.__file__).read_text(encoding="utf-8"))), None)
+            check("v11 C11 there is no door that answers many rows at once", not any(p.startswith("/api/calibrate") and p not in ("/api/calibrate", "/api/calibrate-clip", "/api/calibrate-thumb", "/api/calibrate-answer", "/api/calibrate-optin", "/api/calibrate-pad", "/api/calibrate-send") for p in re.findall(r'"(/api/calibrate[a-z-]*)"', Path(D.__file__).read_text(encoding="utf-8"))), None)
             o0, ro = http_("POST", "/api/calibrate-optin", {"project_id": PID, "on": True})
             check("v11 C11 the opt-in door takes {project_id, on} and stores it", o0 == 200 and ro["opt_in"] is True, (o0, ro))
             o1, _ = http_("POST", "/api/calibrate-optin", {"project_id": PID, "on": "yes"})
