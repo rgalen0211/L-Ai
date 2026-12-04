@@ -28,7 +28,7 @@ const NOT_TESTER = { account_settings: [{ owner_id: 'u-ryan', upload_retention: 
 // one account: its seed, whether the Compilations switch is on, whether the mock door is open, the release record
 async function card({ seed = {}, compilations = false, door = false, record = ZIP, working = false } = {}) {
   win.ryagramWindowsApp = record;
-  win.ryagramAppDoorMock = door ? true : false;      // false = forced closed (12-03: the shipped door constant is now true)
+  win.ryagramAppDoorMock = door ? true : undefined;
   win.ryagramSwitches = { featureOn: k => (k === 'compilations' ? compilations : false) };
   const client = createFakeClient(seed);
   const data = win.ryagramData(client);
@@ -47,7 +47,7 @@ test('SWITCH OFF, NOT A TESTER: no card at all', async () => {
 });
 
 test('SWITCH ON, DOOR OFF, NOT A TESTER: the card shows the honest line and NO button, no link, no file name, no steps', async () => {
-  assert.equal(D.APP_DOWNLOAD_COMPILATIONS_DOOR, true, 'the door constant is true in the shipped code (12-03); the mock forces it closed here');
+  assert.equal(D.APP_DOWNLOAD_COMPILATIONS_DOOR, false, 'the door constant is false in the shipped code');
   for (const record of [ZIP, EXE]) {
     const { section } = await card({ seed: NOT_TESTER, compilations: true, door: false, record });
     assert.ok(section, 'the card is there');
@@ -136,9 +136,9 @@ test('NO SCREENSHOT IS INVENTED: the slot is null, no image is drawn, and no scr
   assert.deepEqual(names, []);
 });
 
-test('THE DOOR IS OPEN IN THE SHIPPED CODE (12-03, launch): the constant is true, the mock alone sets the flag (?appdoor), the live page never loads the mock, and the button needs the door', () => {
+test('THE DOOR IS CLOSED IN THE SHIPPED CODE: the constant is false, the mock alone sets the flag (?appdoor), the live page never loads the mock, and the button needs the door', () => {
   const src = read('assets/app-device.js');
-  assert.match(src, /const APP_DOWNLOAD_COMPILATIONS_DOOR = true;/);
+  assert.match(src, /const APP_DOWNLOAD_COMPILATIONS_DOOR = false;/);
   assert.ok(!/ryagramAppDoorMock\s*=(?!=)/.test(src.replace(/\/\/.*$/gm, '')), 'the card never sets the mock flag');
   const fake = read('tests/fake-supabase.js');
   assert.match(fake, /\/\[\?&\]appdoor\/\.test\(location\.search/);
@@ -185,5 +185,5 @@ test('THE COMPILATIONS PAGE: a link "Get the Ryagram app" when the account may p
 
 test('WIRING: the Compilations page is handed the card\'s own access question; the stamps changed; the 44px rule is the house .button', () => {
   assert.ok(read('assets/app-library.js').includes('appAccess: () => deviceUi().appAccess()'));
-  assert.match(read('app/index.html'), /app-device\.js\?v=20261203dr1/);
+  assert.match(read('app/index.html'), /app-device\.js\?v=20261203dl1/);
 });

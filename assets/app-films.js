@@ -5,8 +5,7 @@
 (() => {
   const WORDS = {
     none: 'Not started', waiting: 'Waiting', making: 'Being made', ready: 'Ready', failed: 'Did not finish', stopped: 'Stopped',
-    noFilms: 'Nothing here yet. Start something from the top bar.', noData: 'No data films yet. Start one from the top bar.', noCompilations: 'No compilations yet. Say a phrase in Compilations and Ryagram finds it in your own videos.',
-    chipAll: 'All', chipData: 'Data films', chipCompilations: 'Compilations', kindData: 'Data film', kindCompilation: 'Compilation', filters: 'Show', madeOnPc: 'Made on your PC', loadError: 'Couldn’t load your films.', open: 'Open', again: 'Try again', openToRun: 'Open to run it again'
+    noFilms: 'No films yet. Start one from All projects.', loadError: 'Couldn’t load your films.', open: 'Open', again: 'Try again', openToRun: 'Open to run it again'
   };
   const READY_WORD = { contact_sheet: 'The contact sheet is ready', preview: 'The preview is ready', final_render: 'The film is ready' };
   const RANK = { final_render: 3, preview: 2, contact_sheet: 1 };
@@ -71,36 +70,14 @@
     }
     return row;
   }
-  // A data film's row says its kind. (rowFor stays as it was; the kind is added here so older callers and tests see the same row.)
-  const withKind = (row, kind) => Object.assign(row, { kind });
-  const rowsFor = (films, J, own) => (Array.isArray(films) ? films : []).map(f => withKind(rowFor(f, J, own), 'data'));
-  // A compilation REQUEST (the Compilations page's own rows: title, request, newest run) as a My films row. C is app-compilations.js (passed in). A compilation also makes a project, so the data-film list drops those ids.
-  // The state comes from the run the person's computer reported (counts only); no run = waiting; stale or failed = it needs the person, so it sorts first. Never invents a state.
-  const RUN_STATUS = { planning: 'making', matching: 'making', building: 'making', done: 'ready', cancelled: 'stopped', failed: 'failed', stale: 'failed' };
-  function compRowFor(req, C) {
-    const run = req && req.run && typeof req.run.state === 'string' && req.run.current !== false ? req.run : null;
-    const status = run ? (RUN_STATUS[run.state] || 'waiting') : 'waiting';
-    const word = { making: WORDS.making, ready: WORDS.ready, stopped: WORDS.stopped, failed: WORDS.failed, waiting: WORDS.waiting }[status];
-    return { kind: 'compilation', id: req.project_id, title: String((req && req.title) || 'A compilation').slice(0, 120), version: null, status, word, why: C.isSong(req) ? C.WORDS.songRow : C.runLine(run, C.WORDS),
-      where: status === 'ready' ? WORDS.madeOnPc : '', href: '#/d/compilations', again: null, openToRun: false, updated: (req && req.updated_at) || null };
-  }
-  const compRowsFor = (reqs, C) => (Array.isArray(reqs) ? reqs : []).map(q => compRowFor(q, C));
-  const KINDS = ['all', 'data', 'compilations'];
-  const kindFromHash = hash => { const m = /^#\/films(?:\/(data|compilations))?$/.exec(hash || ''); return m ? (m[1] || 'all') : null; };
-  const filterRows = (rows, kind) => kind === 'data' ? rows.filter(x => x.kind === 'data') : kind === 'compilations' ? rows.filter(x => x.kind === 'compilation') : rows;
-  const chipsFor = rows => [
-    { kind: 'all', label: WORDS.chipAll, count: rows.length, href: '#/films' },
-    { kind: 'data', label: WORDS.chipData, count: rows.filter(x => x.kind === 'data').length, href: '#/films/data' },
-    { kind: 'compilations', label: WORDS.chipCompilations, count: rows.filter(x => x.kind === 'compilation').length, href: '#/films/compilations' }];
+  const rowsFor = (films, J, own) => (Array.isArray(films) ? films : []).map(f => rowFor(f, J, own));
   // Failed and waiting first (they need a person), then making, then the rest; each group newest first.
   const ORDER = { failed: 0, waiting: 1, making: 2, stopped: 3, ready: 4, none: 5 };
   const sorted = rows => rows.slice().sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || String(b.updated).localeCompare(String(a.updated)));
 
   function create({ h, data, J, busy, showError, errorLine, date }) {
-    async function filmsView(onStop, kind) {
-      kind = KINDS.includes(kind) ? kind : 'all';
+    async function filmsView(onStop) {
       const error = errorLine();
-      const chipBar = h('nav', { class: 'films-chips', 'aria-label': WORDS.filters });
       const list = h('ul', { class: 'project-list films-list' });
       async function load() {
         let films;
@@ -109,33 +86,24 @@
         if (window.ryagramSwitches && window.ryagramSwitches.featureOn('testerFilmProgress') === true && data.myLocalCompute) {
           try { if (await data.myLocalCompute()) own = { tester: true, computers: await data.myComputers(), now: Date.now() }; } catch { own = null; }
         }
-        let reqs = [];                                                                 // compilation requests (behind the account's own Compilations switch); unreadable = none shown, the data films still show
-        const C = window.ryagramCompilations;
-        if (C && window.ryagramSwitches && window.ryagramSwitches.featureOn('compilations') === true && typeof data.myCompilationRequests === 'function') {
-          try { const got = await data.myCompilationRequests(); reqs = Array.isArray(got) ? got.slice(0, 50) : []; } catch { reqs = []; }
-        }
-        const mine = new Set(reqs.map(q => q.project_id));
-        const all = sorted(rowsFor(films.filter(f => !(f && f.project && mine.has(f.project.id))), J, own).concat(compRowsFor(reqs, C)));
-        chipBar.replaceChildren(...chipsFor(all).map(c => h('a', Object.assign({ href: c.href, class: `films-chip${c.kind === kind ? ' is-on' : ''}` }, c.kind === kind ? { 'aria-current': 'page' } : {}), `${c.label} ${c.count}`)));
-        const rows = filterRows(all, kind);
-        if (!rows.length) { list.replaceChildren(h('li', {}, h('p', { class: 'form-intro' }, kind === 'data' ? WORDS.noData : kind === 'compilations' ? WORDS.noCompilations : WORDS.noFilms))); return; }
-        list.replaceChildren(...rows.map(r => h('li', { class: `film-row film-${r.status} film-kind-${r.kind}` },
+        const rows = sorted(rowsFor(films, J, own));
+        if (!rows.length) { list.replaceChildren(h('li', {}, h('p', { class: 'form-intro' }, WORDS.noFilms))); return; }
+        list.replaceChildren(...rows.map(r => h('li', { class: `film-row film-${r.status}` },
           h('a', { href: r.href }, h('strong', {}, r.title)),
-          h('span', { class: 'meta' }, ` · ${r.kind === 'compilation' ? WORDS.kindCompilation : WORDS.kindData}`, r.version ? ` · Version ${r.version}` : '', r.updated ? ` · updated ${date(r.updated)}` : '', r.where ? ` · ${r.where}` : ''),
+          h('span', { class: 'meta' }, r.version ? ` · Version ${r.version}` : '', r.updated ? ` · updated ${date(r.updated)}` : ''),
           h('p', { class: `state film-state-${r.status}` }, h('b', {}, r.word), r.why ? ` ${r.why}` : ''),
           r.again ? h('button', { class: 'button secondary small', type: 'button', onclick: async event => {
             await busy(event.currentTarget, 'Submitting…', async () => { try { await data.submitJob(r.again.versionId, r.again.jobType, {}); await load(); } catch (err) { showError(error, err); } });
           } }, WORDS.again) : null,
-          r.openToRun ? h('a', { class: 'button secondary small', href: r.href }, WORDS.openToRun) : null,
-          r.kind === 'compilation' ? h('a', { class: 'button secondary small', href: r.href }, WORDS.open) : null)));
+          r.openToRun ? h('a', { class: 'button secondary small', href: r.href }, WORDS.openToRun) : null)));
       }
       const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);        // a film that is waiting or being made moves on without a reload
       onStop(() => clearInterval(timer));
       await load();
       return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('h1', { tabindex: '-1' }, 'My films'),
-        h('p', { class: 'form-intro' }, 'Every film you are making, and where it stands. Films that need you come first.'), chipBar, error, h('div', { class: 'scroll-panel films-scroll' }, list)];
+        h('p', { class: 'form-intro' }, 'Every film you are making, and where it stands. Films that need you come first.'), error, h('div', { class: 'scroll-panel films-scroll' }, list)];
     }
     return { filmsView };
   }
-  window.ryagramFilms = { WORDS, rowFor, rowsFor, compRowFor, compRowsFor, filterRows, chipsFor, kindFromHash, KINDS, sorted, create, computerState, agoWords, SEEN_MS };
+  window.ryagramFilms = { WORDS, rowFor, rowsFor, sorted, create, computerState, agoWords, SEEN_MS };
 })();

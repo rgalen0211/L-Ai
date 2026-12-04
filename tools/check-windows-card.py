@@ -38,11 +38,11 @@ def phase2(b, check, port, out, external):
         shots = out / f'w{w}'
         shots.mkdir(parents=True, exist_ok=True)
         for label, query, page_hash in (
-                ('everyone (Compilations open), door open: the setup card with the plain file link', '?mock', '#/account'),
-                ('switch on, door off (honest line, no button)', '?mock&compon&doorshut', '#/account'),
+                ('switch off, not a tester', '?mock', '#/account'),
+                ('switch on, door off (honest line, no button)', '?mock&compon', '#/account'),
                 ('switch on, door on (setup card)', '?mock&compon&appdoor', '#/account'),
                 ('tester, door off (zip card kept)', '?mock&tester', '#/account'),
-                ('compilations page, door off', '?mock&compon&doorshut', '#/d/compilations'),
+                ('compilations page, door off', '?mock&compon', '#/d/compilations'),
                 ('compilations page, door on', '?mock&compon&appdoor', '#/d/compilations')):
             print(f'{w}px: {label}')
             ctx = b.new_context(viewport={'width': w, 'height': 844 if w < 500 else 900}, is_mobile=w < 500)
@@ -56,12 +56,8 @@ def phase2(b, check, port, out, external):
             card = p.locator('section.windows-card')
             slug = label.split(',')[0].replace(' ', '-') + '-' + ('door-on' if 'appdoor' in query else 'door-off') + ('-comp' if 'compilations' in label else '')
             if page_hash == '#/account':
-                if label.startswith('everyone'):
-                    # 12-03: the Compilations flip opens the department for every account and the door is open, so a plain account sees the setup card with the committed file's plain https link
-                    t = card.inner_text()
-                    link = card.locator('a.button')
-                    check(card.count() == 1 and link.count() == 1 and link.get_attribute('href') == ('https://download.ryagram.com/' + PINS['fileName']) and card.locator('button#windows-download').count() == 0, 'the setup card with the plain file link, no button')
-                    check(PINS['fileName'] in t and PINS['sha256'] in t and 'unzip' not in t.lower() and card.locator('ol.windows-warn-steps > li').count() == 6, 'the file name, the SHA-256, six steps and no word unzip')
+                if label.startswith('switch off'):
+                    check(card.count() == 0, 'no card')
                 elif 'door off (honest' in label:
                     t = card.inner_text()
                     check(card.count() == 1 and 'The Ryagram app is not ready to download yet.' in t and card.locator('button, a').count() == 0, 'the honest line and no button, no link on the card')
@@ -141,8 +137,7 @@ def main():
                     p.wait_for_timeout(1800)
                     card = p.locator('section.windows-card')
                     if label == 'non-tester':
-                        # 12-03: Compilations is open for everyone, so a plain account now sees the card: the committed setup record as a plain link
-                        check(card.count() == 1 and card.locator('a.button').count() == 1 and card.locator('a.button').get_attribute('href') == ('https://download.ryagram.com/' + PINS['fileName']), 'a plain account sees the setup card with the plain file link')
+                        check(card.count() == 0, 'no Windows card for a non-tester')
                     else:
                         check(card.count() == 1, 'the Windows card is on the account page')
                         t = card.inner_text()
