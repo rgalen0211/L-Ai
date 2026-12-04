@@ -186,6 +186,22 @@ class GuardMatches(ml.MatchLabels):
                          .replace("create function", "create or replace function"))
         self.assertEqual((fdef(self, ML_FN), fdef(self, CAL_FN)), after, "the loops are not changed twice")
 
+    def test_a_windows_checkout_with_cr_lf_lines_applies_and_undoes_the_same(self):
+        after = (fdef(self, ML_FN), fdef(self, CAL_FN))
+        crlf = lambda p: p.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
+        self.d().execute(crlf(RB))
+        self.assertNotIn("training_review_holds", fdef(self, ML_FN) + fdef(self, CAL_FN), "the CR LF undo found its clauses")
+        self.d().execute(crlf(MIG))
+        self.assertEqual((fdef(self, ML_FN), fdef(self, CAL_FN)), after, "the CR LF change found its clauses and wrote the same text")
+
+    def test_the_undo_refuses_rather_than_leave_a_loop_calling_a_dropped_guard(self):
+        self.d().execute(fdef(self, ML_FN).replace("a.credits * 10);   -- 20261204000200", "a.credits * 10 + 0);   -- 20261204000200"))
+        with self.assertRaises(psycopg.Error) as cm:
+            self.d().execute(RB.read_text(encoding="utf-8"))
+        self.db.c.execute("rollback")
+        self.assertIn("calls the review guard in a way this undo does not expect", cm.exception.diag.message_primary)
+        self.assertIsNotNone(self.admin("select to_regprocedure('ryagram_private.training_review_holds(text, bigint, uuid, int)')"), "the guard is still there")
+
     def test_live_step_99_passes_after_and_says_stop_never_an_error_before(self):
         rows = self.d().execute(STEP.read_text(encoding="utf-8")).fetchall()
         self.assertTrue(rows[0][1].startswith("PASS") and all(r[2] for r in rows), rows)
@@ -244,6 +260,18 @@ class GuardCalibrate(cal.CalibrateEarn):
         self.assertEqual(self.db.as_(RYAN).one(DECIDE, "calibrate", aid, True, "a real round"), "pay")
         self.d().execute(cal.TICK)
         self.assertEqual(self.granted(RYAN), 1)
+
+    def test_a_taken_back_award_never_makes_the_day_negative(self):
+        rid = self.round_award(100)
+        self.d().execute(cal.TICK)
+        aid = self.award_of(rid)
+        self.d().execute("insert into public.calibrate_credit_moves (owner_id, award_id, credits, ledger_id) values (%s, %s, -3, -424242)", (RYAN, aid))   # a take-back bigger than the pay
+        share(self, 10, 1)                                                     # 1 tenth a day: any award is past it
+        self.assertTrue(self.d().execute("select ryagram_private.training_review_holds('calibrate', 987654, %s, 5)", (RYAN,)).fetchone()[0], "held, not crashed")
+        self.assertEqual(self.d().execute("select paid_day_tenths from public.training_reviews where award_id = 987654").fetchone()[0], 0, "the day counts 0, never below")
+        share(self, 10, 100)
+        self.assertFalse(self.d().execute("select ryagram_private.training_review_holds('calibrate', 987655, %s, 10)", (RYAN,)).fetchone()[0],
+                         "10 credits a day: the take-back gives no extra room, and the 1 paid still counts as 0 here, not -2")
 
     def test_past_the_share_decline_reverses_it_and_it_is_never_paid(self):
         rid = self.round_award(5)

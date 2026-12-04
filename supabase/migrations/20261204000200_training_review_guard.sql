@@ -47,10 +47,10 @@ begin
   end if;
   select (c.everyone_week_credits * 10 * r.day_share_percent) / 100 into limit_tenths
     from ryagram_private.free_render_ceiling c, ryagram_private.training_review_rules r where c.id and r.id;
-  paid := 10 * (coalesce((select sum(w.credits) from public.match_label_releases x join public.match_label_awards w on w.id = x.award_id
-                           where x.owner_id = p_owner and x.released_at > now() - interval '24 hours'), 0)
-              + coalesce((select sum(m.credits) from public.calibrate_credit_moves m
-                           where m.owner_id = p_owner and m.created_at > now() - interval '24 hours'), 0));
+  paid := 10 * (greatest(coalesce((select sum(w.credits) from public.match_label_releases x join public.match_label_awards w on w.id = x.award_id
+                                     where x.owner_id = p_owner and x.released_at > now() - interval '24 hours'), 0), 0)
+              + greatest(coalesce((select sum(m.credits) from public.calibrate_credit_moves m
+                                     where m.owner_id = p_owner and m.created_at > now() - interval '24 hours'), 0), 0));   -- a taken-back award (a negative move) never goes below 0 (review 12-04)
   if paid + p_tenths <= coalesce(limit_tenths, 0) then
     return false;
   end if;
@@ -105,12 +105,13 @@ end $$;
 -- ONE clause into each release loop (the live text; refused in words if the clause differs)
 do $do$
 declare def text;
-        o1 constant text := '            order by w.id loop
+        o1 text := '            order by w.id loop
     lid := public.grant_credits(p_owner, ''grant'', a.credits, ''Free render: checked the matches of a compilation'', ''match-labels'');';
-        n1 constant text := '            order by w.id loop
+        n1 text := '            order by w.id loop
     continue when ryagram_private.training_review_holds(''match_labels'', a.id, p_owner, a.credits * 10);   -- 20261204000200: past the daily share it waits for Ryan
     lid := public.grant_credits(p_owner, ''grant'', a.credits, ''Free render: checked the matches of a compilation'', ''match-labels'');';
 begin
+  o1 := replace(o1, chr(13), ''); n1 := replace(n1, chr(13), '');      -- a Windows checkout of this file has CR LF lines: compare like with like
   def := replace(pg_get_functiondef('ryagram_private.match_labels_release_owner(uuid)'::regprocedure), chr(13), '');
   if position('training_review_holds' in def) > 0 then
     raise notice 'match_labels_release_owner already has the review guard, left alone.';
@@ -123,12 +124,13 @@ end $do$;
 
 do $do$
 declare def text;
-        o2 constant text := '            order by w.id loop
+        o2 text := '            order by w.id loop
     insert into public.calibrate_releases (award_id, owner_id) values (a.id, p_owner);';
-        n2 constant text := '            order by w.id loop
+        n2 text := '            order by w.id loop
     continue when ryagram_private.training_review_holds(''calibrate'', a.id, p_owner, a.tenths);   -- 20261204000200: past the daily share it waits for Ryan
     insert into public.calibrate_releases (award_id, owner_id) values (a.id, p_owner);';
 begin
+  o2 := replace(o2, chr(13), ''); n2 := replace(n2, chr(13), '');
   def := replace(pg_get_functiondef('ryagram_private.calibrate_release_owner(uuid)'::regprocedure), chr(13), '');
   if position('training_review_holds' in def) > 0 then
     raise notice 'calibrate_release_owner already has the review guard, left alone.';

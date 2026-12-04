@@ -32,6 +32,11 @@ W.MUTANTS[:] = [
     ('the checked-match loop is not guarded', "    execute replace(def, o1, n1);", "    null;"),
     ('the calibrate loop is not guarded', "    execute replace(def, o2, n2);", "    null;"),
     ('a drifted loop is changed anyway', "(length(def) - length(replace(def, o1, ''))) / length(o1) <> 1 then", "false then"),
+    ('a take-back lowers the day below 0', "where m.owner_id = p_owner and m.created_at > now() - interval '24 hours'), 0), 0));", "where m.owner_id = p_owner and m.created_at > now() - interval '24 hours'), 0), -1000));"),
+    ('the undo carries on past an unexpected guard', [("supabase/rollbacks/20261204000200_training_review_guard_rollback.sql",
+      "  elsif position('training_review_holds' in def) > 0 then\n    raise exception 'match_labels_release_owner calls",
+      "  elsif false then\n    raise exception 'match_labels_release_owner calls")]),
+    ('a CR LF checkout is not compared like with like', "  o1 := replace(o1, chr(13), ''); n1 := replace(n1, chr(13), '');", "  null;"),
     ('an API role may call the guard', "revoke execute on function ryagram_private.training_review_holds(text, bigint, uuid, int), ryagram_private.match_labels_release_owner(uuid)",
      "grant execute on function ryagram_private.training_review_holds(text, bigint, uuid, int) to authenticated; revoke execute on function ryagram_private.match_labels_release_owner(uuid)"),
 ]
