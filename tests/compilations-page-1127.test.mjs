@@ -127,3 +127,10 @@ test('WEB fold3 (FACES honest launch words; WORKER 11:49): no promise of a film,
   assert.match(C.buildRequest({ phrase: 'x', folders: 'a,b,c,d,e,f,g,h,i' }).error, /at most 8/);
   assert.ok(pg.includes('title: title.value'));
 });
+
+test("FOLDER FIELD WORDS (Ryan's walk 4 finding 4, FOR RYAN'S YES): the field asks which folders to SEARCH, never reads as the output folder", () => {
+  const src = read('assets/app-compilations.js');
+  assert.ok(src.includes('Which folders should Ryagram search? Give each a short name (you’ll point to it in the app).'));
+  assert.ok(src.includes('These are the folders of videos Ryagram should search, not where the film goes.'));
+  assert.ok(!src.includes('Your folders (the names, one per line)'), 'the old label is gone');
+});
