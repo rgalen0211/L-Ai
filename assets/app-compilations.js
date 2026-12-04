@@ -41,7 +41,7 @@
     if (note.length > LIMITS.note) return { error: 'The note can be at most 500 characters.' };
     if ([phrase, note].some(w => w && isPlace(w))) return { error: PLACE_WORDS };
     const folders = folderList(f.folders);
-    // Ryan 12-04: the folder field is OPTIONAL. No names means the Ryagram app asks where the videos are when it plans the film. (The live server check still wants 1 to 8 folders until a migration allows 0: see proposals/WEB-FOLDER-OPTIONAL-1204.md.)
+    if (!folders.length) return { error: 'Name at least one folder of yours that holds the videos.' };
     if (folders.length > LIMITS.folders) return { error: 'Name at most 8 folders.' };      // FOR RYAN'S YES
     if (folders.some(n => n.includes(';'))) return { error: 'A folder name cannot have a semicolon or a comma. Put each folder on its own line.' };      // FOR RYAN'S YES
     const bad = folders.find(n => !NAME.test(n) || n === '.' || n === '..' || isPlace(n));
@@ -53,9 +53,8 @@
   function requestLine(row, when) {
     const q = (row && row.request) || {};
     const n = Array.isArray(q.folders) ? q.folders.length : 0;
-    const where = n === 0 ? 'the app will ask for your folders' : `in ${n} folder${n === 1 ? '' : 's'}`;
     const how = q.search === 'words' ? 'these words in this order' : 'every time it is said';
-    return `“${cut(q.phrase, 120)}”: ${how}, ${where}. Saved ${when ? when(row.updated_at) : ''}`.trim();      // never prints a song: a song request has its own line (isSong)
+    return `“${cut(q.phrase, 120)}”: ${how}, in ${n} folder${n === 1 ? '' : 's'}. Saved ${when ? when(row.updated_at) : ''}`.trim();      // never prints a song: a song request has its own line (isSong)
   }
   // A saved request that asks for a song (older or hand-made rows; this page always sends song false): the form has no edit, so the line says to save a new one.
   const isSong = row => { const q = (row && row.request) || {}; return q.song === true || q.mode === 'song'; };
@@ -82,7 +81,7 @@
     local: 'Your videos never leave your computer. This page saves only your request: the words, the names of your folders, your note and the name of your compilation. Nothing is made until the app opens for you. No credits are used.',
     waiting: 'Saved. Nothing is made until the Ryagram app opens for you; it will find this request.',
     saved: 'Saved. Nothing is made yet: the Ryagram app, not open to everyone yet, makes the film. No credits are used.',
-    folderAsk: 'The Ryagram app will ask you where each folder is. If you name none, it asks when it plans your film.',
+    folderAsk: 'The Ryagram app will ask you where each folder is.',
     folderNote: 'A folder’s name cannot have a comma or a semicolon.',
     songRow: 'This request asks for a song; Compilations do not make songs. Save a new one without the song.',
     door: 'Compilations are not open for this account yet. Nothing was saved.',
@@ -145,7 +144,7 @@
         h('label', { for: 'comp-phrase' }, 'The words to find'), phrase,
         h('p', { id: 'comp-phrase-note', class: 'form-note' }, 'Up to 200 characters.'),
         h('label', { for: 'comp-search' }, 'How to find them'), search,
-        h('label', { for: 'comp-folders' }, 'Which folders should Ryagram search? (optional) Give each a short name (you’ll point to it in the app).'), folders,
+        h('label', { for: 'comp-folders' }, 'Which folders should Ryagram search? Give each a short name (you’ll point to it in the app).'), folders,
         h('p', { id: 'comp-folders-note', class: 'form-note' }, 'These are the folders of videos Ryagram should search, not where the film goes. One name per line, like Interviews. Type only the name, never where it is on your computer.'),
         h('p', { class: 'form-note' }, WORDS.folderNote, ' ', WORDS.folderAsk),      // the folder picker is gone (FACES 11-27: it read as an upload): names are typed
         h('label', { for: 'comp-note' }, 'A note to yourself (optional)'), note,

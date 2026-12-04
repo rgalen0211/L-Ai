@@ -16,7 +16,7 @@ test('NO PATHS, NO EMPTIES, NO OVERSIZE: a path, a slash, a drive letter, dots, 
   const BS = String.fromCharCode(92);
   for (const bad of ['a/b', 'C:/x', 'C:' + BS + 'x', BS + BS + 'srv' + BS + 'share', '..', '.', 'a*b']) assert.ok(C.buildRequest({ phrase: 'x', folders: bad }).error, bad);
   assert.ok(C.buildRequest({ phrase: '', folders: 'A' }).error);
-  const none = C.buildRequest({ phrase: 'x', folders: '' }); assert.ok(!none.error && none.request.folders.length === 0, 'no folder is allowed: the app asks at Plan time (Ryan 12-04)');
+  assert.ok(C.buildRequest({ phrase: 'x', folders: '' }).error);
   assert.ok(C.buildRequest({ phrase: 'x'.repeat(201), folders: 'A' }).error);
   assert.ok(C.buildRequest({ phrase: 'x', folders: Array.from({ length: 9 }, (_, i) => 'f' + i).join(',') }).error);
   assert.ok(!C.buildRequest({ phrase: 'x', folders: Array.from({ length: 8 }, (_, i) => 'f' + i).join(',') }).error, 'eight folders are allowed (FACES 1 to 8; the server takes 1 to 10)');
@@ -36,7 +36,7 @@ test('LOCAL: no folder picker (FACES 11-27); the words say the videos never leav
   const page = read('assets/app-compilations.js');
   assert.ok(!page.includes('webkitdirectory') && !page.includes('comp-pick') && !page.includes('may use the word upload'));
   assert.ok(page.includes('Your videos never leave your computer.'));
-  assert.equal(C.WORDS.folderAsk, 'The Ryagram app will ask you where each folder is. If you name none, it asks when it plans your film.');
+  assert.equal(C.WORDS.folderAsk, 'The Ryagram app will ask you where each folder is.');
 });
 test('RUN LINES: what the person\'s computer reported becomes a plain line: counts only, a closed list of reasons, the generic line for anything else', () => {
   const W = C.WORDS, run = s => C.runLine(s, W);
@@ -130,7 +130,7 @@ test('WEB fold3 (FACES honest launch words; WORKER 11:49): no promise of a film,
 
 test("FOLDER FIELD WORDS (Ryan's walk 4 finding 4, FOR RYAN'S YES): the field asks which folders to SEARCH, never reads as the output folder", () => {
   const src = read('assets/app-compilations.js');
-  assert.ok(src.includes('Which folders should Ryagram search? (optional) Give each a short name (you’ll point to it in the app).'));
+  assert.ok(src.includes('Which folders should Ryagram search? Give each a short name (you’ll point to it in the app).'));
   assert.ok(src.includes('These are the folders of videos Ryagram should search, not where the film goes.'));
   assert.ok(!src.includes('Your folders (the names, one per line)'), 'the old label is gone');
 });

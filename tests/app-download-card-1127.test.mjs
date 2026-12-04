@@ -97,7 +97,6 @@ test('A TESTER STILL SEES IT, door off: the button and the file (the server lets
   assert.equal(buttons(both.section).length, 1, 'a tester with the switch on keeps the button');
 });
 
-const WHY_LINE = /Why an app\? Ryagram's app does the heavy lifting[^\n]*?builds it\./;      // Ryan's own words (12-04), which say free to run
 test('THE SETUP\'S WORDS: the six steps verbatim from CONNECT\'s plan section 6; More info, Run anyway and the PowerShell line; never unzip; no price, credit or free claim', async () => {
   const { section } = await card({ seed: TESTER, record: EXE });
   const t = text(section);
@@ -123,7 +122,7 @@ test('THE SETUP\'S WORDS: the six steps verbatim from CONNECT\'s plan section 6;
   assert.ok(all(section, n => n.tag === 'code').some(c => text(c) === 'Get-FileHash Ryagram-Setup-0.1.0.exe -Algorithm SHA256'), 'the line is in a code element');
   assert.ok(!/unzip|extract|\.zip/i.test(t), 'never the word unzip, extract all or a zip name');
   assert.ok(!/Open Ryagram|delete the folder/.test(t), 'none of the zip steps');
-  assert.ok(!/\$\d|per month|\bprice|credits?\b|\bfree\b/i.test(t.replace('about 5 GB of free memory', '').replace(WHY_LINE, '')), 'no price, credit or free claim');
+  assert.ok(!/\$\d|per month|\bprice|credits?\b|\bfree\b/i.test(t.replace('about 5 GB of free memory', '')), 'no price, credit or free claim');
   // the placeholder form when the record has no file yet is not shown on a setup card; the words module also gives it for a page that has none
   assert.ok(D.warnSteps(null)[0].some(p => p && p.code === 'Get-FileHash Ryagram-Setup-<version>.exe -Algorithm SHA256'));
 });
@@ -186,5 +185,5 @@ test('THE COMPILATIONS PAGE: a link "Get the Ryagram app" when the account may p
 
 test('WIRING: the Compilations page is handed the card\'s own access question; the stamps changed; the 44px rule is the house .button', () => {
   assert.ok(read('assets/app-library.js').includes('appAccess: () => deviceUi().appAccess()'));
-  assert.match(read('app/index.html'), /app-device\.js\?v=20261204wy1/);
+  assert.match(read('app/index.html'), /app-device\.js\?v=20261203dr1/);
 });
