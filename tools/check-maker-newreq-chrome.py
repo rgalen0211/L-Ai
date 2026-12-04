@@ -105,6 +105,15 @@ try:
         check(pg.locator("#newreq-phrase").input_value() == "" and pg.locator("#newreq-folders").input_value() == "", "the box is emptied for the next one")
         check("Moon film" in pg.inner_text("#airq") and "purple banana" not in pg.inner_text("#airq"), "the AI's request is still its own list, apart from the one made here")
         pg.screenshot(path=str(tmp / "newreq.png"), full_page=True)
+        # a narrow window (a phone-width browser, 420 px): the one-line rows wrap or cut with an ellipsis, nothing runs off the side, every button can still be pressed
+        pg.set_viewport_size({"width": 420, "height": 1700})
+        pg.wait_for_timeout(500)
+        over = pg.evaluate("() => ({ page: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth, rows: [...document.querySelectorAll('#newreq-list .req-row, #airq-list .req-row')].map(r => r.scrollWidth - r.clientWidth) })")
+        check(over["page"] <= 1 and all(x <= 1 for x in over["rows"]), f"in a 420 px wide window nothing runs off the side ({over})")
+        boxes = pg.evaluate("() => [...document.querySelectorAll('#newreq-list .req-row button, #airq-list .req-row button')].map(b => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; })")
+        check(bool(boxes) and all(l >= -1 and r <= 421 and w >= 20 and h >= 20 for l, r, w, h in boxes), f"and every button in a row is inside the window and big enough to press ({boxes[:3]})")
+        pg.screenshot(path=str(tmp / "newreq-narrow.png"), full_page=True)
+        pg.set_viewport_size({"width": 1100, "height": 1700})
         # still there after a reload
         pg.reload(wait_until="load")
         pg.wait_for_function("() => document.querySelectorAll('#newreq-list > li').length === 1", timeout=60000)
