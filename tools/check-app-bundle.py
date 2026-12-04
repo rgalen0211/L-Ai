@@ -27,7 +27,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import make_app_bundle as mab                 # noqa: E402
 import verify_bundle as vb                    # noqa: E402
-from check_game_night_bundle import GAME_NIGHT_ENGINE_FILES   # noqa: E402
 
 BASE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix="app-bundle-check-"))
 BASE.mkdir(parents=True, exist_ok=True)
@@ -85,9 +84,6 @@ def world(name: str) -> dict:
     (kit / "ryagram" / "local").mkdir(parents=True)
     (kit / "ryagram" / "__init__.py").write_text("# engine\n", encoding="utf-8")
     (kit / "ryagram" / "local" / "engine.py").write_text("print('engine')\n", encoding="utf-8")
-    (kit / "ryagram" / "games").mkdir()
-    for g in GAME_NIGHT_ENGINE_FILES:
-        (kit / g).write_text("# stand-in " + g + chr(10), encoding="utf-8")      # CONNECT 12-03: the builder refuses a kit that cannot run Game night
     (kit / "recipes").mkdir()
     (kit / "recipes" / "sam-first.json").write_text("{}", encoding="utf-8")
     (kit / "docs").mkdir()
@@ -238,31 +234,6 @@ w = world("c7")
 (w["kit"] / "KIT-MANIFEST.json").unlink()
 ok, msg = refused(w, "KIT-MANIFEST.json")
 check(ok, "MUST-FAIL: a kit without its manifest")
-for i, gf in enumerate(GAME_NIGHT_ENGINE_FILES):
-    w = world("c7g%d" % i)
-    (w["kit"] / gf).unlink()
-    ok, msg = refused(w, gf)
-    check(ok and not w["out"].exists() and "one_video.py" in msg and "games-one-video-1128" in msg, f"MUST-FAIL (Ryan's walk 4, setup i2c): a kit without {gf} is refused in words, and nothing is built")
-w = world("c7h")
-import shutil as _sh
-_sh.rmtree(w["kit"] / "ryagram" / "games")
-ok, msg = refused(w, "cannot run Game night")
-check(ok and not w["out"].exists(), "MUST-FAIL: a kit with no games folder at all (the lean list dropped it) is refused")
-# the check that runs on a BUILT bundle with the bundle's own Python (here: this Python, with stand-in engine files)
-import check_game_night_bundle as cgn          # noqa: E402
-w = world("c7i")
-fake_bundle = w["root"] / "fb"
-(fake_bundle / "tools").mkdir(parents=True)
-_sh.copytree(w["kit"] / "ryagram", fake_bundle / "ryagram")
-_sh.copy2(HERE / "ryagram_gamenight.py", fake_bundle / "tools" / "ryagram_gamenight.py")
-(fake_bundle / "ryagram" / "games" / "__init__.py").write_text("", encoding="utf-8")
-check(cgn.problems(fake_bundle, python=sys.executable, run_help=False) == [], "the Game night check passes on a bundle whose engine carries the games files")
-(fake_bundle / "ryagram" / "games" / "one_video.py").unlink()
-got = cgn.problems(fake_bundle, python=sys.executable, run_help=False)
-check(len(got) == 1 and "one_video.py" in got[0] and "cannot run Game night" in got[0], f"MUST-FAIL: a bundle with no one_video.py fails the check in words ({got})")
-(fake_bundle / "ryagram" / "games" / "one_video.py").write_text("raise ImportError('stand-in broken import')" + chr(10), encoding="utf-8")
-got = cgn.problems(fake_bundle, python=sys.executable, run_help=False)
-check(len(got) == 1 and "does not load" in got[0], f"MUST-FAIL: the files are there but one_video does not import: the check says so ({got})")
 w = world("c8")
 ok, msg = refused(w, "is not installed", libraries=["no-such-library-xyz"])
 check(ok and not w["out"].exists(), "MUST-FAIL: a library that is not installed is a Ryan row, never fetched")

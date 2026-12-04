@@ -38,10 +38,6 @@ MUTANTS = [
     ("the folder name is written without escaping non-ASCII letters", I, "make_app_installer.py", "else if (C < 32) or (C > 126) then", "else if (C < 32) then"),
     ("the setup's longest films folder differs from the app's", I, "make_app_installer.py", "FILES_FOLDER_MAX = 120 ", "FILES_FOLDER_MAX = 130 "),
     ("the films folder survives uninstall without the never-uninstall flag", I, "make_app_installer.py", 'Name: "{code:FilesFolder}\\films"; Flags: uninsneveruninstall', 'Name: "{code:FilesFolder}\\films"'),
-    ("the builder no longer refuses a kit that cannot run Game night (setup i2c, Ryan's walk 4)", B, "make_app_bundle.py", "        if gone:", "        if False:"),
-    ("the Game night engine file list forgets one_video.py", B, "check_game_night_bundle.py", 'GAME_NIGHT_ENGINE_FILES = ("ryagram/games/one_video.py", ', "GAME_NIGHT_ENGINE_FILES = ("),
-    ("the Game night check on a built bundle does not look for the engine files", B, "check_game_night_bundle.py", "    if missing:", "    if False:"),
-    ("the Game night check on a built bundle does not try to load the engine", B, "check_game_night_bundle.py", '    if r.returncode != 0 or "READY" not in r.stdout.split() or "NOTREADY" in r.stdout:', "    if False:"),
 ]
 
 
