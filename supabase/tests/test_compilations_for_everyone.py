@@ -407,8 +407,7 @@ class Compilations(unittest.TestCase):
             "Give the words to look for": dict(REQ, phrase=""),
             "Give the words to look for ": dict(REQ, phrase="x" * 201),
             "How to look": dict(REQ, search="sometimes"),
-            "Name 1 to 8 folders.": dict(REQ, folders=[]),
-            "Name 1 to 8 folders. ": dict(REQ, folders=[f"f{i}" for i in range(9)]),        # 8 is the engine's own limit (FACES 11-27); 8 is accepted below
+            "Name at most 8 folders.": dict(REQ, folders=[f"f{i}" for i in range(9)]),        # 8 is the engine's own limit (FACES 11-27); 8 is accepted below, and none too since 20261204000100
             "A folder is a NAME": dict(REQ, folders=["."]),
             "A folder is a NAME ": dict(REQ, folders=["Q3/Q4 talks"]),
             "A folder is a NAME  ": dict(REQ, folders=["A:B"]),
