@@ -167,6 +167,9 @@ class OAuthMustFail(core.Base):
         self.assertEqual(r.one("select connect_list_projects(%s)", h(a)), [])
         self.assertIsNone(r.one("select connect_current_version(%s, %s)", h(a), pb))
         self.assertEqual(r.one("select connect_list_versions(%s, %s)", h(a), pb), [])
+        self.db.as_(None).c.execute("insert into public.account_settings (owner_id, local_compute) values (%s, true) on conflict (owner_id) do update set local_compute = true", (ALICE,))   # the AI's writer is for accounts Compilations are open for (20261127000400)
+        self.db.as_(None).c.execute("insert into public.connect_access (user_id, enabled) values (%s, true) on conflict (user_id) do update set enabled = true", (ALICE,))   # and, with the server train (20261127000300), the department switch for an invited account
+        self.db.as_(None).c.execute("insert into public.account_settings (owner_id, switches_on) values (%s, '{compilations}') on conflict (owner_id) do update set switches_on = case when 'compilations' = any(coalesce(public.account_settings.switches_on, '{}')) then public.account_settings.switches_on else array_append(coalesce(public.account_settings.switches_on, '{}'), 'compilations') end", (ALICE,))
         self.assertEqual(self.state("select connect_set_compilation_request(%s, %s, %s::jsonb)", a, (pb, '{"schema": "ryagram.compilation-request/0"}')), "ok")
         self.assertIsNone(r.one("select connect_set_compilation_request(%s, %s, %s::jsonb)", h(a), pb, '{"schema": "ryagram.compilation-request/0"}'), "Bob's project looks absent")
         self.assertEqual(self.db.as_(None).one("select count(*) from public.compilation_requests"), 0)
