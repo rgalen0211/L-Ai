@@ -3,6 +3,7 @@
 # ffmpeg: this repository is public, so anything uploaded here can be fetched by anyone signed in to GitHub. The private engine is added on Ryan's PC
 # (tools/make_app_bundle.py --platform macos). No secrets are used; the checkout keeps no credentials.
 # On the runner it also proves what only a Mac can: the libraries import, tkinter loads, the real Keychain round trip, the start files under the system bash 3.2.
+# The libraries are installed for the OLDEST macOS we support (MACOS_FLOOR), not for the runner's own newer macOS.
 name: mac-test-runtime
 on:
   push:
@@ -10,6 +11,7 @@ on:
     paths:
       - '.github/workflows/mac-test-runtime.yml'
       - 'tools/mac-runtime-pins.txt'
+      - 'tools/mac_wheel_floor.py'
       - 'tools/make_app_bundle.py'
       - 'tools/mac_launcher.py'
       - 'tools/ryagram_signin.py'
@@ -31,6 +33,7 @@ jobs:
     timeout-minutes: 40
     env:
       PYTHONDONTWRITEBYTECODE: '1'
+      MACOS_FLOOR: '11.0'                 # a 2015 MacBook runs macOS 11 or 12 at most
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +43,7 @@ jobs:
         run: |
           sw_vers; uname -m
           echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
+          echo "PLAT=macosx_${MACOS_FLOOR/./_}_$(uname -m)" >> "$GITHUB_ENV"
 
       - name: Fetch python-build-standalone 3.12 (checked against the release's own SHA256SUMS)
         run: |
@@ -59,29 +63,34 @@ jobs:
           echo "PYHOME=$PWD/rt/python" >> "$GITHUB_ENV"
           echo "PBS_NAME=$name" >> "$GITHUB_ENV"; echo "PBS_SHA=$got" >> "$GITHUB_ENV"
           rt/python/bin/python3 -c "import sys, tkinter; print(sys.version); print('tk', tkinter.TkVersion)"
+          otool -l rt/python/bin/python3 | grep -A3 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" | head -2
 
-      - name: Report each pin (a macOS wheel at that exact version, and the oldest macOS it needs)
+      - name: Report each pin for the macOS floor (a wheel at that exact version, for that macOS and CPU)
         run: |
           set -uo pipefail
-          "$PYHOME/bin/python3" -m pip --version
           mkdir -p wheels-probe; : > pin-report.txt
+          echo "floor: macOS $MACOS_FLOOR $ARCH ($PLAT)" >> pin-report.txt
           grep -v '^#' tools/mac-runtime-pins.txt | while read -r pin; do
             [ -z "$pin" ] && continue
-            if "$PYHOME/bin/python3" -m pip download -q --only-binary=:all: --no-deps --no-cache-dir -d wheels-probe "$pin" >/dev/null 2>&1; then
+            if "$PYHOME/bin/python3" -m pip download -q --only-binary=:all: --no-deps --no-cache-dir --platform "$PLAT" --python-version 3.12 --implementation cp -d wheels-probe "$pin" >/dev/null 2>&1; then
               echo "OK       $pin" >> pin-report.txt
             else
-              echo "MISSING  $pin  (no macOS $ARCH wheel at this version)" >> pin-report.txt
+              echo "MISSING  $pin  (no wheel for macOS $MACOS_FLOOR $ARCH at this version)" >> pin-report.txt
             fi
           done
-          ls wheels-probe | sed -n 's/.*-\(macosx_[0-9]*_[0-9]*\)_.*/\1/p' | sort -t_ -k2,2n -k3,3n | uniq -c >> pin-report.txt || true
+          ls wheels-probe >> pin-report.txt
           cat pin-report.txt
-          if grep -q '^MISSING' pin-report.txt; then echo "::warning::some pins have no macOS wheel: see pin-report.txt"; fi
+          if grep -q '^MISSING' pin-report.txt; then echo "::warning::some pins have no wheel for the macOS floor: see pin-report.txt"; fi
 
-      - name: Install the pinned libraries into the runtime (wheels only, no building from source)
+      - name: Install the pinned libraries for the macOS floor (wheels only, no building from source)
         run: |
           set -euo pipefail
-          "$PYHOME/bin/python3" -m pip install --only-binary=:all: --no-cache-dir --no-warn-script-location -r tools/mac-runtime-pins.txt
+          SITE=$("$PYHOME/bin/python3" -I -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          echo "SITE=$SITE" >> "$GITHUB_ENV"
+          "$PYHOME/bin/python3" -m pip install --only-binary=:all: --no-cache-dir --no-warn-script-location --upgrade \
+            --platform "$PLAT" --python-version 3.12 --implementation cp --target "$SITE" -r tools/mac-runtime-pins.txt
           "$PYHOME/bin/python3" -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true
+          "$PYHOME/bin/python3" -I tools/mac_wheel_floor.py "$SITE" "$MACOS_FLOOR"
           "$PYHOME/bin/python3" -I -c "import tkinter, numpy, ctranslate2, av, onnxruntime, tokenizers, faster_whisper, yaml; print('imports ok', numpy.__version__, ctranslate2.__version__, onnxruntime.__version__)"
 
       - name: Ad-hoc sign (Apple silicon only; free, no account)
@@ -104,18 +113,9 @@ jobs:
       - name: Pack the runtime (permissions and links kept) and its manifest
         run: |
           set -euo pipefail
-          tar -C "$(dirname "$PYHOME")" -czf mac-runtime-$ARCH.tar.gz python
-          "$PYHOME/bin/python3" -I - <<'EOF'
-          import hashlib, importlib.metadata as md, json, os, platform, sys
-          tgz = f"mac-runtime-{os.environ['ARCH']}.tar.gz"
-          libs = {d.metadata["Name"]: d.version for d in md.distributions()}
-          m = {"schema": "ryagram.mac-runtime/0", "arch": os.environ["ARCH"], "macos_runner": platform.mac_ver()[0], "python": sys.version.split()[0],
-               "python_build": os.environ["PBS_NAME"], "python_build_sha256": os.environ["PBS_SHA"], "libraries": dict(sorted(libs.items())),
-               "tarball": tgz, "tarball_sha256": hashlib.sha256(open(tgz, "rb").read()).hexdigest(), "commit": os.environ["GITHUB_SHA"],
-               "contains": "third-party only: Python and the pinned libraries. No Ryagram code, no ffmpeg.", "signed": False}
-          json.dump(m, open("RUNTIME-MANIFEST.json", "w"), indent=1)
-          print(json.dumps(m, indent=1))
-          EOF
+          tar -C "$(dirname "$PYHOME")" -czf "mac-runtime-$ARCH.tar.gz" python
+          "$PYHOME/bin/python3" -I tools/mac_runtime_manifest.py "mac-runtime-$ARCH.tar.gz" "$SITE" > RUNTIME-MANIFEST.json
+          cat RUNTIME-MANIFEST.json
 
       - uses: actions/upload-artifact@v4
         with:

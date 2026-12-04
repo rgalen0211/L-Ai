@@ -1,5 +1,7 @@
 # The Mac runtime pins (WORKER mac-build-1204): the same versions the Windows bundle ships (faster-whisper and everything it needs, read from the build PC 12-04).
 # colorama is left out: it is needed on Windows only. A pin with no macOS wheel is REPORTED by the runner job, never swapped by it.
+# ONE MAC-ONLY CHANGE, FOR REVIEW (WORKER 12-04): onnxruntime 1.30.0 (Windows) has no Intel-Mac wheel; 1.23.2 is the newest that has one (runner 47420564486).
+# faster-whisper uses it only for its voice-activity filter. Revert to 1.30.0 for an Apple-silicon-only build.
 faster-whisper==1.2.1
 ctranslate2==4.8.2
 numpy==2.5.3
@@ -19,7 +21,7 @@ h11==0.16.0
 packaging==26.3
 tqdm==4.70.1
 tokenizers==0.23.2
-onnxruntime==1.30.0
+onnxruntime==1.23.2
 flatbuffers==25.12.19
 protobuf==7.36.2
 av==18.1.0
