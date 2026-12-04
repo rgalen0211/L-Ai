@@ -1511,7 +1511,7 @@ JS = r"""(function () {
   }
   const FB = feedbackView();
   if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
-  // NEW COMPILATION (CONNECT 12-03, Ryan's walk 5 finding A6): the person writes a request HERE instead of through their AI: the words to look for, the folder NAMES (one on each line) and one switch. It is made and
+  // NEW COMPILATION (CONNECT 12-03, walk 5 finding A6): the person writes a request HERE instead of through their AI: the words to look for, the folder NAMES (one on each line) and one switch. It is made and
   // kept on this computer only (nothing is sent) and runs through the same Plan, Check each match and Build as a request the AI wrote. A press the browser did not make itself (isTrusted false) saves nothing.
   function newRequestView(onSaved) {
     const phrase = el('input', { type: 'text', id: 'newreq-phrase', autocomplete: 'off' });
