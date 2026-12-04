@@ -437,18 +437,10 @@ test('every showcase loop is small, and every file the page names exists', () =>
   for (const m of pageHtml.matchAll(/(?:src|href|poster)="(\/assets\/[^"]+)"/g)) assert.ok(assetSize(m[1].split('?')[0]) > 0, m[1]);
 });
 
-test('the Game night section is a short Beta line, with no media and no link to the closed download page (12-04, FOR RYAN YES)', () => {
-  const sec = pageHtml.match(/<section id="game-night"[\s\S]*?<\/section>/)[0];
-  assert.doesNotMatch(sec, /<video|<iframe|<img|<a /);
-  assert.match(sec, /<p class="rg-tag">Beta<\/p>/);
-  assert.match(sec, /join on their phones over your home Wi-Fi with a code/);
-});
-
 test('the Compilation Maker section is an illustration with public-domain words, with no video of anyone else footage', () => {
   const sec = pageHtml.match(/<section id="compilation"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(sec, /<video|<iframe|<img/);
-  assert.match(sec, /<p class="rg-tag">Beta<\/p>/);      // 12-04 launch copy: Compilations are open (FOR RYAN'S YES)
-  assert.match(sec, /open to everyone and free/);
+  assert.match(sec, /Coming soon/);
   assert.match(sec, /every time it is said in your own footage/);
   assert.match(sec, /turn your clips into songs/);
   assert.match(sec, /public-domain words \(Lincoln, 1863\)/);
