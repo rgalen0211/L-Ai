@@ -12,13 +12,8 @@
 //   POST /node/retry       Bearer {job_id, error_code, error_detail?}                         -> {result}
 //   POST /node/artifact    Bearer {job_id, kind, bytes, sha256, duration_s?, width?, height?}  -> {path, upload_url}
 //   POST /node/compilation-requests  Bearer      -> {requests: [{project_id, title, request, sha256, updated_at}]}   READ ONLY: what the person's AI asked for (data only; starts nothing); always on
-//   POST /node/compilation-report    Bearer {project_id, request_sha256, state, matches?, clips?, film_seconds?, error_code?} -> {run_id}   how a build on this computer goes, counts only; always on
 //   POST /node/download-plans Bearer {}                                -> {plans: [{id, request, state}]}   READ ONLY: the download plans the person's AI wrote (NEXT-CONNECT 152); the app shows them for the person to approve
 //   POST /node/download-update Bearer {id, state, receipt?}            -> {state}   the app tells the state of one plan (a receipt of host, size and SHA-256 only with 'done')
-//   POST /node/calibrate-answers     Bearer {schema, project_id, request_sha256, confirmed, rejected, total, repeat_total, repeat_agree, gold, opt_in}
-//                                    -> {ok, already, credits_held, credits_added, release_at, not_earned}   FACES v11's one closed counts-only report per request, after the opt-in;
-//                                    a capped free render, held first; the database's own switch is off until Ryan's yes
-//   POST /node/beta-feedback         Bearer {part, subject_kind, subject_id?, choice, note?} -> {saved, id, left_today}   the app's Beta button: one closed choice and a short note
 //   POST /node/edit-pending  Bearer {}                                  -> {changes: [{id, project_id, revision, client, op}]}   READ ONLY: the live editor's waiting changes for this person's open compilation (NEXT-CONNECT 142); always on
 //   POST /node/edit-summary  Bearer {project_id, mirror, ai_visible?, summary?, applied?} -> {revision, mirrored, ai_visible}   the app mirrors its track summary (names and times) and says which waiting changes it applied
 //   PRIVATE LINKS for a film made on the person's own computer (NEXT-CONNECT 120; the routes EXIST only when the function is switched on, else 404):
@@ -42,72 +37,6 @@ const EDIT_ROUTES = ["/node/edit-pending", "/node/edit-summary"];
 const DOWNLOAD_ROUTES = ["/node/download-plans", "/node/download-update"];
 const DL_STATES = ["declined", "downloading", "unpacking", "done", "refused", "cancelled"];
 const COMPILATION_ROUTES = ["/node/compilation/status", "/node/compilation/start", "/node/compilation/finish", "/node/compilation/cancel"];
-// POST /node/compilation-report (BUILDER 11-27, migrations/20261127000300): how a build on the person's own computer goes. ALWAYS ON (it carries no file). Counts only.
-const REPORT_ROUTE = "/node/compilation-report";
-const RUN_STATES = ["planning", "matching", "building", "done", "failed", "cancelled"];
-const REPORT_KEYS = ["project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code", "step_done", "step_total", "percent"];   // progress: three whole numbers only (BUILDER 11-27 23:12)
-/** The closed list of reasons the app may report for a failed build (the same eleven as the SQL, the page and the connector; 'stale' is set by the server only). */
-const REPORT_CODES = ["request_invalid", "song_request", "folder_not_chosen", "folder_missing", "folder_empty", "folders_overlap", "no_speech", "not_said", "edit_failed", "build_failed", "crash"];
-const FILE_KEYS = /^(path|paths|url|urls|file|files|filename|video|audio)$/i;
-/** The database's refusals for a report, by code, as FIXED sentences (the same words the SQL uses; the database's text itself is never sent). */
-function reportRefusal(e: unknown): Response | null {
-  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
-  if (code === "42501" && /not open/i.test(m)) return fail(403, "not_open", "Compilations are not open for this account yet.");
-  if (code === "PT404") return fail(404, "not_current", "That request is not the project's current one. Load it again.");
-  if (code === "55000") return fail(409, "busy", "Another compilation is still being made on your computer. Let it finish or cancel it first.");
-  if (code === "PT429" && /200 builds/.test(m)) return fail(429, "too_many_runs", "This account has started 200 builds in the last 24 hours. Try again tomorrow.");   // the looser cap on runs of any kind (BUILDER 11-27)
-  if (code === "PT429") return /30 compilations/.test(m)                               // only the 30-a-day limit says 30 a day; any other rate limit (GAMES 09:54) is a plain wait
-    ? fail(429, "too_many", "You have started 30 compilations in the last 24 hours. Try again later.")
-    : fail(429, "too_many_tries", "Too many tries. Wait a few minutes and try again.");
-  // a report for a build that is no longer running (it finished, or Ryagram closed it as stale after 2 silent hours) or that goes back a step: plain words, not the generic 400 (FACES 11-27)
-  if (code === "22023" && /no build running/i.test(m)) return fail(409, "not_running", "There is no build running for this request: a new build starts with planning, even after one ended.");
-  if (code === "22023" && /already moved past/i.test(m)) return fail(409, "moved_past", "That build has already moved past that step.");
-  if (code === "22023") return fail(400, "invalid_request", "That compilation report was not valid.");
-  return null;
-}
-// POST /node/calibrate-answers (BUILDER 11-28, migrations/20261128000400): FACES v11's ONE closed report of the person's checked matches for a request, after their opt-in. Counts only.
-const CALIBRATE_ROUTE = "/node/calibrate-answers";
-const CALIBRATE_KEYS = ["schema", "project_id", "request_sha256", "confirmed", "rejected", "total", "repeat_total", "repeat_agree", "gold", "opt_in"];
-const CALIBRATE_SCHEMA = "ryagram.calibrate-report/0";
-const NOT_EARNED = ["too_few", "repeats", "known_answer", "account_new", "day", "week", "lifetime", "budget", "already_sent"];
-/** The database's refusals for a report, matched to FIXED sentences (the database's text itself is never sent). The first match wins. */
-const CALIBRATE_REFUSALS: [string, RegExp, number, string, string][] = [
-  ["42501", /free renders is not open/i, 403, "calibrate_not_open", "Checking matches for free renders is not open yet. Nothing was saved."],
-  ["42501", /not open/i, 403, "not_open", "Compilations are not open for this account yet."],
-  ["PT404", /./, 404, "not_built_here", "This computer has not reported a build of that request, so its answers cannot be taken."],
-  ["PT429", /./, 429, "too_many_tries", "Too many tries. Wait a few minutes and try again."],
-  ["22023", /more answers than the matches/i, 400, "too_many_answers", "There are more answers than the matches this request found. Nothing was saved."],
-  ["22023", /can no longer be taken/i, 409, "too_old", "That request was built too long ago for its answers to be taken."],
-  ["22023", /faster than a person/i, 429, "too_fast", "Those answers came faster than a person can play the clips. Nothing was saved."],
-  ["22023", /./, 400, "invalid_request", "That report of checked matches was not valid. Nothing was saved."],
-];
-function calibrateRefusal(e: unknown): Response | null {
-  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
-  for (const [c, re, status, error, text] of CALIBRATE_REFUSALS) if (code === c && re.test(m)) return fail(status, error, text);
-  }
-// POST /node/beta-feedback (BUILDER 11-29, migrations/20261129000100): the desktop app's own Beta button. One closed choice and an optional short note; never a file, a path or a link.
-const FEEDBACK_ROUTE = "/node/beta-feedback";
-const FEEDBACK_KEYS = ["part", "subject_kind", "subject_id", "choice", "note"];
-const FEEDBACK_CHOICES = ["worked", "wrong_result", "broke", "too_slow"];
-const FEEDBACK_KINDS = ["none", "compilation_run", "project", "game_room", "geo_spot", "map_view"];
-/** The database's refusals for feedback. Its sentences are already the person's words (the SQL is the one list): each is matched to a FIXED copy here, never passed through. */
-const FEEDBACK_REFUSALS: [string, RegExp, number, string, string][] = [
-  ["PT404", /build is not one of yours/i, 404, "not_yours", "That build is not one of yours."],
-  ["PT404", /project is not one of yours/i, 404, "not_yours", "That project is not one of yours."],
-  ["PT429", /notes today/i, 429, "too_many", "You have sent 30 notes today. Thank you: try again tomorrow."],
-  ["PT429", /./, 429, "too_many_tries", "Too many tries. Wait a few minutes and try again."],
-  ["22023", /not taking feedback/i, 400, "part_closed", "That part of Ryagram is not taking feedback."],
-  ["22023", /at most \d+ characters/i, 400, "note_too_long", "The note is at most 300 characters."],
-  ["22023", /file names, folders and links/i, 400, "note_has_path", "Leave out file names, folders and links: say what happened in your own words."],
-  ["22023", /email addresses/i, 400, "note_has_address", "Leave out email addresses: we already know which account sent this."],
-  ["22023", /./, 400, "invalid_request", "That feedback was not valid."],
-];
-function feedbackRefusal(e: unknown): Response | null {
-  const code = (e as { code?: string })?.code, m = String((e as Error)?.message ?? "");
-  for (const [c, re, status, error, text] of FEEDBACK_REFUSALS) if (code === c && re.test(m)) return fail(status, error, text);
-  return null;
-}
-const intIn = (v: unknown, max: number) => v === undefined || v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max);
 /** The database's own plain sentences, matched to FIXED sentences (the database's text is still never sent). The first match wins. */
 const COMPILATION_REFUSALS: [RegExp, number, string, string][] = [
   [/not switched on/i, 403, "not_available", "Private links for films made on your computer are not switched on yet."],
@@ -246,7 +175,7 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     // ---------------------------------------------------------------- signed in: a rgn_ bearer in the Authorization header, nowhere else
     const isCompilation = COMPILATION_ROUTES.includes(route);
     if (isCompilation && !d.compilationLinksOn) return fail(404, "not_found", "Not found.");              // the routes do not exist unless the function is switched on
-    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", REPORT_ROUTE, CALIBRATE_ROUTE, FEEDBACK_ROUTE, ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
+    const isCall = isCompilation || ["/account", "/signout", "/node/claim", "/node/heartbeat", "/node/state", "/node/retry", "/node/artifact", "/node/compilation-requests", ...EDIT_ROUTES, ...DOWNLOAD_ROUTES].includes(route);
     if (!isCall) return fail(404, "not_found", "Not found.");
     const wantGet = route === "/account";
     if ((wantGet && method !== "GET") || (!wantGet && method !== "POST")) return fail(405, "method_not_allowed", "That is not allowed here.");
@@ -287,77 +216,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     }
 
     const b = await body(req); if (b instanceof Response) return b;
-    if (route === REPORT_ROUTE) {                                                          // counts only; refused here, before the database, if it names a file or has any other key
-      const bad = () => fail(400, "invalid_request", "That compilation report was not valid.");
-      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "A compilation report holds counts only, never a file, a path or a link.");
-      if (Object.keys(b).some((k) => !REPORT_KEYS.includes(k))) return bad();
-      if (typeof b.project_id !== "string" || !UUID.test(b.project_id) || typeof b.request_sha256 !== "string" || !SHA256.test(b.request_sha256)) return bad();
-      if (typeof b.state !== "string" || !RUN_STATES.includes(b.state)) return bad();
-      if (!intIn(b.matches, 100000) || !intIn(b.clips, 100000)) return bad();
-      if (!(b.film_seconds === undefined || b.film_seconds === null || (typeof b.film_seconds === "number" && Number.isFinite(b.film_seconds) && b.film_seconds >= 0 && b.film_seconds <= 86400))) return bad();
-      if (!(b.error_code === undefined || b.error_code === null || (typeof b.error_code === "string" && /^[a-z_]{1,40}$/.test(b.error_code)))) return bad();
-      const reason = typeof b.error_code === "string" ? b.error_code : null;
-      if (reason !== null && !REPORT_CODES.includes(reason)) return fail(400, "invalid_request", "That is not a reason Ryagram knows for a build to stop.");
-      if (b.state === "failed" && reason === null) return fail(400, "invalid_request", "A failed build needs its reason.");
-      if (b.state !== "failed" && reason !== null) return fail(400, "invalid_request", "Only a failed build has a reason.");
-      // PROGRESS (migrations/20261128000100): step_total 0 to 1000, step_done 0 to step_total and only with it, percent 0 to 100; only while a build runs
-      const has = (v: unknown) => v !== undefined && v !== null;
-      if (!intIn(b.step_total, 1000) || !intIn(b.percent, 100) || !intIn(b.step_done, 1000)) return bad();
-      if (has(b.step_done) && (!has(b.step_total) || (b.step_done as number) > (b.step_total as number))) return bad();
-      const progress = has(b.step_done) || has(b.step_total) || has(b.percent);
-      if (progress && !["planning", "matching", "building"].includes(b.state)) return fail(400, "invalid_request", "Progress is only sent while a build is running.");
-      const who = await caller(req, d.salt);
-      if (!(await d.db.hit(who, "compilation_report_ip", 120, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
-      const n = (v: unknown) => (typeof v === "number" ? v : null);
-      const id = await d.db.compilationReport(h, b.project_id, b.request_sha256, b.state, n(b.matches), n(b.clips), n(b.film_seconds), typeof b.error_code === "string" ? b.error_code : null,
-                                              progress ? { stepDone: n(b.step_done), stepTotal: n(b.step_total), percent: n(b.percent) } : null);
-      return reply(200, { run_id: Number(id) });
-    }
-    if (route === CALIBRATE_ROUTE) {                                                       // counts only; refused here, before the database, unless it is exactly the closed report
-      const bad = () => fail(400, "invalid_request", "That report of checked matches was not valid. Nothing was saved.");
-      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "A report of checked matches holds counts only, never a file, a path or a link.");
-      if (Object.keys(b).length !== CALIBRATE_KEYS.length || CALIBRATE_KEYS.some((k) => !(k in b))) return bad();
-      if (b.schema !== CALIBRATE_SCHEMA || b.opt_in !== true) return bad();                 // nothing is taken without the person's opt-in
-      if (typeof b.project_id !== "string" || !UUID.test(b.project_id) || typeof b.request_sha256 !== "string" || !SHA256.test(b.request_sha256)) return bad();
-      const counts = ["confirmed", "rejected", "total", "repeat_total", "repeat_agree"].map((k) => b[k]);
-      if (counts.some((v) => typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 200)) return bad();
-      const [confirmed, rejected, total, repeatTotal, repeatAgree] = counts as number[];
-      if (confirmed + rejected > total || repeatAgree > repeatTotal) return bad();
-      const gold = b.gold;
-      if (!Array.isArray(gold) || gold.length > 6) return bad();
-      const ids = new Set<string>();
-      for (const g of gold) {
-        if (!g || typeof g !== "object" || Array.isArray(g) || Object.keys(g).length !== 2 || typeof g.gold_id !== "string" || !/^pd-[0-9]{3}$/.test(g.gold_id)
-            || (g.answer !== "confirm" && g.answer !== "reject") || ids.has(g.gold_id)) return bad();
-        ids.add(g.gold_id);
-      }
-      const who = await caller(req, d.salt);
-      if (!(await d.db.hit(who, "calibrate_answers_ip", 30, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
-      const r = await d.db.calibrateAnswers(h, { projectId: b.project_id, requestSha256: b.request_sha256, confirmed, rejected, total, repeatTotal, repeatAgree,
-                                                 gold: (gold as { gold_id: string; answer: string }[]).map((g) => ({ gold_id: g.gold_id, answer: g.answer })) });
-      const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
-      return reply(200, { ok: r?.ok === true, already: r?.already === true, credits_held: num(r?.credits_held), credits_added: num(r?.credits_added),
-                          release_at: typeof r?.release_at === "string" ? r.release_at : null,
-                          not_earned: typeof r?.not_earned === "string" && NOT_EARNED.includes(r.not_earned) ? r.not_earned : null });
-  }
-    if (route === FEEDBACK_ROUTE) {                                                        // one closed choice and an optional note; refused here, before the database, if it names a file or has any other key
-      const bad = () => fail(400, "invalid_request", "That feedback was not valid.");
-      if (Object.keys(b).some((k) => FILE_KEYS.test(k))) return fail(400, "invalid_request", "Feedback holds a choice and a short note only, never a file, a path or a link.");
-      if (Object.keys(b).some((k) => !FEEDBACK_KEYS.includes(k))) return bad();
-      if (typeof b.part !== "string" || !/^[a-z][a-z0-9_]{1,39}$/.test(b.part)) return bad();
-      if (typeof b.choice !== "string" || !FEEDBACK_CHOICES.includes(b.choice)) return bad();
-      if (typeof b.subject_kind !== "string" || !FEEDBACK_KINDS.includes(b.subject_kind)) return bad();
-      const sid = b.subject_id === undefined || b.subject_id === null ? null : b.subject_id;
-      if (sid !== null && (typeof sid !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(sid))) return bad();
-      if ((b.subject_kind === "none") !== (sid === null)) return bad();
-      const note = b.note === undefined || b.note === null ? null : b.note;
-      if (note !== null && (typeof note !== "string" || note.length > 2000)) return bad();
-      const who = await caller(req, d.salt);
-      if (!(await d.db.hit(who, "beta_feedback_ip", 30, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
-      const r = await d.db.betaFeedback(h, { part: b.part, subjectKind: b.subject_kind, subjectId: sid as string | null, choice: b.choice, note: note as string | null });
-      const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
-      return reply(200, { saved: r?.saved === true, id: num(r?.id), left_today: num(r?.left_today) });
-    }
     if (route === "/node/download-update") {                                               // the app tells the STATE of one plan; a receipt only with 'done'
       const who = await caller(req, d.salt);
       if (!(await d.db.hit(who, "download_update_ip", 120, 60))) return fail(429, "slow_down", "Too many tries. Wait a minute and try again.");
@@ -432,9 +290,6 @@ export async function handleNode(req: Request, route: string, d: NodeDeps): Prom
     return reply(200, { path, upload_url: await d.storage.signUpload(path) });
   } catch (e) {
     if (COMPILATION_ROUTES.includes(route)) { const r = compilationRefusal(e); if (r) return r; }
-    if (route === REPORT_ROUTE) { const r = reportRefusal(e); if (r) return r; }
-    if (route === CALIBRATE_ROUTE) { const r = calibrateRefusal(e); if (r) return r; }
-    if (route === FEEDBACK_ROUTE) { const r = feedbackRefusal(e); if (r) return r; }
     if (DOWNLOAD_ROUTES.includes(route)) {
       if ((e as { code?: string })?.code === "22023") return fail(400, "invalid_request", "That download update was not accepted.");
     }

@@ -1,7 +1,7 @@
 // An in-memory stand-in for WORKER's r9_node_draft.sql (never applied), with the same rules, so the HTTP face can be proven end to end without a database.
 // The SQL is the authority and has its own tests (supabase/tests/test_r9_node.py); the places where this goes beyond that draft are marked REQUESTED
 // (node_hit) and are also listed in docs/node-function-contract.md for WORKER. Aligned with r9-node-draft rev3 (3ce2c65).
-import type { BetaFeedback, CalibrateAnswersResult, CalibrateReport, CompilationRequestRow, CompilationStatus, DownloadPlanRow, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "./types.ts";
+import type { CompilationRequestRow, CompilationStatus, DownloadPlanRow, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "./types.ts";
 
 const mask = (e: string) => e.split("@")[0].slice(0, 1) + "***@" + e.split("@")[1];
 const err = (code: string, m: string) => Object.assign(new Error(m), { code });
@@ -173,66 +173,6 @@ export class FakeNodeWorld implements NodeDb {
     return this.requests.filter((r) => r.owner === owner).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 20)
       .map((r) => ({ project_id: r.project_id, title: r.title, request: r.request, sha256: r.sha256, updated_at: r.updated_at }));
   }
-  /** compilation build reports (migrations/20261127000300): the accounts with compilations on, and the runs (the SQL is the authority and has its own suite) */
-  compilationsOn = new Set<string>();
-  runs: { id: number; owner: string; project_id: string; sha: string; state: string; matches: number | null; clips: number | null; film_seconds: number | null; error_code: string | null; started: number }[] = [];
-  async compilationReport(accessHash: string, projectId: string, sha: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
-                          progress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null): Promise<number> {
-    this.calls.push("node_compilation_report");
-    this.lastProgress = progress;
-    const { owner } = this.actor(accessHash);
-    if (!this.compilationsOn.has(owner)) throw err("42501", "Compilations are not open for this account yet.");
-    if (!["planning", "matching", "building", "done", "failed", "cancelled"].includes(state)) throw err("22023", "That is not a compilation state.");
-    if (!this.requests.some((r) => r.owner === owner && r.project_id === projectId && r.sha256 === sha)) throw err("PT404", "That request is not the project's current one. Load it again.");
-    const active = this.runs.find((r) => r.owner === owner && ["planning", "matching", "building"].includes(r.state));
-    if (active && (active.project_id !== projectId || active.sha !== sha)) throw err("55000", "Another compilation is still being made on your computer. Let it finish or cancel it first.");
-    if (!active) {
-      if (["done", "failed", "cancelled"].includes(state)) throw err("22023", "There is no build running for this request: a new build starts with planning.");
-      if (state !== "planning") throw err("22023", "There is no build running for this request: a new build starts with planning, even after one ended.");
-      if (this.runs.filter((r) => r.owner === owner && this.now() - r.started < 86400_000).length >= 30) throw err("PT429", "You have started 30 compilations in the last 24 hours. Try again later.");
-      const run = { id: this.runs.length + 1, owner, project_id: projectId, sha, state, matches, clips, film_seconds: filmSeconds, error_code: errorCode, started: this.now() };
-      this.runs.push(run);
-      return run.id;
-    }
-    active.state = state; active.matches = matches ?? active.matches; active.clips = clips ?? active.clips; active.film_seconds = filmSeconds ?? active.film_seconds;
-    active.error_code = state === "failed" ? errorCode : null;
-    return active.id;
-  }
-  /** checked-match reports (migrations/20261128000400; the SQL is the authority and has its own suite): the switch, and the reported requests by owner */
-  calibrateOn = false;
-  calibrated = new Map<string, CalibrateReport>();
-  async calibrateAnswers(accessHash: string, r: CalibrateReport): Promise<CalibrateAnswersResult> {
-    this.calls.push("node_calibrate_answers");
-    const { owner } = this.actor(accessHash);
-    if (!this.calibrateOn) throw err("42501", "Checking matches for free renders is not open yet. Nothing was saved.");
-    if (!this.compilationsOn.has(owner)) throw err("42501", "Compilations are not open for this account yet.");
-    if (this.calibrated.has(owner + "|" + r.requestSha256)) return { ok: true, already: true, credits_held: 0, credits_added: 0, release_at: null, not_earned: "already_sent" };
-    const runs = this.runs.filter((x) => x.owner === owner && x.project_id === r.projectId && x.sha === r.requestSha256);
-    if (!runs.length) throw err("PT404", "This computer has not reported a build of that request, so its answers cannot be taken.");
-    const most = Math.max(...runs.map((x) => x.matches ?? -1));
-    if (most >= 0 && r.total > most) throw err("22023", "There are more answers than the matches this request found. Nothing was saved.");
-    this.calibrated.set(owner + "|" + r.requestSha256, r);
-    const earn = r.confirmed >= 10 && r.repeatAgree === r.repeatTotal;
-    return { ok: true, already: false, credits_held: earn ? 1 : 0, credits_added: 0, release_at: earn ? new Date(this.now() + 86400_000).toISOString() : null,
-             not_earned: earn ? null : r.confirmed < 10 ? "too_few" : "repeats" };
-  }
-  /** Beta feedback (migrations/20261129000100; the SQL is the authority and has its own suite): the open parts, and the rows */
-  betaParts = new Set(["compilations", "compilations_app", "games", "geo_intelligence", "editor", "amv_maker", "calibrate", "data_films", "zoom_map"]);
-  feedback: { owner: string; part: string; subjectKind: string; subjectId: string | null; choice: string; note: string | null }[] = [];
-  async betaFeedback(accessHash: string, f: BetaFeedback) {
-    this.calls.push("node_beta_feedback");
-    const { owner } = this.actor(accessHash);
-    if (!this.betaParts.has(f.part)) throw err("22023", "That part of Ryagram is not taking feedback.");
-    if (f.subjectKind === "compilation_run" && !this.runs.some((r) => String(r.id) === f.subjectId && r.owner === owner)) throw err("PT404", "That build is not one of yours.");
-    if (f.note !== null && f.note.length > 300) throw err("22023", "The note is at most 300 characters.");
-    if (f.note !== null && /[a-z]:[\\/]|:\/\//i.test(f.note)) throw err("22023", "Leave out file names, folders and links: say what happened in your own words.");
-    const n = this.feedback.filter((x) => x.owner === owner).length;
-    if (n >= 30) throw err("PT429", "You have sent 30 notes today. Thank you: try again tomorrow.");
-    this.feedback.push({ owner, ...f });
-    return { saved: true, id: this.feedback.length, left_today: 29 - n };
-  }
-  /** the progress the route passed on with the last report (null = none: the 8-argument call) */
-  lastProgress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null;
   /** download plans by owner (the tests fill it), and what the app told about them */
   dlPlans: { owner: string; id: string; request: Record<string, unknown>; state: string; receipt: Record<string, unknown> | null }[] = [];
   async downloadPlans(accessHash: string): Promise<DownloadPlanRow[]> {
