@@ -1164,10 +1164,10 @@ def recipe_stem(body: dict) -> str:
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desktop maker</title><link rel="stylesheet" href="/maker.css"></head>
+<title>Ryagram</title><link rel="icon" type="image/png" href="/ryagram-mark.png"><link rel="stylesheet" href="/maker.css"></head>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
-<h1>Desktop maker</h1>
+<h1><img class="brand-mark" src="/ryagram-mark.png" alt="" width="40" height="40"> Ryagram</h1>
 <section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
 <section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
@@ -1271,6 +1271,7 @@ a{color:var(--link);text-underline-offset:.15em}
 
 /* ---- type */
 h1{font:600 var(--t-h1)/1.1 var(--serif);letter-spacing:-.02em;margin:var(--s3) 0 var(--s4)}
+.brand-mark{width:40px;height:40px;vertical-align:middle;margin-right:var(--s2)}
 h2{font:600 var(--t-h2)/1.2 var(--serif);letter-spacing:-.015em;margin:var(--s6) 0 var(--s3)}
 h3{font:650 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
 .intro,.lede{font-size:1.125rem;line-height:1.6;color:var(--ink-2);max-width:42em}
@@ -1639,7 +1640,7 @@ JS = r"""(function () {
       im.src = url('/api/calibrate-thumb') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
       return im;
     }
-    // CONNECT 12-03 (Ryan's walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
+    // CONNECT 12-03 (walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
     // (it is the clip Build will make), and asks for it to be heard again before an answer. Build uses the same numbers for every clip and does not plan again.
     const padInputs = {};
     const fmtS = n => Number(n).toFixed(2) + ' s';
@@ -2347,9 +2348,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/maker.css":
             self._send(200, CSS.encode("utf-8"), "text/css; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
-        elif path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
+        elif path in ("/favicon.ico", "/ryagram-mark.png"):            # walk 5 A1: the Ryagram mark (tools/ryagram_icon.py), the tab icon and the logo beside the name
+            if self._host_ok():
+                self._send(200, _icon_png(), "image/png")
+            else:
+                self._json(403, {"error": "no"})
         elif path == "/api/signin":
             if self._auth():
                 self._json(200, signin_status())
@@ -3191,6 +3194,12 @@ def _calibrate_mod():
     _tools_on_path()
     import ryagram_calibrate
     return ryagram_calibrate
+
+
+def _icon_png() -> bytes:
+    _tools_on_path()
+    import ryagram_icon
+    return ryagram_icon.png()
 
 
 def _gamenight_mod():

@@ -411,7 +411,7 @@ try:
         s, h, b = req(port, "GET", "/?film=" + PID, headers={"X-Maker-Token": "wrong"})
         check("v17 10 a wrong token in the header: the usual refusal", s == 403 and TOKEN not in b.decode("utf-8", "replace"), s)
         s, h, b = req(port, "GET", "/?t=" + TOKEN + "&film=" + PID)
-        check("v17 10 with the token the app's own page is served, as before", s == 200 and b"<title>Desktop maker</title>" in b and b'id="play-card"' in b, (s, b[:100]))
+        check("v17 10 with the token the app's own page is served, as before", s == 200 and b"<title>Ryagram</title>" in b and b'id="play-card"' in b, (s, b[:100]))
         s, h, b = req(port, "GET", "/?film=" + PID)
         check("v17 10 opening the link started no run, sent nothing, and changed no state of the runner", (dict(run.job) if run.job else None) == before_job, None)
         s, h, b = req(port, "POST", "/?film=" + PID)
