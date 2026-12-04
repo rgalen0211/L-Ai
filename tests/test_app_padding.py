@@ -47,6 +47,8 @@ CL = {"id": "c1", "file_name": "F/a.mp4", "in_s": 10.0, "out_s": 11.5, "words": 
 check("A4 the default choice gives the draft's own window", P.window(CL, 0.12, 0.16, 0.12, 0.16) == (10.0, 11.5), P.window(CL, 0.12, 0.16, 0.12, 0.16))
 check("A5 start earlier moves the start back by the difference, end later moves the end on", P.window(CL, 0.62, 0.16, 0.12, 0.16) == (9.5, 11.5) and P.window(CL, 0.12, 1.16, 0.12, 0.16) == (10.0, 12.5), (P.window(CL, 0.62, 0.16, 0.12, 0.16), P.window(CL, 0.12, 1.16, 0.12, 0.16)))
 check("A6 0 before and 0 after stop at the matched words, never inside them", P.window(CL, 0.0, 0.0, 0.12, 0.16) == (10.12, 11.34), P.window(CL, 0.0, 0.0, 0.12, 0.16))
+CLW = {"id": "cw", "file_name": "F/a.mp4", "in_s": 10.0, "out_s": 11.5, "words": [{"w": "x", "s": 10.12, "e": 10.5}, {"w": "y", "s": 10.6, "e": 11.45}]}
+check("A6b a last word that ends later than the draft's end less the trailing padding stays whole: 0 after ends at that word, not inside it", P.window(CLW, 0.12, 0.0, 0.12, 0.16) == (10.0, 11.45), P.window(CLW, 0.12, 0.0, 0.12, 0.16))
 CL0 = {"id": "c0", "file_name": "F/a.mp4", "in_s": 0.0, "out_s": 1.0, "words": [{"w": "x", "s": 0.05, "e": 0.8}]}
 check("A7 a clip at the very start of its file: 0 before keeps the first word (the draft's window had been cut short), and more before never goes below 0", P.window(CL0, 0.0, 0.16, 0.12, 0.16)[0] == 0.05 and P.window(CL0, 3.0, 0.16, 0.12, 0.16)[0] == 0.0, P.window(CL0, 0.0, 0.16, 0.12, 0.16))
 check("A8 the end stops at the end of the file when its length is known", P.window(CL, 0.12, 3.0, 0.12, 0.16, file_s=12.0) == (10.0, 12.0) and P.window(CL, 0.12, 3.0, 0.12, 0.16, file_s=None)[1] > 12.0, P.window(CL, 0.12, 3.0, 0.12, 0.16, file_s=12.0))
@@ -63,14 +65,18 @@ probed = []
 P.apply(EDIT, 0.62, 0.16, probe=lambda n: probed.append(n))
 check("A13 the file's length is asked only when an end gets longer", probed == [], probed)
 P.apply(EDIT, 0.12, 0.66, probe=lambda n: probed.append(n))
-check("A14 ... and once per file", sorted(probed) == ["F/a.mp4", "F/b.mp4"], probed)
+check("A14 ... and once per file", sorted(str(x) for x in probed) == ["F/a.mp4", "F/b.mp4"], probed)
 
 
 def boom(n):
     raise OSError("no ffprobe")
 
 
-check("A15 a probe that fails never refuses the build: the end is simply not clamped", P.apply(EDIT, 0.12, 0.66, probe=boom)["clips"][0]["out_s"] == 12.0, None)
+try:
+    a15 = P.apply(EDIT, 0.12, 0.66, probe=boom)["clips"][0]["out_s"]
+except Exception as e:  # noqa: BLE001
+    a15 = repr(e)
+check("A15 a probe that fails never refuses the build: the end is simply not clamped", a15 == 12.0, a15)
 check("A16 seconds() adds the video clips only", P.seconds(EDIT) == 2.5, P.seconds(EDIT))
 
 # ======================================================================================= B
@@ -250,6 +256,8 @@ with tempfile.TemporaryDirectory() as tmp:
         check("C2 a choice before Plan is refused in words", False)
     except RR.RunRefused as e:
         check("C2 a choice before Plan is refused in words", "Press Plan" in str(e), str(e))
+    except Exception as e:  # noqa: BLE001
+        check("C2 a choice before Plan is refused in words", False, repr(e))
     run.plan(PID)
     run.join(10)
     pv = run.pad_view(PID)
@@ -259,8 +267,13 @@ with tempfile.TemporaryDirectory() as tmp:
         try:
             run.set_pad(PID, *bad)
             check(f"C5 a bad choice {bad!r} is refused", False)
+            break
         except RR.RunRefused:
             check(f"C5 a bad choice {bad!r} is refused", run.pad_view(PID)["lead"] == 0.12, None)
+        except Exception as e:  # noqa: BLE001
+            check(f"C5 a bad choice {bad!r} is refused", False, repr(e))
+            break
+    run.job["pad"] = None
     check("C6 a good choice is kept and the view says so", run.set_pad(PID, 0.5, 1.0)["lead"] == 0.5 and run.pad_choice(PID) == (0.5, 1.0, 0.12, 0.16), run.pad_choice(PID))
     run.set_pad(PID, 0.12, 0.16)
     check("C7 setting it back to today's padding forgets the choice", run.pad_choice(PID)[:2] == (0.12, 0.16) and run.job.get("pad") is None, run.job.get("pad"))
@@ -326,15 +339,16 @@ if D is not None:
             run.join(10)
             s1, v1 = http_("GET", "/api/calibrate" + Q)
             p1 = v1.get("pad") or {}
-            check("D2 the view carries the sliders at today's padding, with the words", s1 == 200 and (p1.get("lead"), p1.get("trail"), p1.get("min"), p1.get("max"), p1.get("step")) == (0.12, 0.16, 0.0, 3.0, 0.01) and p1["words"]["start"] == "Start earlier" and p1["words"]["end"] == "End later", (s1, p1))
+            check("D2 the view carries the sliders at today's padding, with the words", s1 == 200 and (p1.get("lead"), p1.get("trail"), p1.get("min"), p1.get("max"), p1.get("step")) == (0.12, 0.16, 0.0, 3.0, 0.01) and (p1.get("words") or {}).get("start") == "Start earlier" and (p1.get("words") or {}).get("end") == "End later", (s1, p1))
             check("D3 the words name no file, folder or path", not any(x in json.dumps(p1) for x in (*FILES, "Private_", "Holiday", "Users", ".mp4", tmp)), None)
             s2, v2 = http_("POST", "/api/calibrate-pad", {"project_id": PID, "lead": 0.62, "trail": 1.16})
-            check("D4 a good choice comes back as the new view", s2 == 200 and v2["pad"]["lead"] == 0.62 and v2["pad"]["trail"] == 1.16 and v2["available"], (s2, str(v2)[:160]))
-            it0 = v2["items"][0]["id"]
+            check("D4 a good choice comes back as the new view", s2 == 200 and (v2.get("pad") or {}).get("lead") == 0.62 and (v2.get("pad") or {}).get("trail") == 1.16 and v2.get("available"), (s2, str(v2)[:160]))
+            it0 = (v1.get("items") or [{"id": "x"}])[0]["id"]
             CUTS.clear()
             c1, data = http_("GET", f"/api/calibrate-clip{Q}&item={it0}&t=tok-pad", token=None, raw=True)
             own_first = next(i for i in cal._data["lists"][cal.key(PID, SHA)]["items"] if i["ref"] == it0)
-            check("D5 the clip the page plays is cut with the chosen padding", c1 == 200 and data.startswith(b"CUT") and tuple(own_first["win"]) == (own_first["draft_in"] - 0.5, own_first["draft_out"] + 1.0), (c1, data[:20], own_first))
+            win_ = tuple(own_first.get("win") or ())
+            check("D5 the clip the page plays is cut with the chosen padding", c1 == 200 and data.startswith(b"CUT") and win_ == (own_first["draft_in"] - 0.5, own_first["draft_out"] + 1.0), (c1, data[:20], own_first))
             bad = []
             for what, body in (("a text number", {"project_id": PID, "lead": "x", "trail": 0.1}), ("out of range", {"project_id": PID, "lead": 4, "trail": 0.1}), ("an extra key", {"project_id": PID, "lead": 0.1, "trail": 0.1, "all": True}),
                                ("a missing key", {"project_id": PID, "lead": 0.1}), ("no project", {"lead": 0.1, "trail": 0.1})):
