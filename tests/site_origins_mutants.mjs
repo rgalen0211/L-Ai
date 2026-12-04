@@ -10,12 +10,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = process.env.MUT_SCRATCH || 'D:/Ryagram-scratch/CONNECT/mut-origins';
 const M = 'supabase/functions/_shared/site_origins.ts';
 const mutants = [
-  ['the old www origin is dropped from the defaults', M, '["https://uselai.com", "https://www.uselai.com"];\nconst ORIGIN', '["https://uselai.com"];\nconst ORIGIN'],
-  ['no setting no longer falls back to the old site address', M, '?? OLD_SITE_URL;', '?? "";'],
+  ['the old www origin is dropped from the defaults', M, '"https://uselai.com", "https://www.uselai.com"];\nconst ORIGIN', '"https://uselai.com"];\nconst ORIGIN'],
+  ['the old domain is dropped from the defaults (uselai.com no longer accepted)', M, '"https://ryagram.com", "https://www.ryagram.com", "https://uselai.com", "https://www.uselai.com"];\nconst ORIGIN', '"https://ryagram.com", "https://www.ryagram.com"];\nconst ORIGIN'],
+  ['the new www origin is dropped from the defaults', M, '"https://ryagram.com", "https://www.ryagram.com", "https://uselai.com"', '"https://ryagram.com", "https://uselai.com"'],
+  ['no setting falls back to the OLD site address (links still go to uselai.com)', M, '?? NEW_SITE_URL;', '?? OLD_SITE_URL;'],
+  ['no setting no longer falls back to any site address', M, '?? NEW_SITE_URL;', '?? "";'],
   ['a path is accepted (no end anchor)', M, '+$/;', '+/;'],
   ['http is accepted', M, '^https:\\/\\/', '^https?:\\/\\/'],
   ['EXTRA_SITE_ORIGINS is ignored', M, 'if (o) add(o); else refused = true;', 'refused = true;'],
-  ['a SITE_URL setting replaces the old origins instead of adding', M, 'const out = [...OLD_ORIGINS];', 'const out = clean(env("SITE_URL")) ? [] : [...OLD_ORIGINS];'],
+  ['a SITE_URL setting replaces the old origins instead of adding', M, 'const out = [...BASE_ORIGINS];', 'const out = clean(env("SITE_URL")) ? [] : [...BASE_ORIGINS];'],
   ['case is not tidied', M, '.trim().toLowerCase()', '.trim()'],
   ['SITE_URL is not allowed as an origin', M, 'if (site) { add(site);', 'if (site) { '],
   ['a trailing slash is no longer tolerated', M, '.toLowerCase().replace(/' + String.fromCharCode(92) + '/$/, "")', '.toLowerCase()'],
