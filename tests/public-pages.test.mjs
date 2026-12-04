@@ -26,6 +26,7 @@ const OUTSIDE = {
   'youtu.be': 'the Ryagram showcase videos',
   '3d-crm.pages.dev': 'the 3D CRM demo linked from the home page',
   'uselai.com': 'canonical and social-card addresses of our own site',
+  'ryagram.com': 'the new address of our own site (domain move 12-04); uselai.com stays accepted',
   'policies.google.com': 'a vendor privacy policy, linked from OUR privacy policy as its source',
   'supabase.com': 'a vendor privacy policy, linked from our privacy policy as its source',
   'stripe.com': 'a vendor privacy policy, linked from our privacy policy as its source',

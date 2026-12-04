@@ -544,7 +544,7 @@ test('the page works with the strict policy: no inline script or style, and noth
   assert.doesNotMatch(pageHtml, /<script(?![^>]*\ssrc=)[^>]*>/);
   assert.doesNotMatch(pageHtml, /unsafe-inline|unsafe-eval/);
   const external = [...pageHtml.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map(m => new URL(m[1]).hostname);
-  for (const host of new Set(external)) assert.ok(['fonts.googleapis.com', 'fonts.gstatic.com', 'youtu.be', 'uselai.com'].includes(host), host);
+  for (const host of new Set(external)) assert.ok(['fonts.googleapis.com', 'fonts.gstatic.com', 'youtu.be', 'uselai.com', 'ryagram.com'].includes(host), host);
 });
 
 test('accessibility basics: language, one main, a skip link, labelled sections, text alternatives, large tap targets, Night', () => {
