@@ -68,7 +68,9 @@ def reveal_argv(path, system: str | None = None) -> list:
     system = system or current()
     path = str(path)
     if system == WINDOWS:
-        return ["explorer", "/select," + path]
+        # Two arguments: "/select," and the path. Joined into one, a path with a space (the installed app's films folder is "Ryagram files" + films) gets the WHOLE "/select,<path>" wrapped in
+        # quotes, Explorer cannot read that and shows the person's Documents folder instead. Apart, the path is quoted on its own and Explorer selects the file. Slashes become backslashes.
+        return ["explorer", "/select,", path.replace("/", chr(92))]
     if system == MAC:
         return ["open", "-R", path]
     return ["xdg-open", str(PurePosixPath(path).parent)]

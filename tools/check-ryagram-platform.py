@@ -96,7 +96,7 @@ else:
     check(True, "(real tree kill: Windows only)")
 
 print("C. showing a file in the file window")
-check(plat.reveal_argv(BS.join(["C:", "x", "film.mp4"]), "windows") == ["explorer", "/select," + BS.join(["C:", "x", "film.mp4"])], "Windows: explorer /select,<path> (as before)")
+check(plat.reveal_argv(BS.join(["C:", "x", "film.mp4"]), "windows") == ["explorer", "/select,", BS.join(["C:", "x", "film.mp4"])], "Windows: explorer /select, then the path as its own argument (a path with a space is then quoted on its own)")
 check(plat.reveal_argv("/Users/a b/film.mp4", "mac") == ["open", "-R", "/Users/a b/film.mp4"], "macOS: open -R <path> (a space in the path stays one argument)")
 check(plat.reveal_argv("/home/a/film.mp4", "linux") == ["xdg-open", "/home/a"], "Linux: xdg-open on the folder")
 got = []

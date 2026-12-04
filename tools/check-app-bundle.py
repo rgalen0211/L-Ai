@@ -15,6 +15,7 @@ import hashlib
 import importlib.metadata as md
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import make_app_bundle as mab                 # noqa: E402
 import verify_bundle as vb                    # noqa: E402
+from check_game_night_bundle import GAME_NIGHT_ENGINE_FILES   # noqa: E402
 
 BASE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix="app-bundle-check-"))
 BASE.mkdir(parents=True, exist_ok=True)
@@ -83,6 +85,9 @@ def world(name: str) -> dict:
     (kit / "ryagram" / "local").mkdir(parents=True)
     (kit / "ryagram" / "__init__.py").write_text("# engine\n", encoding="utf-8")
     (kit / "ryagram" / "local" / "engine.py").write_text("print('engine')\n", encoding="utf-8")
+    (kit / "ryagram" / "games").mkdir()
+    for g in GAME_NIGHT_ENGINE_FILES:
+        (kit / g).write_text("# stand-in " + g + chr(10), encoding="utf-8")      # CONNECT 12-03: the builder refuses a kit that cannot run Game night
     (kit / "recipes").mkdir()
     (kit / "recipes" / "sam-first.json").write_text("{}", encoding="utf-8")
     (kit / "docs").mkdir()
@@ -135,9 +140,10 @@ check(not (out / "python" / "Lib" / "site-packages" / "junk.py").exists(), "the 
 check(any((out / "python" / "Lib" / "site-packages").glob(f"{LIB}*")), f"the library {LIB} and its metadata are in the bundle's own site-packages")
 check((out / "ffmpeg" / "ffmpeg.exe").is_file() and (out / "ffmpeg" / "ffprobe.exe").is_file() and not (out / "ffmpeg" / "ffplay.exe").exists(), "ffmpeg.exe and ffprobe.exe only")
 check((out / "ryagram" / "local" / "engine.py").is_file() and (out / "recipes" / "sam-first.json").is_file() and (out / "ENGINE-MANIFEST.json").is_file(), "the engine, the recipes and the kit's own record of the engine heads are there")
-check(all((out / "tools" / t).is_file() for t in mab.RUNTIME_TOOLS), "the app tools (maker, sign-in, node loop, the self-check) are there")
-check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song"} and all((out / "tools" / d / "page.html").is_file() and not (out / "tools" / d / "fixture.js").exists() for d in mab.RUNTIME_PAGE_DIRS), "the edit, live and song page folders travel with their html, js and css, and the test fixture beside them does not")
-check({"maker_edit.py", "maker_song.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the edit page and the song page modules travel (desktop_maker imports them when --edit/--song is on; without them the folder cannot open either page)")
+check(all((out / "tools" / t).is_file() for t in mab.shipped("", False)[0]) and (out / "tools" / "desktop_maker.py").is_file() and (out / "tools" / "ryagram_signin.py").is_file() and (out / "tools" / "verify_bundle.py").is_file(), "the app tools (maker, sign-in, node loop, the self-check) are there")
+check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
+check(not any((out / "tools" / d).exists() for d in mab.RUNTIME_PAGE_DIRS) and not any((out / "tools" / t).exists() for t in ("maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py")),
+      "CONNECT 11-28: a build that switches no page on carries NO edit, live or song page folder, none of their modules, and no GPU lock tool")
 bat = (out / "Open Ryagram.bat").read_text(encoding="ascii")
 check("%~dp0" in bat and "C:\\" not in bat and "C:/" not in bat and ":\\Users" not in bat, "the start file refers only to its own folder (no drive letter, no user folder)")
 vline = next(l for l in bat.splitlines() if "verify_bundle.py" in l)
@@ -232,6 +238,31 @@ w = world("c7")
 (w["kit"] / "KIT-MANIFEST.json").unlink()
 ok, msg = refused(w, "KIT-MANIFEST.json")
 check(ok, "MUST-FAIL: a kit without its manifest")
+for i, gf in enumerate(GAME_NIGHT_ENGINE_FILES):
+    w = world("c7g%d" % i)
+    (w["kit"] / gf).unlink()
+    ok, msg = refused(w, gf)
+    check(ok and not w["out"].exists() and "one_video.py" in msg and "games-one-video-1128" in msg, f"MUST-FAIL (Ryan's walk 4, setup i2c): a kit without {gf} is refused in words, and nothing is built")
+w = world("c7h")
+import shutil as _sh
+_sh.rmtree(w["kit"] / "ryagram" / "games")
+ok, msg = refused(w, "cannot run Game night")
+check(ok and not w["out"].exists(), "MUST-FAIL: a kit with no games folder at all (the lean list dropped it) is refused")
+# the check that runs on a BUILT bundle with the bundle's own Python (here: this Python, with stand-in engine files)
+import check_game_night_bundle as cgn          # noqa: E402
+w = world("c7i")
+fake_bundle = w["root"] / "fb"
+(fake_bundle / "tools").mkdir(parents=True)
+_sh.copytree(w["kit"] / "ryagram", fake_bundle / "ryagram")
+_sh.copy2(HERE / "ryagram_gamenight.py", fake_bundle / "tools" / "ryagram_gamenight.py")
+(fake_bundle / "ryagram" / "games" / "__init__.py").write_text("", encoding="utf-8")
+check(cgn.problems(fake_bundle, python=sys.executable, run_help=False) == [], "the Game night check passes on a bundle whose engine carries the games files")
+(fake_bundle / "ryagram" / "games" / "one_video.py").unlink()
+got = cgn.problems(fake_bundle, python=sys.executable, run_help=False)
+check(len(got) == 1 and "one_video.py" in got[0] and "cannot run Game night" in got[0], f"MUST-FAIL: a bundle with no one_video.py fails the check in words ({got})")
+(fake_bundle / "ryagram" / "games" / "one_video.py").write_text("raise ImportError('stand-in broken import')" + chr(10), encoding="utf-8")
+got = cgn.problems(fake_bundle, python=sys.executable, run_help=False)
+check(len(got) == 1 and "does not load" in got[0], f"MUST-FAIL: the files are there but one_video does not import: the check says so ({got})")
 w = world("c8")
 ok, msg = refused(w, "is not installed", libraries=["no-such-library-xyz"])
 check(ok and not w["out"].exists(), "MUST-FAIL: a library that is not installed is a Ryan row, never fetched")
@@ -289,7 +320,7 @@ w = world("e")
 mab.build(args(w, maker_extra="--song --song-forge"))
 bat = (w["out"] / "Open Ryagram.bat").read_text(encoding="ascii")
 lines = bat.splitlines()
-dflt = [l for l in lines if "MAKER_EXTRA" in l and "set" in l]
+dflt = [l for l in lines if "MAKER_EXTRA" in l and " set " in l]
 check(dflt == ['if not defined MAKER_EXTRA set "MAKER_EXTRA=--song --song-forge"'], "the start file sets the song switches ONLY when the tester has not set MAKER_EXTRA himself")
 check(lines.index(dflt[0]) < next(i for i, l in enumerate(lines) if "desktop_maker.py" in l) and next(l for l in lines if "desktop_maker.py" in l).rstrip().endswith("%OPEN% %MAKER_EXTRA%"), "the setting comes before the app line and the app line still ends with %MAKER_EXTRA%")
 w = world("f")
@@ -416,7 +447,7 @@ w = world("n")
 mab.build(args(w, maker_extra="--song", signin_site=SITE, signin_approval_host=["uselai.com"]))
 sbat = (w["out"] / "Open Ryagram.bat").read_text(encoding="ascii")
 sline = next(l for l in sbat.splitlines() if "desktop_maker.py" in l)
-check(sline.endswith(' --out-dir "%~dp0films" --site "' + SITE + '" --approval-host uselai.com %OPEN% %MAKER_EXTRA%'), "the app line carries --site (quoted) and --approval-host, after the folders and before %OPEN% %MAKER_EXTRA% (which still end it)")
+check(sline.endswith(' --out-dir "%~dp0films" --settings "%~dp0RYAGRAM-SETTINGS.json" --site "' + SITE + '" --approval-host uselai.com %OPEN% %MAKER_EXTRA%'), "the app line carries --site (quoted) and --approval-host, after the folders and before %OPEN% %MAKER_EXTRA% (which still end it)")
 check(sbat.replace(' --site "' + SITE + '" --approval-host uselai.com', "") == plain, "the two start files differ ONLY by that one added text")
 check("RYAGRAM_SITE" not in sbat and "MAKER_EXTRA=" in sbat, "no environment variable is set for the site; the song switch is still set only as a default")
 sums = (w["out"] / "SHA256SUMS.txt").read_text(encoding="utf-8")
@@ -585,6 +616,104 @@ w = world("x")
 nk3 = nodekit(w, "nk-cli")
 rc = mab.main(["--out", str(w["out"]), "--kit", str(w["kit"]), "--ffmpeg-dir", str(w["ff"]), "--python-home", str(w["py"]), "--app-repo", str(w["repo"]), "--libraries", LIB, "--allow-any-drive", "--node-job-kit", str(nk3)])
 check(rc == 0 and (w["out"] / "ryagram" / "worker" / "config.py").is_file(), "from the command line, --node-job-kit reaches the builder")
+
+# ================================================================================================== J
+print("J. CONNECT 11-28 (RENDERER 13:2x, CC1 13:08): pages only when their switch is on; the house's folder names never travel; the customer-words report covers python and json")
+for extra, node, want_tools, want_pages in (
+        ("", False, set(), set()),
+        ("--song", False, {"maker_song.py"}, {"maker-song"}),
+        ("--song --song-forge", False, {"maker_song.py"}, {"maker-song"}),
+        ("--edit", False, {"maker_song.py", "maker_edit.py"}, {"maker-edit"}),
+        ("--edit --live", False, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py"}, {"maker-edit", "maker-live"}),
+        ("--edit --song --live", True, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}, {"maker-edit", "maker-live", "maker-song"})):
+    t_, p_ = mab.shipped(extra, node)
+    pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}
+    check(set(t_) & pagemods == want_tools and set(p_) == want_pages and len(t_) == len(set(t_)) and set(mab.RUNTIME_TOOLS) - pagemods <= set(t_), f"shipped({extra!r}, node={node}): page modules {sorted(want_tools) or 'none'}, page folders {sorted(want_pages) or 'none'}, every other tool always")
+w = world("j1")
+mab.build(args(w, maker_extra="--edit --song --live"))
+o = w["out"]
+check(all((o / "tools" / d / "page.html").is_file() for d in mab.RUNTIME_PAGE_DIRS) and (o / "tools" / "maker_live_sync.py").is_file() and not (o / "tools" / "gpu_lock.py").exists() and vb.check(o) == [],
+      "a build with --edit --song --live carries all three page folders and their modules (and still no GPU lock: it is not a site-film build)")
+w = world("j2")
+mab.build(args(w, maker_extra="--song"))
+check((w["out"] / "tools" / "maker-song").is_dir() and not (w["out"] / "tools" / "maker-edit").exists() and not (w["out"] / "tools" / "maker_edit.py").exists(), "a build with only --song carries the song page and module and not the editor's")
+
+
+def commit_all(repo):
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "more")
+
+
+BS = chr(92)
+w = world("j3")
+HOUSE = "D:" + BS + "Ryagram-scratch" + BS + "gpu-lock"
+(w["repo"] / "tools" / "ryagram_node_render.py").write_text("# a tester PC keeps the lock in the app's own folder, never the house's " + HOUSE + "\nX = 'C:/Users/Ryan/Ryagram-logs/tools/gpu_lock.py'\nY = r\"D:" + BS + BS + "Ryagram-scratch" + BS + BS + "ENGINE\"\n", encoding="utf-8")
+(w["kit"] / "docs" / "note.md").write_bytes(("see D:/Ryagram-scratch/CONNECT/x and C:" + BS + "Users" + BS + "Ryan" + BS + "Ryagram-logs" + BS + "proposals. Ask Ryan. INTERNAL note.\n").encode())
+(w["kit"] / "ryagram" / "geo").mkdir()
+orig_json = json.dumps({"copied_from": "D:/Ryagram-scratch/ENGINE/forecast.json", "rows": [1, 2]}, indent=1)
+(w["kit"] / "ryagram" / "geo" / "f.json").write_bytes(orig_json.encode())
+(w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/Ryagram-scratch/CONNECT/temp/make_engine_kit.py (git archive of the commit only)", "files_sha256": {"ryagram/geo/f.json": hashlib.sha256(orig_json.encode()).hexdigest()}}), encoding="utf-8")
+commit_all(w["repo"])
+r = mab.build(args(w, maker_extra="--song"))
+o = w["out"]
+hits = [p.relative_to(o).as_posix() for p in mab.list_files(o) if p.suffix in (".py", ".json", ".md", ".txt") and mab.INTERNAL_PATH.search(p.read_text(encoding="utf-8", errors="replace"))]
+check(not hits and mab.leak_scan(o) == [], f"no folder name of the house's computer is left in any text file of the bundle ({hits[:3]})")
+check({"tools/ryagram_node_render.py", "docs/note.md", "ryagram/geo/f.json", "ENGINE-MANIFEST.json"} <= set(r["internal_paths_neutralised"]), f"the build says which files it rewrote ({sorted(r['internal_paths_neutralised'])})")
+compile((o / "tools" / "ryagram_node_render.py").read_text(encoding="utf-8"), "x", "exec")
+fj = json.loads((o / "ryagram" / "geo" / "f.json").read_text(encoding="utf-8"))
+check(fj["rows"] == [1, 2] and "Ryagram-scratch" not in fj["copied_from"], "a rewritten python file still compiles and a rewritten json file still parses with its other content intact")
+em = json.loads((o / "ENGINE-MANIFEST.json").read_text(encoding="utf-8"))
+flt = em.get("bundle_filter", {}).get("files", {}).get("ryagram/geo/f.json", {})
+check(flt.get("kit_sha256") == em["files_sha256"]["ryagram/geo/f.json"] and flt.get("sha256") == hashlib.sha256((o / "ryagram" / "geo" / "f.json").read_bytes()).hexdigest() and flt["kit_sha256"] != flt["sha256"] and "Ryagram-scratch" not in em["made_by"],
+      "the engine manifest keeps the kit's own hash of each rewritten engine file beside the new one, and its own made_by is cleaned")
+check(vb.check(o) == [], "the finished folder still passes its own self-check")
+cw = r["customer_words"]
+check(cw["Ryan"]["files"] >= 1 and cw["INTERNAL"]["files"] >= 1 and "docs/note.md" in cw["Ryan"]["where"], f"the customer-words report counts python, json and text files, not only html and js ({ {k: v['files'] for k, v in cw.items()} })")
+check(hashlib.sha256((w["kit"] / "ryagram" / "geo" / "f.json").read_bytes()).hexdigest() == hashlib.sha256(orig_json.encode()).hexdigest() and "Ryagram-scratch" in (w["kit"] / "docs" / "note.md").read_text(encoding="utf-8"),
+      "the kit and the app repo themselves were never edited (only the copies)")
+# must-fail: with the rewrite switched off, the leak scan stops the build
+w = world("j4")
+(w["kit"] / "docs" / "note.md").write_bytes(b"see D:/Ryagram-scratch/CONNECT/x\n")
+commit_all(w["repo"])
+keep = mab.neutralise_internal_paths
+mab.neutralise_internal_paths = lambda out: {}
+good, why = refused(w, "house's own computer")
+mab.neutralise_internal_paths = keep
+check(good and not w["out"].exists(), "MUST-FAIL: a folder name of the house's computer that the rewrite missed stops the build, and nothing is left: " + why[:90])
+bad = fresh("j5") / "b"
+(bad / "tools").mkdir(parents=True)
+(bad / "tools" / "x.py").write_text("p = 'C:/Users/Ryan/Ryagram-logs'\n", encoding="utf-8")
+check(any("house's own computer" in x for x in mab.leak_scan(bad)), "MUST-FAIL: the leak scan alone (also run by the setup builder on a bundle) names such a file")
+(bad / "tools" / "x.py").write_text("p = 'nothing'\n", encoding="utf-8")
+check(mab.leak_scan(bad) == [], "and a clean file passes")
+
+# every tool module the shipped tools import, INSIDE functions too, travels (CONNECT 11-29: ryagram_calibrate and ryagram_feedback were imported lazily and were missing from a rehearsal bundle)
+_here_mods = {x.stem for x in HERE.glob("*.py")}
+_shipped_mods = {t[:-3] for t in mab.RUNTIME_TOOLS}
+_missing = {}
+for _t in mab.RUNTIME_TOOLS:
+    _f = HERE / _t
+    if not _f.is_file():
+        continue
+    for _m in re.findall(r"^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", _f.read_text(encoding="utf-8", errors="replace"), re.M):
+        if _m in _here_mods and _m not in _shipped_mods and _m != _t[:-3]:
+            _missing.setdefault(_m, []).append(_t)
+_allowed_absent = {"get_word_builder"}                                       # travels only with --word-builder (a flag, tested above)
+check(not {m: v for m, v in _missing.items() if m not in _allowed_absent}, "every tool module that a shipped tool imports (even inside a function) is shipped too" + (": MISSING " + str(_missing) if _missing else ""))
+
+# Ryan 11-29: the contacts are the website's Help page, never an email address
+check(mab.check_help_url("https://uselai.com/help/") == "https://uselai.com/help/" and mab.check_help_url("") == "", "the Help page address is accepted when it is a plain https address, and empty means none")
+for _bad in ("http://uselai.com/help/", "https://uselai.com/help/?a=1", "https://uselai.com/he lp", "mailto:help@example.com", "help@example.com", "https://user@uselai.com/help/", "https://uselai.com/help/\"& calc", "javascript:alert(1)"):
+    try:
+        mab.check_help_url(_bad)
+        _ok = False
+    except mab.Refused:
+        _ok = True
+    check(_ok, "MUST-FAIL: a Help page address that is not a plain https address is refused: " + _bad[:30])
+_t = mab.start_here_for_setup(True, False, False, "the Ryagram Help page at https://uselai.com/help/", "https://uselai.com/help/")
+check("Questions? See the Help page on the Ryagram website: https://uselai.com/help/" in _t and "@" not in _t and "write to:" not in _t, "START-HERE of a setup names the Help page with its link, hard-codes no email address, and no longer says write to")
+_t2 = mab.start_here_for_setup(True, False, False, "somebody", "")
+check("write to: somebody" in _t2, "without a Help page address the old line is unchanged (the zip route)")
 
 print()
 if FAILS:
