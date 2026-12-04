@@ -122,7 +122,7 @@ class GuardMatches(ml.MatchLabels):
         self.assertEqual(self.earn(tok3, THIRD), "budget", "a held award still holds its share of the week")
         aid = self.last_award()
         self.assertEqual(self.db.as_(RYAN).one(DECIDE, "match_labels", aid, False, "the same clip ten times"), "decline")
-        self.assertIn("declined at review", self.admin("select note from public.match_label_cancels where award_id = %s", aid))
+        self.assertEqual(self.admin("select count(*) from public.match_label_cancels where award_id = %s and note like 'declined at review%%'", aid), 1, "cancelled at the decision")
         self.admin("select ryagram_private.match_labels_release_due()")
         self.assertEqual(self.granted(OTHER), 1, "never paid")
         self.assertIsNone(self.earn(tok3, THIRD), "its budget is free again")
@@ -189,9 +189,15 @@ class GuardMatches(ml.MatchLabels):
     def test_a_windows_checkout_with_cr_lf_lines_applies_and_undoes_the_same(self):
         after = (fdef(self, ML_FN), fdef(self, CAL_FN))
         crlf = lambda p: p.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
-        self.d().execute(crlf(RB))
+        try:
+            self.d().execute(crlf(RB))
+        except psycopg.Error as e:
+            self.fail(f"the CR LF undo refused: {e}")
         self.assertNotIn("training_review_holds", fdef(self, ML_FN) + fdef(self, CAL_FN), "the CR LF undo found its clauses")
-        self.d().execute(crlf(MIG))
+        try:
+            self.d().execute(crlf(MIG))
+        except psycopg.Error as e:
+            self.fail(f"the CR LF change refused: {e}")
         self.assertEqual((fdef(self, ML_FN), fdef(self, CAL_FN)), after, "the CR LF change found its clauses and wrote the same text")
 
     def test_the_undo_refuses_rather_than_leave_a_loop_calling_a_dropped_guard(self):
@@ -278,8 +284,8 @@ class GuardCalibrate(cal.CalibrateEarn):
         self.d().execute(cal.TICK)
         aid = self.award_of(rid)
         self.assertEqual(self.db.as_(RYAN).one(DECIDE, "calibrate", aid, False, "answers too fast"), "decline")
-        note = self.d().execute("select note from public.calibrate_awards where reverses = %s", (aid,)).fetchone()[0]
-        self.assertIn("declined at review", note)
+        self.assertEqual(self.d().execute("select count(*) from public.calibrate_awards where reverses = %s and note like 'declined at review%%'", (aid,)).fetchone()[0], 1,
+                         "reversed at the decision")
         self.d().execute(cal.TICK)
         self.assertEqual(self.granted(RYAN), 0)
 

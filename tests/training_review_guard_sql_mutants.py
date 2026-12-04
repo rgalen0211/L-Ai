@@ -22,7 +22,7 @@ W.MUTANTS[:] = [
     ('the review row is not written', "  insert into public.training_reviews (path, award_id, owner_id, tenths, paid_day_tenths) values (p_path, p_award, p_owner, p_tenths, paid);\n  return true;",
      "  return true;"),
     ('a pay decision does not let it through', "    return d is distinct from 'pay';", "    return true;"),
-    ('a decline lets it through', "    return d is distinct from 'pay';", "    return d is null;"),
+    # not a mutant: 'a decline lets it through' (return d is null) is EQUIVALENT, a declined award is already cancelled by the decision, so no release loop selects it
     ('decline does not cancel a checked match', "      insert into public.match_label_cancels (award_id, note) values (p_award, 'declined at review: ' || left(btrim(p_note), 170)) on conflict (award_id) do nothing;",
      "      null;"),
     ('decline does not reverse a calibrate award', "        select w.owner_id, w.round_id, 'reversal', -w.tenths, w.id, 'declined at review: ' || left(btrim(p_note), 170) from public.calibrate_awards w\n         where w.id = p_award",

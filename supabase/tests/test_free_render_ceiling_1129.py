@@ -134,7 +134,7 @@ class Ceiling(ml.MatchLabels):
 
     # ------------------------------------------------------------------ every paying path goes through the ceiling
     def test_every_free_render_grant_sits_in_a_file_gated_by_the_ceiling(self):
-        gated = {"20261127001100_calibrate_earn.sql", "20261128000400_compilation_match_labels.sql"}   # their awards ask free_render_room (calibrate_cap, round_get, node_calibrate_answers)
+        gated = {"20261127001100_calibrate_earn.sql", "20261128000400_compilation_match_labels.sql", "20261204000200_training_review_guard.sql"}   # their awards ask free_render_room (calibrate_cap, round_get, node_calibrate_answers)
         found = set()
         for f in sorted((core.ROOT / "migrations").glob("*.sql")):
             t = f.read_text(encoding="utf-8")
