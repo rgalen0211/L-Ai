@@ -26,6 +26,8 @@ import threading
 import time
 from pathlib import Path
 
+import ryagram_padding as _pad               # CONNECT 12-03: the clip window for the person's overall padding
+
 CONFIRMS_NEEDED = 10                    # PLACEHOLDER (FOR RYAN'S YES): how many confirmed matches earn one free render. The app only shows it.
 CALIBRATE_ROUTE = "/node/calibrate-answers"      # PLACEHOLDER: no such route exists on the site yet (BUILDER). The closed body is REPORT_KEYS below.
 LOCAL_SCHEMA = "ryagram.calibrate-local/0"
@@ -108,6 +110,12 @@ def resolve_source(file_name, have):
 
 def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf") else None
+
+
+def _span_of(c):
+    """[first matched word's start, last matched word's end] in the file, from a draft clip's words, or None (CONNECT 12-03: the padding sliders never cut into the matched words)."""
+    ws = [w for w in (c.get("words") or []) if isinstance(w, dict) and _num(w.get("s")) is not None and _num(w.get("e")) is not None]
+    return [min(float(w["s"]) for w in ws), max(float(w["e"]) for w in ws)] if ws else None
 
 
 def padded_window(a: float, b: float, pad: float = CLIP_PAD_S) -> tuple:
@@ -312,7 +320,7 @@ class Calibrate:
                     continue
                 seen.add(iid)
                 pa, pb = padded_window(a, b)                 # the row id above is from the draft's own window; the clip that is cut and played is the padded one
-                own.append({"id": iid, "kind": "own", "file_name": str(c["file_name"]), "in_s": pa, "out_s": pb, "phrase": str(src.get("phrase") or "")[:200]})
+                own.append({"id": iid, "kind": "own", "file_name": str(c["file_name"]), "in_s": pa, "out_s": pb, "phrase": str(src.get("phrase") or "")[:200], "draft_in": a, "draft_out": b, "span": _span_of(c)})
                 if len(own) >= MAX_OWN:
                     break
             items = list(own)
@@ -365,8 +373,10 @@ class Calibrate:
                 return i
         raise Refused("That clip is not in this list.")
 
-    def clip(self, project_id: str, sha: str, iid, have: dict) -> Path:
-        """The playable file for one row, made on first use. Marks the moment it was fetched (the speed bump). A clip that cannot be made is marked unplayable and is not asked about."""
+    def clip(self, project_id: str, sha: str, iid, have: dict, pad=None) -> Path:
+        """The playable file for one row, made on first use. Marks the moment it was fetched (the speed bump). A clip that cannot be made is marked unplayable and is not asked about.
+        `pad` = (before, after, baked before, baked after) in seconds when the person's own padding applies (CONNECT 12-03, Ryan's walk 4 finding 3): the clip is then the film's own clip for that
+        padding, so what is heard is what Build makes. Without it (or for a list made before this) the clip is the draft's window with 1.0 s more on each side, as v18 had it."""
         k = self.key(project_id, sha)
         with self._lock:
             lst = self._data["lists"].get(k)
@@ -381,22 +391,37 @@ class Calibrate:
                 if not f or not f.is_file() or not f.is_relative_to(self.gold_dir.resolve()):
                     raise Refused(W_COULD_NOT_PLAY)
             else:
-                dst = self.clips_dir / (hashlib.sha256((k + it["id"] + "|pad" + str(CLIP_PAD_S)).encode()).hexdigest()[:24] + ".mp4")
                 srcf = resolve_source(it["file_name"], have)
-                if srcf is not None and not it.get("end_ok"):
-                    fl = self._probe(srcf)                  # v18: never past the end of the file (a phrase near the end gets less after it); the window is cut short once and kept
-                    if fl is not None:
-                        if it["out_s"] > fl and fl - it["in_s"] >= MIN_CLIP_S:
-                            it["out_s"] = round(fl, 3)
-                        it["end_ok"] = True
-                        self._save()
+                prev_win = it.get("win")
+                if pad is not None and "draft_in" in it and srcf is not None:
+                    if it.get("fl") is None:
+                        it["fl"] = self._probe(srcf)             # the file's length, asked once per row (a slider is moved many times)
+                    c = {"in_s": it["draft_in"], "out_s": it["draft_out"], "words": ([{"s": it["span"][0], "e": it["span"][1]}] if it.get("span") else [])}
+                    it["win"] = list(_pad.window(c, pad[0], pad[1], pad[2], pad[3], it.get("fl")))      # the window that is played; the answer's listening time follows it (in_s and out_s stay the v18 window)
+                    tag = "|win%.3f-%.3f" % (it["win"][0], it["win"][1])
+                    cut_a, cut_b = it["win"]
+                    self._save()
+                else:
+                    it.pop("win", None)
+                    if srcf is not None and not it.get("end_ok"):
+                        fl = self._probe(srcf)                  # v18: never past the end of the file (a phrase near the end gets less after it); the window is cut short once and kept
+                        if fl is not None:
+                            if it["out_s"] > fl and fl - it["in_s"] >= MIN_CLIP_S:
+                                it["out_s"] = round(fl, 3)
+                            it["end_ok"] = True
+                            self._save()
+                    tag = "|pad" + str(CLIP_PAD_S)
+                    cut_a, cut_b = it["in_s"], it["out_s"]
+                dst = self.clips_dir / (hashlib.sha256((k + it["id"] + tag).encode()).hexdigest()[:24] + ".mp4")
                 if not dst.is_file():
-                    if srcf is None or not self._cut(srcf, it["in_s"], it["out_s"], dst):
+                    if srcf is None or not self._cut(srcf, cut_a, cut_b, dst):
                         if it["id"] not in lst["unplayable"]:
                             lst["unplayable"].append(it["id"])
                             self._save()
                         raise Refused(W_COULD_NOT_PLAY)
                 f = dst
+            if it.get("win") and it["win"] != prev_win:
+                self._heard[(k, it["id"])] = self.clock()       # another window is another clip: it has to be played before an answer
             self._heard.setdefault((k, it["id"]), self.clock())
             return f
 
@@ -440,7 +465,8 @@ class Calibrate:
             if lst["sent"]:
                 raise Refused("These answers were already sent.")
             t0 = self._heard.get((k, it["id"]))
-            need = MIN_LISTEN_S if it["kind"] == "gold" else max(MIN_CLIP_S, min(it.get("out_s", 0) - it.get("in_s", 0), MAX_CLIP_S) - LISTEN_SLACK_S)
+            win = it.get("win") or [it.get("in_s", 0), it.get("out_s", 0)]
+            need = MIN_LISTEN_S if it["kind"] == "gold" else max(MIN_CLIP_S, min(win[1] - win[0], MAX_CLIP_S) - LISTEN_SLACK_S)
             if t0 is None or self.clock() - t0 < need:
                 raise Refused("Play the clip to the end first.")
             lst["answers"][it["id"]] = answer

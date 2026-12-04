@@ -21,6 +21,7 @@ import unicodedata
 from pathlib import Path
 
 import maker_checklist as _mc          # the guided-footage checklist (NEXT-CONNECT 161): the item key and the folder-name rule live there
+import ryagram_padding as _pad         # CONNECT 12-03 (Ryan's walk 4 finding 3): the overall clip padding chosen on the Check-each-match step
 
 ROUTE = "/node/compilation-requests"
 MIN_GAP_SECONDS = 30            # the page may ask as often as it likes; the site is asked at most this often
@@ -1278,6 +1279,59 @@ class RequestRunner:
             rep.older = None                            # the site has taken a report of this run: it has moved on from the older one
 
     # --- Build
+    # --- CONNECT 12-03 (Ryan's walk 4 finding 3): 'Start earlier' / 'End later' for ALL clips of the draft. The choice lives in memory with the draft (a new Plan is a new draft: back to today's
+    # padding), is applied by build() to the draft's own edit list, and is what the Check-each-match clip is cut with, so what a person hears is what Build makes.
+    def _probe_for(self, have):
+        """A function (draft file name) -> that video's length in seconds or None, from ffprobe on the person's own file; used only to stop a longer end at the end of its file."""
+        def probe(name):
+            import ryagram_calibrate as C          # the same resolver and ffprobe the Check-each-match card uses
+            f = C.resolve_source(name, have)
+            return C.ffprobe_seconds(f) if f is not None else None
+        return probe
+
+    def _drafted_edit(self, project_id: str, states=("drafted",)):
+        """The draft's edit list while this request is in one of `states` (default: waiting for Build), else None. The caller holds the lock."""
+        j = self.job
+        if not j or j["project_id"] != project_id or j["state"] not in states or not j.get("draft") or (j["state"] == "drafted" and j["rep"].final):
+            return None
+        try:
+            return json.loads(Path(j["draft"]).read_text(encoding="utf-8"))["edit"]
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _pad_view_locked(self, edit) -> dict:
+        bl, bt = _pad.baked(edit)
+        lead, trail = (self.job.get("pad") or (bl, bt))
+        return {"lead": lead, "trail": trail, "default_lead": bl, "default_trail": bt, "min": _pad.MIN_S, "max": _pad.MAX_S, "step": _pad.STEP_S}
+
+    def pad_view(self, project_id: str):
+        """{lead, trail, default_lead, default_trail, min, max, step} in seconds, or None when this request has no draft waiting for Build."""
+        with self._lock:
+            edit = self._drafted_edit(project_id)
+            return None if edit is None else self._pad_view_locked(edit)
+
+    def pad_choice(self, project_id: str):
+        """(lead, trail, baked_lead, baked_trail) for the clip the Check-each-match card cuts (also after Build has started), or None without a draft."""
+        with self._lock:
+            edit = self._drafted_edit(project_id, ("drafted", "building", "built"))
+            if edit is None:
+                return None
+            bl, bt = _pad.baked(edit)
+            lead, trail = (self.job.get("pad") or (bl, bt))
+            return lead, trail, bl, bt
+
+    def set_pad(self, project_id: str, lead, trail) -> dict:
+        with self._lock:
+            edit = self._drafted_edit(project_id)
+            if edit is None:
+                raise RunRefused("Press Plan first for this request, and wait for it to say it is ready.")
+            try:
+                a, b = _pad.choice(lead, trail)
+            except _pad.PaddingError as e:
+                raise RunRefused(str(e)) from None
+            self.job["pad"] = None if _pad.is_default(a, b, edit) else (a, b)
+            return self._pad_view_locked(edit)
+
     def build(self, project_id: str) -> dict:
         with self._lock:
             j = self.job
@@ -1291,6 +1345,11 @@ class RequestRunner:
             bad = self._folder_problem(j["names"], have)
             if bad:
                 return self._fail(j, bad)
+            if j.get("pad"):                            # CONNECT 12-03: the person's overall padding, applied to the draft's own edit list: nothing is planned again
+                try:
+                    edit = _pad.apply(edit, j["pad"][0], j["pad"][1], self._probe_for(have))
+                except (_pad.PaddingError, KeyError, TypeError, ValueError):  # noqa: BLE001
+                    return self._fail(j, "edit_failed")
             (j["pd"] / "edit.json").write_text(json.dumps(edit, ensure_ascii=False), encoding="utf-8")
             self.out_dir.mkdir(parents=True, exist_ok=True)
             j.update(kind="build", state="building", film=self.out_dir / film_file_name(j.get("phrase"), self._today(), film_taken(self.out_dir)), stdout=[])        # a plain name from the phrase and the date; it stays on this computer
@@ -1512,7 +1571,7 @@ class RequestRunner:
             except Exception:  # noqa: BLE001
                 return None
             clips = [c for c in (edit.get("clips") or []) if isinstance(c, dict)] if isinstance(edit, dict) else []
-            return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": self.folders.get(project_id)}
+            return {"sha": j["sha"], "phrase": j.get("phrase") or "", "clips": clips, "have": self.folders.get(project_id), "baked": _pad.baked(edit)}
 
     def _reap(self, job):
         """A plan waiting for Build stays open on the site only while the page is open (and for less than DRAFT_MAX_S); then it is closed as `cancelled`, in words, off the page's thread."""

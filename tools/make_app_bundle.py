@@ -42,6 +42,7 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_platform.py",)                   # NEX
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_node_render.py", "ryagram_node_job.py", "gpu_lock.py")      # NEXT-RENDERER 44: the site-film renderer, its child step and the GPU lock tool a tester PC needs
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("gpu_room.py",)                            # NEXT-WORKER 76: the renderer and the maker import it (room on the graphics card for both films)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_calibrate.py", "ryagram_feedback.py")   # CONNECT 11-29: desktop_maker imports both INSIDE functions (calibrate answers, the Beta report), so a start-time check never sees them; without them those two buttons die with No module named
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_padding.py",)       # CONNECT 12-03: ryagram_calibrate and ryagram_requests import it (the clip padding sliders); without it the Check-each-match card and Build stop
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_gamenight.py",)   # GAMES 11-29 (GEO 16:34): desktop_maker imports it INSIDE a function (the Game night card), so it must travel
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # NEXT-CONNECT 171: the app writes its own site-film settings at first start

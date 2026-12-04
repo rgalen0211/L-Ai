@@ -1031,7 +1031,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1399,6 +1399,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .calibrate-row.current .calibrate-n{font-weight:600}
 .calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
 .hole-pass{margin:var(--s3) 0}
+.calibrate-pad{margin:var(--s3) 0;padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--radius-sm)}.calibrate-pad h4{margin:0 0 var(--s2)}
+.calibrate-pad-row{display:flex;align-items:center;gap:var(--s3);margin:var(--s2) 0}.calibrate-pad-label{min-width:8em}.calibrate-pad-row input[type=range]{flex:1 1 auto;min-height:44px}.calibrate-pad-value{min-width:4em;text-align:right;font-variant-numeric:tabular-nums}
 .calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
 
@@ -1636,6 +1638,35 @@ JS = r"""(function () {
       im.src = url('/api/calibrate-thumb') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
       return im;
     }
+    // CONNECT 12-03 (Ryan's walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
+    // (it is the clip Build will make), and asks for it to be heard again before an answer. Build uses the same numbers for every clip and does not plan again.
+    const padInputs = {};
+    const fmtS = n => Number(n).toFixed(2) + ' s';
+    async function setPad(key, val) {
+      const p = last && last.pad; if (!p) return;
+      const lead = key === 'lead' ? Number(val) : Number(padInputs.lead ? padInputs.lead.value : p.lead);
+      const trail = key === 'trail' ? Number(val) : Number(padInputs.trail ? padInputs.trail.value : p.trail);
+      const r = await call('/api/calibrate-pad', { lead, trail });
+      if (!r) { if (last) paint(last); return; }
+      heard.delete(playingId);
+      paint(r);
+      const cur = r.items.find(i => i.id === playingId);
+      if (cur) { setClip(cur); started = true; if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); } }
+      const f = padInputs[key]; if (f && typeof f.focus === 'function') f.focus();
+    }
+    function padBox(v) {
+      const p = v.pad; if (!p) return null;
+      const one = (key, label) => {
+        const out = el('output', { class: 'calibrate-pad-value' }, fmtS(p[key]));
+        const inp = el('input', { type: 'range', class: 'calibrate-pad-' + key, min: String(p.min), max: String(p.max), step: String(p.step), value: String(p[key]), 'aria-label': label,
+          oninput: ev => { out.textContent = fmtS(ev.currentTarget.value); }, onchange: ev => { if (!ev.isTrusted) return; setPad(key, ev.currentTarget.value); } });
+        padInputs[key] = inp;
+        return el('label', { class: 'calibrate-pad-row' }, el('span', { class: 'calibrate-pad-label' }, label), inp, out);
+      };
+      const reset = el('button', { type: 'button', class: 'button quiet small calibrate-pad-reset', disabled: Math.abs(p.lead - p.default_lead) < 1e-6 && Math.abs(p.trail - p.default_trail) < 1e-6,
+        onclick: ev => { if (!ev.isTrusted) return; (async () => { const r = await call('/api/calibrate-pad', { lead: p.default_lead, trail: p.default_trail }); if (r) { heard.delete(playingId); paint(r); } else if (last) paint(last); })(); } }, p.words.reset);
+      return el('div', { class: 'calibrate-pad' }, el('h4', {}, p.words.title), one('lead', p.words.start), one('trail', p.words.end), el('p', { class: 'note' }, p.words.hint), reset);
+    }
     function row(it, v) {
       const ok = heard.has(it.id) && !v.sent && !it.unplayable;
       const mk = (label, a) => { const b = el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label); (answerBtns[it.id] = answerBtns[it.id] || []).push(b); return b; };
@@ -1652,7 +1683,8 @@ JS = r"""(function () {
       const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });
       const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
       const at = Math.max(0, v.items.findIndex(i => i.id === playingId)) + 1;
-      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), el('p', { class: 'calibrate-which', role: 'status' }, 'Check each match: clip ' + at + ' of ' + v.items.length), player, el('p', { class: 'note' }, v.hint), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
+      const pbox = padBox(v);
+      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), el('p', { class: 'calibrate-which', role: 'status' }, 'Check each match: clip ' + at + ' of ' + v.items.length), player, el('p', { class: 'note' }, v.hint), ...(pbox ? [pbox] : []), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
         el('p', {}, el('strong', { class: 'calibrate-progress' }, v.progress_words)),
         el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words)));
       node.hidden = false;
@@ -2636,6 +2668,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, calibrate_answer(body))
             elif path == "/api/calibrate-optin":
                 self._json(200, calibrate_optin(body))
+            elif path == "/api/calibrate-pad":
+                self._json(200, calibrate_pad(body))
             elif path == "/api/calibrate-send":
                 self._json(200, calibrate_send(body))
             elif path == "/api/gamenight-start":
@@ -2920,13 +2954,17 @@ def calibrate_view(project_id: str) -> dict:
         return {"available": False}
     c = _calib()
     c.ensure(pid, src, src["have"])
-    return c.view(pid, src["sha"])
+    v = c.view(pid, src["sha"])
+    pv = _runner().pad_view(pid) if v.get("available") else None          # CONNECT 12-03: the two padding sliders (Start earlier, End later), only while the draft waits for Build
+    if pv:
+        v["pad"] = {**pv, "words": CALIBRATE_PAD_WORDS}
+    return v
 
 
 def calibrate_clip(project_id: str, item: str) -> Path:
     pid = _run_project({"project_id": project_id})
     src = _calib_src(pid)
-    return _calib_call(_calib().clip, pid, src["sha"], item, src["have"])
+    return _calib_call(_calib().clip, pid, src["sha"], item, src["have"], _runner().pad_choice(pid))
 
 
 def calibrate_thumb(project_id: str, item: str) -> Path:
@@ -2944,6 +2982,23 @@ def calibrate_answer(body: dict) -> dict:
     src = _calib_src(pid)
     _calib_call(_calib().answer, pid, src["sha"], body["item"], body["answer"])
     act("calibrate_answer")
+    return calibrate_view(pid)
+
+
+CALIBRATE_PAD_WORDS = {"title": "Clip padding for the whole film", "start": "Start earlier", "end": "End later", "unit": "s",
+                       "hint": "Move a slider and the clip you are checking plays again with that padding. Build uses these numbers for every clip, and does not plan again.", "reset": "Back to the usual padding"}
+
+
+def calibrate_pad(body: dict) -> dict:
+    """CONNECT 12-03 (Ryan's walk 4 finding 3): the person's 'Start earlier' and 'End later' for ALL clips of this draft, in seconds from 0 to 3. Only these three keys. It is kept on this computer with the draft and used by
+    the Check-each-match clip and by Build; a new Plan starts again from the usual padding."""
+    if set(body) != {"project_id", "lead", "trail"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    try:
+        _runner().set_pad(pid, body["lead"], body["trail"])
+    except _requests_mod().RunRefused as e:
+        raise Problem(str(e)) from None
     return calibrate_view(pid)
 
 
