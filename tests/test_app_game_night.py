@@ -175,7 +175,10 @@ def library_guard(engine) -> bool:
 
 
 def library_after():
-    libdir, envs = GUARD["libdir"], [e.get("RYAGRAM_LIBRARY_DIR") for e in SPAWNED]
+    libdir, envs = GUARD.get("libdir"), [e.get("RYAGRAM_LIBRARY_DIR") for e in SPAWNED]
+    if libdir is None:                                         # the guard never ran: nothing here can be proven
+        check("G3.0b the library guard ran before the real nights", False, "library_guard was not called")
+        return
     check("G3.0b every real room this test started was given RYAGRAM_LIBRARY_DIR = the test's empty folder, inside its own temp",
           bool(envs) and all(x and Path(x) == libdir and inside(x, tmp) for x in envs), envs)
     real = GUARD["real"]

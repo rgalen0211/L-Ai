@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEST = ROOT / "tests" / "test_app_game_night.py"
 LIB_FILES = ("library.db", "library.db-wal", "library.db-shm")
 GUARD_LINE = '    os.environ["RYAGRAM_LIBRARY_DIR"] = str(libdir)          # THE GUARD (GAMES 12-04): --from-library can only see this empty test library\n'
-GATE = "    elif not library_guard(engine):"
+GATE_END = "    return ok\n\n\ndef library_after():"    # library_guard's answer: the fault makes it always say yes, so real rooms start
 AFTER = '    real = GUARD["real"]\n    after = lib_stat(real) if real else None\n'
 # the third fault touches the library the test thinks is real, ONLY when that is inside this runner's fake folder (it then is: checked before it runs)
 TOUCH = ('    real = GUARD["real"]\n'
@@ -43,7 +43,7 @@ FAULTS = [
     ("the RYAGRAM_LIBRARY_DIR guard line is dropped (no real night may start)", [(GUARD_LINE, "    pass\n")],
      ["FAIL  G3.0a", "NOT STARTED  the real nights"], ["G3.1 "]),
     ("the guard line is dropped AND the no-start gate is skipped, so real rooms start without it",
-     [(GUARD_LINE, "    pass\n"), (GATE, "    elif False and not library_guard(engine):")], ["FAIL  G3.0b"], []),
+     [(GUARD_LINE, "    pass\n"), (GATE_END, "    return True\n\n\ndef library_after():")], ["FAIL  G3.0b every real room", "PASS  G3.1 "], []),
     ("the library the engine would use without the guard is written to during the run (the fake one)", [(AFTER, TOUCH)], ["FAIL  G3.0c"], []),
 ]
 
