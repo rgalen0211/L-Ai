@@ -43,6 +43,7 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_node_render.py", "ryagram_node_job.py"
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("gpu_room.py",)                            # NEXT-WORKER 76: the renderer and the maker import it (room on the graphics card for both films)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_calibrate.py", "ryagram_feedback.py")   # CONNECT 11-29: desktop_maker imports both INSIDE functions (calibrate answers, the Beta report), so a start-time check never sees them; without them those two buttons die with No module named
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_icon.py",)          # CONNECT 12-03 (walk 5 A1): the page serves the Ryagram mark from it
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_local_requests.py",)       # CONNECT 12-03 (walk 5 A6): ryagram_requests, ryagram_calibrate and desktop_maker import it (the New compilation box); without it the packaged app stops at start
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_padding.py",)       # CONNECT 12-03: ryagram_calibrate and ryagram_requests import it (the clip padding sliders); without it the Check-each-match card and Build stop
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_gamenight.py",)   # GAMES 11-29 (GEO 16:34): desktop_maker imports it INSIDE a function (the Game night card), so it must travel
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)

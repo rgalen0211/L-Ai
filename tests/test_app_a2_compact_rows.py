@@ -60,7 +60,7 @@ JS = MOCK + r"""
 %s
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
 const REG = {}; const $ = id => REG[id] || (REG[id] = mkEl('div', { id }));
-const FB = { hide() {}, ensureLoaded() {} }; function refreshRequests() {}
+const FB = { hide() {}, ensureLoaded() {} }; function refreshRequests() {} function drawLocal(r) {}      // A6's local block is drawn by its own test (tests/test_app_local_requests.py); the list draws it from drawRequests
 %s
 const rowOf = n => find(n, x => x.attrs && x.attrs.class === 'req-row')[0];
 const detOf = n => find(n, x => x.attrs && x.attrs.class === 'req-details')[0];
