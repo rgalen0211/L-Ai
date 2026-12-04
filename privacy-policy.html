@@ -47,7 +47,17 @@
     <h3>Who else handles your data</h3>
     <p>Supabase stores our database and files for us. Resend sends the emails we send you, such as the sign-up link. The Ryagram team reads what it handles by hand: a film you ask us to make (your email, question and notes) and each full render waiting for approval (your email and the film's title). Our render computer reads only what a job needs while it runs. We do not sell your information.</p>
     <h3>The Ryagram desktop app and Game night</h3>
-    <p>Ryagram also comes as a desktop app for Windows. It runs on your own PC. It reads your library and the video you pick, and it does not change them or send them to us. It contacts our site only to sign you in, to send the answers or feedback you choose to send, and, if you switch it on, to hand back the films it makes for your orders on the site.</p>
+    <p>Ryagram also comes as a desktop app for Windows. It runs on your own PC. Your videos and sound, your library, the films it builds for you on your PC, the transcripts and the app’s activity log stay on your PC. The app does not change your videos, and it does not send them to us. The app never updates itself: to update it you run a newer setup file.</p>
+    <p>The app contacts our site only in these cases:</p>
+    <ul>
+      <li>When you press Sign in. The app asks the site for a short code and you approve this computer on the website. No password is typed in the app. The sign-in token is kept in the Windows Credential Manager, and a small file on your PC keeps your email, the computer’s name and dates.</li>
+      <li>To read the film requests the AI you use with Ryagram saved on our site. While the app works on one, it sends back a progress report: the project id, the request’s code, a state word, counts of matches and clips, the film’s length in seconds, an error code, step numbers and a percent. The report never holds a video, sound, file path, folder name or transcript text.</li>
+      <li>To read the download plans the AI you use with Ryagram saved on our site. The app shows each plan and fetches the file only after you press, straight from the site that holds it into a folder you chose.</li>
+      <li>When you press Send on “Check your matches”, and only if you ticked the box: one report of counts (confirmed, rejected, repeat checks that agreed), the request’s code and the project id. This part is not open yet.</li>
+      <li>When you press Send on “Tell us what broke or rate this”: one of four choices and a note of up to 300 characters if you write one.</li>
+      <li>If you switch it on (it is off unless your account is set up for it): every 30 to 60 seconds the app asks the site for your own queued film, makes it on your PC, and hands back only the finished files. The videos it used do not leave your PC.</li>
+    </ul>
+    <p>On your press, the app also downloads the files of its listening model from one fixed address.</p>
     <p>Game night runs on your PC too. The app starts a small game room there, and the TV screen is a browser window on that PC. Phones join over your home Wi-Fi with the room’s address and code. Players’ names and guesses are held only for the night, in the room’s memory, and the room keeps no access log. The clips are cut from the one video you pick, into a folder for that night on your PC. That folder is deleted when the night ends. If the app is closed hard in the middle of a night, the folder stays and is named so that you can delete it yourself. Nothing about the night is sent to us.</p>
     <p>One exception, and only if you choose it: after a night, “Tell us what broke or rate this” sends us the choice and the note you write, when you press send.</p>
     <h3>Games on the Ryagram website</h3>
