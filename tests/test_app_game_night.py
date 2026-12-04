@@ -95,6 +95,100 @@ def wait_for(fn, s=5.0):
     return False
 
 
+# ================= the library guard (GAMES 12-04) =================
+# The real nights pass --from-library, and each room inherits this process's environment. The engine finds a library through ryagram.library.data_dir():
+# RYAGRAM_LIBRARY_DIR first, then the location.json pointer, then the platform default (LOCALAPPDATA, or XDG) -- on Ryan's PC that is his REAL library.
+# So before any real night this process points RYAGRAM_LIBRARY_DIR at a fresh EMPTY folder in the test's own temp, asks the engine's own data_dir() (in a
+# child with a room's environment) where it would look, and starts no real night unless the answer is that folder. The library the engine would use
+# without the guard is only ever looked at with os.stat (size and modified time) and a folder listing: never opened.
+SPAWNED, GUARD = [], {}
+LIB_FILES = ("library.db", "library.db-wal", "library.db-shm")
+
+
+def spawn(argv, **kw):
+    """subprocess.Popen for the real nights, noting the environment each room was given."""
+    SPAWNED.append(dict(kw.get("env") or {}))
+    return subprocess.Popen(argv, **kw)
+
+
+def room_env():
+    return {**os.environ, "RYAGRAM_GAME_ROOM": "1", "RYAGRAM_GAME_ROOM_WIFI": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+
+
+def engine_library(engine, env):
+    """Where the engine's own ryagram.library would look with this environment. Run the way a room is run (this Python, in the engine folder, not -I);
+    it reads at most the small pointer file, never a library. None when it could not say."""
+    code = ("import json; from pathlib import Path; from ryagram.library import data_dir, db_path, location_file; "
+            "print(json.dumps({'data_dir': str(data_dir()), 'db': str(db_path()), 'pointer': str(location_file()), 'home': str(Path.home())}))")
+    try:
+        r = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(engine), env=env, capture_output=True, text=True, timeout=60)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def lib_stat(folder):
+    """(name, size, mtime_ns) of each index file there, by os.stat only (the file is never opened); None, None for a file that is not there."""
+    out = []
+    for n in LIB_FILES:
+        try:
+            st = os.stat(Path(folder) / n)
+            out.append((n, st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((n, None, None))
+    return out
+
+
+def names(folder):
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        return None
+
+
+def inside(p, root) -> bool:
+    try:
+        Path(p).resolve().relative_to(Path(root).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def library_guard(engine) -> bool:
+    """Set the guard and prove it with the engine's own lookup. False, and no real night starts, when the engine would look anywhere else."""
+    before = engine_library(engine, room_env())              # without the guard: where a night would look (stat and listing only from here on)
+    GUARD["real"] = Path(before["data_dir"]) if before else None
+    GUARD["real_before"] = lib_stat(GUARD["real"]) if before else None
+    GUARD["nights_before"] = names(GUARD["real"] / "game-nights") if before else None
+    print(f"INFO  without the guard a night would look in: {GUARD['real']} (watched by os.stat and a folder listing only, never opened)", flush=True)
+    libdir = tmp / "empty-library"
+    libdir.mkdir()
+    GUARD["libdir"] = libdir
+    os.environ["RYAGRAM_LIBRARY_DIR"] = str(libdir)          # THE GUARD (GAMES 12-04): --from-library can only see this empty test library
+    seen = engine_library(engine, room_env())
+    ok = bool(seen) and Path(seen["data_dir"]) == libdir and Path(seen["db"]) == libdir / "library.db" and inside(seen["db"], tmp) and not any(libdir.iterdir())
+    check("G3.0a MUST-FAIL (GAMES 12-04): with a room's environment the engine's own library lookup lands on the test's EMPTY folder in its own temp",
+          ok, (seen, str(libdir)))
+    if not ok:
+        print("NOT STARTED  the real nights: the engine would look for a library outside this test's empty folder", flush=True)
+    return ok
+
+
+def library_after():
+    libdir, envs = GUARD.get("libdir"), [e.get("RYAGRAM_LIBRARY_DIR") for e in SPAWNED]
+    if libdir is None:                                         # the guard never ran: nothing here can be proven
+        check("G3.0b the library guard ran before the real nights", False, "library_guard was not called")
+        return
+    check("G3.0b every real room this test started was given RYAGRAM_LIBRARY_DIR = the test's empty folder, inside its own temp",
+          bool(envs) and all(x and Path(x) == libdir and inside(x, tmp) for x in envs), envs)
+    real = GUARD["real"]
+    after = lib_stat(real) if real else None
+    check("G3.0c MUST-FAIL (GAMES 12-04): after the real nights only the test's own library folder was in play: it is still empty, and the library the engine "
+          "would use without the guard kept its size and modified time (library.db, -wal, -shm: os.stat only) and its game-nights folder is unchanged",
+          bool(real) and real != libdir and not inside(real, tmp) and after == GUARD["real_before"] and names(real / "game-nights") == GUARD["nights_before"]
+          and names(libdir) == [], (str(real), GUARD["real_before"], after, names(libdir)))
+
+
 # ================= G1: the module, with a fake child =================
 tmp = Path(tempfile.mkdtemp(prefix="ryagram-app-gamenight-"))
 try:
@@ -374,10 +468,12 @@ try:
 
     # ================= G3: a REAL night on the real engine =================
     engine = os.environ.get("RYAGRAM_GAMES_ENGINE") or os.environ.get("RYAGRAM_ENGINE") or ""
-    real = G.GameNight(engine or None)
+    real = G.GameNight(engine or None, popen=spawn)
     if not engine or real.ready():
         NOT_RUN.append("G3")
         print("NOT RUN  G3 the real night: set RYAGRAM_GAMES_ENGINE to a Ryagram folder with ryagram/games/one_video.py (games-one-video-1128 or later)", flush=True)
+    elif not library_guard(engine):                     # GAMES 12-04: no real night unless the engine would look only in the empty test library
+        NOT_RUN.append("G3 (the library guard did not hold)")
     else:
         sys.path.insert(0, engine)
         from ryagram.core import binaries  # noqa: E402
@@ -440,7 +536,7 @@ try:
                                 "-i", str(srt6), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:s", "srt", "-c:v", "mpeg4", "-q:v", "12", "-c:a", "libmp3lame", "-shortest", str(vid6)],
                                check=True, capture_output=True, timeout=300)
                 before6 = hashlib.sha256(vid6.read_bytes()).hexdigest()
-                rs = G.GameNight(engine)
+                rs = G.GameNight(engine, popen=spawn)
                 try:
                     rs.start(str(srt6), "watch")
                     oks = wait_for(lambda: rs.view()["state"] in ("running", "failed"), 300)
@@ -452,7 +548,7 @@ try:
                         check("G3.10 ...and End closes it by itself", wait_for(lambda: rs.view()["state"] == "ended", 150), rs.view())
                 finally:
                     rs.close()
-                rw = G.GameNight(engine)
+                rw = G.GameNight(engine, popen=spawn)
                 try:
                     rw.start(str(vid6), "watch")
                     okw = wait_for(lambda: rw.view()["state"] in ("running", "failed"), 300)
@@ -472,6 +568,7 @@ try:
         except Exception as e:  # noqa: BLE001  a crash proves nothing: counted as a failure
             check(f"G3 ran without crashing ({type(e).__name__}: {e})", False)
             real.close()
+        library_after()                                 # GAMES 12-04: the guard held for every room, and the real library is as it was
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
