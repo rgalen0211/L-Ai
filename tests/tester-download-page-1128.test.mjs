@@ -119,7 +119,7 @@ test("Ryan's 11-29 changes: the SHA check is optional and the last step, no D: d
   assert.ok(html.includes('Needs about 1.5 GB free.'));
 });
 
-test("WEB 12-03: the page is for everyone, carries no L'Ai brand, says Game night (Beta) is in the app, and says the unsigned and not-yet-run-elsewhere facts near the button", () => {
+test("WEB 12-03: the page is for everyone, carries no L'Ai brand, says Game night (Beta) is in the app, and says the unsigned fact near the button", () => {
   assert.ok(nodes.includes('This page is for everyone who wants the Ryagram app on Windows.'));
   assert.ok(!/people testing|for testers/i.test(nodes.join('\n')), 'no tester-only wording');
   assert.match(html, /<span class="rg-wordmark" aria-hidden="true">Ryagram<\/span>/);
@@ -129,8 +129,11 @@ test("WEB 12-03: the page is for everyone, carries no L'Ai brand, says Game nigh
   assert.ok(nodes.includes('Game night (Beta) is in the app.'));
   const at = n => nodes.indexOf(n);
   const unk = 'Windows will say "Unknown publisher" because the installer is not code-signed.';
-  const newInBeta = "New in Beta: the installer has not yet been run on a PC other than the builders'.";
-  assert.ok(at(unk) > 0 && at(newInBeta) > 0, 'both lines are on the page');
-  assert.ok(Math.abs(at(unk) - at('Not ready yet')) <= 4 && Math.abs(at(newInBeta) - at('Not ready yet')) <= 4, 'near the button');
-  assert.ok(lines.some(l => l.text === 'Game night (Beta) is in the app.') && lines.some(l => l.text === unk) && lines.some(l => l.text === newInBeta), 'listed in the words doc');
+  const lis = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+  const grey = 'When Windows first shows a grey box titled "Open File - Security Warning" with "The publisher could not be verified", check that the file name is the one on this page, then press Run.';
+  assert.ok(at(unk) > 0, 'the unsigned line is on the page');
+  assert.ok(!/not yet been run on a PC other than/.test(html), 'T44 is gone (Ryan 12-03 23:19)');
+  assert.ok(lis.includes(grey) && lis.indexOf(grey) === 1, 'the grey Open File - Security Warning step is step 2 of the steps');
+  assert.ok(Math.abs(at(unk) - at('Not ready yet')) <= 4, 'the unsigned line is near the button');
+  assert.ok(lines.some(l => l.text === 'Game night (Beta) is in the app.') && lines.some(l => l.text === unk) && lines.some(l => l.text === grey), 'listed in the words doc');
 });

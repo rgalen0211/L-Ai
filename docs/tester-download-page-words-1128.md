@@ -13,7 +13,7 @@ T4 | NEW intro, WEB 12-03: for everyone | This page is for everyone who wants th
 T5 | reused (card line) | The Ryagram app for your Windows computer. Your films are made on it.
 T42 | NEW, WEB 12-03, FOR RYAN'S YES: Game night is in the app | Game night (Beta) is in the app.
 T43 | NEW, WEB 12-03, FOR RYAN'S YES: the unsigned fact, near the button | Windows will say "Unknown publisher" because the installer is not code-signed.
-T44 | NEW, WEB 12-03, FOR RYAN'S YES: not yet run elsewhere, near the button | New in Beta: the installer has not yet been run on a PC other than the builders'.
+T45 | NEW, WEB 12-03, FOR RYAN'S YES (Ryan, from walk 5): the grey box, step 2 | When Windows first shows a grey box titled "Open File - Security Warning" with "The publisher could not be verified", check that the file name is the one on this page, then press Run.
 T6 | NEW unsigned honesty | The setup is unsigned for now, so Windows asks you before it opens it. The steps below show what to expect.
 T7 | reused (item 1) closed state | The Ryagram app is not ready to download yet.
 T8 | reused (card) closed button | Not ready yet
@@ -59,4 +59,4 @@ T39 | NEW help link | Questions? Go to the Help page.
 
 Changes 11-29 on Ryan's yes to the page: SHA check optional and last (T18a, T18c, T41); T22 without the D: drive; T34 (the Chrome and 5 GB line) removed, not in this release; T23 adds the go-back sentence and no longer names the domain; the footer email link is dropped from this page (contact is the address on the Help page); canonical is relative.
 
-Changes 12-03 (WEB, FOR RYAN'S YES): T4 now says the page is for everyone; new lines T42 (Game night (Beta) is in the app), T43 (Windows will say "Unknown publisher" because the installer is not code-signed) and T44 (new in Beta: not yet run on a PC other than the builders'); no L'Ai brand on the page (the plain text "L'Ai, LLC" stays in the footer small print); the file record shows the real file: Ryagram-Setup-0.1-beta.exe, 185.2 MB (194,187,072 bytes), SHA-256 114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7, hosted at download.ryagram.com. The button stays closed until Ryan says Allow.
+Changes 12-03 (WEB, FOR RYAN'S YES): T4 now says the page is for everyone; new lines T42 (Game night (Beta) is in the app), T43 (Windows will say "Unknown publisher" because the installer is not code-signed) and T45 (the grey "Open File - Security Warning" box: check the file name, press Run; Ryan's words from walk 5). Ryan 12-03 23:19: keep T43, drop T44 (the not-yet-run-elsewhere line is gone); no L'Ai brand on the page (the plain text "L'Ai, LLC" stays in the footer small print); the file record shows the real file: Ryagram-Setup-0.1-beta.exe, 185.2 MB (194,187,072 bytes), SHA-256 114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7, hosted at download.ryagram.com. The button stays closed until Ryan says Allow.
