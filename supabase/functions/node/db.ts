@@ -1,7 +1,7 @@
 // The real database layer: every call is a node_* function, run as the role node_runner, which can execute NOTHING else (WORKER's r9_node_draft.sql).
 // No function takes an owner id; the person is resolved inside the database from the token's SHA-256 hash, on every call. The query function is injected
 // (index.ts wires npm:postgres), so this mapping is plain TypeScript and unit-testable. The function names marked REQUESTED are not in the 49033a5 draft yet.
-import type { BetaFeedback, CalibrateAnswersResult, CalibrateReport, CompilationProgress, CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
+import type { CompilationRequestRow, CompilationStatus, DownloadPlanRow, EditPendingRow, EditSummaryResult, ExchangeResult, NodeAccount, NodeDb, NodeJob } from "../node-core/types.ts";
 
 export type Query = (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -37,16 +37,6 @@ export class NodeSql implements NodeDb {
   }
   async retry(accessHash: string, jobId: string, errorCode: string, errorDetail: string | null) { return String(await this.scalar("node_retry", ["text", "uuid", "text", "text"], [accessHash, jobId, errorCode, errorDetail])); }
   compilationRequests(accessHash: string) { return this.scalar<CompilationRequestRow[]>("node_compilation_requests", ["text"], [accessHash]); }
-  // migrations/20261127000300_compilations_for_everyone.sql (NOT APPLIED until Ryan applies it, live step 81)
-  // with progress: the 11-argument form (migrations/20261128000100); without: the 8-argument form, so a report with no progress works before and after that migration
-  async compilationReport(accessHash: string, projectId: string, requestSha256: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
-                          progress?: CompilationProgress | null) {
-    if (progress) {
-      return Number(await this.scalar("node_compilation_report", ["text", "uuid", "text", "text", "int", "int", "numeric", "text", "int", "int", "int"],
-                                      [accessHash, projectId, requestSha256, state, matches, clips, filmSeconds, errorCode, progress.stepDone, progress.stepTotal, progress.percent]));
-    }
-    return Number(await this.scalar("node_compilation_report", ["text", "uuid", "text", "text", "int", "int", "numeric", "text"], [accessHash, projectId, requestSha256, state, matches, clips, filmSeconds, errorCode]));
-  }
   // migrations/20261027000500_download_plans.sql (NOT APPLIED until Ryan applies it)
   downloadPlans(accessHash: string) { return this.scalar<DownloadPlanRow[]>("node_download_plans", ["text"], [accessHash]); }
   downloadUpdate(accessHash: string, id: string, state: string, receipt: Record<string, unknown> | null) { return this.scalar<string | null>("node_download_update", ["text", "uuid", "text", "jsonb"], [accessHash, id, state, receipt]); }
@@ -54,16 +44,6 @@ export class NodeSql implements NodeDb {
   editPending(accessHash: string) { return this.scalar<EditPendingRow[]>("node_edit_pending", ["text"], [accessHash]); }
   editPostSummary(accessHash: string, projectId: string, mirror: boolean, aiVisible: boolean, summary: Record<string, unknown> | null, applied: { op_id: number; ok: boolean }[]) {
     return this.scalar<EditSummaryResult>("node_edit_post_summary", ["text", "uuid", "boolean", "boolean", "jsonb", "jsonb"], [accessHash, projectId, mirror, aiVisible, summary, applied]);
-  }
-  // migrations/20261128000400_compilation_match_labels.sql (NOT APPLIED until Ryan applies it, live step 88)
-  calibrateAnswers(accessHash: string, r: CalibrateReport) {
-    return this.scalar<CalibrateAnswersResult>("node_calibrate_answers", ["text", "uuid", "text", "int", "int", "int", "int", "int", "jsonb"],
-      [accessHash, r.projectId, r.requestSha256, r.confirmed, r.rejected, r.total, r.repeatTotal, r.repeatAgree, JSON.stringify(r.gold)]);
-  }
-  // migrations/20261129000100_beta_feedback.sql (NOT APPLIED until Ryan applies it, live step 89)
-  betaFeedback(accessHash: string, f: BetaFeedback) {
-    return this.scalar<{ saved: boolean; id: number; left_today: number }>("node_beta_feedback", ["text", "text", "text", "text", "text", "text"],
-      [accessHash, f.part, f.subjectKind, f.subjectId, f.choice, f.note]);
   }
   compilationStatus(accessHash: string) { return this.scalar<CompilationStatus>("node_compilation_status", ["text"], [accessHash]); }
   compilationBegin(accessHash: string, title: string, bytes: number, sha256: string, rights: boolean, durationS: number | null, width: number | null, height: number | null) {
