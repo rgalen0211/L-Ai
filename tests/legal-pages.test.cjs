@@ -42,7 +42,7 @@ test('SHELLS: every Ryagram footer links the Terms and the AI-content page; noth
 test('DRAFTS: the privacy draft is the live policy UNCHANGED plus new sections: every existing section is there word for word', () => {
   const live = read('privacy-policy.html');
   const sections = [...live.matchAll(/<section>.*?<\/section>/gs)].map(m => m[0]);
-  assert.ok(sections.length >= 4);      // 12-04: the old consulting sections were trimmed from the live page and from the draft
+  assert.ok(sections.length >= 6);
   for (const s of sections) assert.ok(privacy.includes(s), s.slice(0, 60));
   for (const h of ['Ryagram accounts', 'Creator beta applications', 'Your films', 'Who can see your data', 'Help requests and reports', 'Page visits', 'Deleting your account']) {
     assert.match(privacy, new RegExp(`<h2>${h}</h2>`), h);
