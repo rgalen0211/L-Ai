@@ -1,0 +1,27 @@
+/* The tester download page (/download/, branch only). Loads after ryagram.css and uses its variables. */
+.td-main{display:grid;gap:16px;padding-top:28px;padding-bottom:48px;max-width:760px;align-content:start}
+.td-main h2{margin-bottom:10px}
+.td-tag{justify-self:start;margin-bottom:0}
+.td-lead{max-width:none}
+.td-beta{color:var(--muted)}
+.td-card{padding:20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);display:grid;gap:14px}
+.td-card h2{margin-bottom:0}
+.td-closed{font-weight:700}
+.td-note{color:var(--muted);font-size:.92rem}
+.td-btn{justify-self:start}
+.td-facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
+.td-facts dt{color:var(--muted);font-weight:700}
+.td-facts dd{margin:0;overflow-wrap:anywhere}
+.td-facts dd[data-filled="no"]{color:var(--muted)}
+.td-steps{margin:0;padding-left:1.4em;display:grid;gap:12px}
+.td-steps code,.td-facts code{background:var(--panel-2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere;font-size:.9em}
+.td-intro{margin-bottom:12px}
+.td-fig{margin:0;display:grid;gap:8px}
+.td-svg{width:100%;height:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.td-fig figcaption{color:var(--muted);font-size:.88rem}
+.td-help{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+@media(max-width:480px){.td-facts{grid-template-columns:1fr}.td-facts dd{margin-bottom:8px}}
+.td-main section{display:grid;gap:14px;align-content:start}
+.td-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.td-pair{grid-template-columns:1fr}}
+.td-svg{max-width:360px}
