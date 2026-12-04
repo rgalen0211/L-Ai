@@ -51,7 +51,8 @@ class SwitchSteps(g.GuardMatches):
 
     def numbers(self, budget="30", per_earn="1", guard="true"):
         t = ON.read_text(encoding="utf-8")
-        t = t.replace("budget    constant int := 30;", f"budget    constant int := {budget};").replace("per_earn  constant int := 1;", f"per_earn  constant int := {per_earn};")
+        assert t.count("budget    constant int := null;") == 1 and t.count("per_earn  constant int := null;") == 1, "the number lines moved"
+        t = t.replace("budget    constant int := null;", f"budget    constant int := {budget};").replace("per_earn  constant int := null;", f"per_earn  constant int := {per_earn};")
         return t.replace("need_guard constant boolean := true;", f"need_guard constant boolean := {guard};")
 
     def stops(self, text, word):
@@ -77,19 +78,22 @@ class SwitchSteps(g.GuardMatches):
         self.assertIsNone(self.earn(tok))
         self.assertEqual(self.granted(OTHER), 3, "one good report pays the 3 typed in")
 
-    def test_the_default_numbers_are_the_suggested_30_and_1(self):
+    def test_the_file_as_shipped_stops_until_ryan_types_both_numbers(self):
         self.keys(6)
-        self.run_on()
-        self.assertEqual(self.state(), (True, 30, 1))
+        self.stops(None, "type your two numbers")
+        self.stops(self.numbers(budget="null"), "type your two numbers")
+        self.stops(self.numbers(per_earn="null"), "type your two numbers")
+        self.run_on(self.numbers())
+        self.assertEqual(self.state(), (True, 30, 1), "typed: it goes on")
 
     def test_a_small_or_empty_key_stops_and_changes_nothing(self):
         for n in (0, 5):
             with self.subTest(keys=n):
                 self.keys(n)
-                self.assertIn(f"holds {n} clips", self.stops(None, "known-answer key"))
+                self.assertIn(f"holds {n} clips", self.stops(self.numbers(), "known-answer key"))
         self.keys(6)
         self.ex("update ryagram_private.calibrate_pack_answers set retired = true where gold_id = 'pd-001'")
-        self.stops(None, "known-answer key")
+        self.stops(self.numbers(), "known-answer key")
 
     def test_numbers_out_of_range_stop(self):
         self.keys(6)
@@ -103,7 +107,7 @@ class SwitchSteps(g.GuardMatches):
     def test_a_missing_guard_stops_when_need_guard_is_true_and_not_when_false(self):
         self.keys(6)
         self.d().execute(g.RB.read_text(encoding="utf-8"))
-        self.stops(None, "review guard")
+        self.stops(self.numbers(), "review guard")
         try:
             self.run_on(self.numbers(guard="false"))
         except psycopg.Error as e:
@@ -118,13 +122,13 @@ class SwitchSteps(g.GuardMatches):
         n = self.d().execute("select count(*) from pg_proc where proname = 'training_review_holds'").fetchone()[0]
         self.assertEqual(n, 1, "the guard function is still there")
         self.assertNotIn("training_review_holds", self.d().execute("select pg_get_functiondef('ryagram_private.match_labels_release_owner(uuid)'::regprocedure)").fetchone()[0])
-        self.stops(None, "review guard")
+        self.stops(self.numbers(), "review guard")
 
     def test_the_old_per_account_rule_stops(self):
         self.keys(6)
         rb =core.ROOT / "rollbacks" / "20261130000100_training_rewards_no_account_cap_rollback.sql"
         self.d().execute(rb.read_text(encoding="utf-8"))
-        self.stops(None, "one-weekly-budget rule")
+        self.stops(self.numbers(), "one-weekly-budget rule")
 
     def test_twice_is_fine_and_off_holds_earned_awards_keeps_numbers_and_on_again_pays(self):
         self.keys(6)

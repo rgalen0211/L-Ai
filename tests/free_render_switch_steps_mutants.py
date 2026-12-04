@@ -17,10 +17,12 @@ W.RUN_TMP = W.base.BASE_TEMP / f"free_render_switch_steps-mut-{os.getpid()}"
 OFF = "supabase/live-steps/101_free_render_switch_OFF.sql"
 
 W.MUTANTS[:] = [
-    ('a budget over 500 goes in', "budget is null or budget not between 0 and 500", "budget is null or budget not between 0 and 5000"),
-    ('a negative budget goes in', "budget is null or budget not between 0 and 500", "budget is null or budget not between -10 and 500"),
-    ('zero credits per report goes in', "per_earn is null or per_earn not between 1 and 10", "per_earn is null or per_earn not between 0 and 10"),
-    ('eleven credits per report goes in', "per_earn is null or per_earn not between 1 and 10", "per_earn is null or per_earn not between 1 and 11"),
+    ('the file runs with the numbers left empty', "  if budget is null or per_earn is null then", "  if false then"),
+    ('an empty pay alone goes in', "  if budget is null or per_earn is null then", "  if budget is null then"),
+    ('a budget over 500 goes in', "  if budget not between 0 and 500 then", "  if budget not between 0 and 5000 then"),
+    ('a negative budget goes in', "  if budget not between 0 and 500 then", "  if budget not between -10 and 500 then"),
+    ('zero credits per report goes in', "  if per_earn not between 1 and 10 then", "  if per_earn not between 0 and 10 then"),
+    ('eleven credits per report goes in', "  if per_earn not between 1 and 10 then", "  if per_earn not between 1 and 11 then"),
     ('the old per-account rule is not checked', "like '%lifetime_credits%' then", "like '%no such text%' then"),
     ('a small key is enough', "  if keys < 6 then", "  if keys < 1 then"),
     ('retired key rows count', "calibrate_pack_answers k where not k.retired;", "calibrate_pack_answers k;"),
