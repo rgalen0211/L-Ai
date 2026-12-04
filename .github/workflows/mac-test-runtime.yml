@@ -70,7 +70,7 @@ jobs:
           set -uo pipefail
           mkdir -p wheels-probe; : > pin-report.txt
           echo "floor: macOS $MACOS_FLOOR $ARCH ($PLAT)" >> pin-report.txt
-          grep -v '^#' tools/mac-runtime-pins.txt | while read -r pin; do
+          grep -E '^[A-Za-z0-9]' tools/mac-runtime-pins.txt | awk '{print $1}' | while read -r pin; do      # the name==version lines only, not the hash lines
             [ -z "$pin" ] && continue
             if "$PYHOME/bin/python3" -m pip download -q --only-binary=:all: --no-deps --no-cache-dir --platform "$PLAT" --python-version 3.12 --implementation cp -d wheels-probe "$pin" >/dev/null 2>&1; then
               echo "OK       $pin" >> pin-report.txt
@@ -87,7 +87,7 @@ jobs:
           set -euo pipefail
           SITE=$("$PYHOME/bin/python3" -I -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
           echo "SITE=$SITE" >> "$GITHUB_ENV"
-          "$PYHOME/bin/python3" -m pip install --only-binary=:all: --no-cache-dir --no-warn-script-location --upgrade \
+          "$PYHOME/bin/python3" -m pip install --require-hashes --only-binary=:all: --no-cache-dir --no-warn-script-location --upgrade \
             --platform "$PLAT" --python-version 3.12 --implementation cp --target "$SITE" -r tools/mac-runtime-pins.txt
           "$PYHOME/bin/python3" -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true
           "$PYHOME/bin/python3" -I tools/mac_wheel_floor.py "$SITE" "$MACOS_FLOOR"
