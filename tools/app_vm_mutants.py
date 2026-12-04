@@ -35,8 +35,24 @@ m("V03", VM, ('"mine": os.path.basename(self._files["mine"]) if self._files["min
 m("V04", VM, ('    if not path.startswith("/api/voicematch"):\n        return False\n    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n', '    if not path.startswith("/api/voicematch"):\n        return False\n'), "VM19")
 m("V05", VM, ("            except Exception:  # noqa: BLE001\n                raise Refused(W_FAILED) from None", "            except Exception as e:  # noqa: BLE001\n                raise Refused(str(e)) from None"), "VM17")
 m("V06", JS, ("$('vm-go').addEventListener('click', async ev => {\n    if (!ev.isTrusted) return;\n", "$('vm-go').addEventListener('click', async ev => {\n"), "VM26")
-m("V07", VM, ("MIN_S = 1.5 ", "MIN_S = 0.1 "), "VM8")
+m("V07", VM, ("MIN_S = 1.5 ", "MIN_S = 0.1 "), "FM8")
 m("V08", VM, ("        with self._lock:\n            self._busy = False\n        return {", "        return {"), "VM14")
+
+# one planted fault per failure message (CC1 dispatch 3)
+m("W01", VM, ("W_NEED_BOTH if not (self._files[" + chr(34) + "mine" + chr(34) + "] or self._files[" + chr(34) + "ref" + chr(34) + "]) else", "W_NEED_MINE if not (self._files[" + chr(34) + "mine" + chr(34) + "] or self._files[" + chr(34) + "ref" + chr(34) + "]) else"), "FM1")
+m("W02", VM, ("(W_NEED_REF if self._files[" + chr(34) + "mine" + chr(34) + "] else W_NEED_MINE)", "(W_NEED_MINE if self._files[" + chr(34) + "mine" + chr(34) + "] else W_NEED_REF)"), "FM2")
+m("W03", VM, ("mp3, m4a or mp4." + chr(34) + " % WHO[who]", "mp3, m4a or mp4." + chr(34) + " % WHO[" + chr(34) + "mine" + chr(34) + "]"), "FM4")
+m("W04", VM, ("            for who in (" + chr(34) + "mine" + chr(34) + ", " + chr(34) + "ref" + chr(34) + "):" + chr(10) + "                if not self._exists(self._files[who]):" + chr(10) + "                    raise Refused(w_cant_open(who))" + chr(10), ""), "FM5")
+m("W05", VM, ("raise Refused(w_unreadable(who)) from None" + chr(10) + "        if len(w) == 0:", "raise Refused(w_cant_open(who)) from None" + chr(10) + "        if len(w) == 0:"), "FM6")
+m("W06", VM, ("if float(np.sqrt(np.mean(w.astype(" + chr(34) + "float64" + chr(34) + ") ** 2))) < SILENT_RMS:", "if False:"), "FM7")
+m("W07", VM, ("if len(w) / sr < MIN_S:" + chr(10) + "            raise Refused(w_short(who, len(w) / sr))", "if len(w) / sr < MIN_S:" + chr(10) + "            raise Refused(w_short(" + chr(34) + "mine" + chr(34) + ", len(w) / sr))"), "FM8")
+m("W08", VM, ("Nothing is wrong with your recordings. Add the model file", "Add the model file"), "FM9")
+m("W09", VM, ("if _mixed([e for _, _, e in em]):", "if False:"), "FM11")
+m("W10", VM, ("if _mixed(er):", "if False:"), "FM12")
+m("W11", VM, ("MIX_PAIR, MIX_SHARE, MIX_MIN_WIN = 0.05, 0.35, 4", "MIX_PAIR, MIX_SHARE, MIX_MIN_WIN = 0.05, 0.35, 2"), "FM13")
+m("W12", VM, ("Wait for it to finish, then press Compare again.", "Please hold on."), "FM14")
+m("W13", VM, ("The reference clip is not chosen yet. Press Choose a file next to Reference clip, then press Compare.", "The reference clip is not chosen yet."), "FM16")
+m("W14", VM, ("Press Compare again. If it stops again, try shorter clips.", "Press Compare again."), "FM15")
 
 
 def apply(path: Path, edits):

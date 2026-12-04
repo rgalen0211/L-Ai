@@ -40,7 +40,7 @@ class StandIn:
 
         def embed_wave(self, w):
             f = float(np.mean(w[:200])) if len(w) else 0.0
-            return np.array([1.0, f / 1000.0, 0.2, 0.1])
+            return np.array([1.0 if f < 500 else 0.0, 1.0 if f >= 500 else 0.0, 0.1, 0.1])
 
         def close(self):
             self.closed = True
@@ -49,6 +49,14 @@ class StandIn:
     def read_audio(path, a, b, stream):
         if path.endswith("bad.wav"):
             raise OSError("no")
+        if path.endswith("missing.wav"):
+            raise FileNotFoundError("gone")
+        if path.endswith("empty.wav"):
+            return np.zeros(0, dtype="float32")
+        if path.endswith("silent.wav"):
+            return np.zeros(int(12 * SR), dtype="float32")
+        if path.endswith("mixed.wav"):
+            return np.concatenate([np.full(int(6 * SR), 200.0, dtype="float32"), np.full(int(6 * SR), 900.0, dtype="float32")])
         n, hz = {"short.wav": (int(1.0 * SR), 200), "mine.wav": (int(12 * SR), 200), "same.wav": (int(12 * SR), 200), "other.wav": (int(12 * SR), 900), "tiny.wav": (int(20 * SR), 200)}.get(os.path.basename(path), (int(12 * SR), 200))
         return np.full(n, float(hz), dtype="float32")
 
@@ -75,13 +83,6 @@ res = VM.engine_score("D:/x/mine.wav", "D:/x/same.wav", engine=E)
 check("VM6 two recordings of the same stand-in voice score about 1 and the pitch is equal", res["similarity"] > 0.99 and abs(res["f0_mine"] - res["f0_ref"]) < 1e-6 and res["dur_mine"] == 12.0 and len(res["windows"]) == 5, res)
 res2 = VM.engine_score("D:/x/mine.wav", "D:/x/other.wav", engine=E)
 check("VM7 a different stand-in voice scores lower than the same one", res2["similarity"] < res["similarity"] - 0.05, (res["similarity"], res2["similarity"]))
-for nm, a, b, words in (("a clip under 1.5 s", "D:/x/short.wav", "D:/x/same.wav", VM.W_SHORT), ("an unreadable file", "D:/x/bad.wav", "D:/x/same.wav", VM.W_UNREADABLE)):
-    try:
-        VM.engine_score(a, b, engine=E)
-        got = "no refusal"
-    except VM.Refused as e:
-        got = str(e)
-    check("VM8 %s is refused in its own sentence" % nm, got == words, got)
 
 
 def _raises(fn):
@@ -94,10 +95,6 @@ def _raises(fn):
 
 sys.modules.pop("ryagram", None)
 sys.modules["ryagram"] = None                                  # an import of ryagram.voicematch now fails the way a missing engine does
-check("VM9 no engine kit: one plain sentence about the model, nothing else is done", _raises(lambda: VM.engine_score("D:/x/mine.wav", "D:/x/same.wav")) == VM.W_NO_MODEL)
-del sys.modules["ryagram"]
-
-
 class NoModel(StandIn):
     class VoiceMatch(StandIn.VoiceMatch):
         def embed_wave(self, w):
@@ -108,31 +105,71 @@ check("VM10 a model file that is not there (the engine raises while embedding) i
 
 # ---- the service: two chosen files, paths never in an answer
 picked = iter(["D:/private/folder/mine.wav", "D:/private/folder/same.wav"])
-svc = VM.Service(picker=lambda: next(picked), scorer=lambda a, b: VM.engine_score(a, b, engine=E))
+svc = VM.Service(picker=lambda: next(picked), scorer=lambda a, b: VM.engine_score(a, b, engine=E), exists=lambda p: True)
 v0 = svc.view()
 check("VM11 before anything is chosen both names are empty and the answer says so in words", v0["mine"] is None and v0["ref"] is None and v0["none_chosen"] == VM.W_NONE_CHOSEN and v0["rights"] == VM.W_RIGHTS)
-check("VM12 Compare before both files are chosen is refused in words", _raises(svc.compare) == VM.W_NEED_BOTH)
 svc.choose("mine")
 v1 = svc.choose("ref")
 check("VM13 after choosing, the view holds the file NAMES only, never a path", v1["mine"] == "mine.wav" and v1["ref"] == "same.wav" and "private" not in json.dumps(v1) and "folder" not in json.dumps(v1) and "D:" not in json.dumps(v1), v1)
 out = svc.compare()
 check("VM14 Compare answers with the plain-word result and still no path", out["result"]["band"] == "close" and "private" not in json.dumps(out) and "D:" not in json.dumps(out) and out["busy"] is False, out)
-check("VM15 a choice is only 'mine' or 'ref'; a file that is not sound or video is refused", _raises(lambda: svc.choose("both")) == "Bad request." and _raises(lambda: VM.Service(picker=lambda: "D:/x/notes.txt").choose("mine")) == VM.W_UNREADABLE)
+check("VM15 a choice is only 'mine' or 'ref'", _raises(lambda: svc.choose("both")) == VM.W_BAD)
 check("VM16 cancelling the file dialog changes nothing", VM.Service(picker=lambda: None).choose("mine")["mine"] is None)
-s2 = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: (_ for _ in ()).throw(RuntimeError("boom with D:/secret path")))
+s2 = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: (_ for _ in ()).throw(RuntimeError("boom with D:/secret path")), exists=lambda p: True)
 s2.choose("mine"); s2.choose("ref")
 msg = _raises(s2.compare)
 check("VM17 a failure inside the measurement is one plain sentence (no exception text, no path) and the service is free again", msg == VM.W_FAILED and "boom" not in msg and s2.view()["busy"] is False, msg)
-s3 = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: None)
+s3 = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: None, exists=lambda p: True)
 s3.choose("mine"); s3.choose("ref")
 s3._busy = True
 check("VM18 a second comparison while one is running is refused", _raises(s3.compare) == VM.W_BUSY)
+
+
+# ---- every failure says what happened and what to do, one check per message (CC1 dispatch 3, 12-04)
+def refused_with(a, b, engine=E):
+    return _raises(lambda: VM.engine_score(a, b, engine=engine))
+
+
+def service_for(mine, ref, picks, exists=lambda p: True):
+    it = iter(picks)
+    sv = VM.Service(picker=lambda: next(it), scorer=lambda a, b: VM.engine_score(a, b, engine=E), exists=exists)
+    if mine:
+        sv.choose("mine")
+    if ref:
+        sv.choose("ref")
+    return sv
+
+
+F = "D:/x/"
+check("FM1 nothing chosen: 'Neither file is chosen yet', and what to do", _raises(VM.Service(picker=lambda: None, exists=lambda p: True).compare) == VM.W_NEED_BOTH and "Choose your recording and a reference clip" in VM.W_NEED_BOTH)
+check("FM2 only your recording chosen: the reference clip is named as the missing one", _raises(service_for(True, False, [F + "mine.wav"]).compare) == VM.W_NEED_REF and "reference clip is not chosen" in VM.W_NEED_REF)
+check("FM3 only the reference chosen: your recording is named as the missing one", _raises(service_for(False, True, [F + "same.wav"]).compare) == VM.W_NEED_MINE and "Your recording is not chosen" in VM.W_NEED_MINE)
+check("FM4 a file that is not sound or video is refused at once, naming which one, and says which kinds work", _raises(lambda: VM.Service(picker=lambda: F + "notes.txt").choose("mine")) == VM.w_not_sound("mine") and _raises(lambda: VM.Service(picker=lambda: F + "notes.txt").choose("ref")) == VM.w_not_sound("ref") and "wav, mp3, m4a or mp4" in VM.w_not_sound("ref") and VM.w_not_sound("mine") != VM.w_not_sound("ref"))
+check("FM5 a file that was moved or renamed after it was chosen: 'could not be opened', which one, choose it again", _raises(service_for(True, True, [F + "mine.wav", F + "same.wav"], exists=lambda p: p.endswith("same.wav")).compare) == VM.w_cant_open("mine") and _raises(service_for(True, True, [F + "mine.wav", F + "same.wav"], exists=lambda p: p.endswith("mine.wav")).compare) == VM.w_cant_open("ref") and refused_with(F + "missing.wav", F + "same.wav") == VM.w_cant_open("mine"))
+check("FM6 a file that cannot be read as sound (damaged, no audio track), each of the two named", refused_with(F + "bad.wav", F + "same.wav") == VM.w_unreadable("mine") and refused_with(F + "mine.wav", F + "bad.wav") == VM.w_unreadable("ref") and refused_with(F + "empty.wav", F + "same.wav") == VM.w_unreadable("mine"))
+check("FM7 a recording with no sound in it (silence), each of the two named", refused_with(F + "silent.wav", F + "same.wav") == VM.w_silent("mine") and refused_with(F + "mine.wav", F + "silent.wav") == VM.w_silent("ref"))
+check("FM8 a clip that is too short says how long it is and how long it needs to be, each of the two named", refused_with(F + "short.wav", F + "same.wav") == VM.w_short("mine", 1.0) and "only 1.0 seconds" in VM.w_short("mine", 1.0) and "at least 1.5 seconds" in VM.w_short("mine", 1.0) and refused_with(F + "mine.wav", F + "short.wav") == VM.w_short("ref", 1.0))
+check("FM9 no voice model: says it is not on this computer, that nothing is wrong with the recordings, and to add it", refused_with(F + "mine.wav", F + "same.wav", NoModel) == VM.W_NO_MODEL and "Nothing is wrong with your recordings" in VM.W_NO_MODEL and "Add the model file" in VM.W_NO_MODEL)
+sys.modules["ryagram"] = None
+check("FM10 no engine kit at all gives the same model sentence", _raises(lambda: VM.engine_score(F + "mine.wav", F + "same.wav")) == VM.W_NO_MODEL)
+del sys.modules["ryagram"]
+check("FM11 two voices in YOUR recording (the voice changes partway): says so and to use one speaker", refused_with(F + "mixed.wav", F + "same.wav") == VM.w_mixed("mine") and "only one person speaking" in VM.w_mixed("mine"))
+check("FM12 two voices in the REFERENCE clip, named as the reference", refused_with(F + "mine.wav", F + "mixed.wav") == VM.w_mixed("ref") and VM.w_mixed("ref") != VM.w_mixed("mine"))
+check("FM13 a clean one-voice recording is NOT called mixed, and fewer than 4 windows are never called mixed", refused_with(F + "mine.wav", F + "same.wav") is None and VM._mixed([np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])]) is False and VM._mixed([np.array([1.0, 0.0])] * 4 + [np.array([0.0, 1.0])] * 4) is True)
+b2 = VM.Service(picker=lambda: F + "mine.wav", scorer=lambda a, b: None, exists=lambda p: True)
+b2.choose("mine"); b2.choose("ref"); b2._busy = True
+check("FM14 a comparison already running: says to wait and press Compare again", _raises(b2.compare) == VM.W_BUSY and "Wait for it to finish" in VM.W_BUSY)
+check("FM15 an unknown failure inside the measurement: nothing kept, press Compare again, then try shorter clips; no exception text", msg == VM.W_FAILED and "Press Compare again" in VM.W_FAILED and "shorter clips" in VM.W_FAILED and "nothing was kept" in VM.W_FAILED)
+allf = [VM.W_NEED_BOTH, VM.W_NEED_MINE, VM.W_NEED_REF, VM.W_NO_MODEL, VM.W_BUSY, VM.W_FAILED] + [f(w) for f in (VM.w_not_sound, VM.w_cant_open, VM.w_unreadable, VM.w_silent, VM.w_mixed) for w in ("mine", "ref")] + [VM.w_short(w, 1.0) for w in ("mine", "ref")]
+check("FM16 every failure sentence says what to do (Choose, Use, Press, Add or Wait) and ends with a full stop", all(re.search(r"\b(Choose|Use|Press|Add|Wait)\b", w) and w.endswith(".") for w in allf), [w for w in allf if not re.search(r"\b(Choose|Use|Press|Add|Wait)\b", w)])
+check("FM17 no failure sentence has a path, a drive letter, 'Error', 'Traceback' or an exclamation mark, and all are plain ASCII", all(w.isascii() and "!" not in w and not re.search(r"[A-Za-z]:[/\\]|Error|Traceback|Exception", w) for w in allf), allf[:2])
+check("FM18 the sentences are all different from one another (a wrong one is never mistaken for another)", len(set(allf)) == len(allf))
 
 # ---- the doors
 sent = []
 VM._FLAG["on"] = False
 os.environ.pop("RYAGRAM_MAKER_VOICEMATCH", None)
-VM._SERVICE["s"] = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: VM.engine_score(a, b, engine=E))
+VM._SERVICE["s"] = VM.Service(picker=lambda: "D:/x/mine.wav", scorer=lambda a, b: VM.engine_score(a, b, engine=E), exists=lambda p: True)
 j = lambda c, o: sent.append((c, o))        # noqa: E731
 check("VM19 with the switch off every route says Not found and nothing is served", VM.get("/api/voicematch", "", None, j, lambda **k: True, lambda: True) and sent[-1][0] == 404 and VM.post("/api/voicematch/compare", {}, j) and sent[-1][0] == 404)
 check("VM20 a path that is not Voice Match's is not answered at all (the handler goes on)", VM.get("/api/song", "", None, j, lambda **k: True, lambda: True) is False and VM.post("/api/other", {}, j) is False)
