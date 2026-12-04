@@ -18,7 +18,7 @@ PH, CO, SI, MK = "tools/karaoke_phone.py", "tools/karaoke_coach.py", "tools/kara
 M = [
     ("F01 the phone room answers any Host name", PH, 'if self.headers.get("Host", "") != room.host:', 'if False:'),
     ("F02 wrong codes never close the room", PH, "            if self.tries >= MAX_TRIES:\n                self._close_locked()\n", ""),
-    ("F03 a type that is not sound is taken", PH, "                if ext is None:\n", "                if ext is None and False:\n"),
+    ("F03 a type that is not sound is taken", PH, "                if ctype not in TAKE_TYPES and ctype not in LOOSE_TYPES:\n", "                if False:\n"),
     ("F04 the size limit is gone", PH, "if n <= 0 or n > MAX_TAKE_BYTES:", "if n <= 0:"),
     ("F05 Done keeps the phone's recording", PH, "        if old is not None:\n            Path(old).unlink(missing_ok=True)\n\n    def _close_locked", "\n    def _close_locked"),
     ("F06 any address counts as a home network", PH, "    return a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local", "    return True"),
@@ -36,6 +36,9 @@ M = [
     ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [{"t": ln["t"], "text": ln["text"]} for ln in self._lrc_lines],', '"lines": [],'),
     ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
     ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
+    ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
+    ("F20 a wrong code drops the connection instead of answering the phone", PH,
+     "                if not room.check_code(code):\n                    self._drain(n)\n", "                if not room.check_code(code):\n"),
 ]
 
 

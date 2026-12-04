@@ -244,9 +244,10 @@ st, _, _ = req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-T
 first = room.take_path
 check("S35 the right code and a sound type: the recording arrives in the work folder", st == 200 and room.state == "received" and first is not None and first.is_file() and first.parent == tdir / "work")
 check("S36 MUST-FAIL: a type that is not sound is refused", req("POST", "/k/take", b"<html>", {"X-Ryagram-Code": room.code, "Content-Type": "text/html"})[0] == 415)
+check("S36d MUST-FAIL: a real sound body sent as a type that is not sound (text/html) is still refused: the type and the content must BOTH pass", req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "text/html"})[0] == 415 and room.take_path == first)
 st, body, _ = req("POST", "/k/take", b"<html><script>x</script></html>", {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 check("S36b MUST-FAIL (GAMES 15:36): a body that is not sound is refused by its CONTENT even when it claims audio/wav, and nothing is kept", st == 415 and room.take_path == first and not any((tdir / "work").glob("*.part")), (st, body))
-st, body, _ = req("POST", "/k/take", b"x" * 2000, {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
+st, body, _ = req("POST", "/k/take", b"x" * (8 << 20), {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})      # 8 MB: far more than a socket buffer, so an unread body breaks the send
 check("S36c a refused body is read to the end, so the phone gets the words (not a broken connection)", st == 403 and b"code is not right" in body, (st, body))
 room.tries = 0
 try:
