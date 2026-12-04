@@ -1,4 +1,4 @@
-"""Walk 5 finding A4 (FACES' start-on-a-press, CONNECT's load-at-once, 12-03): 'Play it here' opens a READY player: the film is loaded at once (preload auto), comes into view and is started on the person's press; the film
+"""Walk 5 finding A4 (FACES' start-on-a-press, CONNECT's load-at-once, 12-03): the film button ('Ready player' since 12-04) opens a READY player: the film is loaded at once (preload auto), comes into view and is started on the person's press; the film
 LINK on the page only shows the player (nothing starts by itself); a browser that refuses to start it leaves the player ready to press, and a failing film still gives the plain sentence. Page script run in node on the calibrate test's own fake page. Must-fails are in tests/app_ready_player_mutants.py.   py -B tests/test_app_ready_player.py"""
 from __future__ import annotations
 

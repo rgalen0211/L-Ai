@@ -72,7 +72,9 @@ m("P41", DM, ("new URLSearchParams(location.search).get('film') ||", "new URLSea
 m("P42", DM, ('PLAY_OK_WORDS = "This plays from this computer only. Nothing is sent anywhere."', 'PLAY_OK_WORDS = "This pl' + CYR_A + 'ys from this computer only. Nothing is sent anywhere."'), "v17 11 the sentence PLAY_OK_WORDS")
 m("P43", DM, ('PLAY_NOT_HERE = "This film is not on this computer. A film plays only on the computer that made it."', 'PLAY_NOT_HERE = "This film is not on this computer."'), "v17 11 the sentence PLAY_NOT_HERE")
 m("P44", DM, ("    if (sig !== reqSig) { reqSig = sig;", "    if (true) { reqSig = sig;"), "v17 11 the list of the AI's requests")
-m("P45", DM, ("      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play it here');", "      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play');"), "v17 11 the button next to")
+m("P45", DM, ("      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');", "      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Play');"), "v17 11 the button next to")
+m("P47", DM, ("}); } }, 'Ready player');", "}); } }, 'Play it here');"), "12-04 the old film-button words")                       # the old label put back
+m("P48", DM, ("{ type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true)", "{ type: 'button', class: 'button secondary', title: 'Play it here', onclick: () => { playBtn.disabled = true; fp.open(true)"), "12-04 the old film-button words")   # kept only as a hover title
 m("P46", DM, ('Content-Range", f"bytes {start}-{end}/{size}")', 'Content-Range", f"bytes {start}-{end}/{size - 1}")'), "v17 4 bytes=0-99")
 
 
