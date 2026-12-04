@@ -93,6 +93,8 @@
   const WARN_INTRO = 'Windows may warn you before it opens the Ryagram setup, because the file is new and not yet widely downloaded. Check that the file name and size are the ones on this page, then go on.';
   // FOR RYAN'S YES (RENDERER 11-28 rules): SHA_NOTE says honestly what the SHA-256 is for (a damaged download, NOT a swapped file: this site serves both) and never calls it a signature; UPDATE_NOTE says the app updates only by installing a newer setup.
   const SHA_NOTE = 'The SHA-256 shows that the file was not damaged on its way to you. It cannot show who made the file, because this same site gives you both.';
+  // FOR RYAN'S YES (coordinator's draft, Ryan 12-04 07:5x): the "Why an app?" line shown next to the download button, on this card and on /download/ (the same words, kept in step by tests/why-an-app-1204.test.mjs).
+  const WHY_APP = "Ryagram's app does the heavy lifting on your own computer, so your videos never leave it: nothing is uploaded, there are no file-size limits, and it's free to run. Your AI plans the film; the app finds the moments in your own library and builds it.";
   const UPDATE_NOTE = 'Ryagram does not update itself and does not download new program code. To update it, install a newer setup from this page; it upgrades the Ryagram you already have in place.';
   const warnSteps = rel => {
     const file = rel && isSetup(rel) ? rel.fileName : 'Ryagram-Setup-<version>.exe';
@@ -313,7 +315,7 @@
         const piece = x => (typeof x === 'string' ? x : x.code ? h('code', {}, x.code) : h('strong', {}, x.strong));
         return h('section', { class: 'account-section windows-card windows-setup', 'aria-labelledby': 'acct-windows' }, h('h2', { id: 'acct-windows' }, 'Ryagram for Windows'),
           h('p', { class: 'form-note' }, 'The Ryagram app for your Windows computer. Your films are made on it.'),
-          ...mac, facts, h('p', { class: 'form-note windows-sha-note' }, SHA_NOTE), button,
+          ...mac, facts, h('p', { class: 'form-note windows-sha-note' }, SHA_NOTE), h('p', { class: 'form-note windows-why', 'data-slot': 'why-an-app' }, h('strong', {}, 'Why an app? '), WHY_APP), button,
           h('p', { class: 'windows-warn-intro' }, h('strong', {}, WARN_INTRO)),
           h('ol', { class: 'windows-steps windows-warn-steps' }, warnSteps(rel).map(parts => h('li', {}, ...parts.map(piece)))),
           ...(WARNING_SHOT ? [h('img', { class: 'windows-warn-shot', src: WARNING_SHOT, alt: 'The Windows window that says Windows protected your PC, with the More info link.', loading: 'lazy' })] : []),

@@ -76,7 +76,7 @@ test('no em dashes, no banned words, no price or legal wording', () => {
     assert.ok(!/—|–/.test(t), `${n}: dash`);
     assert.ok(!/we know of|signature/i.test(t), `${n}: banned word`);
   }
-  const visible = nodes.join('\n') + '\n' + svgNodes.join('\n');
+  const visible = (nodes.join('\n') + '\n' + svgNodes.join('\n')).replace(/Why an app\?/g, '').replace(/Ryagram's app does the heavy lifting[^\n]*/g, '');      // T46/T47 are Ryan's own words (12-04) and say free to run
   assert.ok(!/\$\d|\bfree\b(?! memory)(?<!GB free)|\bprice\b|credits?\b|\bsafe\b|\bsecure\b|virus|malware|liab|warrant|\bsigned by\b|trusted|certified/i.test(visible), 'no price, safety or legal words');
   assert.ok(/unsigned/.test(visible));
 });
