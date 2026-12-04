@@ -75,7 +75,9 @@ def phase2(b, check, port, out, external):
                     check(p.evaluate('document.activeElement && document.activeElement.id') == 'windows-download', 'the button is reachable by keyboard')
                 else:
                     t = card.inner_text()
-                    check(card.count() == 1 and card.locator('button#windows-download').count() == 1 and 'unzip' in t.lower(), 'the tester keeps the zip card with its button')
+                    # 12-03: the committed record is now the SETUP exe on download.ryagram.com, so the tester sees the setup card with a plain https link (no button, no unzip, six steps)
+                    link = card.locator('a.button')
+                    check(card.count() == 1 and link.count() == 1 and link.get_attribute('href') == ('https://download.ryagram.com/' + PINS['fileName']) and 'unzip' not in t.lower() and card.locator('ol.windows-warn-steps > li').count() == 6, 'the tester sees the setup card with the plain file link, six steps and no word unzip')
                 if card.count() == 1:
                     check(p.evaluate(SMALL_JS) == [], 'every button and link on the card is at least 44 px')
                     card.screenshot(path=str(shots / f'card-{slug}.png'))
@@ -139,10 +141,13 @@ def main():
                     else:
                         check(card.count() == 1, 'the Windows card is on the account page')
                         t = card.inner_text()
-                        check('Ryagram for Windows' in t and 'If anyone else ever asks you to press Run anyway, say no.' in t and 'Download the listening model' in t, 'the title, the three steps and the Run-anyway rule are there')
+                        if ready == 'committed':        # 12-03: the committed record is the setup exe: the six "If Windows warns you" steps, not the three zip steps
+                            check('Ryagram for Windows' in t and 'press Run anyway for a different file, say no.' in t and 'listening model' in t, 'the title, the Windows-warning steps and the Run-anyway rule are there')
+                        else:
+                            check('Ryagram for Windows' in t and 'If anyone else ever asks you to press Run anyway, say no.' in t and 'Download the listening model' in t, 'the title, the three steps and the Run-anyway rule are there')
                         if ready == 'committed':
-                            btn = card.locator('button#windows-download')
-                            check(btn.count() == 1 and btn.is_enabled() and card.locator('a.button').count() == 0 and PINS['fileName'] in t and PINS['sha256'] in t, 'the committed record: an enabled Download button (no file link), the file name and the SHA-256')
+                            link = card.locator('a.button')
+                            check(link.count() == 1 and link.get_attribute('href') == ('https://download.ryagram.com/' + PINS['fileName']) and card.locator('button#windows-download').count() == 0 and 'unzip' not in t.lower() and PINS['fileName'] in t and PINS['sha256'] in t, 'the committed setup record: a plain https file link (no button), the file name, the SHA-256 and no word unzip')
                         elif ready == READY:
                             link = card.locator('a.button')
                             check(link.count() == 1 and link.get_attribute('href').startswith('https://') and SHA in t and 'Ryagram-for-Windows-1.zip' in t, 'a working https link, the file name and the SHA-256')
