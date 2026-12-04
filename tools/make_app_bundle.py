@@ -51,6 +51,9 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # 
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
 KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_sing.py")
 RUNTIME_TOOLS = RUNTIME_TOOLS + KARAOKE_TOOLS   # WORKER 12-04: Karaoke (Beta, off unless --karaoke); desktop_maker imports it INSIDE a function, so a start-time check never sees it
+VOICEMATCH_TOOLS = ("maker_voicematch.py",)
+RUNTIME_TOOLS = RUNTIME_TOOLS + VOICEMATCH_TOOLS   # CONNECT 12-04: Voice Match (Beta, off unless --voice-match); desktop_maker imports it INSIDE a function, so a start-time check never sees it
+RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-voicematch",)           # CONNECT 12-04: the Voice Match page (html, js, css only)
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-karaoke",)              # WORKER 12-04: the Karaoke, Sing and phone pages (html, js, css only; no song, lyric or melody)
 GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that makes site films (--node-auto / --node-job-kit) carries the GPU lock tool; the compilations app never calls it (nothing imports it) and its file names the house's folders
 
@@ -73,7 +76,10 @@ def shipped(maker_extra: str, node: bool) -> tuple:
     kar = "--karaoke" in sw                                           # WORKER 12-04: Karaoke travels only in a build whose start file switches it on
     if not kar:
         drop |= set(KARAOKE_TOOLS)
-    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song), ("maker-karaoke", kar)) if on)
+    vm = "--voice-match" in sw                                        # CONNECT 12-04: Voice Match travels only in a build whose start file switches it on
+    if not vm:
+        drop |= set(VOICEMATCH_TOOLS)
+    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song), ("maker-karaoke", kar), ("maker-voicematch", vm)) if on)
     return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages
 
 
