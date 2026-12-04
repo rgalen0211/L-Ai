@@ -394,7 +394,7 @@
     const compUi = () => {
       if (compCache) return compCache;
       if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data });      // the Beta feedback control (off unless the 'betaFeedback' switch or mock mode)
-      return (compCache = window.ryagramCompilations.create({ h, data, busy, showError, errorLine, date, feedback: window.ryagramBetaFeedback, appAccess: () => deviceUi().appAccess() }));
+      return (compCache = window.ryagramCompilations.create({ h, data, busy, showError, errorLine, date, feedback: window.ryagramBetaFeedback }));
     };
     const deptUi = () => deptCache || (deptCache = window.ryagramDepartments.create({ h, data, startUi, pages: window.ryagramCompilations ? { compilations: () => compUi().pageView() } : {} }));
     const startUi = () => startCache || (startCache = window.ryagramStart.create({ h, data, refresh: () => route() }));

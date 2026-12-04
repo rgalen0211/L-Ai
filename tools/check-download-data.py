@@ -54,7 +54,7 @@ def main():
         ok = ok and bool(cond)
     cfg = (ROOT / 'assets' / 'ryagram-config.js').read_text(encoding='utf-8')
     flipped = re.sub(r'uploads:\s*false', 'uploads: true', cfg)
-    tmp = Path(tempfile.mkdtemp())
+    tmp = Path(tempfile.mkdtemp(dir='D:/Ryagram-scratch/WEB/temp'))
     f = tmp / 'rents.csv'
     f.write_bytes(CSV.encode())                                              # exact bytes (no newline translation)
     want_bytes = f.read_bytes()
