@@ -358,6 +358,9 @@ with tempfile.TemporaryDirectory() as tmp:
     clk[0] += 120                                       # the page is gone: 120 s of silence
     check("v2 M1 with the page gone the plan is closed as cancelled", until(lambda: run.status()["state"] == "cancelled"), run.status())
     wait(run)
+    # the state turns cancelled under the lock; the reaper thread (one join() does not wait for) then sends the cancelled report, and the site's answer removes the file:
+    # wait for all of it, or a busy PC reads the card before the report has gone out
+    until(lambda: "page was closed" in run.status()["words"] and states(si)[-1:] == ["cancelled"] and not openf.exists())
     st = run.status()
     check("v2 M1 ... in words, cancelled is the last report, and the file is removed", "page was closed" in st["words"] and states(si)[-1] == "cancelled" and not openf.exists(), (st, states(si)))
     try:
@@ -376,6 +379,9 @@ with tempfile.TemporaryDirectory() as tmp:
     run.touch()                                         # the page is open, but 100 minutes have passed: closed before the site's 2 hours make it stale
     check("v2 M1 a plan that waited over 100 minutes is closed as cancelled even with the page open", until(lambda: run.status()["state"] == "cancelled"), run.status())
     wait(run)
+    # the state turns cancelled under the lock; the reaper thread (one join() does not wait for) then sends the cancelled report, and the site's answer removes the file:
+    # wait for all of it, or a busy PC reads the card before the report has gone out
+    until(lambda: "waited too long" in run.status()["words"] and states(si)[-1:] == ["cancelled"])
     check("v2 M1 ... with the 'waited too long' words", "waited too long" in run.status()["words"] and states(si)[-1] == "cancelled", (run.status(), states(si)))
 
 with tempfile.TemporaryDirectory() as tmp:
