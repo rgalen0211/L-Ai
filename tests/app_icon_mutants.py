@@ -43,6 +43,7 @@ def make_copy(name):
         shutil.copy2(p, d / "tools" / p.name)
     for t in ("test_app_icon.py", "test_app_calibrate.py"):
         shutil.copy2(ROOT / "tests" / t, d / "tests" / t)
+    shutil.copytree(ROOT / "brand", d / "brand")
     return d
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import json
 import struct
 import sys
 import tempfile
@@ -26,8 +27,9 @@ import ryagram_icon as I  # noqa: E402
 
 b = I.png()
 check("I1 the mark is a real PNG, 128 by 128 pixels", b[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", b[16:24]) == (128, 128), b[:24])
-check("I2 its SHA-256 is the one pinned here (no silent change)", hashlib.sha256(b).hexdigest() == "2990c6d93c3585926ec64c6678a74f3b744cdd83aa042351bfc8d238f4d2511b" == I.PNG_128_SHA256, hashlib.sha256(b).hexdigest())
-ico = HERE.parent / "favicon.ico"
+PINS = json.loads((HERE.parent / "brand" / "PINS.json").read_text(encoding="utf-8"))
+check("I2 its SHA-256 is the one pinned in brand/PINS.json (no silent change)", hashlib.sha256(b).hexdigest() == PINS["png128_sha256"] == I.PNG_128_SHA256, hashlib.sha256(b).hexdigest())
+ico = HERE.parent / "brand" / "Ryagram.ico"
 if ico.is_file():
     d = ico.read_bytes()
     n = struct.unpack("<H", d[4:6])[0]
@@ -35,9 +37,9 @@ if ico.is_file():
     for i in range(n):
         w, h, _, _, _, _, size, off = struct.unpack("<BBBBHHII", d[6 + 16 * i:22 + 16 * i])
         frames[w or 256] = d[off:off + size]
-    check("I3 it is byte for byte the 128 px frame of the site icon (favicon.ico), the file whose SHA-256 starts 24a3e60f5c9dc59c", frames.get(128) == b and hashlib.sha256(d).hexdigest().startswith("24a3e60f5c9dc59c"), hashlib.sha256(d).hexdigest()[:16])
+    check("I3 it is byte for byte the 128 px frame of the logo icon (brand/Ryagram.ico), the file pinned in brand/PINS.json", frames.get(128) == b and hashlib.sha256(d).hexdigest() == PINS["ico_sha256"], hashlib.sha256(d).hexdigest()[:16])
 else:
-    print("SKIPPED  I3 favicon.ico is not beside the tests here (a scratch copy): the byte compare with the site icon is NOT RUN in this copy")
+    print("SKIPPED  I3 brand/Ryagram.ico is not beside the tests here (a scratch copy): the byte compare with the logo icon is NOT RUN in this copy")
 
 page = D.PAGE
 check("I4 the page names itself Ryagram: the tab title and the heading, and neither says Desktop maker or L'Ai", "<title>Ryagram</title>" in page and "Ryagram</h1>" in page and "<h1>Desktop maker" not in page and "<title>Desktop maker" not in page and "L'Ai" not in page and "L’Ai" not in page, None)

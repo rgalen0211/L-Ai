@@ -50,8 +50,11 @@ POINTER_NAME = "RYAGRAM-FILES-FOLDER.txt"               # one line, UTF-8: the f
 FILES_FOLDER_MAX = 120                                  # letters in the films-and-work folder's full name; the app refuses more (desktop_maker.FOLDER_MAX_CHARS)
 PATH_LIMIT = 259                                        # Windows' longest ordinary path
 ICON_NAME = "Ryagram.ico"                               # walk 5 finding A1b (CONNECT 12-04): the setup's own icon, the Start menu shortcut's and the Apps list entry's. The site's icon file, byte for byte (favicon.ico at the root of this checkout), copied beside the script and installed next to the program; it is NOT part of the bundle (so the bundle's file list and checks do not change)
-ICON_SHA256 = "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8d"
-ICON_SOURCE = HERE.parent / "favicon.ico"
+ICON_SOURCE = HERE.parent / "brand" / "Ryagram.ico"                  # the ONE place the logo lives (brand/README.txt); until a logo is dropped it is the site icon byte for byte
+try:
+    ICON_SHA256 = json.loads((HERE.parent / "brand" / "PINS.json").read_text(encoding="utf-8"))["ico_sha256"]      # the pin moves with a deliberate swap (tools/brand_swap.py --apply), never silently
+except (OSError, ValueError, KeyError):
+    ICON_SHA256 = ""                                                   # no pin: every build is refused (the check below never matches an empty pin)
 DISPLAY_VERSION = "0.1 Beta"                              # what Windows' list of installed apps shows (the file name keeps the build label, for example 1129s)
 
 ISS = r'''; Written by tools/make_app_installer.py. Do not edit by hand: the next build overwrites it.
@@ -810,7 +813,7 @@ def build(bundle: Path, iscc: Path, out: Path, version: str, *, allow_any_drive:
         (out / "RYAGRAM-FOLDER.txt").write_bytes(MARKER_TEXT.encode("ascii"))
         icon = Path(icon_source) if icon_source else ICON_SOURCE
         if not icon.is_file() or verify_bundle.sha256_file(icon) != ICON_SHA256:
-            raise Refused(f"The Ryagram icon ({icon}) is missing or is not the site's icon file the setup is pinned to, so no setup is built.")
+            raise Refused(f"The Ryagram icon ({icon}) is missing or is not the icon file pinned in brand/PINS.json, so no setup is built.")
         (out / ICON_NAME).write_bytes(icon.read_bytes())
         iss = out / "app.iss"
         iss.write_bytes(render_iss(bundle, out, version).encode("ascii"))

@@ -33,8 +33,9 @@ cai = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cai)
 mai = cai.mai
 
-SITE_ICON = HERE.parent / "favicon.ico"
-check("N1 the pinned hash is the site's icon file (favicon.ico at the root of this checkout)", SITE_ICON.is_file() and hashlib.sha256(SITE_ICON.read_bytes()).hexdigest() == mai.ICON_SHA256 and mai.ICON_SHA256.startswith("24a3e60f5c9dc59c"), mai.ICON_SHA256)
+SITE_ICON = HERE.parent / "brand" / "Ryagram.ico"
+PINS = __import__("json").loads((HERE.parent / "brand" / "PINS.json").read_text(encoding="utf-8"))
+check("N1 the builder's pin is the one in brand/PINS.json and it is the hash of brand/Ryagram.ico (the ONE place the logo lives)", SITE_ICON.is_file() and len(mai.ICON_SHA256) == 64 and mai.ICON_SHA256 == PINS["ico_sha256"] == hashlib.sha256(SITE_ICON.read_bytes()).hexdigest(), mai.ICON_SHA256)
 
 root = cai.fresh("w")
 b = cai.make_bundle(root)
@@ -50,7 +51,7 @@ files = re.findall(r"^\[Files\]\r?\n((?:(?!\[).+\r?\n)+)", iss, re.M)
 check("N5 the icon is installed into the program folder as its own line (not from the bundle)", bool(files) and f'Source: "{str(out).replace("/", chr(92))}\\Ryagram.ico"; DestDir: "{{app}}"; Flags: ignoreversion' in files[0], files[:1])
 shortcut = [l for l in iss.splitlines() if l.startswith('Name: "{autoprograms}\\Ryagram"')]
 check("N6 the one Start menu entry names the icon and still runs Open Ryagram.bat, minimized", len(shortcut) == 1 and 'IconFilename: "{app}\\Ryagram.ico"' in shortcut[0] and 'Filename: "{app}\\Open Ryagram.bat"' in shortcut[0] and "runminimized" in shortcut[0], shortcut)
-check("N7 the copy beside the script is the site's icon, byte for byte", (out / "Ryagram.ico").is_file() and (out / "Ryagram.ico").read_bytes() == SITE_ICON.read_bytes(), None)
+check("N7 the copy beside the script is the logo icon (brand/Ryagram.ico), byte for byte", (out / "Ryagram.ico").is_file() and (out / "Ryagram.ico").read_bytes() == SITE_ICON.read_bytes(), None)
 check("N8 the bundle is not changed by it (no icon in it, every file as before)", before == {p.relative_to(b).as_posix(): cai.sha(p) for p in b.rglob("*") if p.is_file()} and not (b / "Ryagram.ico").exists(), None)
 check("N9 the script still has no [Registry], no tasks, no auto-start and no download code", not re.search(r"^\[(Registry|UninstallRun|Tasks|InstallDelete)\]", iss, re.M) and not re.search(r"(?i)startup|runonce|autostart|service|fileassoc|ChangesAssociations|DownloadTemporaryFile|wininet|http", iss), None)
 

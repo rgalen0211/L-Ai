@@ -28,7 +28,7 @@ M = [
     (MAI, "the icon is not installed next to the program", 'Source: "__OUT_DIR__\\__ICON__"; DestDir: "{app}"; Flags: ignoreversion\n', ""),
     (MAI, "the Start menu shortcut has no icon", 'IconFilename: "{app}\\__ICON__"; ', ""),
     (MAI, "the icon's name is never filled into the script", '         .replace("__ICON__", ICON_NAME)\n', ""),
-    (MAI, "the pinned hash is another file's", 'ICON_SHA256 = "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8d"', 'ICON_SHA256 = "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8e"'),
+    ("brand/PINS.json", "the pinned hash is another file's", '"ico_sha256": "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8d"', '"ico_sha256": "24a3e60f5c9dc59cea8fba3814492b66a7e2377435aedb20066f88abf8864b8e"'),
     (MAI, "any icon file is accepted (no hash check)", " or verify_bundle.sha256_file(icon) != ICON_SHA256:", ":"),
     (MAI, "the icon is not copied beside the script", ICOCOPY, ""),
     (MAI, "the icon is also put into the bundle", ICOCOPY, ICOCOPY + "        (bundle / ICON_NAME).write_bytes(icon.read_bytes())\n"),
@@ -43,7 +43,7 @@ def make_copy(name):
     for p in (ROOT / "tools").glob("*.py"):
         shutil.copy2(p, d / "tools" / p.name)
     shutil.copy2(ROOT / "tests" / "test_app_installer_icon.py", d / "tests" / "test_app_installer_icon.py")
-    shutil.copy2(ROOT / "favicon.ico", d / "favicon.ico")
+    shutil.copytree(ROOT / "brand", d / "brand")
     return d
 
 
