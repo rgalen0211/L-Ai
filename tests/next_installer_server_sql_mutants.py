@@ -29,6 +29,8 @@ W.MUTANTS[:] = [
     ('a drifted request check is changed anyway', "(length(def) - length(replace(def, o1, ''))) / length(o1) <> 1 then", "false then"),
     ('an API role may call the request check', "revoke execute on function ryagram_private.compilation_request_problem(jsonb), ryagram_private.department_switch_on(uuid, text) from public, anon, authenticated, service_role;",
      "revoke execute on function ryagram_private.department_switch_on(uuid, text) from public, anon, authenticated, service_role; grant execute on function ryagram_private.compilation_request_problem(jsonb) to authenticated;"),
+    ('the service role may call the switch map', "revoke execute on function ryagram_private.compilation_request_problem(jsonb), ryagram_private.department_switch_on(uuid, text) from public, anon, authenticated, service_role;",
+     "revoke execute on function ryagram_private.compilation_request_problem(jsonb), ryagram_private.department_switch_on(uuid, text) from public, anon, authenticated; grant execute on function ryagram_private.department_switch_on(uuid, text) to service_role;"),
 ]
 
 if __name__ == "__main__":

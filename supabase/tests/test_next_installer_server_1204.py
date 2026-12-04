@@ -177,6 +177,8 @@ class OptionalFolderVoiceSwitch(unittest.TestCase):
 
     # ------------------------------------------------------------------ the migration, its check and its undo
     def test_no_api_role_can_call_either_function(self):
+        self.run_file(RB)
+        self.run_file(MIG)      # the grants the MIGRATION leaves: the template's 2B ledger file revokes every ryagram_private function after all migrations, which would hide a grant here
         for sig in (PROBLEM, SWITCH):
             for role in ("anon", "authenticated", "service_role"):
                 with self.subTest(sig=sig, role=role):
