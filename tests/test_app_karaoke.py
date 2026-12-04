@@ -356,5 +356,14 @@ vmr = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "tests" / "test_app
 check("K80 tests/test_app_voicematch.py still passes (46 checks)", vmr.returncode == 0 and vmr.stdout.count("PASS  ") == 46 and "FAIL  " not in vmr.stdout, (vmr.stdout + vmr.stderr)[-300:])
 
 print()
+# ---- WORKER's second run (14:07): a line with only a blip of voice (a few frames) is "could not be heard clearly", never a pitch word
+blip_notes = [NOTES[0], NOTES[1], (4.0, 4.05, 67), (5.2, 5.25, 64), NOTES[4], NOTES[5]]       # the line 'delta epsilon' (4.0 to 7.0) holds notes 3 and 4: both only a blip
+bl = run(song(blip_notes))
+blip = [ln for ln in bl["lines"] if ln["text"] == "delta epsilon"][0]
+check("K70 a line sung for only about 0.1 s is not judged: no pitch word, 'could not be heard clearly', while the other lines still are",
+      blip["heard"] is False and blip["pitch"] is None and sum(1 for ln in bl["lines"] if ln["heard"]) == 2
+      and any(w["words"].endswith("delta epsilon: could not be heard clearly.") for w in KM.plain_result(bl)["lines"]), (blip, KM.plain_result(bl)["lines"]))
+check("K71 the floor is real: a line with 8 or more matched voiced frames (0.2 s) IS judged", K.LINE_MIN_FRAMES == 8 and run(song([NOTES[0], NOTES[1], (4.0, 4.4, 67), (5.2, 5.6, 64), NOTES[4], NOTES[5]]))["lines"][1]["heard"] is True)
+
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed (real singing: NOT RUN, not proven here; check-desktop-maker: run separately)")
 sys.exit(1 if FAILS else 0)

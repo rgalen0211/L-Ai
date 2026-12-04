@@ -328,18 +328,19 @@ def score_take(take, target, lrc, sr: int = 16000, take_is_contour: bool = False
         t0 = ln["t"]
         t1 = lrc[n + 1]["t"] if n + 1 < len(lrc) else t0 + LAST_LINE_S
         f0, f1 = int(round(t0 / HOP_S)), int(round(t1 / HOP_S))
-        errs, first = [], None
+        errs, first, used = [], None, set()          # used: the distinct frames of the TAKE this line was matched to (the alignment can lean many tune frames on a few sung ones)
         for i in range(f0, min(f1, size)):
             if i in by_target:
                 if first is None:
                     first = (i, min(by_target[i]))
                 for j in by_target[i]:
+                    used.add(j)
                     errs.append(abs(float(_fold(tc[j] - gc[i] - off))))
         row = {"t": t0, "text": ln["text"], "heard": False, "pitch": None, "pitch_cents": None, "timing": None, "lag_s": None, "sure": "low"}
-        if len(errs) >= LINE_MIN_FRAMES and first is not None:
+        if len(used) >= LINE_MIN_FRAMES and first is not None:
             med = float(np.median(errs))
             lag = (first[1] - first[0]) * HOP_S
-            row.update(heard=True, pitch=_word_pitch(med), pitch_cents=med, lag_s=lag, sure=_sure(len(errs)),
+            row.update(heard=True, pitch=_word_pitch(med), pitch_cents=med, lag_s=lag, sure=_sure(len(used)),
                        timing="on time" if abs(lag) <= ON_TIME_S else ("late" if lag > 0 else "early"))
         lines.append(row)
     heard = [r for r in lines if r["heard"]]

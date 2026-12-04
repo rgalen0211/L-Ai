@@ -32,6 +32,9 @@ def m(mid, f, edits, expect):
 
 
 # the maths
+# the line floor (WORKER's own fault LF1, 14:07, was missed; and the floor counted tune frames, so a blip was judged)
+m("L01", KC, ("LINE_MIN_FRAMES = 8 ", "LINE_MIN_FRAMES = 1 "), "K70 ")                                                                     # the 0.2 s floor lowered to one frame
+m("L02", KC, ("        if len(used) >= LINE_MIN_FRAMES and first is not None:", "        if len(errs) >= LINE_MIN_FRAMES and first is not None:"), "K70 ")   # the floor counted on tune frames, not sung frames
 m("C01", KC, [("    off = float(np.nanmedian(tc) - np.nanmedian(gc))", "    off = 0.0"), ("        off += float(np.median(err0))" + NL, "        pass" + NL)], "K13 ")                  # key-free offset removed
 m("C02", KC, ('    return (np.asarray(c, dtype="float64") + 600.0) % 1200.0 - 600.0', '    return np.asarray(c, dtype="float64")'), "K81 ")                                         # octave fold dropped
 m("C03", KC, ("BAND_S = 2.0 ", "BAND_S = 20.0 "), "K20 ")                                                                                  # DTW band dropped (widened far past the take)
