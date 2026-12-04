@@ -1870,7 +1870,20 @@ JS = r"""(function () {
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
-      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => { plan.disabled = true; pv.show(null, 'Looking through your videos on this computer...'); try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Plan');
+      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
+        plan.disabled = true;
+        // Ryan 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
+        const missing = (r.folders || []).filter(f => !f.chosen);
+        for (const f of missing) {
+          msg.textContent = 'Choose where \u201c' + f.name + '\u201d is on this computer.';
+          let a; try { a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); } catch (e) { msg.textContent = e.message; draw(); return; }
+          if (!a.chosen) { msg.textContent = 'Plan needs a folder for \u201c' + f.name + '\u201d. Press Plan again when you are ready to choose it.'; draw(); return; }
+          msg.textContent = '';
+        }
+        pv.show(null, 'Looking through your videos on this computer...');
+        try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; }
+        draw();
+      } }, 'Plan');
       const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
       const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
       const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';

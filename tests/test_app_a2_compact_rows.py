@@ -156,11 +156,21 @@ async function make(run, folders, ui, hole) {
   out.startsOpen = detOf(boxO).hidden === false && boxO.attrs.class === 'runreq open' && !!btn(boxO, 'Hide details');
   // ---- 7. every old control still works from the row and from Details
   const b3 = await make({ project_id: 'p-1', state: 'none' }, NOT, { summary: 'S', extra: [], open: () => false, remember() {} });
-  const pb = btn(b3, 'Plan'); pb.attrs.onclick(); await tick();
+  const pb = btn(b3, 'Plan'); pb.attrs.onclick(); await tick(); await tick(); await tick();
   out.planCall = CALLS.filter(c => c[0] === '/api/request-plan');
+  out.planOrder = CALLS.map(c => c[0]).filter(u => !u.startsWith('/api/request-run'));          // Ryan 12-04: Plan asks for the folder that is not chosen yet, THEN plans
+  CALLS.length = 0;
   const fb = btn(b3, 'Choose where it is'); fb.attrs.onclick({ currentTarget: fb }); await tick();
   out.folderCall = CALLS.filter(c => c[0] === '/api/request-folder');
   out.planOnRow = find(rowOf(b3), n => n === btn(b3, 'Plan')).length === 1 && find(rowOf(b3), n => n === btn(b3, 'Cancel')).length === 1 && find(rowOf(b3), n => n === btn(b3, 'Build')).length === 1;
+  // Plan with every folder chosen asks for nothing; Plan with a chooser closed without a choice stops there, plans nothing and says which name is missing
+  const b3a = await make({ project_id: 'p-1', state: 'none' }, CH, { summary: 'S', extra: [], open: () => false, remember() {} });
+  btn(b3a, 'Plan').attrs.onclick(); await tick(); await tick(); await tick(); out.planAllChosen = CALLS.map(c => c[0]).filter(u => !u.startsWith('/api/request-run'));
+  const b3b = await make({ project_id: 'p-1', state: 'none' }, [{ name: 'Holiday Clips', chosen: false }, { name: 'Birthday Tapes', chosen: false }], { summary: 'S', extra: [], open: () => false, remember() {} });
+  RESP['/api/request-folder'] = { chosen: false }; CALLS.length = 0;
+  btn(b3b, 'Plan').attrs.onclick(); await tick(); await tick(); await tick(); await tick(); out.planCancelled = CALLS.map(c => c[0]).filter(u => !u.startsWith('/api/request-run')); out.planCancelledWords = flat(b3b);
+  RESP['/api/request-folder'] = { chosen: true, message: 'MSG' }; CALLS.length = 0;
+  btn(b3b, 'Plan').attrs.onclick(); await tick(); await tick(); await tick(); await tick(); await tick(); await tick(); out.planTwoNames = CALLS.filter(c => c[0] === '/api/request-folder').map(c => c[1].name).concat(CALLS.filter(c => c[0] === '/api/request-plan').length);
   const b4 = await make({ project_id: 'p-1', state: 'drafted' }, CH, { summary: 'S', extra: [], open: () => false, remember() {} });
   btn(b4, 'Build').attrs.onclick(); await tick(); out.buildCall = CALLS.filter(c => c[0] === '/api/request-build');
   btn(b4, 'Cancel').attrs.onclick(); await tick(); out.cancelCall = CALLS.filter(c => c[0] === '/api/request-cancel');
@@ -201,7 +211,15 @@ async function make(run, folders, ui, hole) {
 
 
 def run_node(src, tag):
-    r = subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8", errors="replace", timeout=90)
+    import os
+    import tempfile
+    fd, js = tempfile.mkstemp(suffix=".js", prefix="a2-")      # the page script is longer than a Windows command line allows: run it from a file of its own (removed after)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(src)
+        r = subprocess.run(["node", js], capture_output=True, encoding="utf-8", errors="replace", timeout=90)
+    finally:
+        os.remove(js)
     try:
         return json.loads(r.stdout.strip().splitlines()[-1]), r
     except Exception:  # noqa: BLE001
@@ -231,6 +249,7 @@ else:
     check("A4 the folder buttons and the switch's box are inside Details, one folder button per folder", o.get("folderButtonsInDet") == 2 and o.get("checkboxInDet") == 1, o)
     check("A5 Details opens the block in place (its class says open, so the matches card shows) and tells the list; Hide details shuts it and tells the list", o.get("openHidden") is False and o.get("openCls") == "runreq open" and o.get("kept") == [True] and o.get("shutHidden") is True and o.get("shutCls") == "runreq" and o.get("kept2") == [True, False] and o.get("openLabel") == "Hide details" and o.get("shutLabel") == "Details", o)
     check("A6 a block the list remembers as open starts open", o.get("startsOpen") is True, o)
+    check("A7b Plan asks for each folder that is not chosen yet BEFORE it plans (name by name, in the request's own order), asks for nothing when all are chosen, and stops with the missing name in words when a chooser is closed without a choice", o.get("planOrder") == ["/api/request-folder", "/api/request-plan"] and o.get("planAllChosen") == ["/api/request-plan"] and o.get("planCancelled") == ["/api/request-folder"] and "Plan needs a folder for" in o.get("planCancelledWords", "") and "Holiday Clips" in o.get("planCancelledWords", "") and o.get("planTwoNames") == ["Holiday Clips", "Birthday Tapes", 1], {k: o.get(k) for k in ("planOrder", "planAllChosen", "planCancelled", "planCancelledWords", "planTwoNames")})
     check("A7 Plan, Build, Cancel, the folder button and the switch all still call the app as before; a synthetic switch change does nothing", o.get("planCall") == [["/api/request-plan", {"project_id": "p-1"}]] and o.get("folderCall") == [["/api/request-folder", {"project_id": "p-1", "name": "Holiday Clips"}]]
           and o.get("planOnRow") is True and o.get("buildCall") == [["/api/request-build", {"project_id": "p-1"}]] and o.get("cancelCall") == [["/api/request-cancel", {}]] and o.get("holeSynthetic") == 0 and o.get("holeTrusted") == 1, o)
     check("A8 the state word: Not started, Needs folders (a name with no folder), Planning, Ready to build, Building, Done, Stopped (failed or cancelled); another request's run reads as Not started",

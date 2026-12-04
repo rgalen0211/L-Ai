@@ -22,6 +22,9 @@ BASE.mkdir(parents=True, exist_ok=True)
 
 DM = "tools/desktop_maker.py"
 M = [
+    (DM, "Plan does not ask for the folders it needs", "const missing = (r.folders || []).filter(f => !f.chosen);", "const missing = [];"),
+    (DM, "Plan asks for every folder, even the ones already chosen", "const missing = (r.folders || []).filter(f => !f.chosen);", "const missing = (r.folders || []);"),
+    (DM, "Plan goes on planning after a chooser was closed without a choice", "Press Plan again when you are ready to choose it.'; draw(); return; }", "Press Plan again when you are ready to choose it.'; draw(); }"),
     (DM, "the request block's Details start open", "      det.hidden = !open;\n      const moreBtn", "      det.hidden = false;\n      const moreBtn"),
     (DM, "pressing Details does not open the block's details", "onclick: () => { open = !open; det.hidden = !open; box.className", "onclick: () => { open = !open; box.className"),
     (DM, "the block does not tell the list it was opened", "if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');", "} }, open ? 'Hide details' : 'Details');"),
