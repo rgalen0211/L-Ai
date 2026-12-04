@@ -401,7 +401,7 @@ def write_start_files_mac(out: Path, has_model: bool, maker_extra: str = "", fac
            "   The licences of the software written by others that this folder contains are in docs/THIRD-PARTY-NOTICES.txt.\n"
            + ("" if has_model else "4. The first time, press  Download the listening model  on the page (Balanced, about 464 MB, once). It is the only step that uses the internet, and every file is checked before it is kept.\n")
            + ("" if not face_model else "   Blur faces I haven't named  (a switch on the main page, off until you switch it on) uses one small file, models/yunet.onnx, that only finds where faces are. It never says who anyone is.\n")
-           + "If your Mac asks whether Python may accept incoming network connections: say Allow only if you will use a phone with the app (game night, or the phone as a karaoke microphone). The app works without it.\n"
+           + "If your Mac asks whether Python may accept incoming network connections: you can say Deny: the app works without it. Only the phone as a karaoke microphone (a Beta that is off unless it was switched on for you) needs Allow.\n"
            + "To find a phrase in your own videos: open  Open phrase finder.command  the same way. It uses the same listening model as the app.\n")
     (out / "START-HERE.txt").write_bytes(txt.encode("ascii"))
 
