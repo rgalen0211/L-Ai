@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 import make_app_bundle as mab                 # noqa: E402
 import mac_launcher as ml                     # noqa: E402
 import verify_bundle as vb                    # noqa: E402
+from check_game_night_bundle import GAME_NIGHT_ENGINE_FILES   # noqa: E402
 
 if len(sys.argv) < 2:
     sys.exit("give a scratch base folder")
@@ -66,6 +67,9 @@ def world(name, tk=True, lib=True):
     kit = root / "kit"
     (kit / "ryagram" / "local").mkdir(parents=True)
     (kit / "ryagram" / "__init__.py").write_text("# engine\n", encoding="utf-8")
+    (kit / "ryagram" / "games").mkdir()
+    for g in GAME_NIGHT_ENGINE_FILES:          # n1e line (CONNECT 12-03): the builder refuses a kit that cannot run Game night
+        (kit / g).write_text("# stand-in " + g + chr(10), encoding="utf-8")
     (kit / "recipes").mkdir()
     (kit / "recipes" / "sam-first.json").write_text("{}", encoding="utf-8")
     (kit / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "stand-in"}), encoding="utf-8")
@@ -115,8 +119,17 @@ def refused(w, fragment, **over):
 # ================================================================================================== A
 print("A. a good macOS build")
 w = world("a")
+HOUSE = "D:/" + "Ryagram-" + "scratch/CONNECT/x"                     # built in pieces: no fixed scratch path in this file's code
+USERDIR = "C:" + chr(92) + "Users" + chr(92) + "Ryan" + chr(92) + "Ryagram-logs" + chr(92) + "status"
+(w["kit"] / "ryagram" / "geo").mkdir()
+(w["kit"] / "ryagram" / "geo" / "f.json").write_text(json.dumps({"copied_from": HOUSE + "/results.json"}), encoding="utf-8")
+(w["kit"] / "ryagram" / "__init__.py").write_text("# engine; notes in " + USERDIR.replace(chr(92), chr(92) * 2) + "\n", encoding="utf-8")
 r = mab.build(args(w, zip=True))
 out = w["out"]
+left = [p.relative_to(out).as_posix() for p in mab.list_files(out) if p.suffix in (".py", ".json", ".md", ".txt", ".command")
+        and Path(p.relative_to(out).as_posix()).parts[0] != "python" and mab.INTERNAL_PATH.search(p.read_text(encoding="utf-8", errors="replace"))]
+check(not left and {"ryagram/geo/f.json", "ryagram/__init__.py"} <= set(r["internal_paths_neutralised"]),
+      f"MUST-FAIL: house folder names planted in the kit are rewritten in a Mac build too (n1e rewrite; left {left}, rewrote {sorted(r['internal_paths_neutralised'])})")
 std = out / "python" / "lib" / "python3.12"
 check((out / "python" / "bin" / "python3").is_file() and (std / "tkinter" / "__init__.py").is_file() and (std / "lib-dynload" / "_tkinter.cpython-312-darwin.so").is_file(),
       "its own macOS Python is inside, with tkinter and _tkinter")
