@@ -4,20 +4,21 @@ other call through to the mock. It walks: the card shows what the AI declared as
 upload path (the mock worker reads it), the confirm screen shows the trust box and refuses without the tick, and the dataset card carries the label; a failed acknowledgement after a good upload is
 retried WITHOUT a second upload; Discard removes a table. Nothing scrolls sideways. Writes screenshots. Needs Chrome, so it is not part of the node suite.
 
-    python tools/check-prepared-card.py [outdir]        (default D:/Ryagram-scratch/CONNECT/prep-shots)
+    python tools/check-prepared-card.py [outdir]        (default: ryagram-prep-shots in your TEMP folder)
 """
 import http.server
 import json
 import re
 import socketserver
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('D:/Ryagram-scratch/CONNECT/prep-shots')
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.gettempdir()) / 'ryagram-prep-shots'
 LABEL = 'Unverified, user-supplied'
 YEARS = [y for y in range(2010, 2024) if y != 2020]
 CSV = 'State,Year,Median age\n' + ''.join(f'{s},{y},{a + (y - 2010) * 0.2:.1f}\n' for s, a in (('Alabama', 37.5), ('Alaska', 33.6), ('Arizona', 35.9)) for y in YEARS)
