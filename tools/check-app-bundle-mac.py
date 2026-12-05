@@ -139,6 +139,9 @@ check("ffmpeg version 9.1-tessus (read from inside the program file" in notice a
       "MUST-FAIL: the Mac ffmpeg this PC cannot run still gets its version and GPL v3 licence in the notice, read from inside the file (row 13)")
 check("FFmpeg (ffmpeg/ffmpeg and ffmpeg/ffprobe)" in notice and "ffmpeg.exe" not in notice and "Libraries in python/lib/python3.12/site-packages" in notice
       and "Python (python/)" in notice, "MUST-FAIL: the Mac notice names the Mac folder's own paths (no .exe, no Lib" + chr(92) + "site-packages)")
+nn = mab.mac_notice_names(out, out / "python" / "lib" / "python3.13" / "site-packages", out / "python" / "lib" / "python3.13" / "LICENSE.txt")
+check(nn["site"] == "python/lib/python3.13/site-packages" and nn["python_licence"] == "python/lib/python3.13/LICENSE.txt",
+      "MUST-FAIL: the Mac notice names the runtime's REAL folder (a python3.13 runtime is named 3.13, never a fixed 3.12; RENDERER 01:47)")
 tmpf = w["root"] / "ff-probe.bin"
 tmpf.write_bytes(b"x" + FF_OWN + b"\0" + FF_OWN.replace(b"tessus", b"other") + b"\0 9.1-tessus\0")
 check(mab.ffmpeg_version_inside(tmpf) == "", "MUST-FAIL: two different FFmpeg configure lines in one file: nothing is guessed (the notice says it could not be read)")

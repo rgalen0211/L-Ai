@@ -576,6 +576,18 @@ def check_face_model(path: Path) -> None:
         raise Refused(f"{path.name} is not the YuNet file this build is pinned to (expected {YUNET_BYTES} bytes, SHA-256 {YUNET_SHA256}).")
 
 
+def mac_notice_names(out: Path, site: Path, py_lic: Path) -> dict:
+    """The Mac notice names the folder's REAL runtime paths (RENDERER 01:47: never a fixed python3.N, so a runtime bump stays right)."""
+    import third_party_notices as tpn
+    n = dict(tpn.MAC_NAMES)
+    try:
+        n["site"] = site.relative_to(out).as_posix()
+        n["python_licence"] = py_lic.relative_to(out).as_posix()
+    except ValueError:
+        pass
+    return n
+
+
 def write_notices(a, out: Path, ffd: Path, site: Path | None = None, exe: str = "ffmpeg.exe") -> dict:
     """docs/THIRD-PARTY-NOTICES.txt inside the folder (NEXT-CONNECT 133; CC1 20:01). With --public the build is REFUSED when something a public download needs is missing."""
     import third_party_notices as tpn
@@ -608,7 +620,7 @@ def write_notices(a, out: Path, ffd: Path, site: Path | None = None, exe: str = 
     if getattr(a, "public", False) and problems:
         raise Refused("A PUBLIC build needs more before it can be made:\n  " + "\n  ".join(problems))
     (out / "docs").mkdir(exist_ok=True)
-    (out / "docs" / "THIRD-PARTY-NOTICES.txt").write_text(tpn.render(libs, python_licence, ff, ff_lic, ff_readme, contact, models, names=None if exe == "ffmpeg.exe" else tpn.MAC_NAMES), encoding="utf-8", newline="\n")
+    (out / "docs" / "THIRD-PARTY-NOTICES.txt").write_text(tpn.render(libs, python_licence, ff, ff_lic, ff_readme, contact, models, names=None if exe == "ffmpeg.exe" else mac_notice_names(out, site, py_lic)), encoding="utf-8", newline="\n")
     return {"libraries": len(libs), "public": bool(getattr(a, "public", False)), "problems": problems}
 
 
