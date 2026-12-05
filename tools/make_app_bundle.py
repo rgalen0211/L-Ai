@@ -91,8 +91,11 @@ def shipped(maker_extra: str, node: bool) -> tuple:
 # manifest; the files themselves are the branches' and are never edited. Anything of the kind left after that stops the build.
 # WORKER 12-05 (CC1 08:47): ANY user folder, not only Ryan's; invented example names (C:/Users/someone/clip.mp4 in a docstring) stay
 EXAMPLE_USERS = ("someone", "you", "yourname", "username", "user", "name", "example", "public", "default", "me")
+SESSION_FOLDERS = ("CC1", "CC2", "WORKER", "CONNECT", "ENGINE", "RENDERER", "GAMES", "FACES", "BUILDER", "GEO", "WEB", "CODEX")
 _USER = r"(?<![A-Za-z0-9_])Users[\\/]{1,2}(?!(?i:" + "|".join(EXAMPLE_USERS) + r")(?![A-Za-z0-9._-]))[A-Za-z0-9._-]+"
-INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2}|/)?(?:" + _USER + r"|Ryagram-scratch|Ryagram-logs|Ryagram-tools)(?:[\\/]{1,2}[^\s\"'<>|,;)\]}]*)*")
+INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2}|/)?(?:" + _USER + r"|Ryagram-scratch|Ryagram-logs|Ryagram-tools|Ryagram-output[\\/]{1,2}(?:" + "|".join(SESSION_FOLDERS) + r")(?=[\\/]))(?:[\\/]{1,2}[^\s\"'<>|,;)\]{}]*)*")
+# ^ RENDERER/WORKER 12-05: a path stops at { too (an f-string path once became f"(internal folder)}.mp4", a SyntaxError); a session
+#   folder under Ryagram-output is ours, but plain Ryagram-output is a runtime default in the engine (jobs, cost ledger): left alone.
 INTERNAL_PLACEHOLDER = "(internal folder)"
 FILTER_SUFFIX = {".py", ".json", ".md", ".txt", ".js", ".html", ".css", ".bat", ".yaml", ".yml", ".isl"}
 CUSTOMER_WORDS = (("Ryan", re.compile(rb"\bRyan\b")), ("INTERNAL", re.compile(rb"\bINTERNAL\b")), ("DRAFT FOR RYAN", re.compile(rb"DRAFT FOR RYAN")), ("tell Ryan", re.compile(rb"tell Ryan", re.I)))
@@ -101,7 +104,7 @@ CUSTOMER_WORDS = (("Ryan", re.compile(rb"\bRyan\b")), ("INTERNAL", re.compile(rb
 BUILD_PATH_RULES = (
     ("a house folder (Ryagram-scratch, -logs or -tools)", re.compile(r"Ryagram-(?:scratch|logs|tools)", re.I)),
     ("a user folder", re.compile(_USER)),
-    ("a session folder", re.compile(r"[\\/](?:CC1|CC2|WORKER|CONNECT|ENGINE|RENDERER|GAMES|FACES|BUILDER|GEO|WEB|CODEX)[\\/]")),
+    ("a session folder", re.compile(r"[\\/](?:" + "|".join(SESSION_FOLDERS) + r")[\\/]")),
 )
 NOT_OURS = ("python", "ffmpeg", "models", "work", "films")
 GUARD_SUFFIX = FILTER_SUFFIX | {".command", ".sh", ".ps1"}
@@ -146,6 +149,24 @@ def clean_made_by(out: Path, kit: Path = None) -> None:
     em.write_text(json.dumps(rec, indent=1), encoding="utf-8")
 
 
+def rewrite_text(rel: str, text: str):
+    """(new text, how many) for ONE file: a .py must still compile and a .json still load, or the BUILD is refused naming the file
+    and line, never the text (RENDERER 12-05 10:38: an f-string path once turned into a SyntaxError that stopped a real build)."""
+    new, n = INTERNAL_PATH.subn(INTERNAL_PLACEHOLDER, text)
+    if n:
+        suf = Path(rel).suffix.lower()
+        try:
+            if suf == ".py":
+                compile(new, rel, "exec")
+            elif suf == ".json":
+                json.loads(new)
+        except (SyntaxError, ValueError) as e:
+            line = getattr(e, "lineno", None)
+            raise Refused(f"The rewrite of internal folder names would break {rel}" + (f" line {line}" if line else "")
+                          + "; fix that line at its source (the engine branch)") from None
+    return new, n
+
+
 def neutralise_internal_paths(out: Path) -> dict:
     """Rewrites the internal folder names in OUR copied text files; returns {relative file: how many}. A python file is compiled afterwards, so a rewrite can never break it. The engine manifest keeps the kit's own
     hash for each changed engine file next to the new one ("bundle_filter"), so nothing is claimed that is not true."""
@@ -161,12 +182,8 @@ def neutralise_internal_paths(out: Path) -> dict:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             continue
-        new, n = INTERNAL_PATH.subn(INTERNAL_PLACEHOLDER, text)
+        new, n = rewrite_text(rel, text)
         if n:
-            if p.suffix.lower() == ".py":
-                compile(new, rel, "exec")
-            elif p.suffix.lower() == ".json":
-                json.loads(new)
             p.write_bytes(new.encode("utf-8"))
             changed[rel] = (n, hashlib.sha256(raw).hexdigest())
     em = out / "ENGINE-MANIFEST.json"

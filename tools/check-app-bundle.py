@@ -723,6 +723,14 @@ w = world("nbp")
 _scr = "Ryagram-" + "scratch"
 (w["kit"] / "docs" / "nbp.md").write_bytes(("from C:" + BS + "Users" + BS + "Inventedperson" + BS + "x and /Users/inventedmac/y; a file like C:" + BS + BS + "Users" + BS + BS + "someone" + BS + BS + "clip.mp4\n").encode())
 (w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/" + _scr + "/INVENTED/temp/make_engine_kit.py (git archive of the commit only)", "ryagram_commits": {"0123abcd": "0123abcd" + "0" * 32}}), encoding="utf-8")
+_out = "Ryagram-" + "output"
+(w["kit"] / "ryagram").mkdir(parents=True, exist_ok=True)
+(w["kit"] / "ryagram" / "nbp_real.py").write_text(
+    "from pathlib import Path\n"
+    'JOBS = Path("D:/' + _out + '/jobs")\n'
+    "def clip(i):\n"
+    '    return f"D:/' + _scr + '/invented/pip{i}.mp4"\n'
+    'DOC = "the source: D:/' + _out + '/' + "CO" + 'DEX/invented-pkg/x.csv, read once"\n', encoding="utf-8")
 commit_all(w["repo"])
 try:
     r = mab.build(args(w))
@@ -733,6 +741,15 @@ o = w["out"]
 nb = (o / "docs" / "nbp.md").read_text(encoding="utf-8")
 check("Inventedperson" not in nb and "inventedmac" not in nb and "someone" in nb and "docs/nbp.md" in r["internal_paths_neutralised"],
       "the build rewrites ANY user folder (Windows and Mac shaped), not only the house's, and keeps an invented example name")
+_rp = (o / "ryagram" / "nbp_real.py").read_text(encoding="utf-8")
+try:
+    compile(_rp, "nbp_real.py", "exec")
+    _compiles = True
+except SyntaxError:
+    _compiles = False
+check(_compiles and _scr not in _rp and "CO" + "DEX" not in _rp and 'f"(internal folder){i}.mp4"' in _rp and 'Path("D:/' + _out + '/jobs")' in _rp,
+      "an f-string path is rewritten to VALID python (the rewrite stops at {), a session folder under the output folder is rewritten, "
+      "and the engine's runtime default output folder is left alone (RENDERER 12-05 10:38)")
 em = json.loads((o / "ENGINE-MANIFEST.json").read_text(encoding="utf-8"))
 check(em.get("made_by") == "make_engine_kit.py (kit 0123abcd)", f"ENGINE-MANIFEST made_by is the kit script's file name and the kit head only ({em.get('made_by')!r})")
 check(vb.check(o) == [], "the folder with the new sums line still passes its own self-check")
@@ -758,6 +775,22 @@ def _ckbp(folder):
 _rc, _txt = _ckbp(w["kit"])
 check(_rc == 1 and "FAIL" in _txt and "docs/nbp.md line 1: a user folder" in _txt,
       "MUST-FAIL: the kit check (before the rewrite) is red on a kit that names a user folder, naming file and line")
+check(CKBP.mab is mab, "the kit check and this test share one builder module (so the old-pattern must-fail below reaches it)")
+_keep = mab.INTERNAL_PATH
+mab.INTERNAL_PATH = re.compile(_keep.pattern.replace("\\]{}]", "\\]}]"))      # the 65c8acd6 pattern: a path ran on into a {
+try:
+    _rc3, _txt3 = _ckbp(w["kit"])
+    try:
+        mab.rewrite_text("ryagram/nbp_real.py", (w["kit"] / "ryagram" / "nbp_real.py").read_text(encoding="utf-8"))
+        _ref = None
+    except Exception as e:      # noqa: BLE001
+        _ref = e
+finally:
+    mab.INTERNAL_PATH = _keep
+check(_keep.pattern.count("\\]{}]") == 1 and _rc3 == 3 and "ryagram/nbp_real.py line 4" in _txt3,
+      f"MUST-FAIL: with the old pattern the kit check says a real build from this kit STOPS (3), naming file and line (rc {_rc3})")
+check(isinstance(_ref, mab.Refused) and "ryagram/nbp_real.py line 4" in str(_ref) and "invented" not in str(_ref),
+      f"MUST-FAIL: a rewrite that would break a python file REFUSES the build naming file and line, never the text, not an uncaught error ({type(_ref).__name__})")
 _rc, _txt = _ckbp(world("nbp-clean")["kit"])
 check(_rc == 0 and "PASS" in _txt, "the kit check is green on a kit that names none")
 _rc, _txt = _ckbp(BASE / "no-such-kit")
