@@ -107,12 +107,20 @@ def public_problems(libs: list, ffmpeg: dict | None, ffmpeg_licence: str, ffmpeg
     return out
 
 
-def render(libs: list, python_licence: str, ffmpeg: dict | None, ffmpeg_licence: str, ffmpeg_readme: str, contact: str, models: list | None = None) -> str:
+WINDOWS_NAMES = {"ffmpeg": "ffmpeg\\ffmpeg.exe and ffmpeg\\ffprobe.exe", "python": "python\\", "python_licence": "python\\LICENSE.txt",
+                 "models": "models\\", "site": "python\\Lib\\site-packages"}
+MAC_NAMES = {"ffmpeg": "ffmpeg/ffmpeg and ffmpeg/ffprobe", "python": "python/", "python_licence": "python/lib/python3.12/LICENSE.txt",   # WORKER 12-05: a Mac folder's own paths
+             "models": "models/", "site": "python/lib/python3.12/site-packages"}
+
+
+def render(libs: list, python_licence: str, ffmpeg: dict | None, ffmpeg_licence: str, ffmpeg_readme: str, contact: str, models: list | None = None,
+           names: dict | None = None) -> str:
+    N = names or WINDOWS_NAMES
     L = ["THIRD-PARTY NOTICES", "=" * 19, "",
          "This folder contains software written by others. Each is used under its own licence, listed below with the licence text the package itself ships.",
          "Ryagram's own files (the folders ryagram, tools, recipes) are Ryagram's; the notice about using them is the lawyer's and is not part of this list.", ""]
     if ffmpeg:
-        L += ["-" * 79, "FFmpeg (ffmpeg\\ffmpeg.exe and ffmpeg\\ffprobe.exe)", "-" * 79, ffmpeg["version_line"],
+        L += ["-" * 79, "FFmpeg (" + N["ffmpeg"] + ")", "-" * 79, ffmpeg["version_line"],
               "Licence of this build: " + ("GNU General Public License version 3 (the build is configured --enable-gpl --enable-version3)" if ffmpeg["gpl"] and ffmpeg["version3"] else
                                            "GNU General Public License (configured --enable-gpl)" if ffmpeg["gpl"] else "see the licence text below"),
               "The two programs are run as separate programs by Ryagram's app; Ryagram does not link them into its own code.",
@@ -120,15 +128,15 @@ def render(libs: list, python_licence: str, ffmpeg: dict | None, ffmpeg_licence:
               + (contact.strip() or "[no contact given: this is NOT a public build]"), "",
               "----- the build's README, verbatim -----", ffmpeg_readme.strip() or "(not available)", "",
               "----- the licence text that comes with the build, verbatim -----", ffmpeg_licence.strip() or "(not available)", ""]
-    L += ["-" * 79, "Python (python\\)", "-" * 79, "Python is used under the Python Software Foundation licence, whose text is python\\LICENSE.txt and is repeated here:", "", python_licence.strip() or "(not available)", ""]
+    L += ["-" * 79, "Python (" + N["python"] + ")", "-" * 79, "Python is used under the Python Software Foundation licence, whose text is " + N["python_licence"] + " and is repeated here:", "", python_licence.strip() or "(not available)", ""]
     for mo in models or []:
-        L += ["-" * 79, f"Model file: {mo.get('name', mo.get('model'))} (models\\{mo.get('file', '')})", "-" * 79,
+        L += ["-" * 79, f"Model file: {mo.get('name', mo.get('model'))} ({N['models']}{mo.get('file', '')})", "-" * 79,
               f"Licence: {mo.get('licence', 'see below')}. {mo.get('copyright', '')}".strip(),
               f"Where it comes from: {mo.get('model_source', '')}",
               f"The file is pinned by its SHA-256: {mo.get('sha256', '')} ({mo.get('bytes', '')} bytes). It finds where faces are in a picture; it does not say who anyone is.",
               f"The licence text below was fetched from {mo.get('licence_source_url', '')} on {mo.get('fetched', '')}.", "",
               "----- the licence text, verbatim -----", (mo.get("text") or "").strip() or "(not available)", ""]
-    L += ["-" * 79, f"Libraries in python\\Lib\\site-packages ({len(libs)})", "-" * 79]
+    L += ["-" * 79, f"Libraries in {N['site']} ({len(libs)})", "-" * 79]
     for lib in libs:
         L += ["", f"* {lib['name']} {lib['version']}", f"  licence declared by the package: {lib['licence']}"] + ([f"  home: {lib['home']}"] if lib["home"] else [])
         if lib["name"].lower() == "av":

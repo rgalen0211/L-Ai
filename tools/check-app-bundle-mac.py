@@ -30,6 +30,9 @@ if len(sys.argv) < 2:
     sys.exit("give a scratch base folder")
 BASE = Path(sys.argv[1])
 FAILS = []
+# The two configure lines a real evermeet Mac ffmpeg carries (12-05): FFmpeg's own, and libvpx's (--target=), plus the version string.
+FF_OWN = b"--prefix=/opt/ffmpeg --extra-version=tessus --enable-gpl --enable-libx264 --enable-version3 --disable-ffplay"
+FF_INSIDE = b"\0" + FF_OWN + b"\0--prefix=/Users/Shared/ffmpeg/sw --target=x86_64-darwin13-gcc --enable-static\0" + b"\x009.1-tessus\0"
 
 
 def check(ok, what):
@@ -96,7 +99,7 @@ def world(name, tk=True, lib=True):
         (di / "RECORD").write_text("fakelib/__init__.py,,\nfakelib-1.0.dist-info/METADATA,,\n", encoding="utf-8")
     ff = root / "ffmpeg"
     ff.mkdir()
-    (ff / "ffmpeg").write_bytes(os.urandom(1_200_000))
+    (ff / "ffmpeg").write_bytes(os.urandom(600_000) + FF_INSIDE + os.urandom(600_000))   # what a real Mac ffmpeg keeps inside (version, configure line)
     (ff / "ffprobe").write_bytes(os.urandom(1_100_000))
     return {"root": root, "repo": repo, "kit": kit, "py": py, "ff": ff, "out": root / "out" / "bundle"}
 
@@ -130,6 +133,17 @@ left = [p.relative_to(out).as_posix() for p in mab.list_files(out) if p.suffix i
         and Path(p.relative_to(out).as_posix()).parts[0] != "python" and mab.INTERNAL_PATH.search(p.read_text(encoding="utf-8", errors="replace"))]
 check(not left and {"ryagram/geo/f.json", "ryagram/__init__.py"} <= set(r["internal_paths_neutralised"]),
       f"MUST-FAIL: house folder names planted in the kit are rewritten in a Mac build too (n1e rewrite; left {left}, rewrote {sorted(r['internal_paths_neutralised'])})")
+notice = (out / "docs" / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+check("ffmpeg version 9.1-tessus (read from inside the program file" in notice and "GNU General Public License version 3" in notice
+      and not any("ffmpeg -version could not be read" in p for p in r["notices"]["problems"]),
+      "MUST-FAIL: the Mac ffmpeg this PC cannot run still gets its version and GPL v3 licence in the notice, read from inside the file (row 13)")
+check("FFmpeg (ffmpeg/ffmpeg and ffmpeg/ffprobe)" in notice and "ffmpeg.exe" not in notice and "Libraries in python/lib/python3.12/site-packages" in notice
+      and "Python (python/)" in notice, "MUST-FAIL: the Mac notice names the Mac folder's own paths (no .exe, no Lib" + chr(92) + "site-packages)")
+tmpf = w["root"] / "ff-probe.bin"
+tmpf.write_bytes(b"x" + FF_OWN + b"\0" + FF_OWN.replace(b"tessus", b"other") + b"\0 9.1-tessus\0")
+check(mab.ffmpeg_version_inside(tmpf) == "", "MUST-FAIL: two different FFmpeg configure lines in one file: nothing is guessed (the notice says it could not be read)")
+tmpf.write_bytes(os.urandom(50_000))
+check(mab.ffmpeg_version_inside(tmpf) == "", "MUST-FAIL: a file with no configure line gives nothing")
 std = out / "python" / "lib" / "python3.12"
 check((out / "python" / "bin" / "python3").is_file() and (std / "tkinter" / "__init__.py").is_file() and (std / "lib-dynload" / "_tkinter.cpython-312-darwin.so").is_file(),
       "its own macOS Python is inside, with tkinter and _tkinter")

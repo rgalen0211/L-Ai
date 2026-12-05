@@ -542,6 +542,29 @@ def ffmpeg_version_text(ffd: Path, exe: str = "ffmpeg.exe") -> str:
         return ""
 
 
+def ffmpeg_version_inside(prog: Path) -> str:
+    """For an ffmpeg this PC cannot run (a Mac program on the Windows build PC; WORKER 12-05, NEXT-INSTALLER-FIXES row 13): the version and the
+    configure line FFmpeg keeps inside its own program file, in the shape of 'ffmpeg -version'. FFmpeg's own configure line is the one that
+    names --extra-version or --enable-gpl/--enable-version3 and no --target= (a library built into it, such as libvpx, keeps its own line).
+    Empty when the file does not show exactly ONE such line: then the notice says the version could not be read, as before."""
+    try:
+        data = prog.read_bytes()
+    except OSError:
+        return ""
+    lines = {m.group(0).decode("ascii") for m in re.finditer(rb"--prefix=[ -~]{10,4000}", data)}
+    own = sorted(c for c in lines if "--target=" not in c and ("--extra-version=" in c or "--enable-gpl" in c or "--enable-version3" in c))
+    if len(own) != 1:
+        return ""
+    cfg = own[0]
+    extra = re.search(r"--extra-version=(\S+)", cfg)
+    ver = None
+    if extra:
+        found = {m.group(1).decode("ascii") for m in re.finditer(rb"(?<![0-9.])([0-9]+(?:\.[0-9]+)+-" + re.escape(extra.group(1).encode()) + rb")(?![0-9A-Za-z])", data)}
+        ver = found.pop() if len(found) == 1 else None
+    return (f"ffmpeg version {ver or '(not found in the file)'} (read from inside the program file: this PC cannot run it)\n"
+            f"configuration: {cfg}\n")
+
+
 def check_face_model(path: Path) -> None:
     """Refuses anything but the pinned YuNet file (name, size and SHA-256)."""
     if not path.is_file():
@@ -564,6 +587,8 @@ def write_notices(a, out: Path, ffd: Path, site: Path | None = None, exe: str = 
         py_lic = site.parent / "LICENSE.txt"                                 # python-build-standalone keeps it beside the standard library
     python_licence = py_lic.read_text(encoding="utf-8", errors="replace") if py_lic.is_file() else ""
     vt = ffmpeg_version_text(ffd) if exe == "ffmpeg.exe" else ffmpeg_version_text(ffd, exe)      # the Windows call exactly as before
+    if not vt and exe != "ffmpeg.exe":
+        vt = ffmpeg_version_inside(ffd / exe)                              # a Mac ffmpeg cannot run here: read what it says about itself
     ff = tpn.ffmpeg_facts(vt) if vt else None
     lic_file = Path(getattr(a, "ffmpeg_license", "") or ffd.parent / "LICENSE")
     readme_file = Path(getattr(a, "ffmpeg_readme", "") or ffd.parent / "README.txt")
@@ -583,7 +608,7 @@ def write_notices(a, out: Path, ffd: Path, site: Path | None = None, exe: str = 
     if getattr(a, "public", False) and problems:
         raise Refused("A PUBLIC build needs more before it can be made:\n  " + "\n  ".join(problems))
     (out / "docs").mkdir(exist_ok=True)
-    (out / "docs" / "THIRD-PARTY-NOTICES.txt").write_text(tpn.render(libs, python_licence, ff, ff_lic, ff_readme, contact, models), encoding="utf-8", newline="\n")
+    (out / "docs" / "THIRD-PARTY-NOTICES.txt").write_text(tpn.render(libs, python_licence, ff, ff_lic, ff_readme, contact, models, names=None if exe == "ffmpeg.exe" else tpn.MAC_NAMES), encoding="utf-8", newline="\n")
     return {"libraries": len(libs), "public": bool(getattr(a, "public", False)), "problems": problems}
 
 
