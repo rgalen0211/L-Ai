@@ -1,0 +1,437 @@
+{
+ "_how": "Known fixed D:/Ryagram-scratch/<folder> paths in tests/ and tools/ code, from live main ff9132c2 (WORKER 12-04, CC1 22:47). This list may only SHRINK: tests/no-fixed-session-scratch.test.mjs fails on any new path or a higher count, and on any entry whose count is now lower (lower it here in the same commit). A new file never gets an entry: use the caller's TEMP instead.",
+ "entries": {
+  "tests/preview-theme.test.mjs:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tests/site_origins_mutants.mjs:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tests/title-limits.test.mjs:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/audit-a11y-geo.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/audit-byod.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/audit-flow.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/audit-maker-a11y.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/audit-walk.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-account-basics.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-admin-nav.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-app-375.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-app-bundle.py:FACES": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-app-bundle.py:RYAN-ONLY": {
+   "count": 1,
+   "reason": "a PLANTED name the leak check must catch (tools/check-app-bundle.py); nothing reads or writes the folder"
+  },
+  "tools/check-auth-links.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-beta-feedback.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-brand-baseline.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-builder.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-chat-editor.py:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-checkout-return.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-compilations-page.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-connect-an-ai.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-connect-page.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-connect.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-consent-account.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-cost-ledger.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-creator-beta.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-creator-flow.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-credits-buying.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-department-details.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-departments-all.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-departments-bar.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-departments-phone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-departments.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-dept-cards.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-design-system.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-desktop-maker.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-device-landing.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-download-data.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-edit-button.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-film-page.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-film-remix.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-first-film.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-first-run-phone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-funnel-days.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-funnel.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-game-tv.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-geo-demo.py:WEB": {
+   "count": 3,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-header-widths.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-home-header.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-inpage-confirm.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-invite-someone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-launch-gate.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-legal-shells.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-banded.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-bars.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-data.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-film.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-phone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor-timeline.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-live-editor.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-looks-e2e.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-looks.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-lyric-cards.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-maker-blur-real.py:FACES": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-maker-edit.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-maker-live.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-maker-song.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-my-films.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-pages-flip.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-phone-pass.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-prepared-card.py:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-preview-demo.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-private-links.py:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-render-approvals.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-render-orders.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-signin-keyboard.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-signin-landing.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-signin-phone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-smoke-fixes.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-start-maker.py:ENGINE": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-start-maker.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-start.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-tap-floor-phone.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-tester-first.py:gpu-lock": {
+   "count": 1,
+   "reason": "the shared GPU lock folder every session uses on purpose (tools/gpu_lock.py), not one session's scratch"
+  },
+  "tools/check-tester-wizard.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-trust.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-wide-years.py:WEB": {
+   "count": 2,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-windows-card.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/check-windows-download.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/connect_consent_local.mjs:oauth-proof": {
+   "count": 1,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_discovery_proof.mjs:oauth-proof": {
+   "count": 1,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_e2e.mjs:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_hosted_page_check.py:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/connect_hosted_page_check.py:ENGINE": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/connect_hosted_page_check.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/connect_hosted_page_check.py:oauth-proof": {
+   "count": 3,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_proof_pass.py:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_refresh_proof.py:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_stage.py:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/connect_stage_smoke.py:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/gpu_lock.py:gpu-lock": {
+   "count": 1,
+   "reason": "the shared GPU lock folder every session uses on purpose (tools/gpu_lock.py), not one session's scratch"
+  },
+  "tools/launch-smoke.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/make-geo-real-inputs.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/oauth_proof/doors.mjs:oauth-proof": {
+   "count": 1,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/oauth_proof/proof.mjs:oauth-proof": {
+   "count": 1,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/q24_proof_run.py:oauth-proof": {
+   "count": 2,
+   "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
+  },
+  "tools/r9-e2e/mkstory.mjs:CONNECT": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  },
+  "tools/r9-web-e2e/web_e2e.py:WEB": {
+   "count": 1,
+   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
+  }
+ }
+}
