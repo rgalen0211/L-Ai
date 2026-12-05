@@ -242,7 +242,7 @@ test('FORM ON, no project configured: the form shows, NOTHING is sent and the pe
   assert.equal(f.fields.hidden, false);
   await f.submit();
   assert.equal(f.requests.length, 0);
-  assert.match(f.status.textContent, /ryagram@uselai\.com/);
+  assert.match(f.status.textContent, /hello@ryagram\.com/);
   assert.equal(f.hero.textContent, 'Join the creator beta');
 });
 
@@ -264,7 +264,7 @@ test('FORM: the function’s 422/429 sentence is shown; any other failure or a d
   assert.equal(f422.fields.hidden, false);
   const f500 = form({ config: ON, fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({ error: 'secret detail' }) }) });
   await f500.submit();
-  assert.match(f500.status.textContent, /couldn.t send that just now.*ryagram@uselai\.com/);
+  assert.match(f500.status.textContent, /couldn.t send that just now.*hello@ryagram\.com/);
   assert.doesNotMatch(f500.status.textContent, /secret detail/);
   const drop = form({ config: ON, fetchImpl: async () => { throw new Error('offline'); } });
   await drop.submit();

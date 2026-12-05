@@ -26,7 +26,7 @@ test('every template: Ryagram name, one short reason, a visible button AND the f
     assert.equal(hrefs.length, 1, name);
     assert.ok(html.split(hrefs[0].slice(9, -1)).length === 3, name + ': the same link is also printed in full');     // button + plain text = 2 occurrences
     assert.match(html, /Ryagram is operated by L'Ai, LLC\./, name);
-    assert.match(html, /<a href="mailto:ryagram@uselai\.com"[^>]*>ryagram@uselai\.com<\/a>/, name);
+    assert.match(html, /<a href="mailto:hello@ryagram\.com"[^>]*>hello@ryagram\.com<\/a>/, name);
     assert.match(html, /<a href="https:\/\/ryagram\.com\/ryagram\/"/, name);
     assert.doesNotMatch(html, /<script|<img|<!--|supabase\.co/i, name);                                             // never the supabase.co domain
     assert.equal((html.match(/<table/g) || []).length, (html.match(/<\/table>/g) || []).length, name);
@@ -60,7 +60,7 @@ test('the plain-text part says the same as the HTML part: same reason, button wo
     assert.ok(text.includes(button + ':'), name + ': button words');
     const heading = html.match(/<h1[^>]*>([^<]+)<\/h1>/)[1];
     assert.ok(text.includes(heading), name + ': heading');
-    for (const line of ["Ryagram is operated by L'Ai, LLC.", 'Questions: ryagram@uselai.com', 'https://ryagram.com/ryagram/']) assert.ok(text.includes(line), name + ': ' + line);
+    for (const line of ["Ryagram is operated by L'Ai, LLC.", 'Questions: hello@ryagram.com', 'https://ryagram.com/ryagram/']) assert.ok(text.includes(line), name + ': ' + line);
     const ignore = [...html.matchAll(/color:#667074;">(If [^<]+)<\/p>/g)].pop()[1];                  // the last grey line
     assert.ok(text.includes(ignore), name + ': ignore line');
   }
@@ -84,9 +84,9 @@ test('REAUTHENTICATION: HTML, plain text and subject exist, branded like the oth
   assert.match(html, /<span style="display:inline-block;background:#f1f2ef[^>]*font-family:'Courier New'[^>]*>\{\{ \.Token \}\}<\/span>/);
   assert.equal((text.match(/\{\{ \.Token \}\}/g) || []).length, 1);
   assert.match(text, /^Your code: \{\{ \.Token \}\}$/m);
-  assert.doesNotMatch(html + text, /ConfirmationURL|TokenHash|SiteURL|RedirectTo|auth\?token_hash|<a href="(?!mailto:ryagram|https:\/\/ryagram\.com\/ryagram)/);   // no sign-in or confirm link in a code email
+  assert.doesNotMatch(html + text, /ConfirmationURL|TokenHash|SiteURL|RedirectTo|auth\?token_hash|<a href="(?!mailto:hello|https:\/\/ryagram\.com\/ryagram)/);   // no sign-in or confirm link in a code email
   assert.match(html, /Ryagram is operated by L'Ai, LLC\./);
-  assert.match(html, /<a href="mailto:ryagram@uselai\.com"[^>]*>ryagram@uselai\.com<\/a>/);
+  assert.match(html, /<a href="mailto:hello@ryagram\.com"[^>]*>hello@ryagram\.com<\/a>/);
   assert.match(html, /<a href="https:\/\/ryagram\.com\/ryagram\/"/);
   assert.doesNotMatch(html, /<script|<img|<!--|supabase\.co/i);
   assert.equal((html.match(/<table/g) || []).length, (html.match(/<\/table>/g) || []).length);
@@ -94,7 +94,7 @@ test('REAUTHENTICATION: HTML, plain text and subject exist, branded like the oth
   assert.match(html, /Never share it with anyone/);
   assert.ok(text.includes("You're getting this because a change to the Ryagram account {{ .Email }} needs a code to confirm it's you."));        // the same reason in both parts
   assert.ok(text.includes("If that wasn't you, you can ignore this email.") && html.includes("If that wasn't you, you can ignore this email."));
-  for (const line of ["Ryagram is operated by L'Ai, LLC.", 'Questions: ryagram@uselai.com', 'https://ryagram.com/ryagram/']) assert.ok(text.includes(line), line);
+  for (const line of ["Ryagram is operated by L'Ai, LLC.", 'Questions: hello@ryagram.com', 'https://ryagram.com/ryagram/']) assert.ok(text.includes(line), line);
 });
 
 test('REAUTHENTICATION: it shares the other templates frame (same outer table, card, header and footer markup), so one look covers all six', () => {

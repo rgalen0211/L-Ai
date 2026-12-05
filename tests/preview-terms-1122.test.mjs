@@ -48,10 +48,10 @@ test('NOTHING INVENTED: no governing law, liability limit, arbitration or DMCA t
     // Ryan 11-24 23:15: NO postal address on the pages (no home address, no PO box). The contact is the email line; no placeholder is left behind.
     assert.doesNotMatch(textOf(html), /Mailing address|to be added before launch|P\.?O\.? Box|\[/i, 'no mailing address and no placeholder');
     assert.match(textOf(html), /L'Ai, LLC/);
-    assert.match(html, /mailto:ryagram@uselai\.com/);
-    assert.match(textOf(html), /Contact: ryagram@uselai.com/, 'the one contact line: Contact: <email>');
+    assert.match(html, /mailto:hello@ryagram\.com/);
+    assert.match(textOf(html), /Contact: hello@ryagram.com/, 'the one contact line: Contact: <email>');
   }
-  assert.doesNotMatch(terms + privacy, /[A-Za-z0-9._%+-]+@(?!uselai\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/, 'no other email address on the pages');
+  assert.doesNotMatch(terms + privacy, /[A-Za-z0-9._%+-]+@(?!ryagram\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/, 'no other email address on the pages');
 });
 
 test('SECTIONS: the pages cover accounts, 18+, free sheets and previews, 30-day films, deleting your account, what we keep and the contact', () => {
@@ -162,5 +162,5 @@ test('WEB 11-23 (BUILDER second review): who reads requests, steps recorded, inv
   assert.doesNotMatch(terms + privacy, /WEB 11-22|proposals\/|<!--/);
   // no postal address and no placeholder (Ryan 11-24 23:15); the contact email is the one line
   assert.doesNotMatch(t, /Mailing address|to be added before launch/);
-  assert.match(t, /ryagram@uselai\.com/);
+  assert.match(t, /hello@ryagram\.com/);
 });

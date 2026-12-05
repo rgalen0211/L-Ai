@@ -1,5 +1,5 @@
 (() => {
-  const CONTACT = 'ryagram@uselai.com';
+  const CONTACT = 'hello@ryagram.com';
 
   // Accepts a bare video ID or any common YouTube link; returns '' for anything else.
   function youtubeId(value) {

@@ -463,7 +463,7 @@
       // website is the hidden honeypot field and must stay empty.
       async submitSupport({ email, topic, message, job, website }) {
         return run(client.rpc('submit_support', { p_email: email, p_topic: topic, p_message: message, p_job: job || null, p_website: website || '' }),
-          'Couldn\u2019t send that just now. Please try again, or write to ryagram@uselai.com.');
+          'Couldn\u2019t send that just now. Please try again, or write to hello@ryagram.com.');
       },
 
       // Ryan's Operations screen (SQL 20261010000100): one summary, and the three buttons. Admin only; the functions refuse everyone else.

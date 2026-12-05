@@ -20,7 +20,7 @@ test('SIGN-IN: a person with no account is not left at a dead end: the Create an
 test('HEADER AND FOOTER: Help and Account are words in the header; Help and Contact are in the app footer', () => {
   const html = read('app/index.html');
   assert.match(html, /<a class="menu-link" role="menuitem" href="#\/account">Account<\/a><a class="menu-link" role="menuitem" href="\/help\/">Help<\/a>/);
-  assert.match(html, /<footer class="app-foot">[\s\S]*<a href="\/help\/">Help<\/a><a href="mailto:ryagram@uselai\.com">Contact: ryagram@uselai\.com<\/a>/);
+  assert.match(html, /<footer class="app-foot">[\s\S]*<a href="\/help\/">Help<\/a><a href="mailto:hello@ryagram\.com">Contact: hello@ryagram\.com<\/a>/);
   assert.match(read('assets/app.css'), /\.app-nav-link\{[^}]*min-height:40px/);
 });
 
@@ -79,10 +79,10 @@ test('ROUND 2: back links are comfortable to tap, the first loading line has a s
   assert.ok(lib.includes("'A contact sheet is a grid of still frames to check the look. It takes about 5 minutes once it starts. A preview is a short clip. The final film is the full render.'"));
 });
 
-test('FOOTER (Ryan Q26, 2026-10-18): the app footer says "Contact: ryagram@uselai.com" as one link, between Help and Terms of Use', () => {
+test('FOOTER (Ryan Q26, 2026-10-18): the app footer says "Contact: hello@ryagram.com" as one link, between Help and Terms of Use', () => {
   const foot = read('app/index.html').match(/<footer class="app-foot">[\s\S]*?<\/footer>/)[0];
-  assert.ok(foot.includes('<a href="/help/">Help</a><a href="mailto:ryagram@uselai.com">Contact: ryagram@uselai.com</a><a href="/terms/">Terms of Use</a>'));
-  assert.equal((foot.match(/ryagram@uselai\.com/g) || []).length, 2, 'the address is the link target and its label, nothing else');
+  assert.ok(foot.includes('<a href="/help/">Help</a><a href="mailto:hello@ryagram.com">Contact: hello@ryagram.com</a><a href="/terms/">Terms of Use</a>'));
+  assert.equal((foot.match(/hello@ryagram\.com/g) || []).length, 2, 'the address is the link target and its label, nothing else');
 });
 
 test('DELIVERY LINK SURVIVES A FINISHED RENDER (found by tools/check-delivery-e2e.py): the order box sits outside the run controls, which are hidden once a version is complete', () => {

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const code = read('assets/app-connect.js');
-const WORDS = 'Connecting an AI is not open to your account yet. To ask for it, write to ryagram@uselai.com.';
+const WORDS = 'Connecting an AI is not open to your account yet. To ask for it, write to hello@ryagram.com.';
 
 test('the line shown to an account that may not connect says it is not open yet and where to write, in one place', () => {
   assert.ok(code.includes("const INVITE_ONLY = '" + WORDS + "';"));
@@ -30,7 +30,7 @@ test('no customer-facing text in the connect screen says ask Ryan or invite-only
   const shown = code.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n').replace(/\/\/ .*$/gm, '');
   assert.ok(!/Ask Ryan|ask Ryan/.test(shown), 'ask Ryan');
   assert.ok(!/invite-only|by invitation/i.test(shown), 'invite-only');
-  assert.match(shown, /The connector address is not available on this page\. Write to ryagram@uselai\.com and we will send it\./);
+  assert.match(shown, /The connector address is not available on this page\. Write to hello@ryagram\.com and we will send it\./);
 });
 
 test('the directory listing\'s before-you-connect line is true with connecting open to everyone', () => {

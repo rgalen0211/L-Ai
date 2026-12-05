@@ -1,7 +1,7 @@
 // The creator beta form on /ryagram/#creators. Sends the application to the creator-beta function (which stores it for Ryan to approve).
 // Off until ryagramConfig.creatorBeta is true (deploy the function and apply SQL 20261014000100 first); until then the form says to email.
 (() => {
-  const CONTACT = 'ryagram@uselai.com';
+  const CONTACT = 'hello@ryagram.com';
   const KINDS = [['youtuber', 'YouTuber'], ['podcaster', 'Podcaster'], ['newsletter', 'Newsletter writer'], ['journalist', 'Journalist'],
                  ['teacher', 'Teacher'], ['researcher', 'Researcher'], ['other', 'Something else']];
 

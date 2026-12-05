@@ -22,7 +22,7 @@ test('DRAFTS: both are marked as drafts for Ryan, noindex, with the draft styles
     assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
     assert.match(html, /<link rel="stylesheet" href="\/assets\/legal-draft\.css">/);
     assert.match(html, /operated by L'Ai, LLC/);
-    assert.match(html, /ryagram@uselai\.com/);
+    assert.match(html, /hello@ryagram\.com/);
   }
   assert.ok(fs.existsSync(path.join(root, 'assets/legal-draft.css')));
 });

@@ -56,7 +56,7 @@ test('/ryagram/: the same sentence, hidden until the create line shows (waitingA
 test('both pages load the line script after the config, with a ?v= stamp; the changed ryagram.js has a new stamp', () => {
   assert.ok(app.indexOf('free-account-line.js?v=') > app.indexOf('ryagram-config.js'));
   assert.ok(rg.indexOf('free-account-line.js?v=') > rg.indexOf('ryagram-config.js'));
-  assert.match(rg, /ryagram\.js\?v=20261122b/);
+  assert.match(rg, /ryagram\.js\?v=20261205ct/);
 });
 
 test('the words follow the Credits page switch (credits + payments + buyingOpen): closed says buying is not open, open does not', () => {

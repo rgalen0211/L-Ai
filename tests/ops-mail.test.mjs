@@ -278,5 +278,5 @@ test('NO PERSONAL ADDRESS IN THE REPOSITORY CODE: nothing under supabase/functio
   const fs = await import('node:fs');
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
   for (const f of walk('supabase/functions').filter((x) => x.endsWith('.ts'))) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /@(gmail|googlemail|outlook|hotmail|yahoo|icloud)\.com/i, f);
-  assert.doesNotMatch(fs.readFileSync('supabase/functions/_shared/ops_mail.ts', 'utf8'), /ryagram@uselai\.com/);
+  assert.doesNotMatch(fs.readFileSync('supabase/functions/_shared/ops_mail.ts', 'utf8'), /hello@ryagram\.com/);
 });

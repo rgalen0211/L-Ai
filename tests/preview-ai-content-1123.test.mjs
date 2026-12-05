@@ -33,8 +33,8 @@ test('NO PAYMENTS: no price, refund, tax, subscription or buying word, apart fro
 
 test('NOTHING INVENTED: no governing law, liability, arbitration, AI Act, YouTube-policy or vendor text; only the confirmed ryagram@ address', () => {
   assert.doesNotMatch(text.replace(/You can connect an AI assistant[^<]*?own terms\./, ' '), /governed by|governing law|arbitrat|class action|DMCA|liability|liable|indemnif|warrant|AI Act|\bEU\b|YouTube|Anthropic|OpenAI|Claude|ChatGPT|copyright|licen[cs]e/i);
-  assert.doesNotMatch(page, /[A-Za-z0-9._%+-]+@(?!uselai\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/);
-  assert.match(page, /mailto:ryagram@uselai\.com/);
+  assert.doesNotMatch(page, /[A-Za-z0-9._%+-]+@(?!ryagram\.com)[A-Za-z0-9.-]+\.[a-z]{2,}/);
+  assert.match(page, /mailto:hello@ryagram\.com/);
   assert.equal((page.match(/mailto:/g) || []).length, 1);
 });
 

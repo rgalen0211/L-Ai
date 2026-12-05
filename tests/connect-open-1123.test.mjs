@@ -88,7 +88,7 @@ test('THE LIMITS are what the connector does: no spend, no full render, no publi
 
 test('CONNECT GUIDE: no invite wording, a neutral mail subject, and says where to look and how to ask', () => {
   assert.ok(guide.includes('A Ryagram account. Open Account in Ryagram and look for Connected AIs. If it does not show, connecting is not available on your account;'));
-  assert.ok(guide.includes('mailto:ryagram@uselai.com?subject=Connecting%20an%20AI'));
+  assert.ok(guide.includes('mailto:hello@ryagram.com?subject=Connecting%20an%20AI'));
   assert.doesNotMatch(guide, /invite/i);
 });
 

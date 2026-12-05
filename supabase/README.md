@@ -280,14 +280,14 @@ What they do:
 The Auth emails (invite, reset password, confirm) are edited in the Supabase dashboard, not in this repo. End each one with the operator and the Ryagram contact, in plain text:
 
 ```
-Ryagram is operated by L'Ai, LLC. Questions: ryagram@uselai.com
+Ryagram is operated by L'Ai, LLC. Questions: hello@ryagram.com
 ```
 
 **Auth links are spent by a button (2026-10-17):** opening a link (a mail scanner, a preview) spends nothing; `/app/` shows one button and only pressing it runs `verifyOtp`. An expired link shows "That link has expired" with a resend box; the home page and `/ryagram/` forward `#error=...` (or an already-verified `#access_token=...`) to the app (`assets/auth-forward.js`); `passwordReset` is on. Dashboard steps: `Ryagram-logs/proposals/WEB-AUTH-LINKS-FIX-STEPS.md`.
 
 **Auth emails link through our own domain (2026-10-11):** every template's link is `{{ .SiteURL }}/app/#/auth?token_hash={{ .TokenHash }}&type=<type>` (`signup`, `invite`, `magiclink`, `recovery`, `email_change`). The app checks the token itself (`verifyOtp`) and removes it from the address bar; links already sent as `/app/?reset=` or `/app/?invite=` keep working. Six ready-to-paste templates (HTML, matching plain text, subject) are in `supabase/email-templates/` (the sixth, `reauthentication`, carries a one-time CODE, `{{ .Token }}`, not a link: Authentication > Emails > Reauthentication; Supabase sends it only when an action asks to confirm it's you, for example a password change while "Secure password change" is on); paste them in Supabase > Authentication > Emails **only after this route is deployed**. Steps: `Ryagram-logs/proposals/WEB-AUTH-EMAIL-TEMPLATES.md`.
 
-(Ryan, 2026-10-07: the operator is L'Ai, LLC, and Ryagram's pages, policy and app give ryagram@uselai.com. The sender address below is a separate setting: it stays the Google Workspace mailbox until a Send-As for ryagram@ is set up.)
+(Ryan, 2026-10-07: the operator is L'Ai, LLC, and Ryagram's pages, policy and app give hello@ryagram.com. The sender address below is a separate setting: it stays the Google Workspace mailbox until a Send-As for ryagram@ is set up.)
 
 ## Email sender: Google Workspace (ryan.galen@uselai.com) via Supabase custom SMTP
 
@@ -618,7 +618,7 @@ To switch it on (in this order):
    (any long random string; if it is not set the function uses the project's own service key, so there is never an unsalted hash; an address with no secret at all
    is refused). The abuse reporter key is made the same way in SQL from a random secret in the closed table `ryagram_private.hash_secret`
    (`migrations/20261017000100_hash_secrets.sql`, after `20261010000100_ops_readiness.sql`). Rotating either secret only resets that day's limits.
-3. Set `creatorBeta: true` in `assets/ryagram-config.js` and push. Until then the form tells people to email ryagram@uselai.com and sends nothing.
+3. Set `creatorBeta: true` in `assets/ryagram-config.js` and push. Until then the form tells people to email hello@ryagram.com and sends nothing.
 
 ## Creator beta flow (branch creator-flow): invite, sign up, credits, request a film
 

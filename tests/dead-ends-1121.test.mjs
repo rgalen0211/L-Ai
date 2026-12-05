@@ -100,7 +100,7 @@ test('ROW 3 HELP FAQ: "How do I connect Claude or ChatGPT?" is true for everyone
   const m = /<details[^>]*data-flag="connectAi"[^>]*><summary>How do I connect Claude or ChatGPT to Ryagram\?<\/summary>\s*<p>([^<]*)<\/p>/.exec(html);
   assert.ok(m, 'the entry is there');
   const first = m[1];
-  assert.match(first, /^You can connect an AI assistant such as Claude or ChatGPT to your account\. If you do not see Connected AIs under Account, it is not available on your account; write to ryagram@uselai\.com\. If you do see it:/);
+  assert.match(first, /^You can connect an AI assistant such as Claude or ChatGPT to your account\. If you do not see Connected AIs under Account, it is not available on your account; write to hello@ryagram\.com\. If you do see it:/);
   assert.doesNotMatch(first, /invited|for now|we will tell you when it opens/i);
   assert.ok(first.indexOf('not available on your account') < first.indexOf('open Account, then Connected AIs'), 'the caveat comes before the steps');
   assert.doesNotMatch(first, /^Open Account/);

@@ -23,7 +23,7 @@ const ALLOWED = {
 };
 const own = /https?:\/\/(www\.)?uselai\.com|(sign in at|Sign in at) uselai\.com/;
 test('no page, asset or email template prints https://uselai.com as the site\'s own address (the canonical tags, the email links and the app words are ryagram.com)', () => {
-  const bad = scanned.filter(f => !ALLOWED[f] && /uselai\.com/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/ryagram@uselai\.com|ryan\.galen@uselai\.com/g, '')));
+  const bad = scanned.filter(f => !ALLOWED[f] && /uselai\.com/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/hello@ryagram\.com|ryan\.galen@uselai\.com/g, '')));
   assert.deepEqual(bad, [], 'uselai.com appears in a file that is not on the allow-list');
 });
 test('canonical tags and email links are ryagram.com; the CNAME is ryagram.com', () => {

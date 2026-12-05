@@ -26,7 +26,7 @@
 
   // The server answers the same way for a film that exists and one that does not, so the page never confirms either.
   async function send(body, fetchFn = fetch, config = window.ryagramConfig || {}) {
-    if (!config.supabaseUrl || !config.supabaseKey) throw new Error('Reports are not available just now. Please write to ryagram@uselai.com.');
+    if (!config.supabaseUrl || !config.supabaseKey) throw new Error('Reports are not available just now. Please write to hello@ryagram.com.');
     const res = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/report_film_page`, {
       method: 'POST', headers: { apikey: config.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     });
@@ -34,7 +34,7 @@
     let text = '';
     try { text = (await res.json()).message || ''; } catch { /* keep the plain message */ }
     throw new Error(/Too many/.test(text) ? 'Too many reports from this connection just now. Please try again later.'
-      : 'Couldn’t send that just now. Please write to ryagram@uselai.com.');
+      : 'Couldn’t send that just now. Please write to hello@ryagram.com.');
   }
 
   function start() {
@@ -48,7 +48,7 @@
     const film = document.getElementById('r-film');
     const fromLink = new URLSearchParams(location.search).get('film');
     if (fromLink && SLUG.test(fromLink)) film.value = fromLink;
-    if (!on) { form.hidden = true; done.hidden = false; done.textContent = 'Reporting from this page is not open yet. Please write to ryagram@uselai.com with the film’s link.'; return; }
+    if (!on) { form.hidden = true; done.hidden = false; done.textContent = 'Reporting from this page is not open yet. Please write to hello@ryagram.com with the film’s link.'; return; }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       error.hidden = true;

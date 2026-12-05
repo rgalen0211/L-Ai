@@ -71,7 +71,7 @@ test('4b the Help Connect entry opens with the same Connect sentence as the Term
   const html = read('help/index.html');
   const m = /<summary>How do I connect Claude or ChatGPT to Ryagram\?<\/summary>\s*<p>([^<]*)<\/p>/.exec(html);
   assert.ok(m);
-  assert.ok(m[1].startsWith('You can connect an AI assistant such as Claude or ChatGPT to your account. If you do not see Connected AIs under Account, it is not available on your account; write to ryagram@uselai.com.'));
+  assert.ok(m[1].startsWith('You can connect an AI assistant such as Claude or ChatGPT to your account. If you do not see Connected AIs under Account, it is not available on your account; write to hello@ryagram.com.'));
   assert.doesNotMatch(m[1], /invited|waitlist/i);
 });
 

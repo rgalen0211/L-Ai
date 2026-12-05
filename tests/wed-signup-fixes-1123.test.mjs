@@ -40,7 +40,7 @@ test('/ryagram/: no "yours to publish" promise and no "Ryagram waitlist" noscrip
   const h = read('ryagram/index.html');
   assert.match(h, /<h3>You get it, checked<\/h3><p>Each film is checked against its data before you get it\.<\/p>/);
   assert.doesNotMatch(h, /yours to publish|Ryagram%20waitlist|To join without JavaScript/);
-  assert.match(h, /<noscript><p class="rg-note">To get news about Ryagram without JavaScript, email <a href="mailto:ryagram@uselai\.com\?subject=Ryagram%20updates">/);
+  assert.match(h, /<noscript><p class="rg-note">To get news about Ryagram without JavaScript, email <a href="mailto:hello@ryagram\.com\?subject=Ryagram%20updates">/);
 });
 
 test('M3: the page shows its own words for a 409 from join and ignores the server\'s waitlist wording (data layer, app-auth fallback)', () => {

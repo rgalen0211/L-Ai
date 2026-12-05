@@ -31,7 +31,7 @@ const mutants = [
   ['a list of addresses is accepted as the recipient', OM, 'const ADDRESS = /^[A-Za-z0-9._%+-]+@', 'const ADDRESS = /^[A-Za-z0-9._%+,@-]+@'],
   ['a missing recipient still lets ops mail go live', OM, 'return opsRecipient(env) ? chooseSender(env, outbox, fetchFn) : dryRunSender(outbox);', 'return chooseSender(env, outbox, fetchFn);'],
   ['customer mail is held back by the missing ops recipient', OM, '  if (env("OPS_MAIL_MODE") === "resend" && env("RESEND_API_KEY") && env("OPS_MAIL_FROM")) {', '  if (opsRecipient(env) && env("OPS_MAIL_MODE") === "resend" && env("RESEND_API_KEY") && env("OPS_MAIL_FROM")) {'],
-  ['the old uselai.com mailbox is the placeholder again', OM, 'export const OPS_TO = "ops-alerts-unset@invalid";', 'export const OPS_TO = "ryagram@uselai.com";'],
+  ['the old uselai.com mailbox is the placeholder again', OM, 'export const OPS_TO = "ops-alerts-unset@invalid";', 'export const OPS_TO = "hello@ryagram.com";'],
   ['a personal mailbox is written into the code', OM, 'export const OPS_TO = "ops-alerts-unset@invalid";', 'export const OPS_TO = "someone@gmail.com";'],
 ];
 

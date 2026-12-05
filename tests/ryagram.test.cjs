@@ -277,11 +277,11 @@ test('a refusal shows the plain sentence from the server; anything odd shows the
   assert.match(busy.status.textContent, /try again later/);
   for (const body of [{ message: 'duplicate key value violates unique constraint "x" for person@example.com' }, { message: 'x'.repeat(400) }, { message: 42 }, {}, null]) {
     const h = await refuse(400, body);
-    assert.match(h.status.textContent, /ryagram@uselai\.com/, JSON.stringify(body));
+    assert.match(h.status.textContent, /hello@ryagram\.com/, JSON.stringify(body));
     assert.ok(!/person@example\.com|duplicate key|violates/.test(h.status.textContent));
   }
   const noJson = harness({ fetch: async () => ({ ok: false, status: 502, json: async () => { throw new Error('not json'); } }) });
-  await noJson.submit(); assert.match(noJson.status.textContent, /ryagram@uselai\.com/);
+  await noJson.submit(); assert.match(noJson.status.textContent, /hello@ryagram\.com/);
 });
 
 test('failures keep the form and allow retry', async () => {
@@ -291,7 +291,7 @@ test('failures keep the form and allow retry', async () => {
     assert.notEqual(h.fields.hidden, true);
     assert.equal(h.button.disabled, false);
     assert.equal(h.status.focused, true);
-    assert.match(h.status.textContent, /ryagram@uselai\.com/);
+    assert.match(h.status.textContent, /hello@ryagram\.com/);
   }
 });
 
@@ -482,16 +482,16 @@ test('the operator is L\'Ai, LLC everywhere it is named; Ryagram pages, the poli
   // Ryagram's own pages, the policy and the app: ryagram@, never the personal address.
   for (const f of ['ryagram/index.html', 'privacy-policy.html', 'app/index.html']) {
     const html = page(f);
-    assert.match(html, /mailto:ryagram@uselai\.com/, f);
+    assert.match(html, /mailto:hello@ryagram\.com/, f);
     assert.doesNotMatch(html, /ryan\.galen@uselai\.com/, f);
   }
-  assert.match(page('assets/ryagram.js'), /const CONTACT = 'ryagram@uselai\.com';/);
+  assert.match(page('assets/ryagram.js'), /const CONTACT = 'hello@ryagram\.com';/);
   // The main uselai.com pages keep Ryan's address.
   for (const f of ['consulting/index.html', 'workflow-audit/index.html', 'workflow-audit-thanks.html', 'thank-you.html']) assert.match(page(f), /ryan\.galen@uselai\.com/, f);
   // The app names its operator and links the policy (it had no footer before).
-  assert.match(page('app/index.html'), /<footer class="app-foot"><span>Ryagram is operated by L'Ai, LLC\.<\/span><a href="\/help\/">Help<\/a><a href="mailto:ryagram@uselai\.com">Contact: ryagram@uselai\.com<\/a><a href="\/terms\/">Terms of Use<\/a><a href="\/privacy-policy\.html">Privacy Policy<\/a><a href="\/ai-content\/">AI content<\/a><\/footer>/);   // Help and Contact are in every footer (consumer audit)
+  assert.match(page('app/index.html'), /<footer class="app-foot"><span>Ryagram is operated by L'Ai, LLC\.<\/span><a href="\/help\/">Help<\/a><a href="mailto:hello@ryagram\.com">Contact: hello@ryagram\.com<\/a><a href="\/terms\/">Terms of Use<\/a><a href="\/privacy-policy\.html">Privacy Policy<\/a><a href="\/ai-content\/">AI content<\/a><\/footer>/);   // Help and Contact are in every footer (consumer audit)
   // The Auth email templates live in the Supabase dashboard: the README says what to paste.
-  assert.match(page('supabase/README.md'), /Ryagram is operated by L'Ai, LLC\. Questions: ryagram@uselai\.com/);
+  assert.match(page('supabase/README.md'), /Ryagram is operated by L'Ai, LLC\. Questions: hello@ryagram\.com/);
 });
 
 test('the waitlist form keeps its fields: required email, optional "What do you do?", the bot trap, and the call to action repeats', () => {
@@ -536,7 +536,7 @@ test('CREATOR BETA: the form asks name, email, who they are (all six kinds), wha
   for (const kind of ['youtuber', 'podcaster', 'newsletter', 'journalist', 'teacher', 'researcher']) assert.match(form, new RegExp(`<option value="${kind}">`), kind);
   for (const id of [...form.matchAll(/<(?:input|select|textarea) id="([^"]+)"/g)].map(m => m[1])) assert.match(form, new RegExp(`for="${id}"`), id);
   assert.match(form, /<div class="hp" aria-hidden="true">/);
-  assert.match(pageHtml, /<script src="\/assets\/creator-beta\.js\?v=20261123a" defer><\/script>/);
+  assert.match(pageHtml, /<script src="\/assets\/creator-beta\.js\?v=20261205ct" defer><\/script>/);
 });
 
 test('the page works with the strict policy: no inline script or style, and nothing from outside but the typeface', () => {
