@@ -119,7 +119,8 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
         raise MK.Refused(MK.w_short("%.1f" % (len(y) / SR)))
     contour = K.pitch_contour(y, SR)
     if sum(1 for f in contour if f is not None) < K.MIN_VOICED_FRAMES:
-        raise MK.Refused(MK.W_NO_VOICE)
+        share = C.bleed_share(K.contour_cents(contour), C.frame_rms(y, SR, len(contour)), lines) if go is not None else None   # needs the count-in: steady noise alone looks the same
+        raise MK.Refused(C.W_NO_VOICE_LOUD if share is not None and share >= C.BLEED_SHARE else MK.W_NO_VOICE)
     rms = C.frame_rms(y, SR, len(contour))
     tune_res = None
     if target_path:

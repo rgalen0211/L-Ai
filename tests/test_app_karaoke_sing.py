@@ -163,7 +163,7 @@ check("S20 the whole song a little sharp is NOT punished (the scale is the singe
 bad = [(2.0, tone(220, 1.2, shake=160, seed=5)), (4.6, tone(247, 1.2)), (6.0, tone(262, 1.4, fade=True)), (8.0, tone(294, 1.2, slide=-150)), (10.7, tone(330, 1.2)), (12.0, tone(349, 1.2, shake=160, seed=9))]
 co, _, _ = coach_of(take(bad)[0])
 check("S21 many faults: at most three tips, the strongest first", 1 <= len(co["tips"]) <= C.MAX_TIPS and co["tips"] == sorted(co["tips"], key=lambda t: -t["weight"]), co["tips"])
-allw = [t["words"] for t in co["tips"]] + [C.W_GO_MISSING]
+allw = [t["words"] for t in co["tips"]] + [C.W_GO_MISSING, C.W_BLEED, C.W_NO_VOICE_LOUD]
 check("S22 every tip names its line, says what to do, is plain ASCII and has no grade word", all(re.match(r"^Line \d+", t["words"]) for t in co["tips"]) and all(w.isascii() and not re.search(r"grade|talent|rank|bad singer|terrible|score of", w, re.I) for w in allw))
 
 # ================================================================================================== the whole answer (wav files, no ffmpeg)
@@ -210,6 +210,12 @@ def refused(fn, words=None):
 
 
 check("S28 MUST-FAIL: a silent recording is refused in words", refused(lambda: S.score_take(sil, LRC, None), KM.W_TAKE_SILENT))
+drowned = take([(2.0, tone(220, 1.0)), (4.0, tone(247, 1.0)), (6.0, tone(262, 1.0)), (8.0, tone(294, 1.0))], total=14.0)[0]
+drowned = wav(tdir / "drowned.wav", music(drowned, 0.12))
+check("S65 MUST-FAIL: a take where the song drowns the voice is refused with the LOUD SONG words, not 'speech or noise'",
+      refused(lambda: S.score_take(drowned, LRC, None), C.W_NO_VOICE_LOUD))
+hiss = wav(tdir / "hiss.wav", np.random.default_rng(3).normal(0.0, 0.05, 14 * SR))
+check("S66 a take that is only noise (no song, no count-in) still gets the plain no-singing words", refused(lambda: S.score_take(hiss, LRC, None), KM.W_NO_VOICE))
 check("S29 MUST-FAIL: a timing file with no timed lines is refused in words", refused(lambda: S.score_take(tk, "just words, no times\n", None)))
 m4a = tdir / "take.m4a"
 m4a.write_bytes(b"not really audio")

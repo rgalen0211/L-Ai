@@ -39,6 +39,7 @@ M = [
     ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
     ("F21 a song loud in the recording is never said (music bleed)", CO, "BLEED_SHARE = 0.35 ", "BLEED_SHARE = 9.0 "),
     ("F22 the bleed words are said for every take", CO, '"bleed_words": W_BLEED if share is not None and share >= BLEED_SHARE else None}', '"bleed_words": W_BLEED}'),
+    ("F23 a take drowned by the song is told it is speech or noise", SI, "raise MK.Refused(C.W_NO_VOICE_LOUD if share is not None and share >= C.BLEED_SHARE else MK.W_NO_VOICE)", "raise MK.Refused(MK.W_NO_VOICE)"),
     ("F20 a wrong code drops the connection instead of answering the phone", PH,
      "                if not room.check_code(code):\n                    self._drain(n)\n", "                if not room.check_code(code):\n"),
 ]

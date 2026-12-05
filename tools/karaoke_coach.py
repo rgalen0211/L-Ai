@@ -56,6 +56,8 @@ BLEED_SHARE = 0.35               # the quiet part of the take (the intro, else w
 BLEED_INTRO_MIN_S = 1.0          # an intro at least this long (Go to the first line) is the quiet reference; else the unvoiced frames are
 W_BLEED = ("The song was loud in your recording, so these tips may be off. Next time play the song a little quieter, keep the phone near you "
            "and away from the speaker, or use headphones.")
+W_NO_VOICE_LOUD = ("No singing could be heard over the song in your recording: the song was loud next to your voice. Play the song a little "
+                   "quieter, keep the phone near you and away from the speaker, or use headphones, then record again and press Score.")
 
 
 def bleed_share(cents: np.ndarray, rms: np.ndarray, lrc) -> float | None:

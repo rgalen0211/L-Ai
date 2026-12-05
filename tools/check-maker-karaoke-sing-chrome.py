@@ -59,7 +59,8 @@ def beep(hz):
     return 0.3 * np.sin(2 * np.pi * hz * t)
 
 
-def make_take(path):
+def make_take(path, music_amp=0.0):
+    """The stand-in take. music_amp > 0 lays a made-up three-note chord under the whole take: a song loud in the recording (no real music)."""
     x = np.zeros(int(14 * SR))
     pre = 1.3
     for b in range(C.COUNT_BEEPS):
@@ -72,6 +73,9 @@ def make_take(path):
         y = tone(hz, 1.0)
         i = int((g + t) * SR)
         x[i:i + len(y)] += y
+    if music_amp:
+        t = np.arange(len(x)) / SR
+        x = x + sum(music_amp * np.sin(2 * np.pi * hz * t) for hz in (130.8, 164.8, 196.0))
     a = (np.clip(x, -1, 1) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -89,6 +93,7 @@ try:
     lrcf = tmp / "invented.lrc"
     lrcf.write_text(LRC, encoding="utf-8")
     takef = make_take(tmp / "phone-take.wav")
+    loudf = make_take(tmp / "loud-song-take.wav", music_amp=0.12)       # CC1 20:09 gap: a take with the song loud in it, chosen on this computer
     srv = DM.make_server(ENGINE, tmp / "recipes", tmp / "work", tmp / "films", port=0, token="tok", activity=False)
     port = srv.server_address[1]
     KM.enable()
@@ -146,6 +151,7 @@ try:
         check(any(w in res for w in WORDS) and re.search(r"Line \d+|on time|late|early", res), "Score shows the lines with their timing: " + res[:120].replace("\n", " | "))
         check(not re.search(r"\b[A-Za-z]:[\\/]|karaoke-take-|\.part\b", res), "the result shows no file path or file name")
         check(pc.locator("#nudge-row").is_visible(), "the 'My song started' nudge is offered after a score")
+        check(C.W_BLEED not in res, "a clean take gets NO 'song was loud' note")
         phone.reload(wait_until="load")
         ptxt = phone.inner_text("body")
         check(not any(w in ptxt for w in WORDS) and "Line 1" not in ptxt, "after scoring, the phone page still shows no words and no result")
@@ -154,6 +160,21 @@ try:
         pc.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=8000)
         check(taken is not None and not Path(taken).exists(), "Done deletes the phone's recording from the computer")
         check(takef.is_file(), "the original file the 'phone' chose is untouched (it is the person's own)")
+        picks["take"] = str(loudf)                                       # CC1 20:09: play a loud-song take through the page too
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)   # the phone take's Done has finished
+        pc.click("#b-take")
+        pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
+        pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
+        pc.click("#b-score")
+        pc.wait_for_function("() => (!document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0)"
+                             " || document.getElementById('msg').textContent.length > 0", timeout=60000)
+        scored = pc.locator("#result").is_visible()
+        res2 = pc.inner_text("#result") if scored else pc.inner_text("#msg")
+        check((C.W_BLEED in res2) if scored else (res2.strip() == C.W_NO_VOICE_LOUD),        # this take drowns the voice: the page refuses, naming the loud song
+              "a take with the song loud in it says the song was loud, on the page (" + ("score note" if scored else "refusal") + "): " + res2[-140:].replace("\n", " | "))
+        pc.click("#b-done")
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
+        check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
         pc.screenshot(path=str(BASE / "karaoke-sing-chrome.png"), full_page=True)
         check(not errors, "no page errors" + (f": {errors[:2]}" if errors else ""))
         check(not outside, "nothing was requested from outside 127.0.0.1" + (f": {outside[:2]}" if outside else ""))
