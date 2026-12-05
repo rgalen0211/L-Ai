@@ -22,7 +22,7 @@ jobs:
           url=$(sed -n "s/.*supabaseUrl: *'\([^']*\)'.*/\1/p" assets/ryagram-config.js | head -1)
           key=$(sed -n "s/.*supabaseKey: *'\([^']*\)'.*/\1/p" assets/ryagram-config.js | head -1)
           test -n "$url" && test -n "$key" || { echo "no public config found"; exit 1; }
-          curl -fsS --max-time 30 https://uselai.com/ryagram/ | grep -qi "ryagram" || { echo "Ryagram page did not load"; exit 1; }
+          curl -fsS --max-time 30 https://ryagram.com/ryagram/ | grep -qi "ryagram" || { echo "Ryagram page did not load"; exit 1; }
           out=$(curl -fsS --max-time 30 -X POST "$url/rest/v1/rpc/service_status" -H "apikey: $key" -H "Content-Type: application/json" -d '{}') \
             || { echo "Supabase did not answer (paused or down?)"; exit 1; }
           echo "service_status: $out"
