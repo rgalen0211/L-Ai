@@ -145,8 +145,8 @@ def main():
         shutil.rmtree(d, ignore_errors=True)
         OUT.write_text(json.dumps(results, indent=1))
         if rc != 0:
-            print("baseline is not green: no fault is run")
-            return
+            print("baseline is not green: no fault is run (exit 2 = NOT RUN, never a pass)")      # CONNECT 12-05 (WORKER 07:44): this used to return, so rc 0 read as a pass
+            sys.exit(2)
     for x in M:
         if ids and x["id"] not in ids:
             continue
