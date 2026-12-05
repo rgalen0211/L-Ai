@@ -55,6 +55,11 @@ def _ext(name: str) -> str:
     return low if low.startswith(".") and low.count(".") == 1 else PurePosixPath(low).suffix
 
 
+def _forbidden_type(name: str) -> bool:
+    """a forbidden file type in our folders: by suffix, by the WHOLE name ('.env', '.key'), and any '.env.<something>' (CONNECT 57887e32, same rule)"""
+    low = name.lower()
+    return _ext(low) in mab.FORBIDDEN_SUFFIX or low in mab.FORBIDDEN_SUFFIX or low.startswith(".env.")
+
 def _mode(info: zipfile.ZipInfo) -> int:
     return (info.external_attr >> 16) & 0xFFFF
 
@@ -91,7 +96,7 @@ def scan(zip_path) -> dict:
         parts = PurePosixPath(rel).parts
         first = parts[0]
         ours = first not in RUNTIME_TOPS
-        if set(parts) & mab.FORBIDDEN_DIRS or parts[-1] in mab.FORBIDDEN_NAMES or (ours and _ext(parts[-1]) in mab.FORBIDDEN_SUFFIX):
+        if set(parts) & mab.FORBIDDEN_DIRS or parts[-1] in mab.FORBIDDEN_NAMES or (ours and _forbidden_type(parts[-1])):
             hit("R8", rel)
         mode = _mode(i)
         is_launcher = ours and rel.endswith(LAUNCHER_SUFFIX)

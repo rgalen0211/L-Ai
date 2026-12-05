@@ -133,6 +133,9 @@ try:
     check(any(k.startswith("R7:(top folders") for k in fnd), f"MUST-FAIL r7-two-tops: a second top folder is caught ({sorted(fnd)})")
     f = clean_files(); f["tools/.env"] = (b"X=1\n", 0o100644)
     caught("r8-env-file", "R8:tools/.env", files=f)
+    for nm, rel in (("r8-env-local", "ryagram/.env.local"), ("r8-bare-key", "recipes/.key"), ("r8-bare-pem", "docs/.pem")):   # CONNECT 57887e32's cases
+        f = clean_files(); f[rel] = (b"X=1\n", 0o100644)
+        caught(nm, "R8:" + rel, files=f)
     f = clean_files(); f["tools/gpu_lock.py"] = (b"# stand-in house tool\n", 0o100644)
     caught("r10-house-tool", "R10:tools/gpu_lock.py", files=f)
     f = clean_files(); f["tools/gpu_lock.py"] = (b"# stand-in house tool\n", 0o100644)
