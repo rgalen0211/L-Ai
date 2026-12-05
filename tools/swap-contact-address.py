@@ -9,7 +9,9 @@ address, tests/contact-address.json (the single constant the must-fail test read
 (page, tests, tests/asset-versions.json) so a returning visitor gets the new address.
 It does NOT touch: the mailbox itself, DNS, mail settings, Supabase (the six templates are re-pasted in the dashboard by hand),
 the connector listing or fetch rules (CONNECT), the ops mailbox, the consulting pages (they keep their own address).
-Terms and Privacy are the attorney's wording: they change only with --with-legal, and then they leave legal_pending in the json.
+Terms and Privacy (and their two drafts) are the attorney's wording: they change only with --with-legal, and then they leave legal_pending in the json.
+Without --with-legal the site would name two different contact addresses and about 8 tests that read the legal pages fail ON PURPOSE to show it:
+the fully green run needs --with-legal (checked on a copy: 2628 pass, 63 fail, all 63 the missing ajv package).
 """
 import hashlib, json, os, re, subprocess, sys
 
@@ -17,8 +19,8 @@ OLD = 'ryagram@uselai.com'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE_FILES = ['ai-content/index.html', 'app/index.html', 'assets/app-connect.js', 'assets/app-data.js', 'assets/app-tester-wizard.js',
               'assets/creator-beta.js', 'assets/report.js', 'assets/ryagram.js', 'connect-ai/index.html', 'help/index.html',
-              'report/index.html', 'ryagram/index.html']
-LEGAL = ['terms/index.html', 'privacy-policy.html']
+              'report/index.html', 'ryagram/index.html', 'supabase/README.md']
+LEGAL = ['terms/index.html', 'privacy-policy.html', 'legal-drafts/privacy-policy.html', 'legal-drafts/terms.html']
 TEMPLATES = sorted(f'supabase/email-templates/{n}' for n in os.listdir(os.path.join(ROOT, 'supabase/email-templates')) if not n.endswith('subject.txt'))
 STAMP = '20261205ct'
 
@@ -50,6 +52,10 @@ def main():
         for line in b.split(b'\n'):
             if (old_b in line or esc_old in line) and not (with_legal is False and re.search(rb"terms|privacy-policy|listing|fetch_rules|ops_mail|supabase/(README|directory)", line)):
                 line = line.replace(old_b, new_b).replace(esc_old, esc_new)
+            if br'(?!uselai\.com)' in line:
+                line = line.replace(br'(?!uselai\.com)', b'(?!' + new.split('@')[1].replace('.', r'\.').encode() + b')')
+            if b'(?!mailto:ryagram|' in line:
+                line = line.replace(b'(?!mailto:ryagram|', b'(?!mailto:' + new.split('@')[0].encode() + b'|')
             out.append(line)
         nb = b'\n'.join(out)
         if nb != b: wr(t, nb)
