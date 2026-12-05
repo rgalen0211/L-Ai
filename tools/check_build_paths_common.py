@@ -36,6 +36,13 @@ def run(mab, check, out: Path, base: Path, label: str) -> None:
     doc.write_text("Saved to c:" + BS + "users" + BS + "inventedlower" + BS + "Videos and C:/USERS/INVENTEDUPPER/x.\n", encoding="utf-8")
     got = mab.build_path_lines(cp)
     check(got == ["docs/bp-note.md line 1: a user folder"], f"MUST-FAIL {label}: a user folder in lower or upper case is named too (Windows paths ignore case) ({got})")
+    doc.write_text("See https://api.example.invalid/v1/users/profile and http://example.invalid/USERS/inventedweb for the API.\n", encoding="utf-8")
+    got = mab.build_path_lines(cp)
+    check(got == [], f"{label}: a web address with a /users/ path is not a build path (CC1 12-05 12:27) ({got})")
+    for _line, _want in (("https://api.example.invalid/v1/users/profile", 0), ("/Users/inventedmac/x", 1), ("c:/users/inventedlower/x", 1),
+                         ("p = \"/users/inventedq/x\"", 1), ("users/inventedrel/x", 1), ("a/users/inventedmid/x", 0)):
+        _n = len(mab.INTERNAL_PATH.findall(_line))
+        check(_n == _want, f"{label}: the rewrite matches {_line!r} {_want} time(s), a user folder only where a path starts (got {_n})")
     doc.write_text("Pick a file such as C:" + BS + "Users" + BS + "someone" + BS + "clip.mp4 or /Users/you/Movies.\n", encoding="utf-8")
     got = mab.build_path_lines(cp)
     check(got == [], f"{label}: an invented example name (someone, you) in help text is not a build path ({got})")

@@ -730,7 +730,8 @@ _out = "Ryagram-" + "output"
     'JOBS = Path("D:/' + _out + '/jobs")\n'
     "def clip(i):\n"
     '    return f"D:/' + _scr + '/invented/pip{i}.mp4"\n'
-    'DOC = "the source: D:/' + _out + '/' + "CO" + 'DEX/invented-pkg/x.csv, read once"\n', encoding="utf-8")
+    'DOC = "the source: D:/' + _out + '/' + "CO" + 'DEX/invented-pkg/x.csv, read once"\n'
+    'API = "https://api.example.invalid/v1/users/profile"\n', encoding="utf-8")
 commit_all(w["repo"])
 try:
     r = mab.build(args(w))
@@ -747,7 +748,8 @@ try:
     _compiles = True
 except SyntaxError:
     _compiles = False
-check(_compiles and _scr not in _rp and "CO" + "DEX" not in _rp and 'f"(internal folder){i}.mp4"' in _rp and 'Path("D:/' + _out + '/jobs")' in _rp,
+check(_compiles and _scr not in _rp and "CO" + "DEX" not in _rp and 'f"(internal folder){i}.mp4"' in _rp and 'Path("D:/' + _out + '/jobs")' in _rp
+      and 'API = "https://api.example.invalid/v1/users/profile"' in _rp,
       "an f-string path is rewritten to VALID python (the rewrite stops at {), a session folder under the output folder is rewritten, "
       "and the engine's runtime default output folder is left alone (RENDERER 12-05 10:38)")
 em = json.loads((o / "ENGINE-MANIFEST.json").read_text(encoding="utf-8"))
