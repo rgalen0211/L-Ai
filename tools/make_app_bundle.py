@@ -299,7 +299,8 @@ def leak_scan(root: Path, house: bool = True) -> list:
             continue
         ours = Path(rel).parts[0] in APP_DIRS or rel in ("START-HERE.txt", "Open Ryagram.bat", FORGE_BAT, FINDER_BAT, mac_launcher.COMMAND_NAME, mac_launcher.FINDER_COMMAND, "ENGINE-MANIFEST.json")
         # the file-type rule is for OUR folders; a library may legitimately ship a .pem (certifi's public CA list) or a .db, so libraries are held to the NAME rule only
-        if p.name in FORBIDDEN_NAMES or (ours and p.suffix.lower() in FORBIDDEN_SUFFIX):
+        low_name = p.name.lower()      # CONNECT 12-05 (WORKER 02:19): Path('.env').suffix is EMPTY in python, so a bare dot-file (.env, .key, .pem, .env.local) slipped past the suffix rule; the whole name is held to it too
+        if p.name in FORBIDDEN_NAMES or (ours and (p.suffix.lower() in FORBIDDEN_SUFFIX or low_name in FORBIDDEN_SUFFIX or low_name.startswith(".env."))):
             found.append(f"{rel}: a file that must never travel")
             continue
         if ours:

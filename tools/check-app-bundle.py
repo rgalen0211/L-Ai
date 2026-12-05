@@ -285,7 +285,7 @@ for what, (rel, text) in LEAKS.items():
     (w["kit"] / rel).write_text(text, encoding="utf-8")
     ok, msg = refused(w, what)
     check(ok and not w["out"].exists(), f"MUST-FAIL: the leak scan stops {what}")
-for rel in ("ryagram/ryagram-account.json", "ryagram/maker-activity-log.jsonl", "ryagram/ryagram-node.json", "docs/dump.dump", "recipes/x.log"):
+for rel in ("ryagram/ryagram-account.json", "ryagram/maker-activity-log.jsonl", "ryagram/ryagram-node.json", "docs/dump.dump", "recipes/x.log", "docs/.env", "recipes/.key", "docs/.pem", "ryagram/.env.local"):      # CONNECT 12-05: a bare dot-file has no suffix in python; WORKER 02:19
     w = world("c11")
     (w["kit"] / rel).write_text("{}", encoding="utf-8")
     ok, msg = refused(w, "must never travel")
