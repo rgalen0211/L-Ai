@@ -2,12 +2,13 @@
 // A baseline run on the unbroken copy must PASS first, and every text must occur exactly once. A nonzero exit that is not a test failure is "ran badly", not "caught".
 // Run: node tests/ops_mail_quiet_mutants.mjs   (exit 0 only when every mutant is caught). One runner at a time per tree.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const scratch = process.env.MUT_SCRATCH || 'D:/Ryagram-scratch/CONNECT/mut-opsmail';
+const scratch = process.env.MUT_SCRATCH || path.join(os.tmpdir(), `ryagram-mut-opsmail-${process.pid}`);   // CONNECT 12-05 (CC1 01:07): the caller's TEMP, one folder per run; MUT_SCRATCH still wins (and is emptied: give it a NEW folder)
 const OM = 'supabase/functions/_shared/ops_mail.ts';
 const TK = 'supabase/functions/ops-tick/tick.ts';
 const DG = 'supabase/functions/ops-digest/digest.ts';

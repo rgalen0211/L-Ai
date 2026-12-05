@@ -5,10 +5,6 @@
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
-  "tests/site_origins_mutants.mjs:CONNECT": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
-  },
   "tests/title-limits.test.mjs:WEB": {
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
@@ -66,10 +62,6 @@
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
   "tools/check-builder.py:WEB": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
-  },
-  "tools/check-chat-editor.py:CONNECT": {
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
@@ -281,15 +273,7 @@
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
-  "tools/check-prepared-card.py:CONNECT": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
-  },
   "tools/check-preview-demo.py:WEB": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
-  },
-  "tools/check-private-links.py:CONNECT": {
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
@@ -369,10 +353,6 @@
    "count": 2,
    "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
   },
-  "tools/connect_hosted_page_check.py:CONNECT": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
-  },
   "tools/connect_hosted_page_check.py:ENGINE": {
    "count": 1,
    "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
@@ -424,10 +404,6 @@
   "tools/q24_proof_run.py:oauth-proof": {
    "count": 2,
    "reason": "the shared OAuth proof settings folder (its .env) that CONNECT's proof tools read on purpose, outside every repo"
-  },
-  "tools/r9-e2e/mkstory.mjs:CONNECT": {
-   "count": 1,
-   "reason": "a fixed session scratch folder (RENDERER 12-04 sweep): the owner moves it to the caller's TEMP, then lowers or removes this entry"
   },
   "tools/r9-web-e2e/web_e2e.py:WEB": {
    "count": 1,
