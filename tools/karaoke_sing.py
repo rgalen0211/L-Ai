@@ -168,7 +168,7 @@ def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> d
         raise MK.Refused(MK.W_NO_LINE)
     mlag = float(np.median(timed))
     timing = "Timing: mostly on time." if abs(mlag) <= K.ON_TIME_S else "Timing: about %.1f seconds %s." % (abs(mlag), "late" if mlag > 0 else "early")
-    out = {"timing_words": timing, "lines": rows, "tips": [t["words"] for t in co["tips"]], "steady_words": co["steady_words"], "vibrato_words": co["vibrato_words"],
+    out = {"timing_words": timing, "lines": rows, "tips": [t["words"] for t in co["tips"]], "steady_words": co["steady_words"], "vibrato_words": co["vibrato_words"], "bleed_words": co["bleed_words"],
            "go_words": W_GO_FOUND if go_found else C.W_GO_MISSING, "caveat": MK.W_CAVEAT, "beta": W_COACH_BETA, "nudge_s": nudge_s,
            "pitch_words": MK.PITCH_SONG[tune_res["pitch"]] if tune_res is not None and tune_res.get("pitch") else W_TIMING_ONLY}
     out["best_words"] = ("Best line: %s at %s." % (MK._short(lines[co["best"] - 1]["text"]), MK.mmss(lines[co["best"] - 1]["t"]))) if co["best"] else None

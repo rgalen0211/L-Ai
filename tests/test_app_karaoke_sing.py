@@ -128,6 +128,18 @@ check("S14 an IRREGULAR shake on a long note gives the wobble tip for that line"
 var = list(steady)
 var[2] = (6.0, tone(262, 1.2, vib=70, rate=5.5))
 co, _, _ = coach_of(take(var)[0])
+def music(x, amp, seed=4):
+    """A stand-in song under the singing: a made-up three-note chord the whole way through (no real music)."""
+    t = np.arange(len(x)) / SR
+    return x + sum(amp * np.sin(2 * np.pi * hz * t) for hz in (130.8, 164.8, 196.0))
+
+
+co_clean, _, _ = coach_of(take(steady)[0])
+co_loud, _, _ = coach_of(music(take(steady)[0], 0.12))
+co_soft, _, _ = coach_of(music(take(steady)[0], 0.006))
+check("S62 MUST-FAIL: a song loud in the recording is said (bleed words), with what to do", co_loud["bleed_words"] == C.W_BLEED and co_loud["bleed"] >= C.BLEED_SHARE, co_loud.get("bleed"))
+check("S63 a clean take and a take with the song far in the background get NO bleed words", co_clean["bleed_words"] is None and co_soft["bleed_words"] is None, (co_clean.get("bleed"), co_soft.get("bleed")))
+check("S64 a take too short to judge says nothing about bleed (None, not a guess)", C.bleed_share(np.full(5, np.nan), np.zeros(5), LINES) is None)
 check("S15 a REGULAR vibrato is praised, never a wobble tip", not any(t["kind"] == "wobble" for t in co["tips"]) and co["vibrato_words"] == "Nice vibrato on line 3.", (co["tips"], co["vibrato_words"]))
 var = list(steady)
 var[3] = (8.0, tone(294, 1.2, slide=-140))

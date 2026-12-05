@@ -69,6 +69,7 @@
   function showResult(r) {
     const box = $('result');
     box.replaceChildren(p(r.timing_words, 'head'), p(r.pitch_words, 'head'), p(r.go_words, 'note'));
+    if (r.bleed_words) box.append(p(r.bleed_words, 'note'));
     if (r.steady_words) box.append(p(r.steady_words));
     if (r.vibrato_words) box.append(p(r.vibrato_words));
     if (r.best_words) box.append(p(r.best_words));

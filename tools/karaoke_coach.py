@@ -52,6 +52,39 @@ W_GO_MISSING = ("The count-in beeps were not heard in the recording, so the timi
                 "then Start on the computer, and keep the phone where it can hear the computer.")
 
 
+BLEED_SHARE = 0.35               # the quiet part of the take (the intro, else where nobody sings) this loud next to the singing: the song is in the recording
+BLEED_INTRO_MIN_S = 1.0          # an intro at least this long (Go to the first line) is the quiet reference; else the unvoiced frames are
+W_BLEED = ("The song was loud in your recording, so these tips may be off. Next time play the song a little quieter, keep the phone near you "
+           "and away from the speaker, or use headphones.")
+
+
+def bleed_share(cents: np.ndarray, rms: np.ndarray, lrc) -> float | None:
+    """How loud the take is where the singer is quiet, next to where they sing (median loudness). None: not enough of either to say.
+    When the song drowns the voice, the pitch tracker finds almost no singing: then the loudness across the lyric lines is the 'sung' side,
+    and only an intro can be the quiet side (there are no trustworthy unvoiced frames)."""
+    n = min(len(rms), len(cents))
+    if n == 0 or not lrc:
+        return None
+    rms, voiced = rms[:n], ~np.isnan(cents[:n])
+    a = int(round(AFTER_GO_SKIP_S / K.HOP_S))
+    b = min(n, int(round((lrc[0]["t"] - 0.3) / K.HOP_S)))
+    intro = rms[a:b] if b - a >= int(round(BLEED_INTRO_MIN_S / K.HOP_S)) else None
+    if int(voiced.sum()) >= 20:
+        sung_part = rms[voiced]
+        quiet = intro if intro is not None else rms[~voiced]
+    else:
+        l0 = int(round(lrc[0]["t"] / K.HOP_S))
+        l1 = min(n, int(round((lrc[-1]["t"] + K.LAST_LINE_S) / K.HOP_S)))
+        sung_part = rms[l0:l1]
+        quiet = intro
+    if quiet is None or len(quiet) < int(round(1.0 / K.HOP_S)) or len(sung_part) < 20:
+        return None
+    sung = float(np.median(sung_part))
+    if sung <= 0:
+        return None
+    return float(np.median(quiet)) / sung
+
+
 def _wobble(seg: np.ndarray) -> float:
     """The spread of a held note around its own straight line (cents): a slide is 'drift', not wobble."""
     t = np.arange(len(seg), dtype="float64")
@@ -301,4 +334,6 @@ def coach(contour, rms, lrc, lags=None) -> dict:
                   "Your long notes were mostly steady." if mw <= WOBBLE_CENTS else "Your long notes wobbled quite a lot.")
     vib = [r["n"] for r in rows if r["vibrato"]]
     vib_words = ("Nice vibrato on line %s." % ", ".join(str(n) for n in vib[:3])) if vib else None
-    return {"lines": rows, "tips": chosen, "best": best, "steady_words": steady, "vibrato_words": vib_words}
+    share = bleed_share(cents, np.asarray(rms, dtype=float), lrc)
+    return {"lines": rows, "tips": chosen, "best": best, "steady_words": steady, "vibrato_words": vib_words,
+            "bleed": share, "bleed_words": W_BLEED if share is not None and share >= BLEED_SHARE else None}

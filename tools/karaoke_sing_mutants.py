@@ -37,6 +37,8 @@ M = [
     ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
     ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
     ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
+    ("F21 a song loud in the recording is never said (music bleed)", CO, "BLEED_SHARE = 0.35 ", "BLEED_SHARE = 9.0 "),
+    ("F22 the bleed words are said for every take", CO, '"bleed_words": W_BLEED if share is not None and share >= BLEED_SHARE else None}', '"bleed_words": W_BLEED}'),
     ("F20 a wrong code drops the connection instead of answering the phone", PH,
      "                if not room.check_code(code):\n                    self._drain(n)\n", "                if not room.check_code(code):\n"),
 ]
