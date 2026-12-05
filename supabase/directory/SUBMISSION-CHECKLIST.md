@@ -10,7 +10,7 @@ Keep them honest: `node tools/connect-directory.mjs --check` (also run by `tests
 - [ ] **Invite wall (G10).** Keep it for the first submission (a stranger who adds the connector sees "This account is not enabled for AI connections") or open the connector to every signed-in account first.
 - [ ] **Privacy and terms (G4).** The privacy policy page must cover connected AI assistants (draft section in the paper); the attorney reads it; WEB puts it on `privacy-policy.html`. Terms are at `terms/terms.html`.
 - [ ] **Docs page (G6).** Make `connect-ai/` public (today it is `noindex`) and link it from Account > Connected AIs and the footer.
-- [ ] **Support mailbox (G7).** Confirm `ryagram@uselai.com` receives mail and is watched; both portals ask for a contact.
+- [ ] **Support mailbox (G7).** Confirm `hello@ryagram.com` receives mail and is watched; both portals ask for a contact.
 - [ ] **Hints (decision a).** The three editor tools (`set_look`, `edit_tracks`, `undo_my_changes`) are `destructiveHint: false` today. Say yes or no to marking them destructive; if yes, CONNECT changes the registry and runs `--write`.
 - [ ] **Reviewer accounts (G5).** Two accounts (one per vendor), invited to connect an AI, sign-in with no email code or magic link, each with a project, a saved story and a finished contact sheet. The credentials go into the vendors' portals only, never into this repository, the board or a log.
 - [ ] **Redirect rows (G9).** Check the live `connect_redirect_allowlist` has the claude.ai callback; after OpenAI's portal shows its callback URL, add that exact URL (do not guess it).

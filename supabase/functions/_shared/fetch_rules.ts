@@ -6,7 +6,7 @@ export const MAX_BYTES = 10 * 1024 * 1024;          // the upload cap
 export const MAX_REDIRECTS = 3;
 export const TIMEOUT_MS = 20_000;                    // the whole fetch, redirects and body together
 export const ROBOTS_MAX_BYTES = 64 * 1024;
-export const USER_AGENT = "Ryagram-DataFetch/1 (+https://ryagram.com; ryagram@uselai.com)";
+export const USER_AGENT = "Ryagram-DataFetch/1 (+https://ryagram.com; hello@ryagram.com)";
 
 /** The closed list of reasons (the same words as fetch_attempts.reason in the database). */
 export type Reason = "off_list" | "not_https" | "redirect" | "too_big" | "too_slow" | "not_a_table" | "is_html" | "login" | "robots" | "http_error" | "unreadable" | "storage" | "quota";

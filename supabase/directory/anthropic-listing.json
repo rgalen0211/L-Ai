@@ -10,7 +10,7 @@
   "documentation_url": "https://uselai.com/connect-ai/",
   "privacy_policy_url": "https://uselai.com/privacy-policy.html",
   "terms_url": "https://uselai.com/terms/terms.html",
-  "support_contact": "ryagram@uselai.com",
+  "support_contact": "hello@ryagram.com",
   "server": {
     "url": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/mcp",
     "transport": "Streamable HTTP",
@@ -40,7 +40,7 @@
     "Approve or change the words above.",
     "Decide the custom domain (G1) and the invite wall (G10).",
     "Make the Connect your AI page public and link it (G6; today it is noindex).",
-    "Confirm ryagram@uselai.com is read (G7).",
+    "Confirm hello@ryagram.com is read (G7).",
     "Create and fill the reviewer account (G5); enter its credentials in the portal only.",
     "Decide destructive hints for the three editor tools (decision a in the paper)."
   ]
