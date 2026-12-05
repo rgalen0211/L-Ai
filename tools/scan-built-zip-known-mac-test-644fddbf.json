@@ -1,0 +1,58 @@
+{
+ "_how": "Known findings of tools/scan_built_zip.py in ONE zip: the cleared private Mac test zip My Ryagram.zip (WORKER 12-04 23:47, CC1 cleared 12-05 00:53), built from mac-build-1204 b37f6a0d, which has no internal-folder rewrite. This list may only SHRINK, and it is refused for any other zip (zip_sha256). A build from the n1e line needs no list: tools/check-app-bundle-mac.py requires its zip to scan clean.",
+ "zip_sha256": "644fddbf6f405c548f3c91da6a60f8ea542f51b62fef97b97e33c570594e717f",
+ "entries": {
+  "R10:tools/gpu_lock.py": {
+   "count": 1,
+   "reason": "row 11: the house GPU queue tool, house paths in its help and default; the n1e line ships it only in site-film builds"
+  },
+  "R1:ENGINE-MANIFEST.json": {
+   "count": 1,
+   "reason": "NEXT-INSTALLER-FIXES row 9: made_by names the kit builder's scratch folder; the n1e-line rewrite cleans it at build time"
+  },
+  "R1:ryagram/geo/forecast_caution_dayton_1105.json": {
+   "count": 1,
+   "reason": "row 10: copied_from names an ENGINE scratch folder; fixed at source on Ryagram engine-copiedfrom-1205 4edc82dd"
+  },
+  "R1:ryagram/maprace/callouts.py": {
+   "count": 1,
+   "reason": "row 14: a docstring or comment citing a house design paper by its folder; the n1e-line rewrite cleans it"
+  },
+  "R1:ryagram/maprace/network.py": {
+   "count": 1,
+   "reason": "row 14: a docstring or comment citing a house design paper by its folder; the n1e-line rewrite cleans it"
+  },
+  "R1:ryagram/maprace/pipeline.py": {
+   "count": 1,
+   "reason": "row 14: a docstring or comment citing a house design paper by its folder; the n1e-line rewrite cleans it"
+  },
+  "R1:ryagram/maprace/preflight.py": {
+   "count": 3,
+   "reason": "row 14: a docstring or comment citing a house design paper by its folder; the n1e-line rewrite cleans it"
+  },
+  "R1:ryagram/maprace/shares.py": {
+   "count": 1,
+   "reason": "row 14: a docstring or comment citing a house design paper by its folder; the n1e-line rewrite cleans it"
+  },
+  "R1:ryagram/worker/__init__.py": {
+   "count": 2,
+   "reason": "row 11: the docstring names the house status file; fixed at source on Ryagram worker-worker-docstring-1205 aa20517e"
+  },
+  "R1:tools/gpu_lock.py": {
+   "count": 6,
+   "reason": "row 11: the house GPU queue tool, house paths in its help and default; the n1e line ships it only in site-film builds"
+  },
+  "R1:tools/ryagram_node_render.py": {
+   "count": 1,
+   "reason": "row 15: a comment naming the house scratch folder (gpu-lock note); the n1e-line rewrite cleans it"
+  },
+  "R2:ryagram/worker/__init__.py": {
+   "count": 1,
+   "reason": "row 11: the docstring names the house status file; fixed at source on Ryagram worker-worker-docstring-1205 aa20517e"
+  },
+  "R2:tools/gpu_lock.py": {
+   "count": 2,
+   "reason": "row 11: the house GPU queue tool, house paths in its help and default; the n1e line ships it only in site-film builds"
+  }
+ }
+}

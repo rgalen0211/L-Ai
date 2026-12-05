@@ -107,6 +107,7 @@ jobs:
           "$P" -I -B tools/check-signin-keychain.py --real
           "$P" -I -B tools/check-ryagram-platform.py
           "$P" -I -B tools/check-app-bundle-mac.py "$RUNNER_TEMP/bundle-check"
+          mkdir -p "$RUNNER_TEMP/scan-check" && "$P" -I -B tools/check-scan-built-zip.py "$RUNNER_TEMP/scan-check"
           /bin/bash --version | head -1
           for f in "$RUNNER_TEMP"/bundle-check/a/out/bundle/*.command; do /bin/bash -n "$f" && echo "bash 3.2 accepts: $(basename "$f")"; done
 

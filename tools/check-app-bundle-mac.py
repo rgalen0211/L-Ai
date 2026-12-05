@@ -195,6 +195,10 @@ for rel in (ml.COMMAND_NAME, ml.FINDER_COMMAND, "python/bin/python3", "ffmpeg/ff
     check(modes.get(rel) == 0o755, f"{rel} is executable in the zip")
 check(modes.get("tools/desktop_maker.py") == 0o644 and modes.get("START-HERE.txt") == 0o644, "an ordinary file is not executable")
 check(all(stat.S_ISREG(0o100000 | v) for v in modes.values()), "every entry has a mode")
+import scan_built_zip as sbz                  # noqa: E402  WORKER 12-05 (CC1 02:07): the read-only scan of the BUILT zip, second line after the in-build scan
+scanned = sbz.scan(r["zip"])
+check(scanned["findings"] == {} and scanned["info"]["ours"] > 0,
+      f"the built Mac zip scans CLEAN with tools/scan_built_zip.py (house paths planted in the kit included; findings {sorted(scanned['findings'])})")
 
 # ================================================================================================== C
 print("C. refusals")
