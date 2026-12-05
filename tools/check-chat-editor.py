@@ -11,11 +11,12 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('D:/Ryagram-scratch/CONNECT/chat-editor-shots')
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.gettempdir()) / 'ryagram-chat-editor-shots'
 PROJECT = '00000000-0000-4000-8000-0000000000a1'
 NAMES = ['editor_apply_ops', 'editor_undo', 'editor_undo_all_ai', 'my_edit_ops_since', 'editor_heartbeat']
 SUMMARY = {'duration': 12, 'limits': {'text_chars': 20}, 'lanes': ['video', 'text'], 'rules': [], 'pictures': [], 'clips': [

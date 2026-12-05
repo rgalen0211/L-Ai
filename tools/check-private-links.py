@@ -4,8 +4,10 @@ Every refusal has a case that FAILS if the check is removed (broken-on-purpose r
     python tools/check-private-links.py
 """
 import hashlib
+import atexit
 import json
 import sys
+import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -58,8 +60,24 @@ class FakeSignin:
 STATUS_OK = {"switch_on": True, "plan": "sub_creator", "active": True, "allowed": True, "max_film_bytes": 150 * MB, "max_kept_bytes": 600 * MB, "starts_per_hour": 5, "kept_bytes": 0, "secret_extra": "x"}
 
 
+_MADE: list = []
+
+
+@atexit.register
+def _remove_own_temp():
+    """Only the folders world() made itself, and only when they sit under this PC's temp folder."""
+    base = Path(tempfile.gettempdir()).resolve()
+    for d in _MADE:
+        try:
+            if base in Path(d).resolve().parents:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def world(on=True, now=None):
-    tmp = Path(tempfile.mkdtemp(prefix="plinks_", dir="D:/Ryagram-scratch/CONNECT"))
+    tmp = Path(tempfile.mkdtemp(prefix="plinks_"))      # CONNECT 12-04 (CC1 19:53): the CALLER'S temp folder (TEMP), never a session's scratch; removed at exit
+    _MADE.append(tmp)
     work, films = tmp / "work", tmp / "films"
     work.mkdir()
     films.mkdir()

@@ -20,6 +20,7 @@ import secrets
 import socketserver
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.parse
 import urllib.request
@@ -28,7 +29,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 APP = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("D:/Ryagram-scratch/WEB/consent-wt")
-OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("D:/Ryagram-scratch/CONNECT/hosted-page-shots")
+OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.gettempdir()) / "ryagram-hosted-page-shots"
 ENV = Path("D:/Ryagram-scratch/oauth-proof/.env")
 ACCT = Path("D:/Ryagram-scratch/oauth-proof/connect-test-account.json")
 ENGINE_PY = "D:/Ryagram-scratch/ENGINE/pgvenv/Scripts/python.exe"
