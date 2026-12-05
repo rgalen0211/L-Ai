@@ -4,7 +4,7 @@
 // from supabase/README.md. The scheduler sends OPS_TICK_SECRET (its own, per-job) as the bearer token; the service-role key is also accepted, for Ryan running it by hand.
 // Mail: dry-run (ops_outbox table) until OPS_MAIL_MODE=resend plus RESEND_API_KEY and OPS_MAIL_FROM are set as secrets.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
-import { chooseSender, type Outbox } from "../_shared/ops_mail.ts";
+import { chooseOpsSender, opsRecipient, OPS_TO, type Outbox } from "../_shared/ops_mail.ts";
 import { handle } from "./tick.ts";
 import { guardedServe, resolveServiceKey } from "../_shared/service_key.ts";
 
@@ -53,5 +53,6 @@ serve((req) => handle(req, {
     if (error) throw new Error(error.message);
     return data ?? 0;
   },
-  sender: chooseSender((k) => Deno.env.get(k), outbox, fetch as never),
+  to: opsRecipient((k) => Deno.env.get(k)) ?? OPS_TO,
+  sender: chooseOpsSender((k) => Deno.env.get(k), outbox, fetch as never),
 }));

@@ -1,11 +1,12 @@
 // ops-tick: every MINUTE. Runs the database's health pass (ops_tick: reap lost leases, expire stale queue, raise alerts) and
 // emails every NEW alert exactly once. A failed send leaves the alert un-notified, so the next tick tries again.
-import { json, OPS_TO, reply, type Sender, whoCalls } from "../_shared/ops_mail.ts";
+import { json, OPS_TO, reply, type Sender, whoCalls, worthAnEmail } from "../_shared/ops_mail.ts";
 
 const URGENT_LINES = 100;          // one mail lists up to 100 reports; any more are counted in it and all of them are on #/admin/ops
 
 export interface Deps {
   serviceKey: string;
+  to?: string;                      // where "needs Ryan" mail goes: the secret OPS_ALERT_TO (never written in this repository); unset = the placeholder, and the sender is a dry run
   jobSecret?: string;               // this job's own secret (OPS_TICK_SECRET): what the scheduler sends instead of the service-role key
   tick(): Promise<{ rendering: string; reaped: number; expired: number; alert_mail_budget: number; urgent_wait_s?: number; new_alerts: { key: string; detail: string; urgent?: boolean }[] }>;
   markNotified(keys: string[]): Promise<number>;
@@ -30,7 +31,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   let held = 0;
   let urgentSent = 0;
   const urgent = r.new_alerts.filter((a) => a.urgent);
-  const normal = r.new_alerts.filter((a) => !a.urgent);
+  // QUIET MAIL (Ryan 2026-12-04): only the alert keys in MAIL_KEEP_KEYS are emailed. The rest are marked notified at once (so they are not retried or counted) and stay on #/admin/ops.
+  const mailable = r.new_alerts.filter((a) => !a.urgent && worthAnEmail(a.key));
+  const quiet = r.new_alerts.filter((a) => !a.urgent && !worthAnEmail(a.key));
+  if (quiet.length) { try { await deps.markNotified(quiet.map((a) => a.key)); } catch (e) { console.error("quiet alerts not marked; will retry next tick", (e as Error).message); } }
+  const normal = mailable;
   // URGENT alerts (a child-safety report), Ryan 2026-10-14: the FIRST goes out at once; after that ONE grouped mail at most every 15 minutes (the
   // database says how many seconds are still to wait: urgent_wait_s), covering EVERYTHING since the last one. Nothing is dropped: an alert that has to
   // wait stays un-notified and is in the next mail (a failed send is tried again next minute). Urgent mail is its own kind: it never counts against,
@@ -40,7 +45,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const lines = urgent.slice(0, URGENT_LINES).map((a) => `- ${a.detail.replace(/^URGENT:\s*/, "")}`);
     if (urgent.length > URGENT_LINES) lines.push(`- ...and ${urgent.length - URGENT_LINES} more: every one is listed in #/admin/ops (Abuse reports).`);
     try {
-      await deps.sender.send({ kind: "urgent", to: OPS_TO,
+      await deps.sender.send({ kind: "urgent", to: deps.to ?? OPS_TO,
         subject: urgent.length === 1 ? `URGENT: ${urgent[0].detail.replace(/^URGENT:\s*/, "")}`.slice(0, 120) : `URGENT: ${urgent.length} child-safety reports`,
         body: lines.join("\n") + "\n\nReview now: #/admin/ops in the app (Abuse reports). Open reports stay listed in the daily email until you decide. Further reports are grouped into one email every 15 minutes." });
       notified += await deps.markNotified(urgent.map((a) => a.key));
@@ -58,7 +63,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   } else if (normal.length) {
     const body = normal.map((a) => `- ${a.detail}`).join("\n") + "\n\nDetails: #/admin/ops in the app. You will not be emailed about these again unless they clear and come back.";
     try {
-      await deps.sender.send({ kind: "alert", to: OPS_TO,
+      await deps.sender.send({ kind: "alert", to: deps.to ?? OPS_TO,
         subject: normal.length === 1 ? `Ryagram: ${normal[0].detail}`.slice(0, 120) : `Ryagram: ${normal.length} things need a look`, body });
       notified += await deps.markNotified(normal.map((a) => a.key));
     } catch (e) {

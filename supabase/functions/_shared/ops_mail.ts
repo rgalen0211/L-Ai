@@ -6,7 +6,26 @@
 // Ryan's click steps for "resend" are in proposals/WEB-OPS-READINESS.md section 5. Secrets live in Supabase Edge Functions
 // Secrets, never in this repository and never in chat.
 
-export const OPS_TO = "ryagram@uselai.com";
+// QUIET OPS MAIL (CONNECT 2026-12-04, Ryan: no routine Ryagram email; the old uselai.com mailbox is being retired). The address that "needs Ryan" mail goes to is NEVER written in this
+// repository: it is the secret OPS_ALERT_TO (one plain address). Until that secret is set, ops mail is written to ops_outbox only (dry run) and nothing leaves the project.
+// OPS_TO below is only the placeholder the messages carry in that case: a reserved name that can never be delivered.
+export const OPS_TO = "ops-alerts-unset@invalid";
+const ADDRESS = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export function opsRecipient(env: (k: string) => string | undefined): string | null {
+  const v = (env("OPS_ALERT_TO") ?? "").trim();
+  return v.length <= 254 && ADDRESS.test(v) ? v : null;
+}
+
+// Only these alert keys (a key is the part before the first colon, or the whole key) are ever emailed. Everything else stays on the admin page (#/admin/ops) and is never mailed:
+// a NEW key is quiet until it is added here on purpose.
+//   urgent   a child-safety report (security/safety)          abuse   an abuse report that needs a decision (security/safety)
+//   stripe_needs_review   a payment needs a human (payments)   cost   an AI or vendor spend limit crossed (money)
+//   worker_stale   rendering has stopped (outage)              stuck_jobs   jobs stuck over 15 minutes (a stuck build)
+//   backup_stale, restore_test_failed   the database backup is old or its restore test failed (data safety, outage)
+export const MAIL_KEEP_KEYS = ["urgent", "abuse", "stripe_needs_review", "cost", "worker_stale", "stuck_jobs", "backup_stale", "restore_test_failed"] as const;
+export function worthAnEmail(key: string): boolean {
+  return (MAIL_KEEP_KEYS as readonly string[]).includes(String(key).split(":")[0]);
+}
 
 export interface Message { kind: "alert" | "digest" | "ack" | "urgent" | "invite"; to: string; subject: string; body: string }
 export interface Outbox { add(kind: Message["kind"], mode: "dry_run" | "live", to: string, subject: string, body: string): Promise<boolean> }
@@ -33,6 +52,11 @@ export function resendSender(outbox: Outbox, apiKey: string, from: string, fetch
       await outbox.add(m.kind, "live", m.to, m.subject, m.body);
     },
   };
+}
+
+/** The sender for mail to RYAN (ops-tick, ops-digest): live only when the usual three settings AND OPS_ALERT_TO are set; anything less is a dry run. Customer mail (invites) keeps using chooseSender. */
+export function chooseOpsSender(env: (k: string) => string | undefined, outbox: Outbox, fetchFn: Fetch): Sender {
+  return opsRecipient(env) ? chooseSender(env, outbox, fetchFn) : dryRunSender(outbox);
 }
 
 export function chooseSender(env: (k: string) => string | undefined, outbox: Outbox, fetchFn: Fetch): Sender {

@@ -3,7 +3,7 @@
 // Schedule: Dashboard > Integrations > Cron > daily at 13:00 UTC (08:00 New York in winter, 09:00 in summer) > Edge Function
 // ops-digest. Silent when nothing needs action. Dry-run (ops_outbox) until OPS_MAIL_MODE=resend is configured, as ops-tick.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
-import { chooseSender, type Outbox } from "../_shared/ops_mail.ts";
+import { chooseOpsSender, opsRecipient, OPS_TO, type Outbox } from "../_shared/ops_mail.ts";
 import { handle } from "./digest.ts";
 import { guardedServe, resolveServiceKey } from "../_shared/service_key.ts";
 
@@ -28,5 +28,7 @@ serve((req) => handle(req, {
     if (error) throw new Error(error.message);
     return data;
   },
-  sender: chooseSender((k) => Deno.env.get(k), outbox, fetch as never),
+  digestOn: (Deno.env.get("DIGEST_EMAIL") ?? "").trim().toLowerCase() === "on",
+  to: opsRecipient((k) => Deno.env.get(k)) ?? OPS_TO,
+  sender: chooseOpsSender((k) => Deno.env.get(k), outbox, fetch as never),
 }));

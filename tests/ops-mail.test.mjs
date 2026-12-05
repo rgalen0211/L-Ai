@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle as tick } from '../supabase/functions/ops-tick/tick.ts';
 import { handle as digest, compose } from '../supabase/functions/ops-digest/digest.ts';
-import { chooseSender, dryRunSender, resendSender, OPS_TO } from '../supabase/functions/_shared/ops_mail.ts';
+import { chooseSender, chooseOpsSender, dryRunSender, resendSender, opsRecipient, worthAnEmail, MAIL_KEEP_KEYS, OPS_TO } from '../supabase/functions/_shared/ops_mail.ts';
 
 const req = (auth = 'Bearer secret', method = 'POST') => new Request('https://x/functions/v1/f', { method, headers: auth ? { Authorization: auth } : {} });
 function outbox() { const rows = []; return { rows, add: async (...a) => { rows.push(a); return true; } }; }
@@ -39,7 +39,7 @@ test('a failed send leaves the alert un-notified so the next tick retries it (an
   const marked = [];
   const sender = { mode: 'live', send: async () => { throw new Error('mail down'); } };
   const res = await tick(req(), { serviceKey: 'secret', sender, markNotified: async k => marked.push(k),
-    tick: async () => ({ rendering: 'delayed', reaped: 0, expired: 0, alert_mail_budget: 20, new_alerts: [{ key: 'a', detail: 'x' }] }) });
+    tick: async () => ({ rendering: 'delayed', reaped: 0, expired: 0, alert_mail_budget: 20, new_alerts: [{ key: 'worker_stale', detail: 'x' }] }) });
   console.error = quiet;
   assert.equal(res.status, 200);
   assert.equal((await res.json()).notified, 0);
@@ -48,17 +48,17 @@ test('a failed send leaves the alert un-notified so the next tick retries it (an
 
 test('the digest is SILENT when nothing needs action, and when it was already sent today', async () => {
   const o = outbox();
-  let res = await digest(req(), { serviceKey: 'secret', data: async () => clean, sender: dryRunSender(o) });
+  let res = await digest(req(), { serviceKey: 'secret', digestOn: true, data: async () => clean, sender: dryRunSender(o) });
   assert.deepEqual(await res.json(), { sent: false, reason: 'nothing needs action' });
-  res = await digest(req(), { serviceKey: 'secret', data: async () => ({ ...clean, actionable: true, items: ['x'], digest_sent_today: true }), sender: dryRunSender(o) });
+  res = await digest(req(), { serviceKey: 'secret', digestOn: true, data: async () => ({ ...clean, actionable: true, items: ['x'], digest_sent_today: true }), sender: dryRunSender(o) });
   assert.equal((await res.json()).reason, 'already sent today');
   assert.equal(o.rows.length, 0);
 });
 
-test('the digest lists only what needs action, with cost lines, and goes to ryagram@uselai.com', async () => {
+test('the digest (only when DIGEST_EMAIL is on) lists only what needs action, with cost lines, and goes to the ops recipient', async () => {
   const o = outbox();
   const d = { ...clean, actionable: true, items: ['Rendering has not checked in for over 3 minutes.'], support_open: 2, abuse_waiting: 1, ai_day_spent: 4.2 };
-  const res = await digest(req(), { serviceKey: 'secret', data: async () => d, sender: dryRunSender(o) });
+  const res = await digest(req(), { serviceKey: 'secret', digestOn: true, data: async () => d, sender: dryRunSender(o) });
   assert.deepEqual(await res.json(), { sent: true, mode: 'dry_run' });
   const [kind, mode, to, subject, body] = o.rows[0];
   assert.deepEqual([kind, mode, to], ['digest', 'dry_run', OPS_TO]);
@@ -94,7 +94,7 @@ test('the sender is dry-run unless EVERYTHING for live is set; live sends before
 test('when the daily alert-mail allowance is used up nothing is sent and the alerts stay un-notified for the next day and the digest', async () => {
   const o = outbox(); const marked = [];
   const res = await tick(req(), { serviceKey: 'secret', sender: dryRunSender(o), markNotified: async k => marked.push(k),
-    tick: async () => ({ rendering: 'delayed', reaped: 0, expired: 0, alert_mail_budget: 0, new_alerts: [{ key: 'a', detail: 'x' }] }) });
+    tick: async () => ({ rendering: 'delayed', reaped: 0, expired: 0, alert_mail_budget: 0, new_alerts: [{ key: 'worker_stale', detail: 'x' }] }) });
   const b = await res.json();
   assert.deepEqual([b.alerts, b.notified, b.held], [1, 0, 1]);
   assert.equal(o.rows.length, 0);
@@ -204,4 +204,79 @@ test('PURGE: index.ts wires retention_purge into ops-tick and nothing else calls
   const idx = fs.readFileSync(new URL('../supabase/functions/ops-tick/index.ts', import.meta.url), 'utf8');
   assert.match(idx, /db\.rpc\("retention_purge"\)/);
   for (const f of ['ops-digest/index.ts', 'cost-sync/index.ts', 'creator-beta/index.ts']) assert.doesNotMatch(fs.readFileSync(new URL(`../supabase/functions/${f}`, import.meta.url), 'utf8'), /retention_purge/);
+});
+
+// ---- QUIET OPS MAIL (CONNECT 2026-12-04, Ryan: no routine Ryagram email; only alerts that truly need him, to an address kept in a secret) ----
+const runTick = async (alerts, extra = {}) => {
+  const o = outbox(); const marked = [];
+  const res = await tick(req(), { serviceKey: 'secret', sender: dryRunSender(o), markNotified: async k => { marked.push(k); return k.length; }, ...extra,
+    tick: async () => ({ rendering: 'ok', reaped: 0, expired: 0, alert_mail_budget: 20, new_alerts: alerts }) });
+  return { o, marked, body: await res.json() };
+};
+
+test('QUIET: routine and status alerts (support, creator and film requests, price notes, an unknown new key) send NO mail, are marked notified, and stay on the admin page', async () => {
+  const quietKeys = ['support_overdue', 'support:12', 'creator:5', 'film_request:9', 'abuse_waiting', 'ai_price_missing:model-x', 'a_brand_new_key', 'creator', ''];
+  const { o, marked, body } = await runTick(quietKeys.map((key) => ({ key, detail: 'routine ' + key })));
+  assert.equal(o.rows.length, 0, 'nothing is mailed');
+  assert.deepEqual(marked, [quietKeys], 'all marked so they are not retried');
+  assert.equal(body.notified, 0, 'the count is of MAILS sent: none');
+});
+
+test('KEPT: every kind that truly needs Ryan is mailed once: outage, stuck build, payment review, spend limit, abuse report, backup, restore test; child safety is urgent', async () => {
+  const kept = ['worker_stale', 'stuck_jobs', 'stripe_needs_review', 'cost:5:over:day', 'abuse:7', 'backup_stale', 'restore_test_failed'];
+  for (const key of kept) {
+    const { o, marked } = await runTick([{ key, detail: 'needs Ryan ' + key }]);
+    assert.equal(o.rows.length, 1, key);
+    assert.deepEqual(marked, [[key]], key);
+  }
+  const u = await runTick([{ key: 'urgent:child_safety:3', detail: 'URGENT: report #3', urgent: true }]);
+  assert.equal(u.o.rows.length, 1);
+  assert.deepEqual([...MAIL_KEEP_KEYS].sort(), ['abuse', 'backup_stale', 'cost', 'restore_test_failed', 'stripe_needs_review', 'stuck_jobs', 'urgent', 'worker_stale']);
+  assert.equal(worthAnEmail('worker_stale'), true);
+  assert.equal(worthAnEmail('creator:5'), false);
+  assert.equal(worthAnEmail('abuse_waiting'), false, 'abuse_waiting is not abuse:');
+});
+
+test('MIXED: one mail lists only the kept alerts; the routine ones in the same pass are marked but never in the mail', async () => {
+  const { o, marked } = await runTick([{ key: 'creator:5', detail: 'New creator beta application #5 (x)' }, { key: 'stuck_jobs', detail: '2 jobs have an expired lease for 15+ minutes.' }, { key: 'support_overdue', detail: '3 support requests are unanswered' }]);
+  assert.equal(o.rows.length, 1);
+  assert.match(o.rows[0][4], /expired lease/);
+  assert.doesNotMatch(o.rows[0][4] + o.rows[0][3], /creator|support/i);
+  assert.deepEqual(marked.flat().sort(), ['creator:5', 'stuck_jobs', 'support_overdue']);
+});
+
+test('the DAILY DIGEST is retired: it checks the caller, reads no data, sends nothing; only DIGEST_EMAIL=on (digestOn) brings it back', async () => {
+  const o = outbox();
+  const res = await digest(req(), { serviceKey: 'secret', data: async () => assert.fail('data must not be read'), sender: dryRunSender(o) });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { sent: false, reason: 'the daily email is retired' });
+  assert.equal(o.rows.length, 0);
+  assert.equal((await digest(req('Bearer nope'), { serviceKey: 'secret', data: async () => assert.fail('ran'), sender: dryRunSender(o) })).status, 403, 'still scheduler-only');
+});
+
+test('RECIPIENT: the address comes from the secret OPS_ALERT_TO only; an empty, bad or absent value means a dry run and the unsendable placeholder', async () => {
+  const env = (o) => (k) => o[k];
+  assert.equal(opsRecipient(env({ OPS_ALERT_TO: ' someone@example.org ' })), 'someone@example.org');
+  for (const bad of [undefined, '', '   ', 'no-at-sign', 'a@b', 'a b@c.d', 'x@y.z,other@y.z', 'x@y.z\nBcc: z@y.z', 'a@@b.c']) assert.equal(opsRecipient(env({ OPS_ALERT_TO: bad })), null, String(bad));
+  assert.equal(OPS_TO, 'ops-alerts-unset@invalid');
+  const live = { OPS_MAIL_MODE: 'resend', RESEND_API_KEY: 'k', OPS_MAIL_FROM: 'Ryagram <ops@example.org>' };
+  assert.equal(chooseOpsSender(env(live), outbox(), async () => assert.fail('no send')).mode, 'dry_run', 'configured for live but no recipient: still a dry run');
+  assert.equal(chooseOpsSender(env({ ...live, OPS_ALERT_TO: 'someone@example.org' }), outbox(), async () => ({ ok: true, status: 200 })).mode, 'live');
+  assert.equal(chooseSender(env(live), outbox(), async () => ({ ok: true, status: 200 })).mode, 'live', 'customer mail (invites) is NOT held back by the missing ops recipient');
+});
+
+test('the message goes to deps.to (the secret) when set, and to the placeholder when not', async () => {
+  const a = await runTick([{ key: 'worker_stale', detail: 'x' }], { to: 'someone@example.org' });
+  assert.equal(a.o.rows[0][2], 'someone@example.org');
+  const b = await runTick([{ key: 'worker_stale', detail: 'x' }]);
+  assert.equal(b.o.rows[0][2], OPS_TO);
+  const u = await runTick([{ key: 'urgent:child_safety:1', detail: 'URGENT: report #1', urgent: true }], { to: 'someone@example.org' });
+  assert.equal(u.o.rows[0][2], 'someone@example.org', 'the urgent mail goes to the secret address too');
+});
+
+test('NO PERSONAL ADDRESS IN THE REPOSITORY CODE: nothing under supabase/functions names a personal mailbox, and the old uselai.com ops address is gone from the ops mail module', async () => {
+  const fs = await import('node:fs');
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
+  for (const f of walk('supabase/functions').filter((x) => x.endsWith('.ts'))) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /@(gmail|googlemail|outlook|hotmail|yahoo|icloud)\.com/i, f);
+  assert.doesNotMatch(fs.readFileSync('supabase/functions/_shared/ops_mail.ts', 'utf8'), /ryagram@uselai\.com/);
 });

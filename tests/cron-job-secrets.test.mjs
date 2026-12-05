@@ -16,7 +16,7 @@ const req = (auth, method = 'POST') => new Request('https://x/functions/v1/f', {
 const sender = () => dryRunSender({ add: async () => true });
 const tickDeps = (over = {}) => ({ serviceKey: SERVICE, jobSecret: TICK, sender: sender(), markNotified: async () => 0,
   tick: async () => ({ rendering: 'ok', reaped: 3, expired: 1, alert_mail_budget: 20, new_alerts: [] }), ...over });
-const digestDeps = (over = {}) => ({ serviceKey: SERVICE, jobSecret: DIGEST, sender: sender(), data: async () => ({ actionable: false, items: [], recovered: [], support_open: 0, abuse_waiting: 0,
+const digestDeps = (over = {}) => ({ digestOn: true, serviceKey: SERVICE, jobSecret: DIGEST, sender: sender(), data: async () => ({ actionable: false, items: [], recovered: [], support_open: 0, abuse_waiting: 0,
   rendering: 'ok', digest_sent_today: false, ai_day_spent: 0, ai_day_cap: 5, ai_month_spent: 0, ai_month_cap: 60 }), ...over });
 const syncDeps = (over = {}) => ({ serviceKey: SERVICE, jobSecret: SYNC, stripeKey: undefined, fetch: async () => assert.fail('no stripe call'), getCursor: async () => null, setCursor: async () => {},
   record: async () => 0, tick: async () => ({ alarms: ['daily limit reached: 4.20 of 5'] }), now: () => 1000, ...over });
