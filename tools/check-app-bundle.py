@@ -743,9 +743,25 @@ import importlib.util as _ilu      # noqa: E402
 _spec = _ilu.spec_from_file_location("ckbp", HERE / "check-kit-build-paths.py")
 CKBP = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(CKBP)
-check(CKBP.main([str(w["kit"])]) == 1, "MUST-FAIL: the kit check (before the rewrite) is red on a kit that names a user folder")
-check(CKBP.main([str(world("nbp-clean")["kit"])]) == 0, "the kit check is green on a kit that names none")
-check(CKBP.main([str(BASE / "no-such-kit")]) == 2, "the kit check on a folder that is not a kit is NOT RUN (2), never a pass")
+import contextlib as _cl      # noqa: E402
+import io as _io      # noqa: E402
+
+
+def _ckbp(folder):
+    """the kit check, its printout kept out of this log (its own FAIL line would read as a failure of THIS check)"""
+    buf = _io.StringIO()
+    with _cl.redirect_stdout(buf):
+        rc = CKBP.main([str(folder)])
+    return rc, buf.getvalue()
+
+
+_rc, _txt = _ckbp(w["kit"])
+check(_rc == 1 and "FAIL" in _txt and "docs/nbp.md line 1: a user folder" in _txt,
+      "MUST-FAIL: the kit check (before the rewrite) is red on a kit that names a user folder, naming file and line")
+_rc, _txt = _ckbp(world("nbp-clean")["kit"])
+check(_rc == 0 and "PASS" in _txt, "the kit check is green on a kit that names none")
+_rc, _txt = _ckbp(BASE / "no-such-kit")
+check(_rc == 2 and "NOT RUN" in _txt, "the kit check on a folder that is not a kit is NOT RUN (2), never a pass")
 w2 = world("nbp2")
 (w2["kit"] / "docs" / "left.md").write_text("ok\nresults in E:/GEO/out\n", encoding="utf-8")
 commit_all(w2["repo"])
