@@ -1,0 +1,129 @@
+# The macOS TEST runtime for the desktop app (WORKER mac-build-1204, Ryan 12-04). Runs ONLY on a push to the branch mac-build-1204 (never main, never a schedule).
+# It builds the THIRD-PARTY part only: python-build-standalone 3.12 for this Mac's CPU + the pinned libraries installed for macOS. It carries NO Ryagram code and NO
+# ffmpeg: this repository is public, so anything uploaded here can be fetched by anyone signed in to GitHub. The private engine is added on Ryan's PC
+# (tools/make_app_bundle.py --platform macos). No secrets are used; the checkout keeps no credentials.
+# On the runner it also proves what only a Mac can: the libraries import, tkinter loads, the real Keychain round trip, the start files under the system bash 3.2.
+# The libraries are installed for the OLDEST macOS we support (MACOS_FLOOR), not for the runner's own newer macOS.
+name: mac-test-runtime
+on:
+  push:
+    branches: [mac-build-1204]
+    paths:
+      - '.github/workflows/mac-test-runtime.yml'
+      - 'tools/mac-runtime-pins.txt'
+      - 'tools/mac-runtime-python.txt'
+      - 'tools/mac_wheel_floor.py'
+      - 'tools/make_app_bundle.py'
+      - 'tools/mac_launcher.py'
+      - 'tools/ryagram_signin.py'
+      - 'tools/ryagram_platform.py'
+      - 'tools/check-*mac*.py'
+      - 'tools/check-signin-keychain.py'
+      - 'tools/check-ryagram-platform.py'
+      - 'tools/mac_runtime_manifest.py'
+permissions:
+  contents: read
+concurrency:
+  group: mac-test-runtime
+  cancel-in-progress: true
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel]          # Ryan's test Mac is a 2015 Intel MacBook (x86_64). Apple silicon: add macos-15.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      MACOS_FLOOR: '11.0'                 # a 2015 MacBook runs macOS 11 or 12 at most
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0, pinned by commit (RENDERER hardening c)
+        with:
+          persist-credentials: false
+
+      - name: Which Mac
+        run: |
+          sw_vers; uname -m
+          echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
+          echo "PLAT=macosx_${MACOS_FLOOR/./_}_$(uname -m)" >> "$GITHUB_ENV"
+
+      - name: Fetch the pinned python-build-standalone 3.12 (tools/mac-runtime-python.txt; refused unless its pinned SHA-256 matches)
+        run: |
+          set -euo pipefail
+          pin=tools/mac-runtime-python.txt
+          tag=$(awk '$1=="tag" {print $2}' "$pin")
+          name=$(awk -v a="$ARCH" '$1==a {print $2}' "$pin")
+          want=$(awk -v a="$ARCH" '$1==a {print $3}' "$pin")
+          test -n "$tag" && test -n "$name" && test ${#want} -eq 64 || { echo "no pinned Python for $ARCH in $pin"; exit 1; }
+          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/$tag/$name" -o "$name"
+          got=$(shasum -a 256 "$name" | awk '{print $1}')
+          test "$want" = "$got" || { echo "SHA-256 of $name is $got, the pin says $want: refused"; exit 1; }
+          mkdir rt && tar -xzf "$name" -C rt
+          echo "PYHOME=$PWD/rt/python" >> "$GITHUB_ENV"
+          echo "PBS_NAME=$name" >> "$GITHUB_ENV"; echo "PBS_SHA=$got" >> "$GITHUB_ENV"
+          rt/python/bin/python3 -c "import sys, tkinter; print(sys.version); print('tk', tkinter.TkVersion)"
+          otool -l rt/python/bin/python3 | grep -A3 -E "LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX" | grep -E "minos|version" | head -2
+
+      - name: Report each pin for the macOS floor (a wheel at that exact version, for that macOS and CPU)
+        run: |
+          set -uo pipefail
+          mkdir -p wheels-probe; : > pin-report.txt
+          echo "floor: macOS $MACOS_FLOOR $ARCH ($PLAT)" >> pin-report.txt
+          grep -E '^[A-Za-z0-9]' tools/mac-runtime-pins.txt | awk '{print $1}' | while read -r pin; do      # the name==version lines only, not the hash lines
+            [ -z "$pin" ] && continue
+            if "$PYHOME/bin/python3" -m pip download -q --only-binary=:all: --no-deps --no-cache-dir --platform "$PLAT" --python-version 3.12 --implementation cp -d wheels-probe "$pin" >/dev/null 2>&1; then
+              echo "OK       $pin" >> pin-report.txt
+            else
+              echo "MISSING  $pin  (no wheel for macOS $MACOS_FLOOR $ARCH at this version)" >> pin-report.txt
+            fi
+          done
+          ls wheels-probe >> pin-report.txt
+          cat pin-report.txt
+          if grep -q '^MISSING' pin-report.txt; then echo "::warning::some pins have no wheel for the macOS floor: see pin-report.txt"; fi
+
+      - name: Install the pinned libraries for the macOS floor (wheels only, no building from source)
+        run: |
+          set -euo pipefail
+          SITE=$("$PYHOME/bin/python3" -I -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          echo "SITE=$SITE" >> "$GITHUB_ENV"
+          "$PYHOME/bin/python3" -m pip install --require-hashes --only-binary=:all: --no-cache-dir --no-warn-script-location --upgrade \
+            --platform "$PLAT" --python-version 3.12 --implementation cp --target "$SITE" -r tools/mac-runtime-pins.txt
+          "$PYHOME/bin/python3" -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true
+          "$PYHOME/bin/python3" -I tools/mac_wheel_floor.py "$SITE" "$MACOS_FLOOR"
+          "$PYHOME/bin/python3" -I -c "import tkinter, numpy, ctranslate2, av, onnxruntime, tokenizers, faster_whisper, yaml; print('imports ok', numpy.__version__, ctranslate2.__version__, onnxruntime.__version__)"
+
+      - name: Ad-hoc sign (Apple silicon only; free, no account)
+        if: env.ARCH == 'arm64'
+        run: |
+          find "$PYHOME" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0 | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
+          codesign -v "$PYHOME/bin/python3"
+
+      - name: Checks that need a real Mac
+        run: |
+          set -euo pipefail
+          P="$PYHOME/bin/python3"
+          "$P" -I -B tools/check-signin-keychain.py
+          "$P" -I -B tools/check-signin-keychain.py --real
+          "$P" -I -B tools/check-ryagram-platform.py
+          "$P" -I -B tools/check-app-bundle-mac.py "$RUNNER_TEMP/bundle-check"
+          mkdir -p "$RUNNER_TEMP/scan-check" && "$P" -I -B tools/check-scan-built-zip.py "$RUNNER_TEMP/scan-check"
+          /bin/bash --version | head -1
+          for f in "$RUNNER_TEMP"/bundle-check/a/out/bundle/*.command; do /bin/bash -n "$f" && echo "bash 3.2 accepts: $(basename "$f")"; done
+
+      - name: Pack the runtime (permissions and links kept) and its manifest
+        run: |
+          set -euo pipefail
+          tar -C "$(dirname "$PYHOME")" -czf "mac-runtime-$ARCH.tar.gz" python
+          "$PYHOME/bin/python3" -I tools/mac_runtime_manifest.py "mac-runtime-$ARCH.tar.gz" "$SITE" > RUNTIME-MANIFEST.json
+          cat RUNTIME-MANIFEST.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (RENDERER hardening c)
+        with:
+          name: mac-runtime-${{ env.ARCH }}
+          path: |
+            mac-runtime-${{ env.ARCH }}.tar.gz
+            RUNTIME-MANIFEST.json
+            pin-report.txt
+          retention-days: 3
+          if-no-files-found: error
