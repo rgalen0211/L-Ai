@@ -49,10 +49,17 @@ test('MUST-FAIL: the scan sees code paths, ignores comments and docstrings, and 
       'fs.rmSync(`D:\\\\@RS@\\\\JSTEMPLATE\\\\${x}`, { recursive: true });',
       '',
     ].join('\n').replaceAll('@RS@', RS));
+    fs.writeFileSync(path.join(dir, 'tools', 'planted.cmd'), [
+      '@echo off', 'rem D:\\@RS@\\CMDREM\\x', ':: D:\\@RS@\\CMDCOLON\\x', 'set OUT=D:\\@RS@\\CMDSET\\out', '',
+    ].join('\r\n').replaceAll('@RS@', RS));
+    fs.writeFileSync(path.join(dir, 'tools', 'planted.ps1'), [
+      '<#', '.SYNOPSIS', '  Help: D:\\@RS@\\PSHELP\\x', '#>', '# D:\\@RS@\\PSHASH\\x', '$Base = "D:\\@RS@\\PSBASE\\temp"', '',
+    ].join('\r\n').replaceAll('@RS@', RS));
+    fs.writeFileSync(path.join(dir, 'tests', 'planted.sh'), ['#!/usr/bin/env bash', '# D:/@RS@/SHHASH/x', 'LOG=D:/@RS@/SHLOG/run', ''].join('\n').replaceAll('@RS@', RS));
     fs.writeFileSync(path.join(dir, 'tools', 'notes.txt'), 'D:/' + RS + '/TXT/x\n');           // not code: not scanned
     const got = scan(dir);
     assert.deepEqual(Object.keys(got).sort(), ['tests/planted.py:PYARG', 'tests/planted.py:PYESC', 'tests/planted.py:PYRAW', 'tests/planted.py:PYTRIPLE',
-      'tools/planted.mjs:JSDEFAULT', 'tools/planted.mjs:JSTEMPLATE'], JSON.stringify(got));
+      'tests/planted.sh:SHLOG', 'tools/planted.cmd:CMDSET', 'tools/planted.mjs:JSDEFAULT', 'tools/planted.mjs:JSTEMPLATE', 'tools/planted.ps1:PSBASE'], JSON.stringify(got));
     const all = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, { count: v, reason: 'x'.repeat(30) }]));
     assert.deepEqual(compare(got, all), { over: [], stale: [] });
     const lessOne = { ...all };

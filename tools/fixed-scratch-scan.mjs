@@ -8,7 +8,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const EXTS = ['.py', '.mjs', '.js', '.cjs', '.ts'];
+export const CODE_EXTS = ['.py', '.mjs', '.js', '.cjs', '.ts'];
+export const SHELL_EXTS = ['.cmd', '.bat', '.ps1', '.sh'];          // RENDERER 23:08: read line by line, like the Ryagram guard (BUILDER 5fc1a7cd)
+export const EXTS = [...CODE_EXTS, ...SHELL_EXTS];
+
+// The lines of a .cmd/.bat/.ps1/.sh file that are code: rem, ::, # lines and PowerShell <# ... #> help blocks are left out.
+export function shellLines(src) {
+  const out = [];
+  let inHelp = false;
+  for (const line of src.split(/\r?\n/)) {
+    const t = line.trim();
+    if (inHelp) { if (t.includes('#>')) inHelp = false; continue; }
+    if (t.startsWith('<#')) { if (!t.includes('#>')) inHelp = true; continue; }
+    if (/^(rem\b|::|#|@rem\b)/i.test(t)) continue;
+    out.push(line);
+  }
+  return out;
+}
 const SKIP_DIRS = new Set(['node_modules', '__pycache__', '.git']);
 const HIT = /Ryagram-scratch(?:\\\\|\\|\/)+([A-Za-z0-9_.-]+)/g;
 
@@ -104,7 +120,8 @@ export function scan(root) {
     let src;
     try { src = fs.readFileSync(f, 'utf8'); } catch { continue; }
     if (!src.includes('Ryagram-scratch')) continue;
-    const strings = path.extname(f) === '.py' ? pyStrings(src) : jsStrings(src);
+    const ext = path.extname(f);
+    const strings = ext === '.py' ? pyStrings(src) : SHELL_EXTS.includes(ext) ? shellLines(src) : jsStrings(src);
     const rel = path.relative(root, f).split(path.sep).join('/');
     for (const s of strings) {
       for (const m of s.matchAll(HIT)) {
