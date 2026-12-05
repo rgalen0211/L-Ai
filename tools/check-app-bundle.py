@@ -717,6 +717,41 @@ check("Questions? See the Help page on the Ryagram website: https://uselai.com/h
 _t2 = mab.start_here_for_setup(True, False, False, "somebody", "")
 check("write to: somebody" in _t2, "without a Help page address the old line is unchanged (the zip route)")
 
+print("N. no build paths in a shipped bundle (CC1 12-05 08:47): the guard, the rewrite of ANY user folder, made_by, every file pinned")
+import check_build_paths_common as BPC      # noqa: E402
+w = world("nbp")
+_scr = "Ryagram-" + "scratch"
+(w["kit"] / "docs" / "nbp.md").write_bytes(("from C:" + BS + "Users" + BS + "Inventedperson" + BS + "x and /Users/inventedmac/y; a file like C:" + BS + BS + "Users" + BS + BS + "someone" + BS + BS + "clip.mp4\n").encode())
+(w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/" + _scr + "/INVENTED/temp/make_engine_kit.py (git archive of the commit only)", "ryagram_commits": {"0123abcd": "0123abcd" + "0" * 32}}), encoding="utf-8")
+commit_all(w["repo"])
+try:
+    r = mab.build(args(w))
+except mab.Refused as e:
+    check(False, "the build with ANY user folder planted in the kit succeeds (the rewrite covers it): REFUSED " + str(e)[:200])
+    raise SystemExit(1)
+o = w["out"]
+nb = (o / "docs" / "nbp.md").read_text(encoding="utf-8")
+check("Inventedperson" not in nb and "inventedmac" not in nb and "someone" in nb and "docs/nbp.md" in r["internal_paths_neutralised"],
+      "the build rewrites ANY user folder (Windows and Mac shaped), not only the house's, and keeps an invented example name")
+em = json.loads((o / "ENGINE-MANIFEST.json").read_text(encoding="utf-8"))
+check(em.get("made_by") == "make_engine_kit.py (kit 0123abcd)", f"ENGINE-MANIFEST made_by is the kit script's file name and the kit head only ({em.get('made_by')!r})")
+check(vb.check(o) == [], "the folder with the new sums line still passes its own self-check")
+check((o / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()[-1].startswith(mab.SUMS_PIN_PREFIX + "the python runtime (") and "ffmpeg/ffmpeg.exe and ffmpeg/ffprobe.exe" in (o / "SHA256SUMS.txt").read_text(encoding="utf-8"),
+      "the Windows sums file now ENDS with the line naming where python and ffmpeg.exe / ffprobe.exe are pinned")
+BPC.run(mab, check, o, BASE, "Windows")
+import importlib.util as _ilu      # noqa: E402
+_spec = _ilu.spec_from_file_location("ckbp", HERE / "check-kit-build-paths.py")
+CKBP = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(CKBP)
+check(CKBP.main([str(w["kit"])]) == 1, "MUST-FAIL: the kit check (before the rewrite) is red on a kit that names a user folder")
+check(CKBP.main([str(world("nbp-clean")["kit"])]) == 0, "the kit check is green on a kit that names none")
+check(CKBP.main([str(BASE / "no-such-kit")]) == 2, "the kit check on a folder that is not a kit is NOT RUN (2), never a pass")
+w2 = world("nbp2")
+(w2["kit"] / "docs" / "left.md").write_text("ok\nresults in E:/GEO/out\n", encoding="utf-8")
+commit_all(w2["repo"])
+ok, msg = refused(w2, "docs/left.md line 2: a session folder")
+check(ok and "E:/GEO/out" not in msg, f"MUST-FAIL: a build path the rewrite does not cover stops the BUILD, named by file and line, never the line ({msg[:160]})")
+
 print()
 if FAILS:
     print(f"FAILED: {len(FAILS)}")

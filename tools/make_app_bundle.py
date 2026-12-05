@@ -89,10 +89,61 @@ def shipped(maker_extra: str, node: bool) -> tuple:
 
 # CONNECT 11-28: what a stranger's copy must not carry from the house. Folder names of this PC's own work areas are neutralised in the copied text files (python, json, markdown, text) of the app, the engine and the engine's
 # manifest; the files themselves are the branches' and are never edited. Anything of the kind left after that stops the build.
-INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2})?(?:Users[\\/]{1,2}Ryan|Ryagram-scratch|Ryagram-logs|Ryagram-tools)(?:[\\/]{1,2}[^\s\"'<>|,;)\]}]*)*")
+# WORKER 12-05 (CC1 08:47): ANY user folder, not only Ryan's; invented example names (C:/Users/someone/clip.mp4 in a docstring) stay
+EXAMPLE_USERS = ("someone", "you", "yourname", "username", "user", "name", "example", "public", "default", "me")
+_USER = r"(?<![A-Za-z0-9_])Users[\\/]{1,2}(?!(?i:" + "|".join(EXAMPLE_USERS) + r")(?![A-Za-z0-9._-]))[A-Za-z0-9._-]+"
+INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2}|/)?(?:" + _USER + r"|Ryagram-scratch|Ryagram-logs|Ryagram-tools)(?:[\\/]{1,2}[^\s\"'<>|,;)\]}]*)*")
 INTERNAL_PLACEHOLDER = "(internal folder)"
 FILTER_SUFFIX = {".py", ".json", ".md", ".txt", ".js", ".html", ".css", ".bat", ".yaml", ".yml", ".isl"}
 CUSTOMER_WORDS = (("Ryan", re.compile(rb"\bRyan\b")), ("INTERNAL", re.compile(rb"\bINTERNAL\b")), ("DRAFT FOR RYAN", re.compile(rb"DRAFT FOR RYAN")), ("tell Ryan", re.compile(rb"tell Ryan", re.I)))
+
+
+BUILD_PATH_RULES = (
+    ("a house folder (Ryagram-scratch, -logs or -tools)", re.compile(r"Ryagram-(?:scratch|logs|tools)", re.I)),
+    ("a user folder", re.compile(_USER)),
+    ("a session folder", re.compile(r"[\\/](?:CC1|CC2|WORKER|CONNECT|ENGINE|RENDERER|GAMES|FACES|BUILDER|GEO|WEB|CODEX)[\\/]")),
+)
+NOT_OURS = ("python", "ffmpeg", "models", "work", "films")
+GUARD_SUFFIX = FILTER_SUFFIX | {".command", ".sh", ".ps1"}
+
+
+def build_path_lines(root: Path, *, everything: bool = False) -> list:
+    """WORKER 12-05 (CC1 08:47): every line of OUR shipped text files (everything outside python/, ffmpeg/, models/, work/, films/) that
+    names a house folder, a user folder (any name but the invented examples) or a session folder: 'file line N: what', never the
+    line itself (the line may hold the very name). everything=True reads every text file (a kit folder before the build's rewrite)."""
+    found = []
+    for p in list_files(root):
+        rel = p.relative_to(root).as_posix()
+        if not everything and Path(rel).parts[0] in NOT_OURS:
+            continue
+        if p.suffix.lower() not in GUARD_SUFFIX and "." in p.name:
+            continue
+        try:
+            lines = p.read_bytes().decode("utf-8").splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for i, line in enumerate(lines, 1):
+            for what, pat in BUILD_PATH_RULES:
+                if pat.search(line):
+                    found.append(f"{rel} line {i}: {what}")
+    return found
+
+
+def clean_made_by(out: Path, kit: Path = None) -> None:
+    """ENGINE-MANIFEST.json made_by: the kit script's FILE NAME and the kit heads only, never the folder it ran from (WORKER 12-05)."""
+    em = out / "ENGINE-MANIFEST.json"
+    if not em.is_file():
+        return
+    rec = json.loads(em.read_text(encoding="utf-8"))
+    if not isinstance(rec, dict) or "made_by" not in rec:
+        return
+    src = rec.get("made_by")
+    if kit is not None and (Path(kit) / "KIT-MANIFEST.json").is_file():     # the kit's own record: the copy here was already rewritten
+        src = json.loads((Path(kit) / "KIT-MANIFEST.json").read_text(encoding="utf-8")).get("made_by", src)
+    names = re.findall(r"[A-Za-z0-9_.-]+\.py", str(src))
+    heads = sorted((rec.get("ryagram_commits") or {}).keys()) if isinstance(rec.get("ryagram_commits"), dict) else []
+    rec["made_by"] = (names[0] if names else "the kit script") + (" (kit " + ", ".join(heads) + ")" if heads else "")
+    em.write_text(json.dumps(rec, indent=1), encoding="utf-8")
 
 
 def neutralise_internal_paths(out: Path) -> dict:
@@ -562,13 +613,40 @@ SUMS_PIN_PREFIX = "# Not listed above: "
 
 
 def sums_pin_line(large: dict, exes, ffmpeg_source: dict) -> str:
-    """The last line of a Mac SHA256SUMS.txt: where everything NOT listed above is pinned. verify_bundle.read_sums skips any line that is not
+    """The last line of a SHA256SUMS.txt (every platform since CC1 12-05 08:47): where everything NOT listed above is pinned. verify_bundle.read_sums skips any line that is not
     <64 hex><two spaces><path>, so this line is words only for a person (and for tools/scan_built_zip.py, which requires it on a Mac zip)."""
     runtime = sum(1 for r in large if r.startswith("python/"))
     src = "; signed downloads " + ", ".join(f"{n} sha256 {h}" for n, h in sorted(ffmpeg_source.items())) if ffmpeg_source else ""
     return (SUMS_PIN_PREFIX + f"the python runtime ({runtime} files), " + " and ".join(f"ffmpeg/{e}" for e in exes)
             + " and every other file of 1 MB or more are pinned by size and SHA-256 in BUNDLE-MANIFEST.json large_files (size checked at every start,"
             + " SHA-256 with --deep); the two ffmpeg programs also in ffmpeg_sha256" + src + ".\n")
+
+
+def sums_coverage(out: Path) -> dict:
+    """{'uncovered': [shipped files in neither SHA256SUMS.txt nor BUNDLE-MANIFEST.json large_files], 'pin_ok': the sums file ends with the
+    'Not listed above' line naming BUNDLE-MANIFEST.json and has no other words line}. The sums lines are read the way
+    verify_bundle.read_sums reads them (<64 hex><two spaces><path>). work/ and films/ are the user's own, not shipped files."""
+    out = Path(out)
+    sums, words = set(), []
+    sf = out / "SHA256SUMS.txt"
+    for line in (sf.read_text(encoding="utf-8").splitlines() if sf.is_file() else []):
+        if len(line) > 66 and line[64:66] == "  " and SHA256_HEX.match(line[:64]):
+            sums.add(line[66:])
+        elif line.strip():
+            words.append(line)
+    try:
+        large = json.loads((out / "BUNDLE-MANIFEST.json").read_text(encoding="utf-8")).get("large_files", {})
+    except (OSError, ValueError, AttributeError):
+        large = {}
+    uncovered = []
+    for f in list_files(out):
+        rel = f.relative_to(out).as_posix()
+        if rel == "SHA256SUMS.txt" or Path(rel).parts[0] in ("work", "films"):
+            continue
+        if rel not in sums and rel not in large:
+            uncovered.append(rel)
+    pin_ok = len(words) == 1 and words[0].startswith(SUMS_PIN_PREFIX) and "BUNDLE-MANIFEST.json" in words[0]
+    return {"uncovered": sorted(uncovered), "pin_ok": pin_ok}
 
 
 def ffmpeg_version_inside(prog: Path) -> str:
@@ -781,11 +859,15 @@ def build(a) -> dict:
         if early:
             raise Refused("The leak scan stopped the build:\n  " + "\n  ".join(early[:20]))
         neutralised = neutralise_internal_paths(out)
+        clean_made_by(out, kit)
         notices = write_notices(a, out, ffd, site, exes[0])
         leaks = leak_scan(out)
         words = customer_words(out)
         if leaks:
             raise Refused("The leak scan stopped the build:\n  " + "\n  ".join(leaks[:20]))
+        bpl = build_path_lines(out)
+        if bpl:
+            raise Refused("A build path is left in a file this bundle ships (file and line; fix it at its source):\n  " + "\n  ".join(bpl[:20]))
         # the manifest: small files by hash (SHA256SUMS.txt), big files by size AND hash (the start check uses the size; --deep the hash)
         sums, large = {}, {}
         for p in list_files(out):
@@ -812,7 +894,7 @@ def build(a) -> dict:
         }
         (out / "BUNDLE-MANIFEST.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
         sums["BUNDLE-MANIFEST.json"] = sha256_file(out / "BUNDLE-MANIFEST.json")
-        pin_line = sums_pin_line(large, exes, ffmpeg_source) if platform == "macos" else ""      # WORKER 12-05 row 12: the Mac sums file says where the rest is pinned
+        pin_line = sums_pin_line(large, exes, ffmpeg_source)      # WORKER 12-05 row 12 (Mac), CC1 08:47 (every platform): the sums file says where the rest is pinned
         (out / "SHA256SUMS.txt").write_text("".join(f"{h}  {rel}\n" for rel, h in sorted(sums.items())) + pin_line, encoding="utf-8", newline="\n")
     except Exception:
         shutil.rmtree(out, ignore_errors=True)                      # a half-built folder is never left lying about
