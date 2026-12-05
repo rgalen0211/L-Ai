@@ -47,7 +47,10 @@ def clean_files() -> dict:
     }
 
 
-def make_zip(name: str, files: dict, sums_drop=(), sums_extra=(), extra_entries=()) -> Path:
+PIN = "# Not listed above: the python runtime and ffmpeg/ffmpeg and ffmpeg/ffprobe are pinned by size and SHA-256 in BUNDLE-MANIFEST.json large_files.\n"
+
+
+def make_zip(name: str, files: dict, sums_drop=(), sums_extra=(), extra_entries=(), pin=PIN, fsha_fix=None, sums_words=()) -> Path:
     """writes the zip with a right SHA256SUMS.txt and BUNDLE-MANIFEST.json (as the builder does), then the plants"""
     large, sums = {}, {}
     for rel, (data, _m) in files.items():
@@ -56,7 +59,9 @@ def make_zip(name: str, files: dict, sums_drop=(), sums_extra=(), extra_entries=
             large[rel] = {"bytes": len(data), "sha256": h}
         else:
             sums[rel] = h
-    man = json.dumps({"large_files": large, "platform": "macos", "signed": False}).encode()
+    fsha = {e: large[f"ffmpeg/{e}"]["sha256"] for e in ("ffmpeg", "ffprobe") if f"ffmpeg/{e}" in large}
+    fsha.update(fsha_fix or {})
+    man = json.dumps({"large_files": large, "ffmpeg_sha256": fsha, "platform": "macos", "signed": False}).encode()
     sums["BUNDLE-MANIFEST.json"] = hashlib.sha256(man).hexdigest()
     for r in sums_drop:
         sums.pop(r, None)
@@ -64,7 +69,7 @@ def make_zip(name: str, files: dict, sums_drop=(), sums_extra=(), extra_entries=
         sums[r] = "0" * 64
     allf = dict(files)
     allf["BUNDLE-MANIFEST.json"] = (man, 0o100644)
-    allf["SHA256SUMS.txt"] = ("".join(f"{h}  {r}\n" for r, h in sorted(sums.items())).encode(), 0o100644)
+    allf["SHA256SUMS.txt"] = ("".join(f"{h}  {r}\n" for r, h in sorted(sums.items())).encode() + "".join(sums_words).encode() + pin.encode(), 0o100644)
     p = BASE / (name + ".zip")
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
         for rel, (data, mode) in sorted(allf.items()):
@@ -142,6 +147,34 @@ try:
     f["Open App.command"] = (f["Open App.command"][0].replace(b"tools/app.py", b"tools/app.py --node-auto"), 0o100755)
     fnd = S.scan(make_zip("r10-site-film", f))["findings"]
     check(fnd == {}, f"a site-film build (start file passes --node-auto) may carry the house GPU tool ({sorted(fnd)})")
+
+    print("B2. row 12: a Mac sums file says where the rest is pinned, and every pin holds (CC1 03:17)")
+    f = clean_files()
+    caught("r6-mac-no-pin-line", "R6:SHA256SUMS.txt (no pin line)", files=f, pin="")
+    caught("r6-pin-line-names-no-manifest", "R6:SHA256SUMS.txt (no pin line)", files=f, pin="# Not listed above: trust me.\n")
+    caught("r6-stray-words-line", "R6:SHA256SUMS.txt (stray line)", files=f, sums_words=("an invented note in the middle\n",))
+    caught("r6-half-hash-line", "R6:SHA256SUMS.txt (stray line)", files=f, sums_words=("abc123  docs/notes.md\n",))
+    caught("r6-ffmpeg-pin-disagrees", "R6:ffmpeg/ffmpeg (ffmpeg_sha256)", files=f, fsha_fix={"ffmpeg": "1" * 64})
+    # an ffmpeg swapped after pinning: refused BY NAME, both by its large_files pin and its ffmpeg_sha256 pin
+    p = make_zip("r6-ffmpeg-swapped", clean_files())
+    with zipfile.ZipFile(p) as z0, zipfile.ZipFile(BASE / "r6-ffmpeg-swapped-2.zip", "w") as z1:
+        for i in z0.infolist():
+            z1.writestr(i, b"\0bad" * 50 if i.filename == f"{TOP}/ffmpeg/ffmpeg" else z0.read(i))
+    fnd = S.scan(BASE / "r6-ffmpeg-swapped-2.zip")["findings"]
+    check(sorted(fnd) == ["R6:ffmpeg/ffmpeg", "R6:ffmpeg/ffmpeg (ffmpeg_sha256)"], f"MUST-FAIL r6-ffmpeg-swapped: an ffmpeg that differs from its pinned hash is refused by name ({sorted(fnd)})")
+    w = make_zip("windows-no-pin", clean_files(), pin="")
+    with zipfile.ZipFile(w) as z0:
+        mb = z0.read(f"{TOP}/BUNDLE-MANIFEST.json")      # read before writing: writestr moves the shared ZipInfo offsets
+    with zipfile.ZipFile(w) as z0, zipfile.ZipFile(BASE / "windows-no-pin-2.zip", "w") as z1:
+        for i in z0.infolist():
+            d = z0.read(i)
+            if i.filename.endswith("BUNDLE-MANIFEST.json"):
+                d = d.replace(b'"macos"', b'"windows"')
+            if i.filename.endswith("SHA256SUMS.txt"):
+                d = d.replace(hashlib.sha256(mb).hexdigest().encode(), hashlib.sha256(mb.replace(b'"macos"', b'"windows"')).hexdigest().encode())
+            z1.writestr(i, d)
+    fnd = S.scan(BASE / "windows-no-pin-2.zip")["findings"]
+    check(fnd == {}, f"a Windows-shaped bundle needs no pin line (Windows output unchanged) ({sorted(fnd)})")
 
     print("C. the known list only shrinks and belongs to one zip")
     f = clean_files(); f["tools/run.py"] = (("OUT = 'D:/" + SCR + "/INVENTED/out'\nLOG = 'D:/" + SCR + "/INVENTED/log'\n").encode(), 0o100644)

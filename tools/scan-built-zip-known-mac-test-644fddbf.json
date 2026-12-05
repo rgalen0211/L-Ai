@@ -53,6 +53,10 @@
   "R2:tools/gpu_lock.py": {
    "count": 2,
    "reason": "row 11: the house GPU queue tool, house paths in its help and default; the n1e line ships it only in site-film builds"
+  },
+  "R6:SHA256SUMS.txt (no pin line)": {
+   "count": 1,
+   "reason": "row 12 (WORKER 12-05): this zip predates the Mac pin line; its runtime and ffmpeg ARE pinned in BUNDLE-MANIFEST.json large_files and ffmpeg_sha256, and they scan clean against those pins. A new Mac build writes the line."
   }
  }
 }

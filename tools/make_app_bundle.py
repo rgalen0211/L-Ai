@@ -542,6 +542,34 @@ def ffmpeg_version_text(ffd: Path, exe: str = "ffmpeg.exe") -> str:
         return ""
 
 
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+SOURCE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def check_ffmpeg_source(items) -> dict:
+    """--ffmpeg-source-sha256 NAME=SHA256 (repeatable) -> {name: sha256}; refused unless every item is a plain file name and a 64-hex hash."""
+    out = {}
+    for it in items or []:
+        name, _, h = str(it).partition("=")
+        if not SOURCE_NAME.match(name) or not SHA256_HEX.match(h.lower()):
+            raise Refused(f"--ffmpeg-source-sha256 wants NAME=SHA256 (a file name and 64 hex digits); got {name[:40]!r}.")
+        out[name] = h.lower()
+    return out
+
+
+SUMS_PIN_PREFIX = "# Not listed above: "
+
+
+def sums_pin_line(large: dict, exes, ffmpeg_source: dict) -> str:
+    """The last line of a Mac SHA256SUMS.txt: where everything NOT listed above is pinned. verify_bundle.read_sums skips any line that is not
+    <64 hex><two spaces><path>, so this line is words only for a person (and for tools/scan_built_zip.py, which requires it on a Mac zip)."""
+    runtime = sum(1 for r in large if r.startswith("python/"))
+    src = "; signed downloads " + ", ".join(f"{n} sha256 {h}" for n, h in sorted(ffmpeg_source.items())) if ffmpeg_source else ""
+    return (SUMS_PIN_PREFIX + f"the python runtime ({runtime} files), " + " and ".join(f"ffmpeg/{e}" for e in exes)
+            + " and every other file of 1 MB or more are pinned by size and SHA-256 in BUNDLE-MANIFEST.json large_files (size checked at every start,"
+            + " SHA-256 with --deep); the two ffmpeg programs also in ffmpeg_sha256" + src + ".\n")
+
+
 def ffmpeg_version_inside(prog: Path) -> str:
     """For an ffmpeg this PC cannot run (a Mac program on the Windows build PC; WORKER 12-05, NEXT-INSTALLER-FIXES row 13): the version and the
     configure line FFmpeg keeps inside its own program file, in the shape of 'ffmpeg -version'. FFmpeg's own configure line is the one that
@@ -656,6 +684,7 @@ def build(a) -> dict:
     if platform == "macos" and (getattr(a, "forge_bat", False) or getattr(a, "word_builder", False)):
         raise Refused("The Mac test build has no word-builder add-on yet: leave out --forge-bat and --word-builder.")
     exes = FFMPEG_EXES[platform]
+    ffmpeg_source = check_ffmpeg_source(getattr(a, "ffmpeg_source_sha256", None))
     app_repo = Path(a.app_repo)
     pyhome = Path(a.python_home)
     model = Path(a.model_dir) if a.model_dir else None
@@ -775,13 +804,15 @@ def build(a) -> dict:
             "app_head": heads["app"]["head"], "app_branch": heads["app"]["branch"], "engine_manifest": "ENGINE-MANIFEST.json (the kit's own record of the engine heads)",
             "python": sys.version.split()[0] if Path(a.python_home).resolve() == Path(sys.base_prefix).resolve() else "see python/",
             "libraries": closure, "ffmpeg_sha256": {e: large[f"ffmpeg/{e}"]["sha256"] for e in exes},
+            **({"ffmpeg_source": ffmpeg_source} if ffmpeg_source else {}),
             "model": model.name if model else None, "face_model": ({"file": YUNET_FILE, "bytes": YUNET_BYTES, "sha256": YUNET_SHA256, "what": "YuNet face DETECTOR (MIT); finds faces, never says who"} if face_model else None), "large_files": large, "large_file_count": len(large), "app_file_count": len(sums),
             **({"platform": "macos", "signed": False} if platform == "macos" else {}),
             "downloads_made": 0, "note": "Nothing was downloaded to build this folder; every part was copied from this PC. verify_bundle.py checks it at every start.",
         }
         (out / "BUNDLE-MANIFEST.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
         sums["BUNDLE-MANIFEST.json"] = sha256_file(out / "BUNDLE-MANIFEST.json")
-        (out / "SHA256SUMS.txt").write_text("".join(f"{h}  {rel}\n" for rel, h in sorted(sums.items())), encoding="utf-8", newline="\n")
+        pin_line = sums_pin_line(large, exes, ffmpeg_source) if platform == "macos" else ""      # WORKER 12-05 row 12: the Mac sums file says where the rest is pinned
+        (out / "SHA256SUMS.txt").write_text("".join(f"{h}  {rel}\n" for rel, h in sorted(sums.items())) + pin_line, encoding="utf-8", newline="\n")
     except Exception:
         shutil.rmtree(out, ignore_errors=True)                      # a half-built folder is never left lying about
         raise
@@ -816,6 +847,8 @@ def main(argv=None) -> int:
     ap.add_argument("--licence-supplements", default="", help="a folder of licence texts (<package name>.txt) for packages that ship none; a person puts each project's own text there")
     ap.add_argument("--notices-contact", default="", help="where a person can ask for the source of the GPL parts (wording is Ryan's and the attorney's)")
     ap.add_argument("--ffmpeg-license", default="", help="the ffmpeg build's licence text (default: LICENSE next to its bin folder)")
+    ap.add_argument("--ffmpeg-source-sha256", action="append", default=[], metavar="NAME=SHA256",
+                    help="the SIGNED download each ffmpeg program came from and its sha256 (e.g. ffmpeg-9.1.zip=<64 hex>), recorded in the manifest and named in a Mac sums file; repeat per file")
     ap.add_argument("--ffmpeg-readme", default="", help="the ffmpeg build's README (default: README.txt next to its bin folder)")
     ap.add_argument("--forge-bat", action="store_true", help="also write the second start file, which starts the song page WITH --song-forge (words built from the person's own sounds); the normal start file never passes it")
     ap.add_argument("--word-builder", action="store_true", help="put the word-builder add-on INSIDE the folder (one zip): Get word builder.bat at the root, tools\\get_word_builder.py; the 378 MB model is still fetched later, on a YES, by that file")

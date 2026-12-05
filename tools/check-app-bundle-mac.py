@@ -10,6 +10,7 @@ temporary git repo. No download, no network, nothing real is run. What only a Ma
   C  it REFUSES: the word-builder switches, a runtime without the library asked for, a runtime without _tkinter, a Windows Python given as a Mac one, an ffmpeg folder with only .exe files
   D  the Windows build from the same inputs still writes .bat files and no .command (the default is unchanged)
 """
+import hashlib
 import json
 import os
 import shutil
@@ -127,7 +128,8 @@ USERDIR = "C:" + chr(92) + "Users" + chr(92) + "Ryan" + chr(92) + "Ryagram-logs"
 (w["kit"] / "ryagram" / "geo").mkdir()
 (w["kit"] / "ryagram" / "geo" / "f.json").write_text(json.dumps({"copied_from": HOUSE + "/results.json"}), encoding="utf-8")
 (w["kit"] / "ryagram" / "__init__.py").write_text("# engine; notes in " + USERDIR.replace(chr(92), chr(92) * 2) + "\n", encoding="utf-8")
-r = mab.build(args(w, zip=True))
+SRC_SHA = hashlib.sha256(b"an invented signed download").hexdigest()      # invented: stands for the gpg-checked download hash
+r = mab.build(args(w, zip=True, ffmpeg_source_sha256=["ffmpeg-9.1.zip=" + SRC_SHA.upper()]))
 out = w["out"]
 left = [p.relative_to(out).as_posix() for p in mab.list_files(out) if p.suffix in (".py", ".json", ".md", ".txt", ".command")
         and Path(p.relative_to(out).as_posix()).parts[0] != "python" and mab.INTERNAL_PATH.search(p.read_text(encoding="utf-8", errors="replace"))]
@@ -185,6 +187,13 @@ check(m["libraries"].get("fakelib") == "1.0", "the manifest names the runtime's 
 notices = (out / "docs" / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
 check("fakelib" in notices and "PSF stand-in licence" in notices, "the notices list the Mac runtime's libraries and Python's licence (from lib/python3.12)")
 check(vb.check(out) == [], "the self-check says the folder is as built")
+sl = (out / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+nrt = sum(1 for k in m["large_files"] if k.startswith("python/"))
+check(sl and sl[-1].startswith(mab.SUMS_PIN_PREFIX) and "BUNDLE-MANIFEST.json large_files" in sl[-1] and "ffmpeg/ffmpeg and ffmpeg/ffprobe" in sl[-1]
+      and f"the python runtime ({nrt} files)" in sl[-1] and f"ffmpeg-9.1.zip sha256 {SRC_SHA}" in sl[-1],
+      f"row 12: the Mac sums file ENDS with one line saying where the runtime ({nrt} files) and ffmpeg are pinned, and names the signed download")
+check(all(len(x) > 66 and x[64:66] == "  " for x in sl[:-1]) and nrt > 0, "every other sums line is <hash>  <path>, as the self-check reads it")
+check(m.get("ffmpeg_source") == {"ffmpeg-9.1.zip": SRC_SHA}, "the manifest records the signed download and its hash (lower case)")
 
 # ================================================================================================== B
 print("B. the zip keeps the run permission")
@@ -205,6 +214,9 @@ print("C. refusals")
 for flag in ("forge_bat", "word_builder"):
     ok, msg = refused(world("c-" + flag), "word-builder", **{flag: True})
     check(ok, f"MUST-FAIL: --{flag.replace('_', '-')} is refused for a Mac test build ({msg[:80]})")
+for n, bad in enumerate(("ffmpeg-9.1.zip", "ffmpeg-9.1.zip=" + "a" * 63, "../x.zip=" + "a" * 64)):
+    ok, msg = refused(world(f"c-src{n}"), "NAME=SHA256", ffmpeg_source_sha256=[bad])
+    check(ok, f"MUST-FAIL: --ffmpeg-source-sha256 {bad[:20]!r}... is refused ({msg[:70]})")
 ok, msg = refused(world("c-lib", lib=False), "has no 'fakelib'")
 check(ok, f"MUST-FAIL: a runtime without the library asked for ({msg[:80]})")
 ok, msg = refused(world("c-tk", tk=False), "no _tkinter")

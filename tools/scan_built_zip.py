@@ -133,12 +133,13 @@ def scan(zip_path) -> dict:
                 if k:
                     words[w] = words.get(w, 0) + k
     # R6: the sums file and the manifest pin every file
-    sums, manifest = {}, {}
+    sums, manifest, words_lines = {}, {}, []
     if "SHA256SUMS.txt" in files:
         for line in z.read(files["SHA256SUMS.txt"]).decode("utf-8", "replace").splitlines():
-            if line.strip():
-                h, _, rel = line.partition("  ")
-                sums[rel] = h
+            if len(line) > 66 and line[64:66] == "  " and SUMS_HEX.match(line[:64]):     # exactly what verify_bundle.read_sums accepts
+                sums[line[66:]] = line[:64]
+            elif line.strip():
+                words_lines.append(line)
     else:
         hit("R6", "SHA256SUMS.txt (missing)")
     if "BUNDLE-MANIFEST.json" in files:
@@ -149,6 +150,20 @@ def scan(zip_path) -> dict:
     else:
         hit("R6", "BUNDLE-MANIFEST.json (missing)")
     large = manifest.get("large_files", {}) if isinstance(manifest, dict) else {}
+    # WORKER 12-05 row 12: a Mac sums file ENDS with one words line saying where the rest is pinned; any other words line is refused
+    mac = isinstance(manifest, dict) and manifest.get("platform") == "macos"
+    pin_ok = bool(words_lines) and words_lines[-1].startswith(SUMS_PIN_PREFIX) and "BUNDLE-MANIFEST.json" in words_lines[-1]
+    if "SHA256SUMS.txt" in files:
+        if mac and not pin_ok:
+            hit("R6", "SHA256SUMS.txt (no pin line)")
+        stray = words_lines[:-1] if (mac and words_lines and words_lines[-1].startswith(SUMS_PIN_PREFIX)) else words_lines   # a bad pin line counts once, as "no pin line"
+        if stray:
+            hit("R6", "SHA256SUMS.txt (stray line)", len(stray))
+    fsha = manifest.get("ffmpeg_sha256", {}) if isinstance(manifest, dict) else {}
+    for e, want in (fsha.items() if isinstance(fsha, dict) else ()):
+        rel = f"ffmpeg/{e}"
+        if rel not in files or hashlib.sha256(z.read(files[rel])).hexdigest() != want or large.get(rel, {}).get("sha256") != want:
+            hit("R6", rel + " (ffmpeg_sha256)")
     for rel, i in files.items():
         if rel == "SHA256SUMS.txt" or PurePosixPath(rel).parts[0] in SKIP_TOPS:
             continue
@@ -172,6 +187,10 @@ def scan(zip_path) -> dict:
             hit("R10", t)
     return {"findings": find, "info": {"entries": len(infos), "files": len(files), "ours": sum(1 for r in files if PurePosixPath(r).parts[0] not in RUNTIME_TOPS),
                                         "top": top, "runtime_key_shapes_counted": runtime_hits, "customer_words": words, "site_film": site_film}}
+
+
+SUMS_HEX = re.compile(r"^[0-9a-f]{64}$")
+SUMS_PIN_PREFIX = "# Not listed above: "       # the same words tools/make_app_bundle.py writes (sums_pin_line)
 
 
 def zip_sha256(zip_path) -> str:
