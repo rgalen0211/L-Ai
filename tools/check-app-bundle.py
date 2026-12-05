@@ -721,7 +721,7 @@ print("N. no build paths in a shipped bundle (CC1 12-05 08:47): the guard, the r
 import check_build_paths_common as BPC      # noqa: E402
 w = world("nbp")
 _scr = "Ryagram-" + "scratch"
-(w["kit"] / "docs" / "nbp.md").write_bytes(("from C:" + BS + "Users" + BS + "Inventedperson" + BS + "x and /Users/inventedmac/y; a file like C:" + BS + BS + "Users" + BS + BS + "someone" + BS + BS + "clip.mp4\n").encode())
+(w["kit"] / "docs" / "nbp.md").write_bytes(("from C:" + BS + "Users" + BS + "Inventedperson" + BS + "x and /Users/inventedmac/y and c:/users/inventedlower/z; a file like C:" + BS + BS + "Users" + BS + BS + "someone" + BS + BS + "clip.mp4\n").encode())
 (w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/" + _scr + "/INVENTED/temp/make_engine_kit.py (git archive of the commit only)", "ryagram_commits": {"0123abcd": "0123abcd" + "0" * 32}}), encoding="utf-8")
 _out = "Ryagram-" + "output"
 (w["kit"] / "ryagram").mkdir(parents=True, exist_ok=True)
@@ -739,7 +739,7 @@ except mab.Refused as e:
     raise SystemExit(1)
 o = w["out"]
 nb = (o / "docs" / "nbp.md").read_text(encoding="utf-8")
-check("Inventedperson" not in nb and "inventedmac" not in nb and "someone" in nb and "docs/nbp.md" in r["internal_paths_neutralised"],
+check("Inventedperson" not in nb and "inventedmac" not in nb and "inventedlower" not in nb and "someone" in nb and "docs/nbp.md" in r["internal_paths_neutralised"],
       "the build rewrites ANY user folder (Windows and Mac shaped), not only the house's, and keeps an invented example name")
 _rp = (o / "ryagram" / "nbp_real.py").read_text(encoding="utf-8")
 try:

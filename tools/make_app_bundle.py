@@ -92,10 +92,12 @@ def shipped(maker_extra: str, node: bool) -> tuple:
 # WORKER 12-05 (CC1 08:47): ANY user folder, not only Ryan's; invented example names (C:/Users/someone/clip.mp4 in a docstring) stay
 EXAMPLE_USERS = ("someone", "you", "yourname", "username", "user", "name", "example", "public", "default", "me")
 SESSION_FOLDERS = ("CC1", "CC2", "WORKER", "CONNECT", "ENGINE", "RENDERER", "GAMES", "FACES", "BUILDER", "GEO", "WEB", "CODEX")
-_USER = r"(?<![A-Za-z0-9_])Users[\\/]{1,2}(?!(?i:" + "|".join(EXAMPLE_USERS) + r")(?![A-Za-z0-9._-]))[A-Za-z0-9._-]+"
+_USER = r"(?<![A-Za-z0-9_])(?i:users)[\\/]{1,2}(?!(?i:" + "|".join(EXAMPLE_USERS) + r")(?![A-Za-z0-9._-]))[A-Za-z0-9._-]+"
 INTERNAL_PATH = re.compile(r"(?:[A-Za-z]:[\\/]{1,2}|/)?(?:" + _USER + r"|Ryagram-scratch|Ryagram-logs|Ryagram-tools|Ryagram-output[\\/]{1,2}(?:" + "|".join(SESSION_FOLDERS) + r")(?=[\\/]))(?:[\\/]{1,2}[^\s\"'<>|,;)\]{}]*)*")
 # ^ RENDERER/WORKER 12-05: a path stops at { too (an f-string path once became f"(internal folder)}.mp4", a SyntaxError); a session
-#   folder under Ryagram-output is ours, but plain Ryagram-output is a runtime default in the engine (jobs, cost ledger): left alone.
+#   folder under Ryagram-output is ours, but plain Ryagram-output is a runtime default in the engine (jobs, cost ledger): a bare
+#   D:/Ryagram-output/... with no session folder after it is neither rewritten nor refused, ON PURPOSE (CC1 12-05 10:54).
+#   The user folder matches in any case (c:/users/<name>): Windows paths ignore case (CC1 12-05 10:54).
 INTERNAL_PLACEHOLDER = "(internal folder)"
 FILTER_SUFFIX = {".py", ".json", ".md", ".txt", ".js", ".html", ".css", ".bat", ".yaml", ".yml", ".isl"}
 CUSTOMER_WORDS = (("Ryan", re.compile(rb"\bRyan\b")), ("INTERNAL", re.compile(rb"\bINTERNAL\b")), ("DRAFT FOR RYAN", re.compile(rb"DRAFT FOR RYAN")), ("tell Ryan", re.compile(rb"tell Ryan", re.I)))

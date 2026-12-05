@@ -37,6 +37,9 @@ def after_rewrite(kit: Path):
                 except mab.Refused as e:
                     broken.append(str(e))
                     continue
+                except Exception as e:      # noqa: BLE001  (any other error from the rewrite still stops a build; never a crash here)
+                    broken.append(f"{rel}: the rewrite raised {type(e).__name__}")
+                    continue
             for i, line in enumerate(text.splitlines(), 1):
                 for what, pat in mab.BUILD_PATH_RULES:
                     if pat.search(line):
