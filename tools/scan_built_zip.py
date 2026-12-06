@@ -151,7 +151,7 @@ def scan(zip_path) -> dict:
         hit("R6", "BUNDLE-MANIFEST.json (missing)")
     large = manifest.get("large_files", {}) if isinstance(manifest, dict) else {}
     # WORKER 12-05 row 12: a Mac sums file ENDS with one words line saying where the rest is pinned; any other words line is refused
-    mac = isinstance(manifest, dict) and manifest.get("platform") == "macos"
+    mac = isinstance(manifest, dict) and bool(manifest)      # CC1 12-05 08:47: every platform's sums file ends with the pin line now (the name kept: Mac had it first)
     pin_ok = bool(words_lines) and words_lines[-1].startswith(SUMS_PIN_PREFIX) and "BUNDLE-MANIFEST.json" in words_lines[-1]
     if "SHA256SUMS.txt" in files:
         if mac and not pin_ok:

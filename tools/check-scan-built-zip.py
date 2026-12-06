@@ -174,7 +174,7 @@ try:
                 d = d.replace(hashlib.sha256(mb).hexdigest().encode(), hashlib.sha256(mb.replace(b'"macos"', b'"windows"')).hexdigest().encode())
             z1.writestr(i, d)
     fnd = S.scan(BASE / "windows-no-pin-2.zip")["findings"]
-    check(fnd == {}, f"a Windows-shaped bundle needs no pin line (Windows output unchanged) ({sorted(fnd)})")
+    check(fnd == {"R6:SHA256SUMS.txt (no pin line)": 1}, f"MUST-FAIL: a Windows-shaped bundle without the pin line is refused too (CC1 12-05 08:47) ({sorted(fnd)})")
 
     print("C. the known list only shrinks and belongs to one zip")
     f = clean_files(); f["tools/run.py"] = (("OUT = 'D:/" + SCR + "/INVENTED/out'\nLOG = 'D:/" + SCR + "/INVENTED/log'\n").encode(), 0o100644)

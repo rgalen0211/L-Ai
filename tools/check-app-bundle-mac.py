@@ -244,6 +244,23 @@ names = sorted(p.name for p in wd.iterdir())
 check(names == ["Open Ryagram.bat", "Open phrase finder.bat", "START-HERE.txt"], f"the Windows start files are the same three ({names})")
 check(b"\r\n" in (wd / "Open Ryagram.bat").read_bytes() and b"Run anyway" in (wd / "START-HERE.txt").read_bytes(), "the .bat is CRLF and START-HERE.txt keeps its Windows words")
 
+print("N. no build paths in a shipped bundle, Mac layout (CC1 12-05 08:47)")
+import check_build_paths_common as BPC      # noqa: E402
+wn = world("nbp")
+(wn["kit"] / "docs").mkdir(exist_ok=True)
+(wn["kit"] / "docs" / "nbp.md").write_bytes(("from /Users/inventedmac/Movies and C:" + chr(92) + "Users" + chr(92) + "Inventedperson" + chr(92) + "x\n").encode())
+try:
+    rn = mab.build(args(wn, zip=True))
+except mab.Refused as e:
+    check(False, "the Mac build with ANY user folder planted in the kit succeeds (the rewrite covers it): REFUSED " + str(e)[:200])
+    raise SystemExit(1)
+on = wn["out"]
+check("inventedmac" not in (on / "docs" / "nbp.md").read_text(encoding="utf-8"), "the Mac build rewrites a Mac-shaped user folder (/Users/<anyone>) too")
+check(vb.check(on) == [], "the Mac folder still passes its own self-check")
+BPC.run(mab, check, on, BASE, "Mac")
+sz = sbz.scan(rn["zip"])
+check(sz["findings"] == {}, f"the built Mac zip still scans clean ({sorted(sz['findings'])})")
+
 print()
 if FAILS:
     print(f"{len(FAILS)} FAILED")
