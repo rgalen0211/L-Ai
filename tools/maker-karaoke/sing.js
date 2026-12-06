@@ -15,8 +15,8 @@
   function paint(v) {
     V = v;
     $('s-title').textContent = v.title; $('s-intro').textContent = v.intro; $('s-spotify').textContent = v.spotify; $('s-rights').textContent = v.rights; $('s-beta').textContent = v.beta;
-    $('n-lrc').textContent = v.names.lrc || v.none_chosen;
-    $('n-target').textContent = v.names.target || v.none_chosen; $('x-target').hidden = !v.names.target;
+    $('n-lrc').textContent = v.names.lrc || v.none_chosen; $('b-lrc').textContent = v.names.lrc ? 'Change' : 'Choose a file';      // walk 3 note 2: the same control on both rows
+    $('n-target').textContent = v.names.target || v.none_chosen; $('x-target').hidden = !v.names.target; $('b-target').textContent = v.names.target ? 'Change' : 'Choose a file';
     $('n-take').textContent = v.names.take ? ('Chosen: ' + v.names.take) : '';
     const ph = v.phone, open = !!(ph && ph.state !== 'closed');
     $('phone').hidden = !open; $('b-phone').hidden = open; $('b-phone-off').hidden = !open;
@@ -28,7 +28,8 @@
     }
     $('guide-row').hidden = !v.guide; $('guide-words').textContent = v.guide_words; if (!v.guide) $('guide').checked = false;
     $('b-start').disabled = !v.lines.length;
-    $('b-score').disabled = !(v.names.lrc && v.has_take) || v.busy;
+    const scorable = !!(v.names.lrc && v.has_take);                    // walk 3 note 1: nothing to score yet reads as such, not as a ready button
+    $('b-score').disabled = !scorable || v.busy; $('b-score').textContent = scorable ? 'Score' : 'Sing first';
     $('b-done').hidden = !v.has_take;
     $('back').href = '/karaoke?t=' + encodeURIComponent(T);
     if (open && ph.state === 'waiting' && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 2000);

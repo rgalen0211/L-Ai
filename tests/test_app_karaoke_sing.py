@@ -598,6 +598,12 @@ check("S111 the room speaks TLS 1.2 or newer only", TLS.server_context(c4, k3).m
 check("S110 the phone page has the ids the room's Chrome check drives (FACES' page): rec, stop, send, code, msg",
       all(f'id="{i}"' in phone_html for i in ("rec", "stop", "send", "code", "msg")))
 
+kar_js = (tools / "maker-karaoke" / "karaoke.js").read_text(encoding="ascii")
+kar_html = (tools / "maker-karaoke" / "karaoke.html").read_text(encoding="ascii")
+check("S112 walk 3 note 1, karaoke page: Score starts as 'Sing first' and reads 'Score' only when the take, timing file and tune are all chosen",
+      'id="kar-go" class="button primary" disabled>Sing first<' in kar_html and "scorable ? 'Score' : (v.names.take ? 'Choose the files first' : 'Sing first')" in kar_js)
+check("S113 walk 3 note 2, karaoke page: every chosen row's button reads 'Change'",
+      "$('kar-' + k + '-btn').textContent = v.names[k] ? 'Change' : 'Choose a file'" in kar_js)
 tmp.cleanup()
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed (real singing and a real phone: NOT RUN, not proven here)")

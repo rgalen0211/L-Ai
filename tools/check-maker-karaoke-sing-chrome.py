@@ -120,9 +120,13 @@ try:
         check(pc.locator("#b-start").is_disabled() and pc.locator("#b-score").is_disabled(), "Start and Score wait until a timing file is chosen")
         house = pc.evaluate("() => ({accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), radius: getComputedStyle(document.getElementById('b-start')).borderTopLeftRadius})")
         check(house['accent'] == '#ff8a3d' and house['radius'].startswith('999'), "the Sing page is in the maker's house style (its sheet loaded): " + str(house))   # walk 12-05 item 5
+        check(pc.inner_text("#b-score").strip() == "Sing first" and pc.inner_text("#b-lrc").strip() == "Choose a file",
+              "walk 3 note 1: with nothing to score, Score reads 'Sing first' (greyed), and the timing row offers 'Choose a file'")
         pc.click("#b-lrc")
         pc.wait_for_function("() => document.getElementById('n-lrc').textContent.indexOf('invented.lrc') >= 0", timeout=8000)
         check(pc.locator("#b-start").is_enabled(), "after the timing file, Start can be pressed")
+        check(pc.inner_text("#b-lrc").strip() == "Change" and pc.inner_text("#b-score").strip() == "Sing first" and pc.locator("#b-score").is_disabled(),
+              "walk 3 notes 1 and 2: the chosen timing file's button reads 'Change' (no Remove: it is required), and Score still reads 'Sing first' with no take")
         pc.click("#b-phone")
         pc.wait_for_function("() => /^[A-Z2-9]{6}$/.test(document.getElementById('p-code').textContent.trim())", timeout=8000)
         addr = pc.inner_text("#p-addr").strip()
@@ -170,6 +174,7 @@ try:
         check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
         pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
         check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
+        check(pc.inner_text("#b-score").strip() == "Score" and pc.locator("#b-score").is_enabled(), "walk 3 note 1: once the phone's take arrived, the button reads 'Score' and can be pressed")
         pc.click("#b-start")
         pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
         shown = pc.inner_text("#words")
@@ -222,6 +227,8 @@ try:
         pc.click("#b-target")
         pc.wait_for_function("() => !document.getElementById('guide-row').hidden", timeout=8000)
         check(not pc.locator("#guide").is_checked() and "not part of the score" in pc.inner_text("#guide-row"), "a melody tune shows the guide box, UNticked, saying it is not part of the score")
+        check(pc.inner_text("#b-target").strip() == "Change" and pc.locator("#x-target").is_visible() and pc.inner_text("#b-lrc").strip() == "Change",
+              "walk 3 note 2: both chosen rows read 'Change'; only the optional tune also has 'Remove'")
         pc.evaluate("() => { window.__osc = 0; const B = window.BaseAudioContext || window.AudioContext; const f = B.prototype.createOscillator; "
                     "B.prototype.createOscillator = function () { window.__osc++; return f.apply(this, arguments); }; }")
         counts = []

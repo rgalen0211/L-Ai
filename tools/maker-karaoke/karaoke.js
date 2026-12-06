@@ -13,8 +13,9 @@
   function line(text, cls) { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; return p; }
   function paint(v) {
     $('kar-title').textContent = v.title; $('kar-intro').textContent = v.intro; $('kar-rights').textContent = v.rights; $('kar-beta').textContent = v.beta;
-    KINDS.forEach(k => { $('kar-' + k + '-label').textContent = v.labels[k]; $('kar-' + k + '-name').textContent = v.names[k] || v.none_chosen; });
-    $('kar-go').disabled = !(v.names.take && v.names.lrc && v.names.target) || v.busy;
+    KINDS.forEach(k => { $('kar-' + k + '-label').textContent = v.labels[k]; $('kar-' + k + '-name').textContent = v.names[k] || v.none_chosen; $('kar-' + k + '-btn').textContent = v.names[k] ? 'Change' : 'Choose a file'; });
+    const scorable = !!(v.names.take && v.names.lrc && v.names.target);   // walk 3 note 1
+    $('kar-go').disabled = !scorable || v.busy; $('kar-go').textContent = scorable ? 'Score' : (v.names.take ? 'Choose the files first' : 'Sing first');
     $('kar-back').href = '/?t=' + encodeURIComponent(T);
     $('kar-sing').href = '/karaoke/sing?t=' + encodeURIComponent(T);
   }
