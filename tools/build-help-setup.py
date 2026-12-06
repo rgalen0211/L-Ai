@@ -6,11 +6,15 @@
 
 The same file is read by the connector tool get_help (CONNECT), so the page and the person's AI always say the same words.
 The words of the steps are WORKER's; the few words around them (the headings below) are FOR RYAN'S YES."""
-import html, json, os, sys
+import html, json, os, re, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'help-source', 'setup-help.json')
 OUT = os.path.join(ROOT, 'help', 'setup', 'index.html')
+IMG_DIR = os.path.join(ROOT, 'help', 'img')
+
+def arg(name, default):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 WORDS = {
     'title': 'Setting up Ryagram', 'lede': 'Step by step, for Windows and Mac. If you see a message you do not understand, find it below.',
     'which': 'Which computer do you have?', 'windows': 'Windows', 'mac': 'Mac', 'both': 'On either computer',
@@ -23,7 +27,20 @@ e = lambda s: html.escape(str(s), quote=True)
 def contact():
     return json.load(open(os.path.join(ROOT, 'tests', 'contact-address.json'), encoding='utf-8'))['address']
 
-def entry(x):
+def png_size(path):
+    b = open(path, 'rb').read(24)
+    if b[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]) or b[12:16] != b'IHDR':
+        sys.exit(f'{path}: not a PNG')
+    return struct.unpack('>II', b[16:24])
+
+def figure(img, img_dir):
+    # An optional picture per entry (GEO-HELP-SCREENSHOTS-PLAN-1206): {file, alt, captured, on, by}. Only file and alt reach the page.
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*\.png', img.get('file', '')):
+        sys.exit(f'bad picture file name: {img.get("file")!r}')
+    w, h = png_size(os.path.join(img_dir, img['file']))
+    return f'      <p class="help-shot"><img src="/help/img/{e(img["file"])}" alt="{e(img["alt"])}" width="{w}" height="{h}" loading="lazy"></p>'
+
+def entry(x, img_dir=None):
     out = [f'    <section class="help-entry" id="{e(x["id"])}">', f'      <h3>{e(x["title"])}</h3>']
     for s in x.get('see') or []:
         out.append(f'      <p class="help-see"><strong>{e(WORDS["see"])}</strong> &ldquo;{e(s)}&rdquo;</p>')
@@ -32,12 +49,14 @@ def entry(x):
     out.append('      <ol>')
     out += [f'        <li>{e(s)}</li>' for s in x['steps']]
     out.append('      </ol>')
+    if x.get('image'):
+        out.append(figure(x['image'], img_dir or IMG_DIR))
     if x.get('last_checked'):
         out.append(f'      <p class="form-note">{e(WORDS["checked"])} {e(x["last_checked"])}</p>')
     out.append('    </section>')
     return '\n'.join(out)
 
-def page(src):
+def page(src, img_dir=None):
     entries = src['entries']
     head = f'''<!DOCTYPE html>
 <html lang="en">
@@ -71,7 +90,7 @@ def page(src):
         items = [x for x in entries if x['platform'] == plat]
         if not items: continue
         body.append(f'  <section id="{plat}" aria-label="{e(WORDS[label])}">\n  <h2>{e(WORDS[label])}</h2>')
-        body += [entry(x) for x in items]
+        body += [entry(x, img_dir) for x in items]
         body.append('  </section>')
     tail = f'''  <h2>{e(WORDS["stuck"])}</h2>
   <p>If you are signed in, open <a href="/app/#/help">Get help</a> in the app. Otherwise write to <a href="mailto:{e(contact())}">{e(contact())}</a> and say what you see on the screen. We reply within 2 working days.</p>
@@ -83,13 +102,14 @@ def page(src):
     return head + '\n'.join(body) + '\n' + tail
 
 def main():
-    src = json.load(open(SRC, encoding='utf-8'))
-    out = page(src)
+    src_path, out_path, img_dir = arg('--source', SRC), arg('--out', OUT), arg('--img-dir', IMG_DIR)   # the three options are for the tests (placeholder pictures)
+    src = json.load(open(src_path, encoding='utf-8'))
+    out = page(src, img_dir)
     if '--check' in sys.argv:
-        cur = open(OUT, encoding='utf-8', newline='').read().replace('\r\n', '\n') if os.path.exists(OUT) else None
+        cur = open(out_path, encoding='utf-8', newline='').read().replace('\r\n', '\n') if os.path.exists(out_path) else None
         sys.exit(0 if cur == out else 1)
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    open(OUT, 'w', encoding='utf-8', newline='').write(out)
-    print('wrote', OUT, len(src['entries']), 'entries')
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    open(out_path, 'w', encoding='utf-8', newline='').write(out)
+    print('wrote', out_path, len(src['entries']), 'entries')
 
 main()
