@@ -7,3 +7,12 @@
 .panel p { margin: 0.4rem 0; }
 .kar-head { font-size: 1.15rem; font-weight: 700; }
 .kar-line { font-size: 0.95rem; }
+/* Restyle (FACES 12-06): the page leads with the main thing, singing with the phone, as one big card; the three files and Score sit below it as one group; the rights and Beta notes are small print at the bottom. No new words. */
+.lede { font-size: 1.05rem; max-width: 42rem; }
+.kar-hero { margin: var(--s4, 16px) 0; padding: var(--s4, 16px); border: 1px solid var(--accent, #ff8a3d); border-radius: var(--radius, 16px); background: var(--surface, transparent); }
+.kar-hero .button { display: block; width: 100%; box-sizing: border-box; text-align: center; font-size: 1.15rem; padding: var(--s3, 14px) var(--s4, 18px); }
+.kar-files { margin: var(--s4, 16px) 0; }
+.kar-row .button { margin-left: auto; }
+.kar-go-row { margin: var(--s3, 12px) 0 0; }
+.kar-notes { margin-top: var(--s5, 24px); padding-top: var(--s3, 12px); border-top: 1px solid var(--line, #444); }
+.kar-notes .note { margin: 0.3rem 0; font-size: 0.9rem; }
