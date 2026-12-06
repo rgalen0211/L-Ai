@@ -323,6 +323,14 @@ st, body, _ = sreq(b'{"s":"joined"}', code="AAAAAA")
 check("S133 MUST-FAIL: a wrong code is a 403 with the usual words, and nothing is kept", st == 403 and b"code is not right" in body and live_now() == kept, (st, body))
 room.tries = 0
 check("S133b GET /k/status is not a page (404)", req("GET", "/k/status")[0] == 404)
+st, _, _ = sreq(b'{"s":"blocked","why":"denied","br":"chrome-ios"}')
+b1 = (room.view()["phone_live"] or {}).get("br")
+sreq(b'{"s":"joined"}')
+b2 = (room.view()["phone_live"] or {}).get("br")
+check("S138 the phone may say its browser (one fixed word), so the computer can name it in the blocked words; a later report keeps it", st == 200 and b1 == "chrome-ios" and b2 == "chrome-ios", (st, b1, b2))
+got_br = [sreq(x)[0] for x in (b'{"s":"joined","br":"Mozilla/5.0 (iPhone)"}', b'{"s":"joined","br":5}', b'{"s":"joined","br":"CHROME-IOS"}')]
+check("S139 MUST-FAIL: a browser that is not one of the fixed words (a user-agent text, a number, other spelling) is a 400 and nothing is kept", got_br == [400, 400, 400]
+      and (room.view()["phone_live"] or {}).get("br") == "chrome-ios", got_br)
 st, _, _ = req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 check("S134 a good recording (/k/take) sets the phone's state to sent", st == 200 and live_now() == {"s": "sent", "lvl": None, "why": None})
 room.discard()

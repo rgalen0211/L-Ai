@@ -131,6 +131,7 @@ W_STATUS_BAD = "That phone status is not one this app knows."
 # POST /k/status (FACES 12-06): the phone page says what it is doing, so the computer can show it. Only these words; the room keeps the latest in memory.
 STATUS_STATES = ("joined", "allowed", "blocked", "recording", "stopped", "sent")
 STATUS_WHY = ("denied", "nomic", "video", "early")
+STATUS_BROWSERS = ("chrome-ios", "safari-ios", "firefox-ios", "edge-ios", "chrome-android", "samsung-android", "firefox-android", "other")   # Ryan 12-06 11:30 item 1
 MAX_STATUS_BYTES = 200
 STATUS_DRAIN_BYTES = 65536          # an over-cap status up to this size is read and dropped (never kept) before the 400
 W_NOT_SOUND = "That is not a sound recording this app can read. Record again with the phone's recorder, then press Send."
@@ -351,7 +352,7 @@ class Room:
             d = json.loads(body.decode("utf-8"), parse_constant=no_constant)
         except (UnicodeDecodeError, ValueError):
             return False
-        if not isinstance(d, dict) or "s" not in d or not set(d) <= {"s", "lvl", "why"}:
+        if not isinstance(d, dict) or "s" not in d or not set(d) <= {"s", "lvl", "why", "br"}:
             return False
         st, lvl, why = d["s"], d.get("lvl"), d.get("why")
         if not isinstance(st, str) or st not in STATUS_STATES:
@@ -360,10 +361,14 @@ class Room:
             return False
         if why is not None and (not isinstance(why, str) or why not in STATUS_WHY):
             return False
+        br = d.get("br")
+        if br is not None and (not isinstance(br, str) or br not in STATUS_BROWSERS):
+            return False
         with self._lock:
             if self.state == "closed":
                 return False
-            self._live = {"s": st, "lvl": None if lvl is None else float(lvl), "why": why, "seen": self._clock()}
+            old_br = self._live.get("br") if self._live else None
+            self._live = {"s": st, "lvl": None if lvl is None else float(lvl), "why": why, "br": br or old_br, "seen": self._clock()}
         return True
 
     def expired(self) -> bool:
@@ -408,7 +413,7 @@ class Room:
         with self._lock:
             old = self.take_path
             self.take_path, self.take_bytes, self.state = tmp, n, "received"
-            self._live = {"s": "sent", "lvl": None, "why": None, "seen": self._clock()}   # a good take: the phone has sent
+            self._live = {"s": "sent", "lvl": None, "why": None, "br": self._live.get("br") if self._live else None, "seen": self._clock()}   # a good take: the phone has sent
         if old is not None:
             Path(old).unlink(missing_ok=True)
         return "ok"
@@ -454,4 +459,4 @@ class Room:
             live = self._live if self.state != "closed" else None
             if live is None:
                 return None
-            return {"s": live["s"], "lvl": live["lvl"], "why": live["why"], "age_s": round(max(0.0, self._clock() - live["seen"]), 1)}
+            return {"s": live["s"], "lvl": live["lvl"], "why": live["why"], "br": live.get("br"), "age_s": round(max(0.0, self._clock() - live["seen"]), 1)}
