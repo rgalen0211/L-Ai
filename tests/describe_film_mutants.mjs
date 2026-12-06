@@ -11,7 +11,7 @@ const P = f => path.join(root, f);
 const D = 'assets/app-describe.js';
 
 const MUTANTS = [
-  ['switch always on', D, "featureOn('describeFilm') === true", "featureOn('describeFilm') !== false", 'OFF unless'],
+  ['switch always on', D, "featureOn('describeFilm') === true", "featureOn('describeFilm') !== undefined", 'OFF unless'],
   ['no synonym for murder', D, "    murder: ['homicide', 'death'], murders", "    murders", 'murder is matched'],
   ['a match that misses the place is hidden', D, "      scored.push({", "      if (!place.ok) continue;\n      scored.push({", 'a match that does not fit the place'],
   ['silent swap: closest becomes a match', D, "    let closest = [];", "    if (!scored.length && list.length) scored.push({ dataset: list[0], matched: [], fits: true, notCovered: [], score: 0 });\n    let closest = [];", "Ryan's test case"],
@@ -22,7 +22,7 @@ const MUTANTS = [
   ['fitting matches not first', D, "(y.fits - x.fits) || ", "", 'fitting matches come before'],
   ['per-dot pace said to be built', D, "'Seconds per dot is not built yet. We offer seconds per year.'", "'Done.'", "what Ryan's sentence asks"],
   ['dot value not read', D, "if (dot) out.dotValue", "if (false) out.dotValue", "what Ryan's sentence asks"],
-  ['numbers count as topic words', D, " && !/^\d+$/.test(w)", "", 'empty or odd input'],
+  ['numbers count as topic words', D, " && !/^\\d+$/.test(w)", "", 'empty or odd input'],
   ['state data passes a county pick', D, "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place))", "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place) - 1)", 'a match that does not fit the place'],
   ['county read as state', D, "if (/county|counties/.test(g)) return 'county';\n", "", 'place levels'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],

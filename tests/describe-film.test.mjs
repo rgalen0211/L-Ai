@@ -61,6 +61,7 @@ test('years outside the data are said, never quietly clipped', () => {
   assert.deepEqual(plain(none.notCovered), ['This data starts in 1990, after your last year.']);
   const late = D.match(CATALOG, { text: 'obesity', from: '2030' }).matches[0];
   assert.deepEqual(plain(late.notCovered), ['This data ends in 2023, before your first year.']);
+  assert.equal(late.fits, false, 'data that ends before the first year does not fit');
 });
 
 test('fitting matches come before ones that do not fit', () => {
@@ -69,7 +70,8 @@ test('fitting matches come before ones that do not fit', () => {
   // nothing at county level here: both are listed, neither fits, and neither is dropped
   assert.equal(r.matches.length, 2);
   assert.ok(r.matches.every(m => m.fits === false));
-  const r2 = D.match(CATALOG, { text: 'housing and work', place: 'county' });
+  // the unemployment set shares MORE words with this text, but it is by state; the county set that fits still comes first
+  const r2 = D.match(CATALOG, { text: 'state unemployment rate and housing', place: 'county' });
   assert.deepEqual(plain(r2.matches.map(m => [m.dataset.id, m.fits])), [['bps_county_permits', true], ['bls_state_unemployment', false]]);
 });
 
