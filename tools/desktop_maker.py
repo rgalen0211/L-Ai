@@ -1510,13 +1510,17 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 #airq-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
 #airq-list>li.req{padding:var(--s3) var(--s4)}
-.req-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.req-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto 7.5em;align-items:center;gap:var(--s3)}
+.req-row>.req-sum{grid-column:1}.req-row>.req-state{grid-column:2}.req-row>.req-btns{grid-column:3}
+.req-row>.req-more{grid-column:4;grid-row:1;width:7.5em;min-width:7.5em;max-width:7.5em;justify-self:end;box-sizing:border-box;white-space:nowrap}
+@media (max-width:600px){.req-row{grid-template-columns:minmax(0,1fr) 7.5em}.req-row>.req-sum{grid-column:1;grid-row:1}.req-row>.req-more{grid-column:2;grid-row:1}.req-row>.req-state{grid-column:1 / span 2;grid-row:2}.req-row>.req-btns{grid-column:1 / span 2;grid-row:3}}
 .req-sum{flex:1 1 14em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .req-state{font-weight:600;white-space:nowrap}
 .req-btns{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
 .phase-says{margin:var(--s3) 0 var(--s2);font-weight:600}.build-hint,.auto-note,.auto-build{margin:var(--s2) 0}
-.runreq:not(.open) .calibrate-card{display:none}
+.runreq:not(.open):not(.review) .calibrate-card{display:none}
+.review-note{margin:var(--s3) 0 var(--s2);font-weight:600}
 .runreq p.note:empty{display:none}
 .songreq .song-line{font-size:1.1em;margin:var(--s2) 0}.songreq .song-says{margin:var(--s2) 0}
 #airq-list .runreq{margin-top:0}#airq-list .runreq ul{padding-left:20px}#airq-list .runreq li{margin:var(--s2) 0}
@@ -1788,15 +1792,21 @@ JS = r"""(function () {
     const msg = el('p', { class: 'note', role: 'status' });
     const top = el('div', {});
     box.replaceChildren(top);
-    let timer = null, drawn = false;
+    let timer = null, drawn = false, open = true, gen = 0, lastSig = '';      // FACES 12-06: the choices fold behind Details like the plain card's (open to begin with: they are the first thing to do)
     const q = p => p + '?project=' + encodeURIComponent(x.project_id);
     async function act(path, extra) { msg.textContent = ''; try { const a = await api(path, { project_id: x.project_id, ...(extra || {}) }); if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; } catch (e) { msg.textContent = e.message; return null; } }      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
     async function draw() {
       clearTimeout(timer);
       if (drawn && !box.isConnected) return;
       drawn = true;
+      const my = ++gen;
       let v; try { v = await api(q('/api/request-song')); } catch (e) { msg.textContent = e.message; timer = setTimeout(draw, 4000); return; }
+      if (my !== gen) return;      // a newer question was asked meanwhile
       if (!v || v.song !== true) { top.replaceChildren(el('p', { class: 'note' }, msg.textContent || '')); return; }
+      if (pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
+      const sig = JSON.stringify(v);
+      if (sig === lastSig) { if (v.busy) timer = setTimeout(draw, 2000); return; }      // nothing changed: the buttons stay where they are
+      lastSig = sig;
       const rows = v.folders.map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; const a = await act('/api/request-folder', { name: f.name }); if (a && a.chosen) msg.textContent = a.message || ''; draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const songBtn = el('button', { type: 'button', class: 'button secondary small', id: 'song-pick-' + x.project_id, disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; await act('/api/request-song-pick'); draw(); } }, v.song_chosen ? 'Choose another song' : 'Choose your song');
@@ -1812,14 +1822,17 @@ JS = r"""(function () {
       if (Array.isArray(v.heard) && v.heard.length) planBits.push(el('ul', { class: 'note song-heard' }, v.heard.map(n => el('li', {}, String(n) + ': ' + String(v.heard_note || '')))));
       const stateWord = { needs: 'Needs your choices', ready: 'Ready for a plan', planning: 'Planning', planned: 'Ready to build', cannot: 'Cannot be sung', stale: 'Plan out of date', building: 'Building', built: 'Done', refused: 'Stopped', bug: 'Stopped', failed: 'Stopped', cancelled: 'Stopped' }[v.state] || '';
       const film = v.film ? el('p', { class: 'note song-film' }, 'File: ', el('span', { class: 'film-name' }, v.film)) : null;
+      const det = el('div', { class: 'req-details' }, el('ul', {}, ...rows),
+        el('p', {}, el('span', { class: 'song-name' }, v.song_chosen ? 'Your song: ' + v.song_name + ' ' : 'No song chosen yet. '), songBtn),
+        el('label', { class: 'logswitch', for: 'song-rights-' + x.project_id }, tick, ' I have the right to use this song.'));
+      det.hidden = !open;
+      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; moreBtn.textContent = open ? 'Hide details' : 'Details'; moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); } }, open ? 'Hide details' : 'Details');
       top.replaceChildren(
-        el('div', { class: 'req-row' }, el('span', { class: 'req-sum' }, 'A song film'), el('span', { class: 'req-state' }, stateWord)),
+        el('div', { class: 'req-row' }, el('span', { class: 'req-sum' }, 'A song film'), el('span', { class: 'req-state' }, stateWord), moreBtn),
         el('p', { class: 'note' }, 'Your AI asked for a song film. It wants this line sung:'),
         el('p', { class: 'song-line' }, v.line),
         el('p', { class: 'note' }, v.yours_words),
-        el('ul', {}, ...rows),
-        el('p', {}, el('span', { class: 'song-name' }, v.song_chosen ? 'Your song: ' + v.song_name + ' ' : 'No song chosen yet. '), songBtn),
-        el('label', { class: 'logswitch', for: 'song-rights-' + x.project_id }, tick, ' I have the right to use this song.'),
+        det,
         el('div', { class: 'actions' }, plan, build, cancel),
         ...planBits, el('p', { class: 'note song-words', role: 'status' }, v.words), ...[film].filter(Boolean), msg,
         el('p', { class: 'note' }, v.local_words), el('p', { class: 'note' }, v.only_after));
@@ -2161,14 +2174,16 @@ JS = r"""(function () {
       const autoBox = auto ? el('input', { type: 'checkbox', id: 'auto-' + x.project_id, 'data-k': 'auto', checked: !!auto.on, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; try { await api('/api/request-auto-build', { project_id: x.project_id, on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; bx.checked = !bx.checked; } draw(); } }) : null;
       const autoSays = auto && auto.on ? (st === 'drafted' ? (run.auto_due === true ? '' : 'This plan is already ready, so press Build yourself.') : (st === 'building' || st === 'built' ? '' : auto.note)) : '';
       const autoRow = auto ? el('div', { class: 'auto-build' }, el('label', { class: 'logswitch', for: 'auto-' + x.project_id }, autoBox, ' ' + auto.label), autoSays ? el('p', { class: 'note auto-note', role: 'status' }, autoSays) : null) : null;
+      const reviewNote = st === 'built' && run.auto_built === true ? el('p', { class: 'review-note', role: 'status' }, 'This film was built automatically. The matches it used are listed below, so you can check them now.') : null;
       const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
       det.hidden = !open;
-      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = open ? 'runreq open' : 'runreq'; moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
-      const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel, moreBtn));
-      top.replaceChildren(row, ...[phaseBox, hint, autoRow].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.classList.toggle('open', open); moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
+      const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel), moreBtn);
+      top.replaceChildren(row, ...[phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
       if (fk) { const nf = top.querySelector('[data-k="' + fk + '"]'); if (nf && !nf.disabled && nf.focus) nf.focus(); }
       }
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
+      box.classList.toggle('review', st === 'built' && run.auto_built === true);      // after an automatic Build the match list shows even with Details folded
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (st === 'drafted' && run.auto_due === true && !autoGo) {      // FACES 12-06: the switch was on when this plan became ready: the app asks for its ONE automatic Build (it counts them, and refuses a second)
         autoGo = true; pv.show(null, 'Building your film on this computer...');

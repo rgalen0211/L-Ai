@@ -117,7 +117,7 @@ class Engine:
             if self.mode == "fail":
                 return GateProc(self.gate, 1)
             n = self.places
-            clips = [{"file_name": FILES[i % 2], "in_s": 2.0 + i * 5, "out_s": 4.0 + i * 5, "text": PHRASE} for i in range(n)]
+            clips = [{"file_name": NAMES[i % 2] + "/" + FILES[i % 2], "in_s": 2.0 + i * 5, "out_s": 4.0 + i * 5, "text": PHRASE} for i in range(n)]
             edit = {"schema": "ryagram.edit/0", "mode": "compilation", "clips": clips, "effects": {"padding": {"lead_ms": 120, "trail_ms": 160}}}
             Path(arg("--out")).write_text(json.dumps({"schema": "ryagram.request-draft/0", "found": n, "edit": edit}), encoding="utf-8")
             Path(arg("--report-file")).write_text(json.dumps({"project_id": arg("--project"), "request_sha256": "cd" * 32, "state": "done", "matches": n, "clips": n, "film_seconds": 9.0, "error_code": None}) + "\n", encoding="utf-8")
@@ -243,6 +243,35 @@ try:
         def details_hidden(card):
             return pg.locator(card + " .req-details").first.evaluate("n => n.hidden")
 
+        GEO = {}
+
+        def geom(card):
+            """Where the Details button sits in its card: distance from the card's right edge, from the card's top, and its width."""
+            c = pg.locator(card).first.bounding_box()
+            b = pg.locator(card + " .req-more").first.bounding_box()
+            return (round(c["x"] + c["width"] - (b["x"] + b["width"])), round(b["y"] - c["y"]), round(b["width"]))
+
+        def same_geom(a, b):
+            return all(abs(x - y) <= 2 for x, y in zip(a, b))
+
+        def geom_check(label, card, group):
+            """The ONE toggle is in the same spot with the same width folded and open, and (within the group) in every state and on every card."""
+            pg.locator(card + " .req-more").first.evaluate("n => n.scrollIntoView({ block: 'center' })")
+            pg.wait_for_timeout(150)
+            g1 = geom(card)
+            lab1 = pg.locator(card + " .req-more").first.inner_text()
+            toggle_by_press(card)
+            g2 = geom(card)
+            lab2 = pg.locator(card + " .req-more").first.inner_text()
+            toggle_by_press(card)
+            check(same_geom(g1, g2) and lab1 != lab2 and {lab1, lab2} == {"Details", "Hide details"}, f"{label}: the Details button is in the same spot with the same width folded and open ({lab1!r} {g1} / {lab2!r} {g2})")
+            GEO.setdefault(group, []).append((label, g1))
+
+        def geom_group(group):
+            rows = GEO.get(group, [])
+            ok = bool(rows) and all(same_geom(g, rows[0][1]) for _l, g in rows)
+            check(ok, f"{group}: the button is at the top right, same spot and width on every card and state ({len(rows)} measured: {rows[0][1] if rows else None}; odd ones: {[(l, g) for l, g in rows if rows and not same_geom(g, rows[0][1])][:2]})")
+
         def full_cycle(card, label, hold_ms=0, fresh=True):
             """Open then close Details on one card in its present state, with a press that is held for hold_ms across the page's poll (when the card is polling)."""
             if not details_hidden(card):
@@ -262,10 +291,19 @@ try:
         print("B. Details and Hide details, every card and state")
         check(state_of(AI) == "Not started", f"the AI's request is Not started ({state_of(AI)!r})")
         full_cycle(AI, "AI card, not started")
+        geom_check("AI card, not started", AI, "airq")
         full_cycle(NF, "AI request with no folders to choose")
+        geom_check("AI request with no folders to choose", NF, "airq")
         check(state_of(LOC) == "Needs folders", f"the request written here Needs folders ({state_of(LOC)!r})")
         full_cycle(LOC, "made-here card, needs folders")
-        check(pg.locator(SONG + " .req-more").count() == 0, "the song card has no Details to hide (it is always open)")
+        geom_check("made-here card, needs folders", LOC, "newreq")
+        check(pg.locator(SONG + " .req-more").count() == 1 and pg.locator(SONG + " .req-more").first.inner_text() == "Hide details", "the song card has ONE Details button, and its choices are open to begin with")
+        check(pg.locator(SONG + " .req-row > .req-more").count() == 1, "it sits in the card header, like the plain card's")
+        toggle_by_press(SONG)
+        check(details_hidden(SONG) and not pg.locator("#song-rights-" + SONG_PID).is_visible() and pg.locator(SONG + " .req-more").first.inner_text() == "Details", "song card: Hide details folds the folders, the song and the right-to-use tick away")
+        geom_check("song card", SONG, "airq")
+        toggle_by_press(SONG)
+        check(not details_hidden(SONG) and pg.locator("#song-rights-" + SONG_PID).is_visible(), "song card: Details brings them back")
 
         # ============================================================ A: Planning
         print("A. Planning says so")
@@ -294,6 +332,7 @@ try:
         pg.wait_for_timeout(5200)
         check(pg.locator(AI + " .req-more").first.evaluate("n => n.__mark === 9"), "the card is not drawn again at every poll (the very same Details button after two polls, the progress having moved)")
         full_cycle(AI, "AI card, planning", hold_ms=2600)
+        geom_check("AI card, planning", AI, "airq")
         # a held press across polls, while the progress keeps moving, and the open state survives
         toggle_by_press(AI)
         check(not details_hidden(AI), "Details is open while Planning")
@@ -318,6 +357,7 @@ try:
         check(pg.locator(AI + " .phase-says").count() == 0 and pg.locator(AI + " .build-hint").count() == 0, "the Planning sentence and the lock sentence are gone")
         check(pg.locator(AI + " .req-btns button", has_text="Build").first.is_enabled(), "Build is unlocked")
         full_cycle(AI, "AI card, ready to build")
+        geom_check("AI card, ready to build", AI, "airq")
 
         # ============================================================ Building
         print("A/B. Building")
@@ -332,11 +372,13 @@ try:
         check(bsays == BUILD_SAYS and "Planning" not in bsays and pg.locator(AI + " .build-hint").count() == 0, f"Building has its own sentence, never the Planning one ({bsays!r})")
         check("Listening to video" not in text(AI), "and no 'Listening to video' line while Building")
         full_cycle(AI, "AI card, building", hold_ms=2600)
+        geom_check("AI card, building", AI, "airq")
         toggle_by_press(AI)
         eng.release()
         check(wait_state(PHRASE, "Done"), "the film is made: Done")
         check(not details_hidden(AI), "and Details is still open when it is Done")
         full_cycle(AI, "AI card, done")
+        geom_check("AI card, done", AI, "airq")
         check(pg.locator(AI + " .phase-says").count() == 0, "no sentence about Planning or Building once Done")
 
         # ============================================================ Stopped
@@ -344,6 +386,7 @@ try:
         press_plan(AI)
         check(wait_state(PHRASE, "Stopped"), "a plan that failed: Stopped")
         full_cycle(AI, "AI card, stopped")
+        geom_check("AI card, stopped", AI, "airq")
         eng.mode = "ok"
 
         # ============================================================ B: the made-here card keeps Details open when the list is drawn again
@@ -373,6 +416,7 @@ try:
         check(lsays == PLAN_SAYS.replace(PHRASE, "silver spoon"), f"the made-here card says the same ({lsays!r})")
         pg.wait_for_timeout(3000)
         full_cycle(LOC, "made-here card, planning", hold_ms=2600)
+        geom_check("made-here card, planning", LOC, "newreq")
         eng.release()
         check(wait_state("silver spoon", "Ready to build"), "made-here card: Ready to build")
         run.cancel()
@@ -442,6 +486,13 @@ try:
         eng.hold()
         eng.release()
         check(wait_state(PHRASE, "Done"), "and the film is Done")
+        waitf("(a) => { const l = [...document.querySelectorAll('#airq-list > li')].find(x => x.textContent.includes(a)); const c = l && l.querySelector('.calibrate-card'); return !!c && !c.hidden && c.offsetHeight > 0; }", arg=PHRASE, timeout=20000)
+        cc = pg.locator(AI + " .calibrate-card").first
+        if not (cc.count() and cc.is_visible()):
+            print("   (the match list's own answer:", pg.evaluate("async (p) => { const r = await fetch('/api/calibrate?project=' + p, { headers: { 'X-Maker-Token': 'tok' } }); return r.status + ' ' + (await r.text()).slice(0, 300); }", PID), ")")
+        check(details_hidden(AI) and cc.is_visible() and "Check each match" in cc.inner_text(), "after an AUTOMATIC build the list of matches (the same 'Check each match' box) shows by itself, with Details folded")
+        check(text(AI + " .review-note") == "This film was built automatically. The matches it used are listed below, so you can check them now.", f"and a line says why it is there ({text(AI + ' .review-note')!r})")
+        check(pg.locator(AI + " .calibrate-card .calibrate-row").count() >= 1, "it lists the matches (one row each)")
         pg.wait_for_timeout(6000)
         autos = [p for p in posts[:] if p[0] == "request-build" and p[1] and json.loads(p[1]).get("auto") is True]
         check(eng.calls.count("build") == 1 and len([p for p in posts if p[0] == "request-build"]) - n_req == 1 and len(autos) >= 1, f"exactly ONE build for that plan, one automatic request ({eng.calls}, {len(autos)} auto asks in all)")
@@ -482,6 +533,8 @@ try:
         check(until(lambda: eng.calls.count("build") == 1, 30), "the person's own press of Build builds it")
         eng.release()
         wait_state(PHRASE, "Done")
+        pg.wait_for_timeout(1500)
+        check(pg.locator(AI + " .review-note").count() == 0 and not pg.locator(AI + " .calibrate-card").first.is_visible(), "after a build the person pressed themselves the list stays behind Details as before (it is for automatic builds)")
         # the request written here has the switch too (own id, own memory)
         pg.locator("#auto-" + local_id).click()
         waitf("(l) => [...document.querySelectorAll('#newreq-list > li')].some(x => x.textContent.includes('silver spoon') && x.querySelector('.auto-note'))", arg=local_id, timeout=20000)
@@ -504,6 +557,39 @@ try:
         check(not outside, f"nothing was requested from outside 127.0.0.1 ({outside[:2]})")
         check(not [c for c in fake.calls if "auto" in json.dumps(c).lower()], "the site was told nothing about the switch")
         check(not errors, f"no page errors ({errors[:1]})")
+        for g in ("airq", "newreq"):
+            geom_group(g)
+        pg.set_viewport_size({"width": 390, "height": 2400})
+        pg.wait_for_timeout(800)
+        pg.locator("#auto-" + PID).click()
+        pg.wait_for_function("() => !document.querySelector('#auto-" + PID + "').checked", timeout=20000)
+        geom_check("phone: AI card, done", AI, "airq390")
+        geom_check("phone: request with no folders", NF, "airq390")
+        geom_check("phone: song card", SONG, "airq390")
+        geom_check("phone: made-here card", LOC, "newreq390")
+        eng.hold()
+        press_plan(AI)
+        wait_state(PHRASE, "Planning")
+        geom_check("phone: AI card, planning", AI, "airq390")
+        eng.release()
+        wait_state(PHRASE, "Ready to build")
+        geom_check("phone: AI card, ready to build", AI, "airq390")
+        eng.hold()
+        pg.locator(AI + " .req-btns button", has_text="Build").first.click()
+        wait_state(PHRASE, "Building")
+        geom_check("phone: AI card, building", AI, "airq390")
+        eng.release()
+        wait_state(PHRASE, "Done")
+        geom_check("phone: AI card, done again", AI, "airq390")
+        eng.mode = "fail"
+        press_plan(AI)
+        wait_state(PHRASE, "Stopped")
+        geom_check("phone: AI card, stopped", AI, "airq390")
+        for g in ("airq390", "newreq390"):
+            geom_group(g)
+        over = pg.evaluate("() => [...document.querySelectorAll('#airq-list .req-row, #newreq-list .req-row')].map(r => r.scrollWidth - r.clientWidth)")
+        check(bool(over) and all(x <= 1 for x in over), f"on a phone-width window no card header runs off the side ({over})")
+        pg.set_viewport_size({"width": 1100, "height": 2400})
         pg.screenshot(path=str(tmp / "card.png"), full_page=True)
         b.close()
 except Exception as e:  # noqa: BLE001

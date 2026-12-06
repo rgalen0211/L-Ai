@@ -33,6 +33,8 @@ M = [
     (RQ, "the settings file is not size-capped by id shape", '[x for x in data["auto_build"] if isinstance(x, str) and re.fullmatch(r"[0-9A-Za-z_-]{1,64}", x)]', '[x for x in data["auto_build"]]', ("A6",)),
     (DM, "an automatic Build is accepted without a claim", '    if body.get("auto") is True:\n        _run_call(r.auto_claim, pid)\n', '', ("E12", "E11", "E14")),
     (DM, "'auto' may be anything", ' or ("auto" in body and body["auto"] is not True)', '', ("E8",)),
+    (RQ, "the film an automatic Build made is not marked (no review list)", 'j["auto_built"] = True', 'pass', ("D4b", "E10b")),
+    (RQ, "a film the person built themselves is marked automatic", 'if j.get("auto_built") and j["state"] in ("building", "built"):', 'if j["state"] in ("building", "built"):', ("D13",)),
     (DM, "the card's view has no switch", ', "auto": r.auto_build_view(project_id)}', '}', ("E1", "E2")),
 ]
 

@@ -1032,6 +1032,8 @@ class RequestRunner:
             out["found"] = j["found"]                # how many places were found, in numbers and one fixed sentence; for this computer's page only
         if j["state"] in ("planning", "building") and j.get("progress"):
             out["progress"] = progress_view(j["progress"], j["kind"])        # for THIS computer's page only (it holds the file name); nothing in it is ever reported
+        if j.get("auto_built") and j["state"] in ("building", "built"):
+            out["auto_built"] = True                  # the card shows the list of matches for review after an automatic Build
         if self._auto_due(j):
             out["auto_due"] = True                    # this plan may be built by the page, once, because the switch was on when it became ready
         if j["state"] == "built":
@@ -1247,6 +1249,7 @@ class RequestRunner:
             if not j or j["project_id"] != project_id or not self._auto_due(j):
                 raise RunRefused(AUTO_REFUSED)
             j["auto_taken"] = True
+            j["auto_built"] = True                       # this plan's Build was the automatic one: the card then shows the match list for review once the film is made
 
     def _run_help(self, sub="draft-request"):
         env = dict(os.environ, PYTHONPATH=str(self.engine_dir), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")

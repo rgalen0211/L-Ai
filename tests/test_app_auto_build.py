@@ -213,6 +213,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run.build(PID)
     run.join(10)
     check("D4 the Build the claim allowed made exactly one film", CALLS.count("build") == 1 and run.status()["state"] == "built", (CALLS, run.status()))
+    check("D4b the film an automatic Build made is marked as automatic in the card's view (so the card shows the list of matches for review)", run.status().get("auto_built") is True, run.status())
     check("D5 once built, nothing is due again and a claim is refused", "auto_due" not in run.status() and refused(run.auto_claim, PID) == RR.AUTO_REFUSED, None)
 with tempfile.TemporaryDirectory() as tmp:
     si, run = make_runner(tmp)
@@ -254,6 +255,16 @@ with tempfile.TemporaryDirectory() as tmp:
     run.join(10)
     st = run.status()
     check("D12 with no folder chosen Plan does not start, so nothing is ever due", st.get("state") == "failed" and "auto_due" not in st and CALLS.count("build") == 0, st)
+
+with tempfile.TemporaryDirectory() as tmp:
+    si, run = make_runner(tmp)
+    plan_done(run)
+    run.build(PID)
+    run.join(10)
+    check("D13 a film the person's own press of Build made is NOT marked automatic (its list of matches stays behind Details as before)", run.status()["state"] == "built" and "auto_built" not in run.status(), run.status())
+    run.settings.set_auto_build(PID, True)
+    plan_done(run)
+    check("D14 a plan that is merely ready (claim not made) is not marked automatic", "auto_built" not in run.status(), run.status())
 
 # ======================================================================================= E
 print("E. the doors over HTTP")
@@ -301,6 +312,8 @@ with tempfile.TemporaryDirectory() as tmp:
         s2, _ = http_("POST", "/api/request-build", {"project_id": PID, "auto": True})
         run.join(10)
         check("E10 the automatic Build starts exactly one build", s2 == 200 and CALLS.count("build") == 1 and run.status()["state"] == "built", (s2, CALLS))
+        s_, v_ = http_("GET", f"/api/request-run?project={PID}")
+        check("E10b the card's view says the finished film was built automatically", v_["run"].get("auto_built") is True, v_["run"])
         s3, v3 = http_("POST", "/api/request-build", {"project_id": PID, "auto": True})
         check("E11 asking again for the same plan is refused in words (400) and builds nothing more", s3 == 400 and "own press" in v3.get("error", "") and CALLS.count("build") == 1, (s3, v3))
         # a plan made with the switch off: only a plain press builds
