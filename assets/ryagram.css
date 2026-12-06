@@ -19,7 +19,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible,v
 /* header */
 .rg-top{position:sticky;top:0;z-index:5;background:rgba(20,20,26,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .rg-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
-.rg-brand{display:flex;align-items:baseline;gap:10px;color:var(--text);text-decoration:none;min-height:44px}
+.rg-brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;min-height:44px}
 .rg-wordmark{font:100 1.9rem/1 "Noto Serif Display",Georgia,serif;letter-spacing:.01em}
 .rg-brand-sub{color:var(--muted);font-weight:700;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase}
 
@@ -135,3 +135,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible,v
 .rg-tile a{font-weight:700;min-height:44px;display:inline-flex;align-items:center}
 .rg-tile .rg-tag{margin-bottom:0;justify-self:start}
 @media(min-width:900px){.rg-tiles{grid-template-columns:repeat(3,1fr);gap:28px}}
+
+.rg-brand .brand-mark{display:block;height:1.9rem;width:auto}
+.rg-depts{display:flex;gap:2px;align-items:center;margin-left:8px}
+.rg-depts a{padding:0 10px;min-height:44px;display:inline-flex;align-items:center;color:var(--text);font-weight:700;font-size:.95rem;text-decoration:none;white-space:nowrap}
+.rg-depts a:hover{text-decoration:underline}
+@media(max-width:899px){.rg-nav{flex-wrap:wrap;row-gap:0}.rg-depts{order:3;width:100%;margin-left:0;overflow-x:auto;-webkit-overflow-scrolling:touch}.rg-nav .rg-btn-small{margin-left:auto}}
+.rg-more{margin-top:22px}
+.rg-ai-line{margin:26px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}

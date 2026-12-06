@@ -9,13 +9,13 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'ryagram', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const section = (html.match(/<section id="beta"[\s\S]*?<\/section>/) || [''])[0];
-const tiles = [...section.matchAll(/<article class="rg-tile">([\s\S]*?)<\/article>/g)].map(m => m[1]);
-const KNOWN = { 'Data films': null, 'Game night': ['Beta'], 'Karaoke': ['Beta', 'Coming soon'] };   // a feature that is off or not in the installer yet must carry a label
+const tiles = [...section.matchAll(/<article class="rg-tile"[^>]*>([\s\S]*?)<\/article>/g)].map(m => m[1]);
+const KNOWN = { 'Data films': null, 'Compilations': ['Beta'], 'Game night': ['Beta'], 'Karaoke': ['Beta'], 'Perfect City': ['Coming soon'], 'Forecasts': ['Coming soon'] };   // a feature that is off or not in the installer yet must carry a label
 
 test('the tiles section exists, comes before the finished films, and has only known tiles', () => {
   assert.ok(section, 'no #beta section');
   assert.ok(html.indexOf('id="beta"') < html.indexOf('id="films"'));
-  assert.ok(tiles.length >= 1 && tiles.length <= 3);
+  assert.ok(tiles.length >= 1 && tiles.length <= 6);
   for (const t of tiles) assert.ok(Object.keys(KNOWN).includes((t.match(/<h3>([^<]*)<\/h3>/) || [])[1]), 'unknown tile');
 });
 
@@ -55,7 +55,7 @@ test('the stylesheet has the tiles rules and the page asks for its new stamp; a 
   assert.match(css, /\.rg-tiles\{display:grid;gap:22px/);
   assert.match(css, /@media\(min-width:900px\)\{\.rg-tiles\{grid-template-columns:repeat\(3,1fr\)/);
   assert.match(css, /\.rg-tile a\{[^}]*min-height:44px/);
-  assert.match(html, /ryagram\.css\?v=20261206hr1/);
+  assert.match(html, /ryagram\.css\?v=20261206hr2/);
 });
 
 test('MUST-FAIL: a Karaoke tile with no label, a tile whose picture file is missing, a tile with two lines, and a label on Data films are caught', () => {
@@ -64,5 +64,18 @@ test('MUST-FAIL: a Karaoke tile with no label, a tile whose picture file is miss
   assert.deepEqual(tileProblems(`<img src="/assets/no-such-still.jpg" width="960" height="540" loading="lazy" alt="x"><h3>Game night</h3><p class="rg-tag">Beta</p><p>One.</p>`), ['Game night: /assets/no-such-still.jpg is missing']);
   assert.deepEqual(tileProblems(`${img}<h3>Data films</h3><p>One.</p><p>Two.</p>`), ['Data films: one plain line']);
   assert.deepEqual(tileProblems(`${img}<h3>Data films</h3><p class="rg-tag">Beta</p><p>One.</p>`), ['Data films: wrong label Beta']);
-  assert.deepEqual(tileProblems(`${img}<h3>Karaoke</h3><p class="rg-tag">Coming soon</p><p>One.</p>`), []);
+  assert.deepEqual(tileProblems(`${img}<h3>Karaoke</h3><p class="rg-tag">Beta</p><p>One.</p>`), []);
+  assert.deepEqual(tileProblems(`${img}<h3>Perfect City</h3><p class="rg-tag">Beta</p><p>One.</p>`), ['Perfect City: wrong label Beta']);
+});
+
+test('the top bar names every department a visitor can use or look forward to, each link lands on its tile, and the page carries the AI line and "Ask us"', () => {
+  const nav = (html.match(/<nav class="rg-depts"[^>]*>([\s\S]*?)<\/nav>/) || [])[1] || '';
+  const links = [...nav.matchAll(/<a href="#([^"]+)">([^<]+)<\/a>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(links.map(l => l[1]), ['Data films', 'Compilations', 'Game night', 'Karaoke', 'Coming soon']);
+  for (const [id] of links) assert.ok(html.includes(`id="${id}"`), `no tile ${id}`);
+  assert.match(html, /<h3>Ask<\/h3><p>Ask us the question you want data to answer\.<\/p>/);
+  assert.ok(!/Tell us the question/.test(html));
+  assert.match(html, /<p class="rg-ai-line"><strong>Or just ask your AI\.<\/strong> Connect Ryagram to Claude or ChatGPT and make films by talking\./);
+  const css = fs.readFileSync(path.join(root, 'assets', 'ryagram.css'), 'utf8');
+  assert.match(css, /\.rg-brand\{display:flex;align-items:center;/, 'the logo is centred on the word, not on its baseline');
 });
