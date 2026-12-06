@@ -260,7 +260,7 @@
         return { rows: body.length, columns: longCols, place: placeAt, period: ids.length, wide: true, periods: years.slice().sort(), values: [ids.length + 1], cadence: 'annual',
                  places: placeAt >= 0 ? [...new Set(body.map(r => r[ids[placeAt]]))] : [], wideGroups: [{ prefix: '', first: years[0], last: years[years.length - 1], count: years.length }] };
       }
-      return { rows: body.length, columns, place, period, wide, periods,
+      return { rows: body.length, columns, place, period, wide, periods, preview: body.slice(0, 5).map(r => head.map((_, i) => String(r[i] ?? '').slice(0, 40))),   // report.preview (WORKER 13:34; the real reader only with report_preview on)
                values: kinds.map((k, i) => (k === 'number' && i !== place && i !== period ? i : -1)).filter(i => i >= 0),
                cadence: periods.some(p => /^\d{4}-\d\d$/.test(p)) ? 'monthly' : 'annual',
                places: place >= 0 ? [...new Set(body.map(r => r[place]))] : [] };
@@ -281,6 +281,7 @@
           guess: { place_index: t.place, period_index: t.period, value_indexes: t.values, geography: named.length && named.length <= 52 ? 'us_states' : null,
                    cadence: t.periods.length ? t.cadence : null, wide: t.wide },
           ...(t.wide ? { wide_groups: t.wideGroups, wide_chosen: t.wideGroups[0].prefix } : {}),
+          ...(t.preview ? { preview: t.preview } : {}),
           periods: t.periods.length ? { first: t.periods[0], last: t.periods[t.periods.length - 1], count: new Set(t.periods).size } : null,
           unmatched: { count: 0, names: [] } };
         ds.row_count = t.rows;

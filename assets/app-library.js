@@ -1549,11 +1549,12 @@
           if (problem) return showError(note, new Error(problem));
           const tp = U.trustProblem(trust.acked);
           if (tp) return showError(note, new Error(tp));
+          if (pv) { const rp = window.ryagramUploadPreview.rateProblem(mapping, report); if (rp) return showError(note, new Error(rp)); }
           if (provBox) { const pp = U.provenanceProblem(prov); if (pp) return showError(note, new Error(pp)); }
           await busy(confirmBtn, 'Saving\u2026', async () => {
             try {
               if (provBox) await data.setUploadProvenance(ds.id, U.cleanProvenance(prov));
-              await data.confirmMapping(ds.id, U.clean(mapping), trust.acked === true); await refresh();
+              await data.confirmMapping(ds.id, sent(), trust.acked === true); await refresh();
             } catch (err) { showError(note, err); }
           });
         } }, 'These are right');
@@ -1561,6 +1562,8 @@
         const per = report.periods;
         // The preview of the first rows as the film will read them (GAMES 12-06, Ryan's 13:00 walk; assets/app-upload-preview.js), redrawn on any change; behind describeFilm.
         const pv = describeOn() && window.ryagramUploadPreview ? window.ryagramUploadPreview.box({ h, report, mapping }) : null;
+        // The mapping as sent: the database's keys, plus population_index and per only when the preview (so describeFilm) is on and a population column is chosen (WORKER 13:34).
+        function sent() { return pv ? window.ryagramUploadPreview.withRate(U.clean(mapping), mapping) : U.clean(mapping); }
         return h('div', { class: 'mapping-form', onchange: () => { if (pv) pv.redraw(); }, oninput: () => { if (pv) pv.redraw(); } },
           h('p', { class: 'form-note' }, `We found ${rows.toLocaleString()} rows${per ? `, ${per.first} to ${per.last}` : ''}. Check what each column means. Only you can see these values.`),
           wideBox, select('The place column', 'place_index'), select('The period column', 'period_index'), geo, county, cadence, values, pv ? pv.el : null, provBox, trustBox,

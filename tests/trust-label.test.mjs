@@ -105,7 +105,8 @@ test('SERVER CONTRACT (CC1 13:19): the page sends the tick as p_trust_ack; anyth
   await data.confirmMapping('d1', { place_index: 0 }, 'true');
   assert.deepEqual(calls.map(c => c.args.p_trust_ack), [true, false, false, false]);
   assert.ok(calls.every(c => c.name === 'confirm_dataset_mapping' && 'p_trust_ack' in c.args));
-  assert.match(lib, /await data\.confirmMapping\(ds\.id, U\.clean\(mapping\), trust\.acked === true\);/);
+  assert.match(lib, /await data\.confirmMapping\(ds\.id, sent\(\), trust\.acked === true\);/);
+  assert.match(lib, /function sent\(\) \{ return pv \? window\.ryagramUploadPreview\.withRate\(U\.clean\(mapping\), mapping\) : U\.clean\(mapping\); \}/, 'the mapping sent is still U.clean (plus the two rate keys behind describeFilm)');
   // the mock mirrors the migration: refused without a real true, accepted with it
   const fake = createFakeClient({}, {});
   const bad = await fake.rpc('confirm_dataset_mapping', { p_dataset: 'nope', p_mapping: {}, p_trust_ack: false });

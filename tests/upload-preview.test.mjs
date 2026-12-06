@@ -97,3 +97,78 @@ test('wiring: behind describeFilm on the upload card, redrawn on change, the scr
   const at = html.indexOf('/assets/app-upload-preview.js?v=');
   assert.ok(at > 0 && at < html.indexOf('/assets/app-library.js?v='));
 });
+
+// POPULATION FOR RATES (WORKER's interface 13:34): population_index + per (100000, 1000, 1; absent = 100000); no population_index = the count, as today.
+const RATE = { ...MAP, population_index: 5, per: 100000 };
+
+test('rates: the value column becomes "<name> per 100,000 people", value / population x per; a row with no usable population says it is left out', () => {
+  const P = load();
+  const r = P.rows(REPORT, RATE);
+  assert.deepEqual(plain(r.head), ['Place', 'Year', 'Homicides per 100,000 people']);
+  assert.deepEqual(plain(r.body.map(row => row[2])), ['9.3', '4.1', '0', '14.6', '8.3']);
+  assert.equal(P.rows(REPORT, { ...RATE, per: 1000 }).body[0][2], '0.1');
+  assert.equal(P.rows(REPORT, { ...RATE, per: 1000 }).head[2], 'Homicides per 1,000 people');
+  assert.equal(P.rows(REPORT, { ...RATE, per: 1 }).body[0][2], '0.0001');
+  assert.equal(P.rows(REPORT, { ...RATE, per: undefined }).head[2], 'Homicides per 100,000 people', 'absent per = per 100,000');
+  for (const pop of ['', '0', '-5', 'unknown', null]) assert.equal(P.rateCell('14', pop, 100000), 'left out: no usable population', `population ${pop}`);
+  assert.equal(P.rateCell('1,000', '2,000,000', 100000), '50', 'thousands commas are read');
+  assert.equal(P.rateCell('n/a', '1000', 100000), 'n/a', 'a value that is not a number is shown as it is');
+  assert.deepEqual(plain(P.rows(REPORT, MAP).body[0]), ['99001', '2019', '14'], 'no population column: the count, unchanged');
+});
+
+test('the rate rules before saving, and the keys sent only when a population column is chosen', () => {
+  const P = load();
+  assert.equal(P.rateProblem(MAP, REPORT), '');
+  assert.equal(P.rateProblem(RATE, REPORT), '');
+  assert.equal(P.rateProblem({ ...RATE, value_indexes: [4, 5] }, REPORT), 'Population is also ticked as a value. Untick it under Columns of values.');
+  assert.equal(P.rateProblem({ ...RATE, population_index: 2 }, REPORT), 'Population needs its own choice, not the place, the period or the state.', 'the place column');
+  assert.equal(P.rateProblem({ ...RATE, population_index: 0, state_index: 0 }, REPORT), 'Population needs its own choice, not the place, the period or the state.', 'the state column');
+  assert.equal(P.rateProblem({ ...RATE, population_index: 6 }, REPORT), 'Population needs its own choice, not the place, the period or the state.', 'outside the table');
+  assert.equal(P.rateProblem({ ...RATE, per: 7 }, REPORT), 'Choose how to show the rate.');
+  const cleaned = { place_index: 2, period_index: 3, value_indexes: [4] };
+  assert.deepEqual(plain(P.withRate(cleaned, MAP)), cleaned, 'no population: exactly the mapping as today');
+  assert.deepEqual(plain(P.withRate(cleaned, RATE)), { ...cleaned, population_index: 5, per: 100000 });
+  assert.deepEqual(plain(P.withRate(cleaned, { ...RATE, per: undefined })), { ...cleaned, population_index: 5, per: 100000 });
+});
+
+test('the population choice: None shows the count; picking a column sets the two keys and shows "Show as"; None again removes them', () => {
+  const P = load();
+  const mapping = { ...MAP };
+  const b = P.box({ h, report: REPORT, mapping });
+  const sel = label => b.el.all(e => e.tag === 'select' && e.attrs['aria-label'] === label)[0];
+  const pop = sel('Population, for rates (optional)');
+  assert.equal(pop.kids[0].text(), 'None: show the count');
+  const perField = b.el.all(e => e.attrs.class === 'field upload-rate-per')[0];
+  assert.equal(perField.hidden, true);
+  assert.deepEqual(plain(sel('Show as').kids.map(k => k.text())), ['per 100,000 people', 'per 1,000 people', 'per person']);
+  pop.value = '5'; pop.attrs.onchange();
+  assert.equal(mapping.population_index, 5);
+  assert.equal(mapping.per, 100000);
+  assert.equal(perField.hidden, false);
+  b.redraw();
+  assert.equal(b.el.all(e => e.tag === 'th')[2].text(), 'Homicides per 100,000 people');
+  const per = sel('Show as'); per.value = '1000'; per.attrs.onchange();
+  assert.equal(mapping.per, 1000);
+  pop.value = ''; pop.attrs.onchange();
+  assert.ok(!('population_index' in mapping) && !('per' in mapping));
+  assert.equal(perField.hidden, true);
+});
+
+test('wiring: the rate problem is asked after the trust box and before saving; the keys go through sent(), only when the preview is on', () => {
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  const trust = lib.indexOf('if (tp) return showError(note, new Error(tp));');
+  const rate = lib.indexOf('if (pv) { const rp = window.ryagramUploadPreview.rateProblem(mapping, report); if (rp) return showError(note, new Error(rp)); }');
+  const save = lib.indexOf('await data.confirmMapping(ds.id, sent(), trust.acked === true);');
+  assert.ok(trust > 0 && rate > trust && save > rate);
+  assert.match(lib, /function sent\(\) \{ return pv \? window\.ryagramUploadPreview\.withRate\(U\.clean\(mapping\), mapping\) : U\.clean\(mapping\); \}/);
+});
+
+test('every rate sentence reaches the person as written (the page hides refusals that look like database words, such as "column")', () => {
+  const P = load();
+  const jobs = fs.readFileSync(new URL('../assets/app-jobs.js', import.meta.url), 'utf8');
+  const w = { ryagramConfig: {} };
+  vm.runInNewContext(jobs, { window: w, location: { search: '' }, URLSearchParams });
+  const said = [P.rateProblem({ ...RATE, value_indexes: [4, 5] }, REPORT), P.rateProblem({ ...RATE, population_index: 2 }, REPORT), P.rateProblem({ ...RATE, per: 7 }, REPORT)];
+  assert.equal(said.filter(Boolean).length, 3);
+  for (const t of said) assert.equal(w.ryagramJobs.plainRefusal(t), t);
+});
