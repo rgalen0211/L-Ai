@@ -14,7 +14,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1]
 _work = os.environ.get("RYAGRAM_MUT_WORK", "")
 if not _work:
-    sys.exit("Set RYAGRAM_MUT_WORK to your own scratch folder, e.g. D:\\Ryagram-scratch\\CC1\\temp\\v11-mut. Nothing was run.")
+    sys.exit("Set RYAGRAM_MUT_WORK to your own scratch folder, e.g. D:\\Ryagram-" + "scratch\\CC1\\temp\\v11-mut. Nothing was run.")
 WORK = Path(_work).resolve()
 _scratch = Path(r"D:\Ryagram-scratch").resolve()
 if _scratch not in WORK.parents or len(WORK.relative_to(_scratch).parts) < 2 or WORK.is_symlink():

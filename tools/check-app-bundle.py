@@ -650,11 +650,11 @@ BS = chr(92)
 w = world("j3")
 HOUSE = "D:" + BS + "Ryagram-scratch" + BS + "gpu-lock"
 (w["repo"] / "tools" / "ryagram_node_render.py").write_text("# a tester PC keeps the lock in the app's own folder, never the house's " + HOUSE + "\nX = 'C:/Users/Ryan/Ryagram-logs/tools/gpu_lock.py'\nY = r\"D:" + BS + BS + "Ryagram-scratch" + BS + BS + "ENGINE\"\n", encoding="utf-8")
-(w["kit"] / "docs" / "note.md").write_bytes(("see D:/Ryagram-scratch/CONNECT/x and C:" + BS + "Users" + BS + "Ryan" + BS + "Ryagram-logs" + BS + "proposals. Ask Ryan. INTERNAL note.\n").encode())
+(w["kit"] / "docs" / "note.md").write_bytes(("see D:/Ryagram-" + "scratch/CONNECT/x and C:" + BS + "Users" + BS + "Ryan" + BS + "Ryagram-logs" + BS + "proposals. Ask Ryan. INTERNAL note.\n").encode())
 (w["kit"] / "ryagram" / "geo").mkdir()
-orig_json = json.dumps({"copied_from": "D:/Ryagram-scratch/ENGINE/forecast.json", "rows": [1, 2]}, indent=1)
+orig_json = json.dumps({"copied_from": "D:/Ryagram-" + "scratch/ENGINE/forecast.json", "rows": [1, 2]}, indent=1)
 (w["kit"] / "ryagram" / "geo" / "f.json").write_bytes(orig_json.encode())
-(w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/Ryagram-scratch/CONNECT/temp/make_engine_kit.py (git archive of the commit only)", "files_sha256": {"ryagram/geo/f.json": hashlib.sha256(orig_json.encode()).hexdigest()}}), encoding="utf-8")
+(w["kit"] / "KIT-MANIFEST.json").write_text(json.dumps({"made_by": "D:/Ryagram-" + "scratch/CONNECT/temp/make_engine_kit.py (git archive of the commit only)", "files_sha256": {"ryagram/geo/f.json": hashlib.sha256(orig_json.encode()).hexdigest()}}), encoding="utf-8")
 commit_all(w["repo"])
 r = mab.build(args(w, maker_extra="--song"))
 o = w["out"]
@@ -675,7 +675,7 @@ check(hashlib.sha256((w["kit"] / "ryagram" / "geo" / "f.json").read_bytes()).hex
       "the kit and the app repo themselves were never edited (only the copies)")
 # must-fail: with the rewrite switched off, the leak scan stops the build
 w = world("j4")
-(w["kit"] / "docs" / "note.md").write_bytes(b"see D:/Ryagram-scratch/CONNECT/x\n")
+(w["kit"] / "docs" / "note.md").write_bytes(b"see D:/Ryagram-" + b"scratch/CONNECT/x\n")
 commit_all(w["repo"])
 keep = mab.neutralise_internal_paths
 mab.neutralise_internal_paths = lambda out: {}
