@@ -37,7 +37,7 @@ import maker_karaoke as KM  # noqa: E402
 
 FAILED = []
 SR = 16000
-LRC = "[00:02.00]paper lantern morning\n[00:04.00]copper kettle humming\n[00:06.00]window full of gulls\n[00:08.00]and the tide came walking\n"
+LRC = "[00:02.00]<00:02.00>paper <00:02.60>lantern <00:03.20>morning\n[00:04.00]copper kettle humming\n[00:06.00]window full of gulls\n[00:08.00]and the tide came walking\n"
 WORDS = ["paper lantern morning", "copper kettle humming", "window full of gulls", "and the tide came walking"]
 
 
@@ -59,7 +59,8 @@ def beep(hz):
     return 0.3 * np.sin(2 * np.pi * hz * t)
 
 
-def make_take(path):
+def make_take(path, music_amp=0.0):
+    """The stand-in take. music_amp > 0 lays a made-up three-note chord under the whole take: a song loud in the recording (no real music)."""
     x = np.zeros(int(14 * SR))
     pre = 1.3
     for b in range(C.COUNT_BEEPS):
@@ -72,6 +73,9 @@ def make_take(path):
         y = tone(hz, 1.0)
         i = int((g + t) * SR)
         x[i:i + len(y)] += y
+    if music_amp:
+        t = np.arange(len(x)) / SR
+        x = x + sum(music_amp * np.sin(2 * np.pi * hz * t) for hz in (130.8, 164.8, 196.0))
     a = (np.clip(x, -1, 1) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -89,6 +93,7 @@ try:
     lrcf = tmp / "invented.lrc"
     lrcf.write_text(LRC, encoding="utf-8")
     takef = make_take(tmp / "phone-take.wav")
+    loudf = make_take(tmp / "loud-song-take.wav", music_amp=0.12)       # CC1 20:09 gap: a take with the song loud in it, chosen on this computer
     srv = DM.make_server(ENGINE, tmp / "recipes", tmp / "work", tmp / "films", port=0, token="tok", activity=False)
     port = srv.server_address[1]
     KM.enable()
@@ -112,6 +117,8 @@ try:
         pc.wait_for_function("() => document.getElementById('s-title').textContent.length > 0", timeout=10000)
         check("Karaoke" in pc.inner_text("#s-title") and "Spotify" in pc.inner_text("#s-spotify"), "the Sing page loads with its title and the Spotify words")
         check(pc.locator("#b-start").is_disabled() and pc.locator("#b-score").is_disabled(), "Start and Score wait until a timing file is chosen")
+        house = pc.evaluate("() => ({accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), radius: getComputedStyle(document.getElementById('b-start')).borderTopLeftRadius})")
+        check(house['accent'] == '#ff8a3d' and house['radius'].startswith('999'), "the Sing page is in the maker's house style (its sheet loaded): " + str(house))   # walk 12-05 item 5
         pc.click("#b-lrc")
         pc.wait_for_function("() => document.getElementById('n-lrc').textContent.indexOf('invented.lrc') >= 0", timeout=8000)
         check(pc.locator("#b-start").is_enabled(), "after the timing file, Start can be pressed")
@@ -120,6 +127,16 @@ try:
         addr = pc.inner_text("#p-addr").strip()
         code = pc.inner_text("#p-code").strip()
         check(addr.startswith("http://127.0.0.1:") and addr.endswith("/k"), "Use my phone shows the room's address (" + addr + ") and a 6-character code")
+        if (ENGINE / "ryagram" / "games" / "qr.py").is_file():          # the QR is drawn by Game night's encoder when the engine has it
+            try:
+                pc.wait_for_function("() => { const q = document.getElementById('p-qr'); return q && !q.hidden && q.complete && q.naturalWidth > 0; }", timeout=5000)
+                qr_ok = True
+            except Exception:  # noqa: BLE001
+                qr_ok = False
+            check(qr_ok, "a QR code of the phone address shows beside it (WORKER 12-05)")
+        else:
+            print("  NOT RUN: the QR check needs an engine with ryagram/games/qr.py")
+        check("not on mobile data" in pc.inner_text("#phone"), "the phone panel says the phone must be on this Wi-Fi, not mobile data")
         phone = ctx.new_page()
         phone.set_viewport_size({"width": 390, "height": 844})
         phone.goto(addr, wait_until="load")
@@ -137,6 +154,13 @@ try:
         pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
         shown = pc.inner_text("#words")
         check(all(w in shown for w in WORDS), "Start shows the chosen file's words on the computer")
+        # the colour wipe (walk 12-05 item 3): line 1 is word-tagged, so it has one span per word and the first word fills before the last
+        pc.wait_for_function("() => { const li = document.getElementById('words').children[0]; return li && li.className === 'now' && parseFloat(li.children[0].style.getPropertyValue('--p') || '0') > 0; }", timeout=20000)
+        wipe = pc.evaluate("() => { const ol = document.getElementById('words'); const s = ol.children[0].children; const cs = getComputedStyle(s[0]); "
+                           "return {n: s.length, n2: ol.children[1].children.length, p: Array.from(s).map(x => parseFloat(x.style.getPropertyValue('--p') || '0')), "
+                           "bg: cs.backgroundImage, clip: cs.webkitBackgroundClip || cs.backgroundClip}; }")
+        check(wipe['n'] == 3 and wipe['n2'] == 1 and wipe['p'][0] > wipe['p'][2] and 'gradient' in wipe['bg'] and wipe['clip'] == 'text',
+              "the colour wipe runs word by word on a word-tagged line (one piece on an untagged one): " + str(wipe)[:160])
         if pc.locator("#b-stop").is_visible():
             pc.click("#b-stop")
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
@@ -146,6 +170,7 @@ try:
         check(any(w in res for w in WORDS) and re.search(r"Line \d+|on time|late|early", res), "Score shows the lines with their timing: " + res[:120].replace("\n", " | "))
         check(not re.search(r"\b[A-Za-z]:[\\/]|karaoke-take-|\.part\b", res), "the result shows no file path or file name")
         check(pc.locator("#nudge-row").is_visible(), "the 'My song started' nudge is offered after a score")
+        check(C.W_BLEED not in res, "a clean take gets NO 'song was loud' note")
         phone.reload(wait_until="load")
         ptxt = phone.inner_text("body")
         check(not any(w in ptxt for w in WORDS) and "Line 1" not in ptxt, "after scoring, the phone page still shows no words and no result")
@@ -154,6 +179,42 @@ try:
         pc.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=8000)
         check(taken is not None and not Path(taken).exists(), "Done deletes the phone's recording from the computer")
         check(takef.is_file(), "the original file the 'phone' chose is untouched (it is the person's own)")
+        picks["take"] = str(loudf)                                       # CC1 20:09: play a loud-song take through the page too
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)   # the phone take's Done has finished
+        pc.click("#b-take")
+        pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
+        pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
+        pc.click("#b-score")
+        pc.wait_for_function("() => (!document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0)"
+                             " || document.getElementById('msg').textContent.length > 0", timeout=60000)
+        scored = pc.locator("#result").is_visible()
+        res2 = pc.inner_text("#result") if scored else pc.inner_text("#msg")
+        check((C.W_BLEED in res2) if scored else (res2.strip() == C.W_NO_VOICE_LOUD),        # this take drowns the voice: the page refuses, naming the loud song
+              "a take with the song loud in it says the song was loud, on the page (" + ("score note" if scored else "refusal") + "): " + res2[-140:].replace("\n", " | "))
+        pc.click("#b-done")
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
+        check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
+        # the guide tune (walk 12-05 item 4): hidden until a melody TEXT is the tune; unticked by default; its notes play only when ticked
+        check(pc.locator("#guide-row").is_hidden(), "with no tune chosen, the guide box is not shown")
+        melf = tmp / "invented-guide.txt"
+        melf.write_text("start,end,note\n0.5,1.0,60\n1.0,1.5,64\n1.5,2.0,67\n", encoding="ascii")
+        picks["target"] = str(melf)
+        pc.click("#b-target")
+        pc.wait_for_function("() => !document.getElementById('guide-row').hidden", timeout=8000)
+        check(not pc.locator("#guide").is_checked() and "not part of the score" in pc.inner_text("#guide-row"), "a melody tune shows the guide box, UNticked, saying it is not part of the score")
+        pc.evaluate("() => { window.__osc = 0; const B = window.BaseAudioContext || window.AudioContext; const f = B.prototype.createOscillator; "
+                    "B.prototype.createOscillator = function () { window.__osc++; return f.apply(this, arguments); }; }")
+        counts = []
+        for tick in (False, True):
+            if tick:
+                pc.check("#guide")
+            pc.evaluate("() => { window.__osc = 0; }")
+            pc.click("#b-start")
+            pc.wait_for_function("() => !document.getElementById('b-stop').hidden", timeout=8000)
+            counts.append(pc.evaluate("() => window.__osc"))
+            pc.click("#b-stop")
+        beeps = C.COUNT_BEEPS + 1
+        check(counts == [beeps, beeps + 3], f"the guide's notes play only when ticked (sounds made: unticked {counts[0]}, ticked {counts[1]}; count-in {beeps}, guide notes 3)")
         pc.screenshot(path=str(BASE / "karaoke-sing-chrome.png"), full_page=True)
         check(not errors, "no page errors" + (f": {errors[:2]}" if errors else ""))
         check(not outside, "nothing was requested from outside 127.0.0.1" + (f": {outside[:2]}" if outside else ""))

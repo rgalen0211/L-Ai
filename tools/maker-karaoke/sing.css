@@ -1,25 +1,23 @@
-body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #fff; color: #111; }
-@media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
-main { max-width: 46rem; margin: 0 auto; }
-h2 { font-size: 1.1rem; margin: 0 0 0.6rem; }
+@import url("/maker.css");      /* the maker's house style first (served by desktop_maker.py; walk 12-05 item 5) */
+/* Karaoke Sing: the maker's house style (/maker.css, loaded first) gives colours, type, buttons and panels; this adds the page's own layout (walk 12-05 item 5). */
+.panel h2 { margin-top: 0; }
 h3 { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
-.note { opacity: 0.8; font-size: 0.9rem; }
-.panel { border: 1px solid currentColor; border-radius: 0.5rem; padding: 0.8rem 1rem; margin: 1rem 0; }
-.row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+.row { margin: 0.5rem 0; }
 .label { font-weight: 600; min-width: 12rem; }
-.name { flex: 1 1 8rem; overflow-wrap: anywhere; }
-button { font: inherit; padding: 0.45rem 0.9rem; }
-button.primary { font-weight: 700; }
-button.link { background: none; border: none; padding: 0; text-decoration: underline; color: inherit; cursor: pointer; }
+.name { flex: 1 1 8rem; overflow-wrap: anywhere; color: var(--ink-2, inherit); }
+button.link { background: none; border: none; padding: 0; min-height: 0; text-decoration: underline; color: var(--link, inherit); cursor: pointer; font: inherit; }
 .big { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; margin: 0.2rem 0; }
 .code { letter-spacing: 0.25em; }
+.qr { width: 12rem; height: 12rem; background: #fff; padding: 0.5rem; border-radius: var(--radius-xs, 8px); }
 .msg { min-height: 1.4em; font-weight: 600; }
-.count { font-size: 4rem; font-weight: 800; text-align: center; min-height: 5rem; margin: 0; }
+.count { font-size: 4rem; font-weight: 800; text-align: center; min-height: 5rem; margin: 0; color: var(--accent, inherit); }
 .words { list-style: none; padding: 0; margin: 0; max-height: 50vh; overflow: auto; text-align: center; }
 .words li { font-size: 1.6rem; opacity: 0.45; padding: 0.3rem 0; }
 .words li.next { opacity: 0.75; }
-.words li.now { opacity: 1; font-weight: 800; font-size: 2rem; }
+.words li.now { opacity: 1; font-weight: 800; font-size: 2rem; color: var(--accent-2, inherit); }
 .words li.done { opacity: 0.3; }
+/* the colour wipe: the sung part of the line (or of each timed word) turns the accent colour from left to right; --p is set by sing.js */
+.words li.now .wipe { background-image: linear-gradient(90deg, var(--accent, #ff8a3d) var(--p, 0%), var(--ink, #f4f3ef) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .head { font-weight: 700; font-size: 1.1rem; }
 .line { font-size: 0.95rem; margin: 0.2rem 0; }
 #nudge-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }

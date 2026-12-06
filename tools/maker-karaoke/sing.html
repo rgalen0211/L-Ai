@@ -11,6 +11,7 @@
 </head>
 <body>
 <main>
+  <p class="eyebrow">Ryagram</p>
   <h1 id="s-title"></h1>
   <p id="s-intro"></p>
   <p id="s-spotify" class="note"></p>
@@ -18,15 +19,18 @@
 
   <section class="panel" aria-labelledby="h-files">
     <h2 id="h-files">1. Your files</h2>
-    <div class="row"><span class="label">Timing file (.lrc)</span> <span id="n-lrc" class="name"></span> <button type="button" id="b-lrc">Choose a file</button></div>
-    <div class="row"><span class="label">The song's tune (optional)</span> <span id="n-target" class="name"></span> <button type="button" id="b-target">Choose a file</button> <button type="button" id="x-target" class="link" hidden>Remove</button></div>
+    <div class="row"><span class="label">Timing file (.lrc)</span> <span id="n-lrc" class="name"></span> <button type="button" class="button secondary" id="b-lrc">Choose a file</button></div>
+    <div class="row"><span class="label">The song's tune (optional)</span> <span id="n-target" class="name"></span> <button type="button" class="button secondary" id="b-target">Choose a file</button> <button type="button" id="x-target" class="link" hidden>Remove</button></div>
   </section>
 
   <section class="panel" aria-labelledby="h-mic">
     <h2 id="h-mic">2. The microphone</h2>
-    <p><button type="button" id="b-phone">Use my phone</button> <button type="button" id="b-phone-off" class="link" hidden>Close the phone room</button></p>
+    <p><button type="button" class="button secondary" id="b-phone">Use my phone</button> <button type="button" id="b-phone-off" class="link" hidden>Close the phone room</button></p>
     <div id="phone" hidden>
-      <p>On your phone, on the same Wi-Fi, open:</p>
+      <p>Your phone must be on this home Wi-Fi, not on mobile data (5G or 4G).</p>
+      <p id="p-qr-line" hidden>Scan this with the phone's camera:</p>
+      <p><img id="p-qr" class="qr" alt="A QR code of the phone address" hidden></p>
+      <p>Or, on the phone, open:</p>
       <p id="p-addr" class="big"></p>
       <p>and type the code:</p>
       <p id="p-code" class="big code"></p>
@@ -38,7 +42,8 @@
   <section class="panel" aria-labelledby="h-sing">
     <h2 id="h-sing">3. Sing</h2>
     <p class="note">Press Record on the phone first. Then press Start here. When the count says Go, press play on the song in your own app.</p>
-    <p><button type="button" id="b-start" class="primary" disabled>Start</button> <button type="button" id="b-stop" hidden>Stop the words</button></p>
+    <p id="guide-row" hidden><label><input type="checkbox" id="guide"> <span id="guide-words"></span></label></p>
+    <p><button type="button" id="b-start" class="button primary" disabled>Start</button> <button type="button" class="button secondary" id="b-stop" hidden>Stop the words</button></p>
     <div id="stage" aria-live="off" hidden>
       <p id="count" class="count"></p>
       <ol id="words" class="words"></ol>
@@ -47,16 +52,16 @@
 
   <section class="panel" aria-labelledby="h-score">
     <h2 id="h-score">4. Your result</h2>
-    <p><button type="button" id="b-score" class="primary" disabled>Score</button></p>
+    <p><button type="button" id="b-score" class="button primary" disabled>Score</button></p>
     <p id="msg" class="msg" role="alert"></p>
     <div id="result" aria-live="polite" hidden></div>
     <div id="nudge-row" hidden>
       <label for="nudge">My song started</label>
       <input id="nudge" type="range" min="-3" max="3" step="0.1" value="0">
       <span id="nudge-v"></span>
-      <button type="button" id="b-rescore">Score again</button>
+      <button type="button" class="button secondary" id="b-rescore">Score again</button>
     </div>
-    <p><button type="button" id="b-done" hidden>Done (delete the recording)</button></p>
+    <p><button type="button" class="button secondary" id="b-done" hidden>Done (delete the recording)</button></p>
   </section>
   <p id="s-beta" class="note"></p>
   <p><a id="back" href="#">Back</a></p>

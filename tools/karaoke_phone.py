@@ -13,12 +13,16 @@ names, not the result. It keeps the recording in the app's work folder only unti
 No voice print is made (Karaoke is not Voice Match). All words are FOR RYAN'S YES."""
 from __future__ import annotations
 
+import base64
 import hmac
 import http.server
 import ipaddress
 import os
+import re
 import secrets
+import shutil
 import socket
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -68,6 +72,50 @@ def sniff(head: bytes) -> str | None:
     if len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0:
         return ".mp3"
     return None
+
+
+def ffmpeg_path() -> str | None:
+    """The app's own ffmpeg (FFMPEG_PATH), else one on PATH, else None."""
+    p = os.environ.get("FFMPEG_PATH", "")
+    if p and Path(p).is_file():
+        return p
+    return shutil.which("ffmpeg")
+
+
+def has_sound(path, ff: str | None = None) -> bool | None:
+    """Does the file carry a sound track? True / False, or None when it cannot be told (no ffmpeg, or ffmpeg lists no streams at all,
+    as for a damaged file). WORKER 12-05, Ryan's iPhone walk: the Record button opened the CAMERA and iOS recorded a video with NO
+    sound track (the browser was not allowed the microphone); that must be told plainly, not as 'damaged'."""
+    ff = ff or ffmpeg_path()
+    if not ff:
+        return None
+    try:
+        import ryagram_platform as RP      # noqa: PLC0415
+        hide = RP.popen_group_kwargs(RP.current(), hide_window=True)
+    except Exception:  # noqa: BLE001
+        hide = {}
+    try:
+        r = subprocess.run([ff, "-nostdin", "-hide_banner", "-i", str(path)], capture_output=True, timeout=30, **hide)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    listing = r.stderr.decode("utf-8", errors="replace")
+    streams = re.findall(r"^\s*Stream #\S+.*?: (\w+):", listing, flags=re.M)
+    if not streams:
+        return None
+    return "Audio" in streams
+
+
+def qr_image(text: str) -> str | None:
+    """A QR code of the phone address as an SVG data image for the COMPUTER's page (Ryan's walk 12-05: a typed address picked up a
+    space). Game night's own encoder (ryagram/games/qr.py, the engine's); None when this engine has none, and the page then shows the
+    address only. The code is NOT in it: the person still types the code, so a photo of the screen alone does not let a phone in."""
+    try:
+        from ryagram.games import qr      # noqa: PLC0415
+        return "data:image/svg+xml;base64," + base64.b64encode(qr.svg(text).encode("utf-8")).decode("ascii")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 PHONE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"), "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 
@@ -75,6 +123,8 @@ W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a p
               "or choose a recording file on this computer instead.")
 W_CLOSED = "The phone room is closed. Press Use my phone again on the computer."
 W_NOT_SOUND = "That is not a sound recording this app can read. Record again with the phone's recorder, then press Send."
+W_NO_SOUND_TRACK = ("That recording has no sound in it: the phone recorded a video without its microphone. In the phone's settings, "
+                    "let this browser use the microphone, then press Record again and Send.")
 
 
 class Refused(ValueError):
@@ -206,6 +256,9 @@ class Room:
                 if got == "not sound":
                     self._json(415, {"error": W_NOT_SOUND})
                     return
+                if got == "no sound":
+                    self._json(422, {"error": W_NO_SOUND_TRACK})
+                    return
                 self._json(200, {"ok": True, "words": "Sent. Look at the computer for your result."})
 
             def _drain(self, n):
@@ -242,7 +295,7 @@ class Room:
             return False
 
     def receive(self, stream, n: int) -> str:
-        """Reads exactly n bytes into the work folder, then names the file by its CONTENT. 'ok', 'short' (the phone went away: nothing kept) or 'not sound' (deleted)."""
+        """Reads exactly n bytes into the work folder, then names the file by its CONTENT. 'ok', 'short' (the phone went away: nothing kept) 'not sound' (deleted) or 'no sound' (a video with no sound track: deleted)."""
         part = self.work / ("karaoke-take-" + secrets.token_hex(8) + ".part")
         left, head = n, b""
         with open(part, "wb") as f:
@@ -263,6 +316,9 @@ class Room:
             return "not sound"
         tmp = part.with_suffix(ext)
         part.rename(tmp)
+        if ext != ".wav" and has_sound(tmp) is False:       # a video with no sound track (an iPhone camera without the microphone)
+            tmp.unlink(missing_ok=True)
+            return "no sound"
         with self._lock:
             old = self.take_path
             self.take_path, self.take_bytes, self.state = tmp, n, "received"
@@ -297,5 +353,7 @@ class Room:
         """What the COMPUTER's page shows (never sent to the phone)."""
         if self.expired():
             self.close()
-        return {"state": self.state, "address": getattr(self, "address", None), "code": self.code if self.state != "closed" else None,
+        address = getattr(self, "address", None)
+        return {"state": self.state, "address": address, "code": self.code if self.state != "closed" else None,
+                "qr": qr_image(address) if address and self.state != "closed" else None,
                 "received_mb": round(self.take_bytes / 1_000_000, 1) if self.take_path else None}

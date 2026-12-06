@@ -128,6 +128,18 @@ check("S14 an IRREGULAR shake on a long note gives the wobble tip for that line"
 var = list(steady)
 var[2] = (6.0, tone(262, 1.2, vib=70, rate=5.5))
 co, _, _ = coach_of(take(var)[0])
+def music(x, amp, seed=4):
+    """A stand-in song under the singing: a made-up three-note chord the whole way through (no real music)."""
+    t = np.arange(len(x)) / SR
+    return x + sum(amp * np.sin(2 * np.pi * hz * t) for hz in (130.8, 164.8, 196.0))
+
+
+co_clean, _, _ = coach_of(take(steady)[0])
+co_loud, _, _ = coach_of(music(take(steady)[0], 0.12))
+co_soft, _, _ = coach_of(music(take(steady)[0], 0.006))
+check("S62 MUST-FAIL: a song loud in the recording is said (bleed words), with what to do", co_loud["bleed_words"] == C.W_BLEED and co_loud["bleed"] >= C.BLEED_SHARE, co_loud.get("bleed"))
+check("S63 a clean take and a take with the song far in the background get NO bleed words", co_clean["bleed_words"] is None and co_soft["bleed_words"] is None, (co_clean.get("bleed"), co_soft.get("bleed")))
+check("S64 a take too short to judge says nothing about bleed (None, not a guess)", C.bleed_share(np.full(5, np.nan), np.zeros(5), LINES) is None)
 check("S15 a REGULAR vibrato is praised, never a wobble tip", not any(t["kind"] == "wobble" for t in co["tips"]) and co["vibrato_words"] == "Nice vibrato on line 3.", (co["tips"], co["vibrato_words"]))
 var = list(steady)
 var[3] = (8.0, tone(294, 1.2, slide=-140))
@@ -151,7 +163,7 @@ check("S20 the whole song a little sharp is NOT punished (the scale is the singe
 bad = [(2.0, tone(220, 1.2, shake=160, seed=5)), (4.6, tone(247, 1.2)), (6.0, tone(262, 1.4, fade=True)), (8.0, tone(294, 1.2, slide=-150)), (10.7, tone(330, 1.2)), (12.0, tone(349, 1.2, shake=160, seed=9))]
 co, _, _ = coach_of(take(bad)[0])
 check("S21 many faults: at most three tips, the strongest first", 1 <= len(co["tips"]) <= C.MAX_TIPS and co["tips"] == sorted(co["tips"], key=lambda t: -t["weight"]), co["tips"])
-allw = [t["words"] for t in co["tips"]] + [C.W_GO_MISSING]
+allw = [t["words"] for t in co["tips"]] + [C.W_GO_MISSING, C.W_BLEED, C.W_NO_VOICE_LOUD]
 check("S22 every tip names its line, says what to do, is plain ASCII and has no grade word", all(re.match(r"^Line \d+", t["words"]) for t in co["tips"]) and all(w.isascii() and not re.search(r"grade|talent|rank|bad singer|terrible|score of", w, re.I) for w in allw))
 
 # ================================================================================================== the whole answer (wav files, no ffmpeg)
@@ -198,6 +210,12 @@ def refused(fn, words=None):
 
 
 check("S28 MUST-FAIL: a silent recording is refused in words", refused(lambda: S.score_take(sil, LRC, None), KM.W_TAKE_SILENT))
+drowned = take([(2.0, tone(220, 1.0)), (4.0, tone(247, 1.0)), (6.0, tone(262, 1.0)), (8.0, tone(294, 1.0))], total=14.0)[0]
+drowned = wav(tdir / "drowned.wav", music(drowned, 0.12))
+check("S65 MUST-FAIL: a take where the song drowns the voice is refused with the LOUD SONG words, not 'speech or noise'",
+      refused(lambda: S.score_take(drowned, LRC, None), C.W_NO_VOICE_LOUD))
+hiss = wav(tdir / "hiss.wav", np.random.default_rng(3).normal(0.0, 0.05, 14 * SR))
+check("S66 a take that is only noise (no song, no count-in) still gets the plain no-singing words", refused(lambda: S.score_take(hiss, LRC, None), KM.W_NO_VOICE))
 check("S29 MUST-FAIL: a timing file with no timed lines is refused in words", refused(lambda: S.score_take(tk, "just words, no times\n", None)))
 m4a = tdir / "take.m4a"
 m4a.write_bytes(b"not really audio")
@@ -305,6 +323,7 @@ check("S47 Score with nothing chosen says to choose the timing file", sent[-1] =
 KM.post("/api/karaoke/sing/choose", {"which": "lrc"}, j)
 v = sent[-1][1]
 check("S48 the computer's page gets the words of the CHOSEN timing file (and only that one)", sent[-1][0] == 200 and [ln["text"] for ln in v["lines"]] == [ln["text"] for ln in LINES])
+check("S90 the page's lines carry the wipe times: each has an end after its start (the next line's start here), and a words list or none", all(ln["end"] > ln["t"] and "words" in ln for ln in v["lines"]) and [ln["end"] for ln in v["lines"][:-1]] == [ln["t"] for ln in v["lines"][1:]], v["lines"])
 KM.post("/api/karaoke/sing/score", {}, j)
 check("S49 Score with no recording says how to get one", sent[-1] == (400, {"error": S.W_NEED_TAKE}), sent[-1])
 KM.post("/api/karaoke/sing/phone", {"open": True}, j)
@@ -335,6 +354,127 @@ nf = sent[-1][0]
 KM.post("/api/karaoke/sing/choose", {"which": "lrc", "x": 1}, j)
 check("S56 an unknown Sing door is 404 and an extra key is 400", nf == 404 and sent[-1][0] == 400)
 check("S57 the older Karaoke doors still answer (Sing did not take them over)", KM.get("/api/karaoke", "", None, j, lambda **k: True, lambda: True) and sent[-1][0] == 200 and "intro" in sent[-1][1])
+
+# ================================================================================================== iPhone-style recordings (WORKER 12-05, Ryan's walk)
+# Ryan's iPhone sent a QuickTime video with NO sound track (the Record button opened the camera; iOS records silently when the browser
+# may not use the microphone). These files are INVENTED: ffmpeg's own tone and grey picture, no voice. Needs ffmpeg (the app ships one).
+ff = P.ffmpeg_path()
+if not ff:
+    print("SKIPPED: S70-S75 iPhone-style files need ffmpeg (FFMPEG_PATH or on PATH); NOT RUN")
+    FAILS.append("S70-S75 NOT RUN (no ffmpeg)")
+else:
+    import subprocess  # noqa: E402
+    ios = tdir / "ios"
+    ios.mkdir()
+    TONE = ["-f", "lavfi", "-i", "sine=frequency=262:duration=3:sample_rate=44100"]
+    PIC = ["-f", "lavfi", "-i", "color=c=gray:s=160x120:d=3:r=30"]
+    for name, args in (("aac.m4a", TONE + ["-c:a", "aac"]), ("with-sound.mov", PIC + TONE + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-f", "mov"]),
+                       ("no-sound.mov", PIC + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mov"])):
+        subprocess.run([ff, "-nostdin", "-v", "error", "-y", *args, str(ios / name)], check=True)
+    room = P.Room(tdir / "work3", ip="127.0.0.1", allow_loopback=True).start()
+    kept = {}
+    for name in ("aac.m4a", "with-sound.mov"):
+        st, _, _ = req("POST", "/k/take", (ios / name).read_bytes(), {"X-Ryagram-Code": room.code, "Content-Type": ""})
+        kept[name] = (st, room.take_path)
+    check("S70 an AAC .m4a (Voice Memos, Safari recorder) arrives from the phone and is kept", kept["aac.m4a"][0] == 200)
+    check("S71 an iPhone camera video WITH sound (.mov, h264 + AAC) arrives and is kept", kept["with-sound.mov"][0] == 200 and room.take_path is not None and room.take_path.suffix == ".mov")
+    a, sr = S.read_sound_any(str(ios / "aac.m4a"))
+    b, _ = S.read_sound_any(str(ios / "with-sound.mov"))
+    check("S72 Score reads both: about 3 s of sound each", abs(len(a) / sr - 3.0) < 0.2 and abs(len(b) / sr - 3.0) < 0.2, (len(a), len(b)))
+    before = room.take_path
+    st, body, _ = req("POST", "/k/take", (ios / "no-sound.mov").read_bytes(), {"X-Ryagram-Code": room.code, "Content-Type": "video/quicktime"})
+    check("S73 MUST-FAIL: a video with NO sound track is refused at the phone in words that say why (the microphone), and nothing is kept",
+          st == 422 and P.W_NO_SOUND_TRACK.encode() in body and room.take_path == before and len(list((tdir / "work3").glob("karaoke-take-*"))) == 1, (st, body[:80]))
+    check("S74 MUST-FAIL: Score on such a video says it has no sound (the microphone), not 'damaged'", refused(lambda: S.read_sound_any(str(ios / "no-sound.mov")), S.W_NO_SOUND_TRACK))
+    check("S75 a file ffmpeg cannot list is never called silent (has_sound is None, so the old checks decide)", P.has_sound(tdir / "work3" / "nothing-here.mov", ff) is None
+          and P.has_sound(ios / "aac.m4a", ff) is True and P.has_sound(ios / "no-sound.mov", ff) is False)
+    room.close()
+
+# ================================================================================================== QR code and Wi-Fi hint (WORKER 12-05, Ryan's walk: a typed address got a space, the phone was on 5G)
+import types  # noqa: E402
+fake_games = types.ModuleType("ryagram.games")
+fake_games.qr = types.SimpleNamespace(svg=lambda text: "<svg data-text='%s'></svg>" % text)
+saved = {k: sys.modules.get(k) for k in ("ryagram", "ryagram.games")}
+sys.modules["ryagram"] = types.ModuleType("ryagram")
+sys.modules["ryagram"].games = fake_games
+sys.modules["ryagram.games"] = fake_games
+qroom = P.Room(tdir / "work4", ip="127.0.0.1", allow_loopback=True).start()
+v = qroom.view()
+import base64  # noqa: E402
+svg_txt = base64.b64decode(v["qr"].split(",", 1)[1]).decode() if v.get("qr") else ""
+check("S76 the computer's view carries a QR image of the phone address (an SVG data image), and the code is NOT in it",
+      v["qr"].startswith("data:image/svg+xml;base64,") and qroom.address in svg_txt and qroom.code not in svg_txt, v.get("qr", "")[:40])
+qroom.close()
+check("S77 a closed room shows no QR", qroom.view()["qr"] is None)
+for k, mod in saved.items():
+    if mod is None:
+        sys.modules.pop(k, None)
+    else:
+        sys.modules[k] = mod
+check("S78 with no QR encoder in the engine, the view still works and has no QR (the page shows the address only)",
+      ("ryagram.games" in sys.modules or P.qr_image("http://192.168.1.20:5000/k") is None))
+eng = os.environ.get("RYAGRAM_ENGINE")
+if eng and (Path(eng) / "ryagram" / "games" / "qr.py").is_file():
+    sys.path.insert(0, eng)
+    real = P.qr_image("http://192.168.1.20:51234/k")
+    check("S79 with Game night's real encoder (RYAGRAM_ENGINE) the QR is a real SVG", bool(real) and b"<svg" in base64.b64decode(real.split(",", 1)[1]))
+else:
+    print("NOT RUN: S79 needs RYAGRAM_ENGINE with ryagram/games/qr.py (S76-S78 cover the wiring)")
+sing_html = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+phone_js = (tools / "maker-karaoke" / "phone.js").read_text(encoding="ascii")
+check("S80 the computer says the phone must be on this home Wi-Fi, not mobile data, and has the QR place",
+      "not on mobile data" in sing_html and 'id="p-qr"' in sing_html)
+kar_html = (tools / "maker-karaoke" / "karaoke.html").read_text(encoding="ascii")
+house = '@import url("/maker.css");'
+kar_css = (tools / "maker-karaoke" / "karaoke.css").read_text(encoding="ascii")
+sing_css0 = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
+check("S82 both Karaoke pages take the maker's house style first (walk 12-05 item 5), and every button there is a styled one",
+      all(c.startswith(house) and c.count("@import") == 1 and 'rel="stylesheet" href="' + n + '.css"' in h for c, h, n in ((kar_css, kar_html, "karaoke"), (sing_css0, sing_html, "sing")))
+      and all(('class="button ' in b or 'class="link"' in b) for b in re.findall(r"<button[^>]*>", kar_html + sing_html))
+      and 'id="kar-sing" class="button primary"' in kar_html)
+
+# ---- the colour wipe (walk 12-05 item 3): word tags give each word its start; otherwise the line wipes over its own time. Invented words only.
+WIPE_LRC = ("[ti:invented]\n[00:02.00]<00:02.00>Lanterns <00:02.80>drift <00:03.60>over <00:04.40>water <00:05.20>\n"
+            "[00:06.00]Copper bells at morning\n[00:09.00]<00:09.00>Paper <00:08.50>boats\n[00:12.00]Last line here\n[00:14.50]\n")
+wl = S.lrc_display(WIPE_LRC, K.parse_lrc(WIPE_LRC))
+check("S83 word tags give each word its start time, the closing tag ends the line, and the words join back to the line",
+      [w["t"] for w in (wl[0]["words"] or [])] == [2.0, 2.8, 3.6, 4.4] and wl[0]["end"] == 5.2 and "".join(w["w"] for w in wl[0]["words"]) == wl[0]["text"] == "Lanterns drift over water", wl[0])
+check("S84 a line with no word tags wipes smoothly from its start to the next line's start (no words list)", wl[1]["words"] is None and wl[1]["t"] == 6.0 and wl[1]["end"] == 9.0, wl[1])
+check("S85 MUST-FAIL: word tags out of order are not trusted: that line falls back to the smooth line wipe", wl[2]["words"] is None and wl[2]["end"] == 12.0, wl[2])
+check("S86 a gap marker (a time with no words) ends the last line there, not later", wl[3]["end"] == 14.5 and wl[3]["words"] is None, wl[3])
+wl2 = S.lrc_display("[00:01.00]Only line\n", K.parse_lrc("[00:01.00]Only line\n"))
+check("S87 a last line with nothing after it wipes over LAST_LINE_S", wl2[0]["end"] == 1.0 + S.LAST_LINE_S, wl2)
+check("S88 the score still reads the words without the tags (the wipe is display only)", [ln["text"] for ln in K.parse_lrc(WIPE_LRC)] == [ln["text"] for ln in wl])
+sing_js = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
+sing_css = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
+check("S89 the page wipes each word (or the whole line) by its own time on every frame, through --p and the .wipe style",
+      "paint(cur, now);" in sing_js and "s.style.setProperty('--p'" in sing_js and "(now - pt.t) / span" in sing_js and ".words li.now .wipe" in sing_css and "var(--p" in sing_css)
+
+# ---- the guide tune (walk 12-05 item 4): a melody text tune may be played quietly on the computer; off by default; never part of the score
+import inspect  # noqa: E402
+gmel = tdir / "invented-guide.txt"
+gmel.write_text("start,end,note\n1.0,1.5,60\n1.5,2.0,64\n2.0,3.0,67\n", encoding="ascii")
+gwav = tdir / "invented-guide.wav"
+gwav.write_bytes(gmel.read_bytes())          # note-like content under a sound name: only the NAME may decide (so F35 is seen)
+gpick = {"lrc": str(lrcf), "target": str(gmel), "take": None}
+gsvc = S.SingService(work_dir=tdir / "wg", picker=lambda w: gpick[w], room_factory=lambda work: None)
+gv = gsvc.choose("target")
+check("S91 a melody text tune gives the page its notes for the guide, with the guide words, and a quiet volume", gv["guide"] == [[1.0, 1.5, 60.0], [1.5, 2.0, 64.0], [2.0, 3.0, 67.0]]
+      and gv["guide_words"] == S.W_GUIDE and "not part of the score" in S.W_GUIDE and 0 < gv["guide_gain"] <= 0.1, gv.get("guide"))
+gpick["target"] = str(gwav)
+check("S92 MUST-FAIL: a recording as the tune gives NO guide (only a melody text is played)", gsvc.choose("target")["guide"] is None)
+gpick["target"] = str(gmel)
+gsvc.choose("target")
+check("S93 MUST-FAIL: removing the tune removes the guide", gsvc.clear("target")["guide"] is None)
+check("S94 the score never sees the guide: Score's code has no guide in it",
+      all("guide" not in inspect.getsource(f) for f in (S.score_take, S.words, S.SingService.score)))
+sing_js = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii").replace("\r\n", "\n")
+sing_html = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+check("S95 the guide is OFF unless ticked: the box starts unticked and hidden, and the page plays it only when it is ticked",
+      'id="guide-row" hidden' in sing_html and '<input type="checkbox" id="guide">' in sing_html and "checked" not in sing_html
+      and "if (!V.guide || !$('guide').checked) return;" in sing_js and "playGuide(audio, go);" in sing_js)
+check("S96 Stop stops the guide too", "function stopWords() {\n    stopGuide();" in sing_js)
+check("S81 the phone drops spaces typed with the code before it checks or sends it", "replace(/\\s+/g, '')" in phone_js and "'X-Ryagram-Code': code()" in phone_js)
 
 # ================================================================================================== the rules in the files
 src = "".join((tools / f).read_text(encoding="ascii") for f in ("karaoke_sing.py", "karaoke_phone.py", "karaoke_coach.py"))
