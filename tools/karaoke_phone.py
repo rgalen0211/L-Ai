@@ -132,6 +132,7 @@ W_STATUS_BAD = "That phone status is not one this app knows."
 STATUS_STATES = ("joined", "allowed", "blocked", "recording", "stopped", "sent")
 STATUS_WHY = ("denied", "nomic", "video", "early")
 MAX_STATUS_BYTES = 200
+STATUS_DRAIN_BYTES = 65536          # an over-cap status up to this size is read and dropped (never kept) before the 400
 W_NOT_SOUND = "That is not a sound recording this app can read. Record again with the phone's recorder, then press Send."
 W_NO_SOUND_TRACK = ("That recording has no sound in it: the phone recorded a video without its microphone. In the phone's settings, "
                     "let this browser use the microphone, then press Record again and Send.")
@@ -284,6 +285,8 @@ class Room:
                     n = -1
                 if n <= 0 or n > MAX_STATUS_BYTES:                     # checked BEFORE anything is read
                     self.close_connection = True
+                    if 0 < n <= STATUS_DRAIN_BYTES:
+                        self._drain(n)                                   # a little over: read and dropped, so the phone gets the words, not a reset
                     self._json(400, {"error": W_STATUS_BAD})
                     return
                 code = self.headers.get("X-Ryagram-Code", "").strip().upper()
