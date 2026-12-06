@@ -39,3 +39,8 @@ test('the page asks for the stylesheet by its stamp, and the stamp maps to the f
   const versions = JSON.parse(fs.readFileSync(path.join(root, 'tests', 'asset-versions.json'), 'utf8'));
   assert.equal(versions['describe-film.css'][stamp], crypto.createHash('sha256').update(css).digest('hex'));
 });
+
+test('the population choice on the upload card: the label is plain text above its select, not an input-looking box over it (GAMES 13:51)', () => {
+  assert.match(css, /body\.ryagram-ds\.ryagram-look \.upload-rate \.field\{display:grid;gap:6px;min-height:0;padding:0;border:0;background:none/);
+  assert.match(css, /\.upload-rate \.field select\{width:100%;min-height:44px\}/);
+});

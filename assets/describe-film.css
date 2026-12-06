@@ -90,3 +90,11 @@
  .describe-fields label.describe-place{padding:0 12px;margin:0 6px 6px 0}
  .describe-fields .describe-where{gap:0}
 }
+/* WEB 12-06 (GAMES 13:51): the population choice on the "Your own data" card. The design system gives .field the look of an input box, so the label sat inside a box over its own select;
+   here the label is plain text above the select. */
+.upload-rate{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end}
+.upload-rate>legend{flex-basis:100%;margin:0 0 2px}
+.upload-rate .field,body.ryagram-ds.ryagram-look .upload-rate .field{display:grid;gap:6px;min-height:0;padding:0;border:0;background:none;border-radius:0;flex:1 1 240px;max-width:360px}
+.upload-rate .field>span{color:var(--muted,#9a99a3);font-weight:500}
+.upload-rate .field select{width:100%;min-height:44px}
+.upload-rate .field[hidden]{display:none}
