@@ -27,3 +27,5 @@ tests/fixtures/why-clip-report.* text eol=lf
 assets/preview/frames-draw.min.js text eol=lf
 # The committed blocked-films list (ENGINE) is compared as parsed JSON and its blob is pinned: LF on every checkout (CC1 10:33).
 tools/data/*.json text eol=lf
+# See your county data (GEO 12-06): every file is pinned by sha256 in its PROVENANCE file, so LF bytes on every checkout (a CRLF checkout turned THE DATA red in CC1 batch 1).
+film/remix/** text eol=lf
