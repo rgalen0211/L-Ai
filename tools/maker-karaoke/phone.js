@@ -10,9 +10,15 @@
   const W_SILENT = 'The microphone hears nothing yet. Sing or speak: if the bar still does not move, press Stop and check the phone\'s microphone settings.';
   const W_VIDEO = 'The phone offered a camera as well as the microphone. Nothing was recorded: Karaoke never uses the camera.';
   // the phone tells the computer what it is doing (joined, microphone allowed or blocked, recording, stopped, sent), so the computer never waits on a phone that is not recording
+  function browserWord() {      // one fixed word, never the user-agent text itself
+    const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua);
+    if (ios) return /CriOS/.test(ua) ? 'chrome-ios' : /FxiOS/.test(ua) ? 'firefox-ios' : /EdgiOS/.test(ua) ? 'edge-ios' : 'safari-ios';
+    if (/Android/.test(ua)) return /SamsungBrowser/.test(ua) ? 'samsung-android' : /Firefox/.test(ua) ? 'firefox-android' : /Chrome/.test(ua) ? 'chrome-android' : 'other';
+    return 'other';
+  }
   function report(s, extra) {
     const c = code(); if (c.length !== 6) return;
-    try { fetch('/k/status', { method: 'POST', headers: { 'X-Ryagram-Code': c, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s }, extra || {})) }).catch(() => {}); } catch (e) { /* the status is best effort */ }
+    try { fetch('/k/status', { method: 'POST', headers: { 'X-Ryagram-Code': c, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s, br: browserWord() }, extra || {})) }).catch(() => {}); } catch (e) { /* the status is best effort */ }
   }
   function blockedWords() {
     const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua), here = location.origin + location.pathname;

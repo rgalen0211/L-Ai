@@ -26,6 +26,8 @@ FAULTS = {
     "V09 the audio context leaks after a refusal": (M + "phone.js", "cleanup(); $('rec').disabled = false;\n      const denied", "$('rec').disabled = false;\n      const denied", "a refusal closes the audio context"),
     "V10 the code is lost on reload": (M + "phone.js", "try { sessionStorage.setItem('ryagram-k-code', c); } catch (e) { /* the code just has to be typed again after a reload */ }", "", "the code is kept for the reload"),
     "V11 the waveform is never drawn": (M + "phone.js", "    drawWave(d);\n", "", "the waveform is drawn"),
+    "V13 the browser word is not sent": (M + "phone.js", "Object.assign({ s, br: browserWord() }, extra || {})", "Object.assign({ s }, extra || {})", "a refusal closes the audio context"),
+    "V14 iPhone Chrome is called Safari": (M + "phone.js", "/CriOS/.test(ua) ? 'chrome-ios'", "false ? 'chrome-ios'", "a refusal closes the audio context"),
     "V12 the waveform canvas is gone": (M + "phone.html", '<canvas id="wave"', '<canvas id="wavx"', "the page has the waveform"),
 }
 

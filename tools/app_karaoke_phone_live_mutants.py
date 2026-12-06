@@ -30,8 +30,8 @@ FAULTS = {
     "L13 the Safari path is missing": (M + "phone.js", "Website Settings, then Microphone, then Allow", "Website Settings", "the blocked words give the exact iPhone paths"),
     "L14 the reason line is gone from the computer page": (M + "sing.html", 'id="start-why"', 'id="start-whx"', "the computer page shows the level and the reason"),
     "L16 a missing level is drawn as a flat bar": (M + "sing.js", "typeof live.lvl === 'number' && isFinite(live.lvl)", "true", "a phone whose level meter cannot run"),
-    "L17 the browser is never named": (M + "sing.js", "nm = NAME[live.b];", "nm = '';", "a blocked phone that says its browser"),
-    "L18 any browser word is shown as given": (M + "sing.js", "nm = NAME[live.b];", "nm = live.b;", "a blocked phone that says its browser"),
+    "L17 the browser is never named": (M + "sing.js", "nm = NAME[live.br];", "nm = '';", "a blocked phone that says its browser"),
+    "L18 any browser word is shown as given": (M + "sing.js", "nm = NAME[live.br];", "nm = live.br;", "a blocked phone that says its browser"),
     "L15 the phone never reports sent": (M + "phone.js", "if (r.ok) report('sent');", "", "the phone reports 'sent'"),
 }
 

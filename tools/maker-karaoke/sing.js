@@ -46,7 +46,7 @@
       return r;
     }
     if (s === 'blocked') {
-      const NAME = { 'chrome-ios': 'Chrome', 'safari-ios': 'Safari', 'chrome-android': 'Chrome', 'firefox': 'Firefox' }, nm = NAME[live.b];
+      const NAME = { 'chrome-ios': 'Chrome', 'safari-ios': 'Safari', 'firefox-ios': 'Firefox', 'edge-ios': 'Edge', 'chrome-android': 'Chrome', 'samsung-android': 'Samsung Internet', 'firefox-android': 'Firefox' }, nm = NAME[live.br];
       r.text = nm ? 'The phone\'s microphone is blocked: allow the microphone for ' + nm + ' on the phone, then reload.' : 'The phone\'s microphone is blocked: see the phone.';      // the browser is named when the phone said which one it is
       r.alert = true; r.why = 'Start waits: the phone\'s microphone is blocked.'; return r;
     }

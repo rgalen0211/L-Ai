@@ -43,7 +43,7 @@ check(m.get("msg", "").startswith("The microphone hears nothing yet"), "about 3 
 check(dc.get("msg", "").startswith("Reload this page first") and "Settings, then Chrome" in dc.get("msg", "") and "Or open this page in Safari" in dc.get("msg", ""), "a refused first try on iPhone Chrome says Reload first, then the Settings path, then Safari")
 check(ds.get("msg", "").startswith("Reload this page first") and "aA button" in ds.get("msg", ""), "on iPhone Safari it says Reload first, then the aA path")
 check(dc.get("reloadRowHidden") is False and a.get("reloadRowHidden") is True, "a Reload button shows after a refusal and not otherwise")
-check(dc.get("ctxClosed") is True and dc.get("blocked") == [{"s": "blocked", "why": "denied"}], "a refusal closes the audio context and tells the computer 'blocked, denied'")
+check(dc.get("ctxClosed") is True and dc.get("blocked") == [{"s": "blocked", "br": "chrome-ios", "why": "denied"}] and ds.get("blocked") == [{"s": "blocked", "br": "safari-ios", "why": "denied"}], "a refusal closes the audio context and tells the computer 'blocked, denied' with the browser as one fixed word")
 check(a.get("stored") == "ABCDEF", "the code is kept for the reload")
 html = (D / "phone.html").read_text("ascii")
 check('id="wave"' in html and 'id="reload"' in html and re.search(r"[^\x00-\x7f]", html + (D / "phone.js").read_text("ascii")) is None, "the page has the waveform and the Reload button, and stays ASCII")
