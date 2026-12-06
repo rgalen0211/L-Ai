@@ -17,7 +17,7 @@ FILES = [M + n for n in ("phone.html", "phone.js", "phone.css", "sing.html", "si
 FAULTS = {
     "L01 a silent phone still counts as recording": (M + "sing.js", "quiet = typeof live.age_s === 'number' && live.age_s > 5", "quiet = false", "recording but silent for over 5 s"),
     "L02 Start is allowed while the phone has only joined": (M + "sing.js", "r.text = s === 'allowed' ?", "r.canStart = true; r.text = s === 'allowed' ?", "phone joined, not recording"),
-    "L03 a blocked microphone is not an alarm": (M + "sing.js", "r.text = 'The phone\\'s microphone is blocked: see the phone.'; r.alert = true;", "r.text = 'The phone\\'s microphone is blocked: see the phone.';", "microphone blocked: said in words"),
+    "L03 a blocked microphone is not an alarm": (M + "sing.js", "r.alert = true; r.why = 'Start waits: the phone\\'s microphone is blocked.';", "r.why = 'Start waits: the phone\\'s microphone is blocked.';", "microphone blocked: said in words"),
     "L04 an early stop is just a stop": (M + "sing.js", "if (live.why === 'early')", "if (false)", "a recording that stopped early IS an alarm"),
     "L05 the level can pass the bar": (M + "sing.js", "Math.max(0, Math.min(1, live.lvl))", "live.lvl", "a level above 1"),
     "L06 Start no longer waits on the phone": (M + "sing.js", "|| (open && !pv.canStart);", ";", "the computer page shows the level and the reason"),
@@ -30,6 +30,8 @@ FAULTS = {
     "L13 the Safari path is missing": (M + "phone.js", "Website Settings, then Microphone, then Allow", "Website Settings", "the blocked words give the exact iPhone paths"),
     "L14 the reason line is gone from the computer page": (M + "sing.html", 'id="start-why"', 'id="start-whx"', "the computer page shows the level and the reason"),
     "L16 a missing level is drawn as a flat bar": (M + "sing.js", "typeof live.lvl === 'number' && isFinite(live.lvl)", "true", "a phone whose level meter cannot run"),
+    "L17 the browser is never named": (M + "sing.js", "nm = NAME[live.b];", "nm = '';", "a blocked phone that says its browser"),
+    "L18 any browser word is shown as given": (M + "sing.js", "nm = NAME[live.b];", "nm = live.b;", "a blocked phone that says its browser"),
     "L15 the phone never reports sent": (M + "phone.js", "if (r.ok) report('sent');", "", "the phone reports 'sent'"),
 }
 

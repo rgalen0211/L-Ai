@@ -36,6 +36,9 @@ CASES = {
     "joined": {"s": "joined", "age_s": 1},
     "allowed": {"s": "allowed", "age_s": 1},
     "blocked": {"s": "blocked", "why": "denied", "age_s": 1},
+    "blocked_chrome": {"s": "blocked", "why": "denied", "b": "chrome-ios", "age_s": 1},
+    "blocked_safari": {"s": "blocked", "why": "denied", "b": "safari-ios", "age_s": 1},
+    "blocked_odd": {"s": "blocked", "why": "denied", "b": "<b>x</b>", "age_s": 1},
     "rec": {"s": "recording", "lvl": 0.4, "age_s": 1},
     "rec_nolvl": {"s": "recording", "age_s": 1},
     "rec_loud": {"s": "recording", "lvl": 7, "age_s": 0},
@@ -61,6 +64,7 @@ check(g("none").get("canStart") is False and "Waiting for the phone to join" in 
 check(g("joined").get("canStart") is False and "Phone joined" in g("joined").get("text", ""), "phone joined, not recording: Start not allowed")
 check(g("allowed").get("canStart") is False and "allowed" in g("allowed").get("text", ""), "microphone allowed, not yet recording: Start not allowed")
 check(g("blocked").get("canStart") is False and "blocked: see the phone" in g("blocked").get("text", "") and g("blocked").get("alert") is True, "microphone blocked: said in words, Start not allowed, alert")
+check(g("blocked_chrome").get("text") == "The phone's microphone is blocked: allow the microphone for Chrome on the phone, then reload." and "for Safari on the phone" in g("blocked_safari").get("text", "") and g("blocked_odd").get("text") == g("blocked").get("text") and g("blocked_chrome").get("alert") is True, "a blocked phone that says its browser is named on the computer (allow the microphone for Chrome on the phone, then reload); an unknown word falls back to see the phone")
 check(g("rec").get("canStart") is True and g("rec").get("text") == "Phone recording" and g("rec").get("level") == 0.4 and g("rec").get("why") == "", "phone recording: Start allowed, the level is shown, no reason line")
 check(g("rec_nolvl").get("level") is None and g("rec_nolvl").get("canStart") is True and "not available" in g("rec_nolvl").get("text", ""), "a phone whose level meter cannot run is recording but the computer shows NO bar (never a flat one as if it worked)")
 check(g("rec_loud").get("level") == 1, "a level above 1 is shown as full, not past the bar")
