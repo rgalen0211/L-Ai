@@ -232,6 +232,20 @@ try:
             check(plays[1]["blob"] and plays[1]["t"] > 1.0, "Play on the best line starts inside the recording, after the count-in (at %.1f s)" % plays[1]["t"])
         else:
             check("Best line" not in res, "no Play on the best line only when there is no best line")
+        # the result timeline bar (Ryan 12-06 11:47; page by FACES, data by WORKER): a segment per line, the best orange, a click plays that line
+        segs = pc.locator("#timeline .tl-seg")
+        check(segs.count() == 4, "after a score one timeline bar shows a segment per line (%d)" % segs.count())
+        check(pc.locator("#timeline .tl-seg.best").count() == (1 if pc.locator("#b-play-best").count() else 0), "the bar marks the best line (and only it)")
+        if pc.locator("#timeline .tl-seg.best").count():
+            bg = pc.eval_on_selector("#timeline .tl-seg.best", "e => getComputedStyle(e).backgroundColor")
+            check(bg.replace(" ", "") == "rgb(255,138,61)", "the best line's segment is orange: " + bg)
+        seg = segs.nth(segs.count() - 1)
+        left = float(seg.evaluate("e => parseFloat(e.style.left)"))
+        n0 = pc.evaluate("() => window.__plays.length")
+        seg.click()
+        pc.wait_for_function("n => window.__plays.length > n", arg=n0, timeout=8000)
+        got = pc.evaluate("() => window.__plays")[-1]
+        check(got["blob"] and got["t"] > 1.0 and left > 10, "a click on the last line's segment plays the take from inside it (%.2f s; segment at %.1f%% of the bar)" % (got["t"], left))
         pc.evaluate("() => { document.querySelectorAll('audio').forEach(a => a.pause()); }")
         check(C.W_BLEED not in res, "a clean take gets NO 'song was loud' note")
         phone.reload(wait_until="load")
