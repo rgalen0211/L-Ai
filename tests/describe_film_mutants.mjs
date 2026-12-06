@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const P = f => path.join(root, f);
-const D = 'assets/app-describe.js';
+const D = 'assets/app-describe.js', B = 'assets/app-builder.js', L = 'assets/app-library.js', HTML = 'app/index.html';
 
 const MUTANTS = [
   ['switch always on', D, "featureOn('describeFilm') === true", "featureOn('describeFilm') !== undefined", 'OFF unless'],
@@ -25,6 +25,23 @@ const MUTANTS = [
   ['numbers count as topic words', D, " && !/^\\d+$/.test(w)", "", "Ryan's test case"],  // '1 dot = 20' would match 'per 1,000' in a title
   ['state data passes a county pick', D, "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place))", "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place) - 1)", 'a match that does not fit the place'],
   ['county read as state', D, "if (/county|counties/.test(g)) return 'county';\n", "", 'place levels'],
+  ['city accepted from the address', D, "k === q.get('place') && k !== 'city'", "k === q.get('place')", 'the address'],
+  ['bad dataset id reaches the builder', D, "/^[a-z0-9_]{1,64}$/.test(q.get('ds') || '')", "!!q.get('ds')", 'the address'],
+  ['text not cut to 300', D, "String(q.get('q') || '').slice(0, 300)", "String(q.get('q') || '')", 'the address'],
+  ['years not kept inside the data', D, "const start = a.from && y.from && +a.from < y.from ? String(y.from) :", "const start =", 'Use this data: the years'],
+  ['state pick not said on the Review', D, "const where = a.place !== 'country' ?", "const where = false ?", 'Use this data: the years'],
+  ['city not greyed', D, "...(k === 'city' ? { disabled: true } : {}), onchange", "onchange", 'the form'],
+  ['AI button for everyone', D, "aiInvited().then(ok => { if (ok) ai", "aiInvited().then(ok => { if (true) ai", 'the form'],
+  ['tutorial still the front door', D, "h('a', { href: '#/build', class: 'describe-learn' }, 'Learn how (tutorial)')", "h('a', { href: '#/build', class: 'describe-learn' }, 'Start the tutorial')", 'the form'],
+  ['not-covered list dropped from cards', D, "m.notCovered.length ? h('ul'", "false ? h('ul'", 'the results: why'],
+  ['a non-fitting match as the main button', D, "class: `button ${m.fits ? 'primary' : 'secondary'}`", "class: 'button primary'", 'the results: why'],
+  ['the plain no reworded', D, "\"Ryagram doesn't have this data yet.\"", "'No results.'", "the results for Ryan's sentence"],
+  ['closest is a main button', D, "h('a', { class: 'button secondary', href: href('use', a, c.dataset.id)", "h('a', { class: 'button primary', href: href('use', a, c.dataset.id)", "the results for Ryan's sentence"],
+  ['gone dataset swapped for the first', D, "const d = catalog.find(x => x.id === a.ds);", "const d = catalog.find(x => x.id === a.ds) || catalog[0];", 'Use this data: the builder'],
+  ['AI loud under real matches', D, "'Not what you meant? ', aiPlain ? [aiPlain, ' · '] : null,", "'Not what you meant? ', aiLink ? [aiLink, ' · '] : null,", 'under real matches'],
+  ['route without the switch', L, "builderOn() && describeOn() && (m = window.ryagramDescribe.parse(hash))", "builderOn() && (m = window.ryagramDescribe.parse(hash))", 'wiring'],
+  ['builder ignores opts.from', B, "if (from) { try { await applyStart(from.start); s.step = STEPS.length - 1;", "if (false) { try { await applyStart(from.start); s.step = STEPS.length - 1;", 'wiring'],
+  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206ds1\"></script>", "<script src=\"/assets/app-library.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds1\"></script>", 'wiring'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],
 ];
 
