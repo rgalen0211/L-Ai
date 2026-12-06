@@ -75,11 +75,12 @@ def page(src, img_dir=None):
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
+<link rel="stylesheet" href="/assets/help-setup.css?v=20261206hs1">
 </head>
 <body class="ryagram-look">
 <header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
 <main class="container help-main" id="main">
-  <p><a href="/help/">{e(WORDS["back"])}</a></p>
+  <p><a class="help-tap" href="/help/">{e(WORDS["back"])}</a></p>
   <h1>{e(WORDS["title"])}</h1>
   <p class="help-lede">{e(WORDS["lede"])}</p>
   <h2>{e(WORDS["which"])}</h2>
@@ -93,7 +94,7 @@ def page(src, img_dir=None):
         body += [entry(x, img_dir) for x in items]
         body.append('  </section>')
     tail = f'''  <h2>{e(WORDS["stuck"])}</h2>
-  <p>If you are signed in, open <a href="/app/#/help">Get help</a> in the app. Otherwise write to <a href="mailto:{e(contact())}">{e(contact())}</a> and say what you see on the screen. We reply within 2 working days.</p>
+  <p>If you are signed in, open <a class="help-tap" href="/app/#/help">Get help</a> in the app. Otherwise write to <a class="help-tap" href="mailto:{e(contact())}">{e(contact())}</a> and say what you see on the screen. We reply within 2 working days.</p>
 </main>
 <footer><div class="container footer-row"><span>Ryagram. Operated by L'Ai, LLC.</span><a href="/ryagram/">About Ryagram</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a></div></footer>
 </body>

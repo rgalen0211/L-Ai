@@ -39,17 +39,29 @@ function pictureProblems(buf, alt) {
     at += 12 + len;
   }
   const s = buf.toString('latin1');
-  if (/[A-Za-z]:\\|\/Users\/|\/home\/|Ryagram-scratch|Ryan/.test(s)) bad.push('the bytes name a path or a person');
+  if (/[A-Za-z]:[/\\]|\/Users\/|\/home\/|Ryagram-scratch|Ryan/.test(s)) bad.push('the bytes name a path or a person');
   if (!String(alt || '').trim()) bad.push('the alt text is empty');
   else if (String(alt).length > 240) bad.push('the alt text is over 240 characters');
   return bad;
 }
+
+// GEO rule 5: where an entry has a see list the picture's alt is its first see phrase (so the picture, the page and the AI's answer say the same words).
+const altProblem = (entry) => entry.image && Array.isArray(entry.see) && entry.see.length && entry.image.alt !== entry.see[0] ? `${entry.id}: alt must equal see[0]` : null;
 
 test('a good placeholder passes every rule', () => assert.deepEqual(pictureProblems(makePng(320, 200), 'The security box asks you to confirm.'), []));
 
 test('MUST-FAIL: a text chunk that names a path is caught', () => {
   const p = pictureProblems(makePng(320, 200, { extra: [text('Comment', 'C:\\Users\\someone\\Desktop\\shot.png')] }), 'x');
   assert.ok(p.some(m => /chunk tEXt/.test(m)) && p.some(m => /name a path/.test(m)), p.join('; '));
+});
+test('MUST-FAIL: a forward-slash drive path inside a metadata-free file is still named', () => {
+  const buf = Buffer.concat([makePng(10, 10), Buffer.from('E:/builds/shot.png')]);
+  assert.ok(pictureProblems(buf, 'x').some(m => /name a path/.test(m)));
+});
+test('MUST-FAIL: an entry with a see list and a different alt is caught; the same alt passes; no see list means any alt', () => {
+  assert.equal(altProblem({ id: 'a', see: ['One.'], image: { alt: 'Two.' } }), 'a: alt must equal see[0]');
+  assert.equal(altProblem({ id: 'a', see: ['One.', 'Three.'], image: { alt: 'One.' } }), null);
+  assert.equal(altProblem({ id: 'a', see: [], image: { alt: 'Anything.' } }), null);
 });
 test('MUST-FAIL: a file over 150 KB is caught', () => assert.ok(pictureProblems(makePng(320, 200, { pad: 160 * 1024 }), 'x').some(m => /over 153600/.test(m))));
 test('MUST-FAIL: a picture wider than 900 px is caught', () => assert.ok(pictureProblems(makePng(901, 4), 'x').some(m => /901 px wide/.test(m))));
@@ -93,8 +105,31 @@ test('the real page has no picture yet, and every picture in help/img or named i
     const f = path.join(root, 'help', 'img', e.image.file);
     assert.ok(fs.existsSync(f), `${e.id}: ${e.image.file} is missing`);
     assert.deepEqual(pictureProblems(fs.readFileSync(f), e.image.alt), [], e.id);
+    assert.equal(altProblem(e), null);
     assert.match(String(e.image.captured), /^\d{4}-\d{2}-\d{2}$/, `${e.id}: captured needs a date`);
   }
   const dir = path.join(root, 'help', 'img');
   if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) assert.ok(named.some(e => e.image.file === f), `${f} is in help/img but no entry uses it`);
+});
+
+test('no public page links to a picture before it has been reviewed (only /help/setup/ itself shows them)', () => {
+  const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => {
+    if (['node_modules', '.git', 'tests', 'tools', 'supabase', 'help-source'].includes(e.name)) return [];
+    const rel = path.posix.join(d, e.name);
+    return e.isDirectory() ? walk(rel) : rel.endsWith('.html') ? [rel] : [];
+  });
+  const hits = walk('.').filter(p => p !== 'help/setup/index.html' && fs.readFileSync(path.join(root, p), 'utf8').includes('/help/img/'));
+  assert.deepEqual(hits, []);
+});
+
+test('the setup page has its own small stylesheet, stamped, and the rules GEO asked for are in it', () => {
+  const page = fs.readFileSync(path.join(root, 'help', 'setup', 'index.html'), 'utf8');
+  assert.match(page, /href="\/assets\/help-setup\.css\?v=20261206hs1"/);
+  const css = fs.readFileSync(path.join(root, 'assets', 'help-setup.css'), 'utf8');
+  assert.match(css, /\.help-entry\{[^}]*margin-top:1\.75rem/);       // entries do not run together
+  assert.match(css, /\.help-stop\{[^}]*border-left:4px solid/);       // the safety stop stands out
+  assert.match(css, /\.help-tap\{[^}]*min-height:44px/);              // small links get a phone-sized target
+  assert.match(css, /\.help-shot img\{[^}]*max-width:100%/);          // a picture never runs off the screen
+  assert.equal((page.match(/class="help-tap"/g) || []).length, 3);
+  assert.ok(!/<style|style="/.test(page));
 });
