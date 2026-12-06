@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   let V = null, poll = null, run = null, audio = null, guideNotes = [], mic = null;
   const W_MIC_DENIED = 'This computer\'s microphone is blocked for this page. Allow the microphone in the browser (the icon at the left of the address bar), then press Start again.';
-  const W_MIC_NONE = 'This computer has no microphone this page can use. Plug one in, or use your phone, or score a recording you already made.';
+  const W_MIC_NONE = 'This computer has no microphone this page can use. Plug one in, or use your phone.';
   const W_MIC_ON = 'Recording on this computer. Press Stop the words when you are done.';
   const W_MIC_SENDING = 'Saving the recording...';
   const W_MIC_SENT = 'Recorded. Press Score.';
@@ -189,7 +189,6 @@
   wire('b-lrc', b => act(b, '/api/karaoke/sing/choose', { which: 'lrc' }));
   wire('b-target', b => act(b, '/api/karaoke/sing/choose', { which: 'target' }));
   wire('x-target', b => act(b, '/api/karaoke/sing/clear', { which: 'target' }));
-  wire('b-take', b => act(b, '/api/karaoke/sing/choose', { which: 'take' }));
   wire('b-part', b => act(b, '/api/karaoke/sing/part', { from: $('part-from').value.trim(), to: $('part-to').value.trim() }));
   wire('x-part', b => { $('part-from').value = ''; $('part-to').value = ''; act(b, '/api/karaoke/sing/part', { from: '', to: '' }); });
   wire('b-phone', b => act(b, '/api/karaoke/sing/phone', { open: true }));

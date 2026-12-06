@@ -228,7 +228,8 @@ try:
         check(takef.is_file(), "the original file the 'phone' chose is untouched (it is the person's own)")
         picks["take"] = str(loudf)                                       # CC1 20:09: play a loud-song take through the page too
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)   # the phone take's Done has finished
-        pc.click("#b-take")
+        svc.choose("take")                                               # the server door for a chosen file stays (a coach feature later); the Sing page has no button for it
+        pc.reload(wait_until="load")
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
         pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
         pc.click("#b-score")
@@ -242,8 +243,8 @@ try:
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
         check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
         # this computer's microphone (Ryan 12-06 11:14 item 1): Chrome's fake microphone plays the stand-in take; Start records with the count-in inside
-        check("Score a recording you already made" in pc.inner_text("#b-take") and pc.locator("#use-mic").count() == 1,
-              "No phone? says what it does ('Score a recording you already made') and offers 'Use this computer's microphone'")
+        check(pc.locator("#b-take").count() == 0 and "already made" not in pc.inner_text("body") and pc.locator("#use-mic").count() == 1,
+              "the Sing page offers 'Use this computer's microphone' and no longer 'Score a recording you already made' (Ryan 12-06 11:30 item 4)")
         if pc.locator("#b-phone-off").is_visible():                      # with the phone room open, Start waits for a phone
             pc.click("#b-phone-off")
             pc.wait_for_function("() => !document.getElementById('b-phone').hidden", timeout=8000)

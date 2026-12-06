@@ -782,8 +782,8 @@ check("S153 MUST-FAIL: the Sing page asks this computer's microphone for audio o
       and sjs.count("getUserMedia(") == 1 and "MIC_ASK.video" not in sjs)
 check("S154 MUST-FAIL: the recorder starts BEFORE the count-in is scheduled, and Stop (or the words ending) stops it",
       0 <= sjs.find("mic = rec; rec.start(1000);") < sjs.find("    start();                                   // the count-in") and "    if (mic && mic.state !== 'inactive') mic.stop();\n" in sjs.replace(chr(13), ""))
-check("S155 the links say what they do: 'Score a recording you already made' and 'Use this computer's microphone'; the recording goes only to the app's own door",
-      "Score a recording you already made" in shtml and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 2)
+check("S155 MUST-FAIL (Ryan 12-06 11:30 item 4): the Sing page has NO 'score a recording you already made' (a coach feature later) and offers 'Use this computer's microphone'; the recording goes only to the app's own door",
+      "already made" not in shtml and "already made" not in sjs and 'id="b-take"' not in shtml and "which: 'take'" not in sjs and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 2)
 
 tmp.cleanup()
 print()
