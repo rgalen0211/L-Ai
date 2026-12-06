@@ -152,6 +152,10 @@
       const root = h('div', { class: 'builder' });
       let compiled = null;                           // { story, report } from ENGINE's compileFilm, for the review
 
+      // opts.from: from "Describe your film" (#/describe, app-describe.js, GAMES 12-06): { start, note, back } fills every step from one start and opens on the Review; Back still walks the steps.
+      const from = !sample && opts.from && opts.from.start ? opts.from : null;
+      if (from) { try { await applyStart(from.start); s.step = STEPS.length - 1; } catch (err) { return [h('a', { href: from.back || '#/describe', class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, HEADING), h('p', { class: 'app-error', role: 'alert' }, err.message)]; } }
+
       const stepName = () => STEPS[s.step][0];
       function progress() {
         return h('ol', { class: 'builder-steps', 'aria-label': 'Steps' }, STEPS.map(([id, label], i) => h('li', { class: i === s.step ? 'is-current' : i < s.step ? 'is-done' : '', ...(i === s.step ? { 'aria-current': 'step' } : {}) }, label)));
@@ -177,15 +181,15 @@
       }
 
       // One click to the Review: describe the dataset, set everything the start knows, and jump. A film type the dataset does not offer falls back to its first.
+      async function applyStart(r) {
+        const d = (await src.builderDescribe(r.dataset)).dataset;
+        s.dataset = r.dataset; s.d = d; compiled = null; s.measure = '';
+        s.type = d.film_types.includes(r.film_type) ? r.film_type : d.film_types[0];
+        s.start = r.start; s.end = r.end; s.title = r.title; s.titleEdited = true; s.subtitle = '';
+      }
       async function useStart(r, button) {
         error.hidden = true; button.disabled = true;
-        try {
-          const d = (await src.builderDescribe(r.dataset)).dataset;
-          s.dataset = r.dataset; s.d = d; compiled = null; s.measure = '';
-          s.type = d.film_types.includes(r.film_type) ? r.film_type : d.film_types[0];
-          s.start = r.start; s.end = r.end; s.title = r.title; s.titleEdited = true; s.subtitle = '';
-          go(6);
-        } catch (err) { button.disabled = false; showError(error, err); }
+        try { await applyStart(r); go(6); } catch (err) { button.disabled = false; showError(error, err); }
       }
 
       function stepDataset() {
@@ -364,7 +368,7 @@
           if (madeId) make.hidden = true;
         });
         check();
-        return [h('h2', { tabindex: '-1' }, 'Review'), out, sourceBox(),
+        return [h('h2', { tabindex: '-1' }, 'Review'), from && from.note ? h('p', { class: 'form-note builder-from-note', 'data-from-note': '' }, from.note) : null, out, sourceBox(),
           h('details', { class: 'builder-advanced' }, h('summary', {}, 'Advanced: the story'), h('p', { class: 'form-note' }, 'This is the exact story that will be saved. You can edit it; Ryagram’s checks still run on every render.'), story, storyNote),
           sample ? h('p', { class: 'form-note builder-sample-note' }, SAMPLE_NOTE, ' ', h('a', { href: '#/build' }, 'Try it with a dataset you choose')) : null,
           h('div', { class: 'actions-row builder-nav' }, h('button', { class: 'button secondary', type: 'button', onclick: () => go(5) }, 'Back'), sample ? again : make)];
@@ -375,7 +379,7 @@
         root.replaceChildren(progress(), h('p', { class: 'form-note builder-tip' }, TIPS[stepName()]), ...body.flat().filter(x => x != null && x !== false), error);
       }
       draw();
-      return [h('a', { href: sample ? '#/build' : '#/', class: 'back' }, sample ? '← The tutorial' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : HEADING),
+      return [h('a', { href: sample ? '#/build' : from ? (from.back || '#/describe') : '#/', class: 'back' }, sample ? '← The tutorial' : from ? '← Back to data' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : HEADING),
         h('p', { class: 'form-intro' }, sample ? SAMPLE_NOTE : 'This tutorial is for learning and testing. Choose the data, the years and the kind of film. You see where the data comes from before anything is made, and the first picture is free.'), root];
     }
 

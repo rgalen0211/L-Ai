@@ -113,8 +113,127 @@
     return notes;
   }
 
-  // The account's switch list (the same helper Compilations and Games use); nothing turns 'describeFilm' on yet.
-  const enabled = () => !!(window.ryagramSwitches && window.ryagramSwitches.featureOn('describeFilm') === true);
+  // The account's switch list (the same helper Compilations and Games use); nothing turns 'describeFilm' on yet. The local mock site shows it, for the page checks.
+  const enabled = () => !!window.ryagramMock || !!(window.ryagramSwitches && window.ryagramSwitches.featureOn('describeFilm') === true);
 
-  window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS };
+  // ------------------------------------------------------------------ the addresses
+  // #/describe (the form, maybe filled in), #/describe/results?..., #/describe/use?...&ds=<id>. Everything in the address is checked
+  // against a closed list or a shape: the text is cut to 300 characters and only ever shown as text.
+  const HASH = '#/describe';
+  const PLACES = [['country', 'Whole country'], ['state', 'One state'], ['county', 'Counties in a state'], ['city', 'A city (not yet)']];
+  const STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'District of Columbia', 'Florida', 'Georgia',
+    'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota',
+    'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota',
+    'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia',
+    'Washington', 'West Virginia', 'Wisconsin', 'Wyoming'];
+  const okYear = v => (/^\d{4}$/.test(String(v || '')) && +v >= 1600 && +v <= 2100) ? String(v) : '';
+  function parse(hash) {
+    const m = /^#\/describe(?:\/(results|use))?(?:\?(.*))?$/.exec(String(hash || ''));
+    if (!m) return null;
+    const q = new URLSearchParams(m[2] || '');
+    const place = PLACES.some(([k]) => k === q.get('place') && k !== 'city') ? q.get('place') : 'country';
+    const state = place !== 'country' && STATES.includes(q.get('state')) ? q.get('state') : '';
+    const ds = /^[a-z0-9_]{1,64}$/.test(q.get('ds') || '') ? q.get('ds') : '';
+    const page = m[1] === 'use' ? (ds ? 'use' : 'form') : (m[1] || 'form');
+    return { page, text: String(q.get('q') || '').slice(0, 300), place, state, from: okYear(q.get('from')), to: okYear(q.get('to')), ds };
+  }
+  function href(page, a, ds) {
+    const q = new URLSearchParams();
+    if (a.text) q.set('q', a.text);
+    if (a.place && a.place !== 'country') q.set('place', a.place);
+    if (a.state) q.set('state', a.state);
+    if (a.from) q.set('from', a.from);
+    if (a.to) q.set('to', a.to);
+    if (ds) q.set('ds', ds);
+    const s = q.toString();
+    return `${HASH}${page === 'form' ? '' : `/${page}`}${s ? `?${s}` : ''}`;
+  }
+  const placeWords = a => a.place === 'state' ? (a.state || 'One state') : a.place === 'county' ? `Counties in ${a.state || 'a state'}` : 'Whole country';
+  const yearWords = a => a.from || a.to ? `${a.from || 'the first year'} to ${a.to || 'the last year'}` : 'every year';
+  const coverage = d => { const y = yearFit(d); return y.from ? `${y.from} to ${y.to || 'now'}` : ''; };
+
+  // What the builder is handed for "Use this data": the dataset, the person's years kept inside the data's own (each clip said in the note), and
+  // the dataset's title. The builder then opens on its Review (the same hook the ready-made starts use) and every step is one Back away.
+  function startFor(d, a) {
+    const y = yearFit(d, a.from, a.to);
+    const start = a.from && y.from && +a.from < y.from ? String(y.from) : (a.from && (!y.to || +a.from <= y.to) ? a.from : '');
+    const end = a.to && y.to && +a.to > y.to ? String(y.to) : (a.to && (!y.from || +a.to >= y.from) ? a.to : '');
+    const said = y.notes.length ? ` ${y.notes.join(' ')}` : '';
+    const where = a.place !== 'country' ? ` You picked ${placeWords(a)}: the map still shows the whole country (a map of one place is not built yet).` : '';
+    return { start: { dataset: d.id, film_type: '', start, end, title: d.title }, note: `From your description: "${a.text}".${said}${where}`, back: href('results', a) };
+  }
+
+  // ------------------------------------------------------------------ the screens
+  function create(ctx) {
+    const { h, data } = ctx;
+    const aiInvited = ctx.aiInvited || (async () => false);
+    const asked = a => h('p', { class: 'form-note describe-asked' }, 'You asked for: ', h('i', {}, a.text || '(nothing typed)'), ` · ${placeWords(a)} · ${yearWords(a)}`);
+    const back = a => h('a', { href: href('form', a), class: 'back' }, '← Change my description');
+
+    function formView(a) {
+      a = a || parse(HASH);
+      const text = h('textarea', { id: 'dsc-text', rows: '3', maxlength: '300', placeholder: 'e.g. new homes built in my county since 2000', 'aria-describedby': 'dsc-text-h' });
+      text.value = a.text || '';
+      const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(k === 'city' ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }));
+      const radios = PLACES.map(([k, label], i) => h('label', { class: `describe-place${k === 'city' ? ' is-off' : ''}` }, inputs[i], ' ', label));
+      const state = h('select', { id: 'dsc-state', 'aria-label': 'Which state' }, h('option', { value: '' }, 'Which state?'), STATES.map(s => h('option', { value: s, ...(s === a.state ? { selected: true } : {}) }, s)));
+      state.hidden = a.place === 'country';
+      const from = h('input', { id: 'dsc-from', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'From year', value: a.from || '' });
+      const to = h('input', { id: 'dsc-to', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'To year', value: a.to || '' });
+      const find = h('button', { class: 'button primary', type: 'submit', id: 'dsc-find' }, 'Find data');
+      const ai = h('span', {});
+      aiInvited().then(ok => { if (ok) ai.replaceChildren(h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI')); }).catch(() => {});
+      const form = h('form', { class: 'describe-form', onsubmit: ev => {
+        ev.preventDefault();
+        const picked = (inputs.find(i => i.checked && !i.disabled) || {}).value || 'country';
+        location.hash = href('results', { text: String(text.value || '').trim().slice(0, 300), place: picked, state: picked === 'country' ? '' : state.value, from: okYear(from.value), to: okYear(to.value) });
+      } },
+        h('label', { class: 'field', for: 'dsc-text' }, h('span', { id: 'dsc-text-h' }, 'What is your film about?'), text),
+        h('fieldset', { class: 'describe-where' }, h('legend', {}, 'Where?'), radios, state, h('p', { class: 'form-note' }, 'The same state and county list See your county uses.')),
+        h('fieldset', { class: 'describe-when' }, h('legend', {}, 'When?'), h('span', {}, 'From '), from, h('span', {}, ' to '), to, h('p', { class: 'form-note' }, 'Leave blank for every year the data has.')),
+        h('div', { class: 'actions-row' }, find, ai, h('a', { href: '#/build', class: 'describe-learn' }, 'Learn how (tutorial)')));
+      return [h('h1', { tabindex: '-1' }, 'Describe your film'), h('p', { class: 'form-intro' }, 'Say what you want to see. We look for real public data that fits and show you where it comes from.'), form];
+    }
+
+    async function resultsView(a) {
+      let catalog;
+      try { catalog = (await data.builderCatalog()).datasets || []; }
+      catch (err) { return [back(a), h('h1', { tabindex: '-1' }, 'Data that fits'), h('p', { class: 'app-error', role: 'alert' }, err.message)]; }
+      const r = match(catalog, a);
+      const ai = await aiInvited().catch(() => false);
+      const aiLink = ai ? h('a', { href: '#/start', class: 'describe-ai' }, 'Ask your AI to find this data') : null;
+      const card = (d, extra, button) => h('div', { class: 'builder-card describe-match', 'data-ds': d.id },
+        h('strong', {}, d.title), h('span', { class: 'meta' }, [d.geography, coverage(d)].filter(Boolean).join(' · ')),
+        h('span', { class: 'meta' }, `Source: ${d.publisher} · Licence: ${d.licence_short}`), extra, button);
+      const ask = asks(a.text);
+      const notes = askNotes(ask, null);
+      const askTable = notes.length ? h('table', { class: 'describe-asks' }, h('thead', {}, h('tr', {}, h('th', {}, 'You asked'), h('th', {}, 'What we would offer'))),
+        h('tbody', {}, notes.map(n => h('tr', {}, h('td', {}, n.ask), h('td', {}, n.answer))))) : null;
+      if (r.matches.length) {
+        return [back(a), asked(a), h('h1', { tabindex: '-1' }, 'Data that fits'), h('div', { class: 'builder-list' }, r.matches.map(m => card(m.dataset, [
+          h('span', { class: 'describe-why' }, 'Matched on: ', h('i', {}, m.matched.join(', ')), '.'),
+          m.notCovered.length ? h('ul', { class: 'describe-gaps' }, m.notCovered.map(n => h('li', {}, n))) : null],
+          h('a', { class: `button ${m.fits ? 'primary' : 'secondary'}`, href: href('use', a, m.dataset.id), 'data-use': m.dataset.id }, 'Use this data')))),
+          askTable, h('p', { class: 'form-note' }, 'Not what you meant? ', aiLink ? [aiLink, ' · '] : null, h('a', { href: '#/build' }, 'See every dataset'))];
+      }
+      return [back(a), asked(a), h('h1', { tabindex: '-1', class: 'describe-none' }, "Ryagram doesn't have this data yet."), askTable,
+        h('section', { class: 'describe-closest', 'aria-labelledby': 'dsc-closest-h' }, h('h2', { id: 'dsc-closest-h' }, 'Closest we have'),
+          r.closest.length ? h('div', { class: 'builder-list' }, r.closest.map(c => card(c.dataset, h('span', { class: 'describe-why' }, c.note), h('a', { class: 'button secondary', href: href('use', a, c.dataset.id), 'data-use': c.dataset.id }, 'Use this data'))))
+            : h('p', { class: 'form-note' }, 'Nothing that fits your place and years.')),
+        aiLink ? h('section', { class: 'describe-ai-box' }, h('h2', {}, 'Ask your AI to find this data'), h('p', { class: 'form-note' }, 'Your AI can ask which source you mean, find the download page, and bring it in for you to check. It cannot add what the source does not have.'), aiLink) : null,
+        h('p', { class: 'form-note' }, h('a', { href: '#/build' }, 'See every dataset'))];
+    }
+
+    // "Use this data": the builder's options for the dataset the person chose (a dataset no longer in the catalog is said, never swapped).
+    async function useOpts(a) {
+      const catalog = (await data.builderCatalog()).datasets || [];
+      const d = catalog.find(x => x.id === a.ds);
+      if (!d) throw new Error('That dataset is not in the list any more. Go back and pick another.');
+      return { from: startFor(d, a) };
+    }
+
+    return { formView, resultsView, useOpts };
+  }
+
+  window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create };
 })();

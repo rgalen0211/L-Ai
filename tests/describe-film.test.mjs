@@ -9,7 +9,7 @@ const src = fs.readFileSync(new URL('../assets/app-describe.js', import.meta.url
 function load(switches) {
   const w = {};
   if (switches) w.ryagramSwitches = switches;
-  vm.runInNewContext(src, { window: w });
+  vm.runInNewContext(src, { window: w, URLSearchParams, location: { hash: "" }, setTimeout });
   return w.ryagramDescribe;
 }
 const plain = x => JSON.parse(JSON.stringify(x));
@@ -125,4 +125,122 @@ test('place levels are read from the geography label', () => {
   assert.deepEqual(plain(D.placeFit({ geography: 'US county' }, 'state')), { ok: true, notes: [] });
   assert.deepEqual(plain(D.placeFit({ geography: 'US county' }, 'city')), { ok: false, notes: ['This data is by county, not by city.'] });
   assert.deepEqual(plain(D.placeFit({ geography: '' }, 'state')), { ok: false, notes: ['We cannot tell which places this data covers.'] });
+});
+
+// ---------------------------------------------------------------- the addresses and the screens
+class El {
+  constructor(tag, attrs, kids) { this.tag = tag; this.attrs = { ...(attrs || {}) }; this.kids = []; this.hidden = false; this.value = this.attrs.value ?? ''; this.checked = !!this.attrs.checked; this.disabled = !!this.attrs.disabled; this.append(...(kids || [])); }
+  append(...xs) { for (const x of xs.flat(Infinity)) if (x != null && x !== false) this.kids.push(x); }
+  replaceChildren(...xs) { this.kids = []; this.append(...xs); }
+  walk(f) { f(this); for (const k of this.kids) if (k instanceof El) k.walk(f); }
+  all(f) { const out = []; this.walk(e => { if (f(e)) out.push(e); }); return out; }
+  text() { return this.kids.map(k => (k instanceof El ? k.text() : String(k))).join(''); }
+}
+const h = (tag, attrs, ...kids) => new El(tag, attrs, kids);
+const flat = out => [out].flat(Infinity).filter(e => e instanceof El);
+const allOf = (out, f) => flat(out).flatMap(e => e.all(f));
+const textOf = out => flat(out).map(e => e.text()).join(' | ');
+const fakeData = (list = CATALOG) => ({ builderCatalog: async () => ({ datasets: structuredClone(list) }) });
+
+test('the address: every part is checked, the text is only text, city and unknown places fall back', () => {
+  const D = load();
+  assert.equal(D.parse('#/build'), null);
+  assert.deepEqual(plain(D.parse('#/describe')), { page: 'form', text: '', place: 'country', state: '', from: '', to: '', ds: '' });
+  const a = { text: 'homes <b>built</b> & more', place: 'county', state: 'Texas', from: '2000', to: '2024' };
+  const back = D.parse(D.href('results', a));
+  assert.deepEqual(plain(back), { page: 'results', ...a, ds: '' });
+  assert.equal(D.parse('#/describe/results?place=city').place, 'country', 'a city is not built: never accepted from the address');
+  assert.equal(D.parse('#/describe/results?place=mars').place, 'country');
+  assert.equal(D.parse('#/describe/results?place=state&state=Atlantis').state, '');
+  assert.equal(D.parse('#/describe/results?state=Texas').state, '', 'no state without a state or county pick');
+  assert.equal(D.parse('#/describe/results?from=99999&to=19x0').from, '');
+  assert.equal(D.parse('#/describe/results?q=' + 'x'.repeat(500)).text.length, 300);
+  assert.equal(D.parse('#/describe/use?ds=../etc').page, 'form', 'a bad dataset id never reaches the builder');
+  assert.equal(D.parse('#/describe/use?ds=bps_county_permits').page, 'use');
+});
+
+test('Use this data: the years are kept inside the data and every clip is said; a state pick says the map is still the whole country', () => {
+  const D = load();
+  const s = D.startFor(CATALOG[1], { text: 'homes', place: 'county', state: 'Texas', from: '1980', to: '2030' });
+  assert.deepEqual(plain(s.start), { dataset: 'bps_county_permits', film_type: '', start: '1990', end: '2024', title: CATALOG[1].title });
+  assert.match(s.note, /^From your description: "homes"\. Starts in 1990, after your first year\. Ends in 2024, before your last year\./);
+  assert.match(s.note, /You picked Counties in Texas: the map still shows the whole country \(a map of one place is not built yet\)\./);
+  assert.equal(s.back, D.href('results', { text: 'homes', place: 'county', state: 'Texas', from: '1980', to: '2030' }));
+  const plainYears = D.startFor(CATALOG[1], { text: 'homes', place: 'country', from: '', to: '' });
+  assert.deepEqual([plainYears.start.start, plainYears.start.end], ['', ''], 'no years asked: the builder uses the data\'s own window');
+  assert.equal(plainYears.note, 'From your description: "homes".');
+});
+
+test('the form: the three questions, the city greyed, the tutorial a small link, no AI button unless invited', async () => {
+  const D = load();
+  const out = D.create({ h, data: fakeData() }).formView(D.parse('#/describe?q=homes&place=state&state=Ohio&from=2001'));
+  const t = textOf(out);
+  for (const w of ['Describe your film', 'What is your film about?', 'Where?', 'When?', 'Whole country', 'One state', 'Counties in a state', 'A city (not yet)', 'Find data', 'Learn how (tutorial)', 'Leave blank for every year the data has.'])
+    assert.ok(t.includes(w), w);
+  const city = allOf(out, e => e.tag === 'input' && e.attrs.value === 'city')[0];
+  assert.equal(city.disabled, true);
+  assert.equal(allOf(out, e => e.tag === 'textarea')[0].value, 'homes');
+  assert.equal(allOf(out, e => e.tag === 'input' && e.attrs.value === 'state')[0].checked, true);
+  assert.equal(allOf(out, e => e.tag === 'select')[0].hidden, false);
+  assert.equal(allOf(out, e => e.tag === 'a' && e.attrs.href === '#/build')[0].text(), 'Learn how (tutorial)');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(allOf(out, e => e.tag === 'a' && e.attrs.href === '#/start').length, 0);
+  const inv = D.create({ h, data: fakeData(), aiInvited: async () => true }).formView(D.parse('#/describe'));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(allOf(inv, e => e.tag === 'a' && e.attrs.href === '#/start')[0].text(), 'Ask your AI');
+});
+
+test('the results: why, what is not covered, source and licence, and a Use link per match', async () => {
+  const D = load();
+  const out = await D.create({ h, data: fakeData() }).resultsView(D.parse('#/describe/results?q=state+unemployment+rate+and+housing&place=county'));
+  const t = textOf(out);
+  assert.ok(t.includes('Data that fits'));
+  const cards = allOf(out, e => e.attrs['data-ds']);
+  assert.deepEqual(cards.map(c => c.attrs['data-ds']), ['bps_county_permits', 'bls_state_unemployment']);
+  assert.ok(cards[1].text().includes('This data is by state, not by county.'));
+  assert.ok(cards[0].text().includes('Source: U.S. Census Bureau, Building Permits Survey'));
+  assert.ok(cards[0].text().includes('Licence: U.S. Government work in the public domain'));
+  assert.ok(cards[0].text().includes('Matched on: housing.'));
+  const uses = allOf(out, e => e.attrs['data-use']);
+  assert.deepEqual(uses.map(u => D.parse(u.attrs.href).ds), ['bps_county_permits', 'bls_state_unemployment']);
+  assert.deepEqual(uses.map(u => u.attrs.class), ['button primary', 'button secondary'], 'only a match that fits is the main button');
+  assert.ok(!t.includes("doesn't have this data"));
+});
+
+test("the results for Ryan's sentence: the plain no, the asks answered, the closest labelled, nothing chosen", async () => {
+  const D = load();
+  const a = { text: RYAN, place: 'county', state: '', from: '', to: '' };
+  const out = await D.create({ h, data: fakeData(), aiInvited: async () => true }).resultsView(D.parse(D.href('results', a)));
+  const t = textOf(out);
+  assert.equal(allOf(out, e => e.tag === 'h1')[0].text(), "Ryagram doesn't have this data yet.");
+  assert.ok(t.includes('Seconds per dot is not built yet. We offer seconds per year.'));
+  assert.ok(t.includes('Public data like this is by year or month, not by time of day.'));
+  assert.ok(t.includes('Closest we have'));
+  const closest = allOf(out, e => e.attrs['data-ds']);
+  assert.deepEqual(closest.map(c => c.attrs['data-ds']), ['bps_county_permits']);
+  assert.ok(closest[0].text().includes('It is not the same thing.'));
+  assert.equal(allOf(out, e => e.attrs['data-use'])[0].attrs.class, 'button secondary', 'the closest is never the main button');
+  assert.ok(allOf(out, e => e.tag === 'a' && e.attrs.href === '#/start').some(e => e.text() === 'Ask your AI to find this data'));
+  const notInvited = await D.create({ h, data: fakeData() }).resultsView(D.parse(D.href('results', a)));
+  assert.equal(allOf(notInvited, e => e.tag === 'a' && e.attrs.href === '#/start').length, 0, 'no AI path for an account the connector does not count as invited');
+});
+
+test('Use this data: the builder gets the chosen dataset, and a dataset gone from the list is said, never swapped', async () => {
+  const D = load();
+  const ui = D.create({ h, data: fakeData() });
+  const o = await ui.useOpts(D.parse('#/describe/use?q=homes&ds=bps_county_permits&from=2000'));
+  assert.equal(o.from.start.dataset, 'bps_county_permits');
+  assert.equal(o.from.start.start, '2000');
+  await assert.rejects(ui.useOpts(D.parse('#/describe/use?q=homes&ds=gone_dataset')), /not in the list any more/);
+});
+
+test('wiring: the route, the front door, the builder hook, the script before the library page', () => {
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  const bld = fs.readFileSync(new URL('../assets/app-builder.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  assert.match(lib, /builderOn\(\) && describeOn\(\) && \(m = window\.ryagramDescribe\.parse\(hash\)\)/);
+  assert.match(lib, /describeOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: window\.ryagramDescribe\.HASH \}, 'Describe your film'\)/);
+  assert.match(bld, /const from = !sample && opts\.from && opts\.from\.start \? opts\.from : null;/);
+  assert.match(bld, /if \(from\) \{ try \{ await applyStart\(from\.start\); s\.step = STEPS\.length - 1;/);
+  assert.ok(html.indexOf('/assets/app-describe.js?v=') > 0 && html.indexOf('/assets/app-describe.js?v=') < html.indexOf('/assets/app-library.js?v='));
 });

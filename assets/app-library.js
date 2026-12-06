@@ -198,6 +198,8 @@
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
         else if (!zoomMapOn() && hash === '#/labs/map') view = zoomMapOffView();
         else if (myFilmsOn() && window.ryagramFilms && window.ryagramFilms.kindFromHash(hash)) view = await filmsUi().filmsView(onStop, window.ryagramFilms.kindFromHash(hash));
+        else if (builderOn() && describeOn() && (m = window.ryagramDescribe.parse(hash))) view = m.page === 'use' ? await describeUse(onStop, m)   // "Describe your film" (GAMES 12-06, Ryan's 12:41 redesign): the manual front door for data films
+          : m.page === 'results' ? await describeUi().resultsView(m) : describeUi().formView(m);
         else if (builderOn() && hash === '#/build/sample') view = await builderUi().builderView(onStop, { sample: true });   // the tutorial's sample: makes nothing (NEXT-BUILDER 38)
         else if (looksOn() && hash === '#/looks') view = await looksUi().listView();
         else if (looksOn() && (m = hash.match(/^#\/looks\/new(?:\?preset=([a-z0-9-]+))?$/))) view = await looksUi().editorView('new', m[1] || 'wtds-classic', onStop);
@@ -378,6 +380,15 @@
     const filmsUi = () => filmsCache || (filmsCache = window.ryagramFilms.create({ h, data, J: window.ryagramJobs, busy, showError, errorLine, date, shareOn }));
     let builderCache = null;
     const builderUi = () => builderCache || (builderCache = window.ryagramBuilder.create({ h, data, busy, showError, errorLine, date }));
+    let describeCache = null;
+    const describeOn = () => !!(window.ryagramDescribe && window.ryagramDescribe.enabled());
+    const describeUi = () => describeCache || (describeCache = window.ryagramDescribe.create({ h, data, aiInvited: async () => (startOn() ? connectAllowed(data).catch(() => false) : false) }));
+    // "Use this data": the builder, filled from the chosen dataset, open on its Review; a dataset gone from the catalog is said on the results page's own back link.
+    async function describeUse(onStop, m) {
+      let opts;
+      try { opts = await describeUi().useOpts(m); } catch (err) { return [h('a', { href: window.ryagramDescribe.href('results', m), class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Describe your film'), h('p', { class: 'app-error', role: 'alert' }, err.message)]; }
+      return builderUi().builderView(onStop, opts);
+    }
     // "Your look" (assets/app-looks.js): built once, with this page's helpers.
     let looksCache = null;
     const looksUi = () => looksCache || (looksCache = window.ryagramLooks.create({ h, data, busy, showError, errorLine, date }));
@@ -453,7 +464,7 @@
       const startCard = h('section', { class: 'ds-start', id: 'start-new', 'aria-labelledby': 'start-card-h' }, h('div', { class: 'container' }, h('div', { class: 'card' }, h('div', { class: 'inner' },
         h('div', {}, h('p', { class: 'eyebrow' }, 'Start'), h('h2', { id: 'start-card-h' }, 'Start a new film'),
           h('p', { class: 'meta' }, 'Pick a ready-made film, or name your own. Ryagram draws it from public data, with its sources shown. The first picture is free.'),
-          h('div', { class: 'start-actions' }, builderOn() ? h('a', { class: 'button primary', id: 'first-film', href: '#/build' }, projects.length ? 'Make a film step by step' : 'Try the tutorial: your first film') : null, aiInvited ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null)),
+          h('div', { class: 'start-actions' }, builderOn() ? (describeOn() ? h('a', { class: 'button primary', id: 'first-film', href: window.ryagramDescribe.HASH }, 'Describe your film') : h('a', { class: 'button primary', id: 'first-film', href: '#/build' }, projects.length ? 'Make a film step by step' : 'Try the tutorial: your first film')) : null, aiInvited ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null)),
         h('div', {}, form, startStrip ? [h('div', { class: 'or' }, 'or start from a line'), startStrip] : null)))));
       const quiet = [intakeLink, requestLink, looksLink, help].filter(Boolean);
       const quietItem = x => (x === requestLink ? requestGate(data, h('li', {}, x)) : h('li', {}, x));      // the request link's whole row hides (no empty bullet) while it cannot be used
