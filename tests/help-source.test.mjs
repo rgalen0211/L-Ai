@@ -48,6 +48,20 @@ test('an entry picture, when there is one, has exactly the agreed fields (GEO 12
   assert.deepEqual(SRC.entries.flatMap(imageProblems), []);
 });
 
+/** Pictures named by the source that are not in this tree (BUILDER 12-06 note: the file must land with its entry). */
+export const missingImageFiles = (src, exists) => src.entries.filter(e => e.image && typeof e.image.file === 'string' && !exists(e.image.file)).map(e => `${e.id}: ${e.image.file}`);
+const inTree = rel => fs.existsSync(new URL(`../${rel}`, import.meta.url));
+
+test('every picture the source names is in the tree', () => {
+  assert.deepEqual(missingImageFiles(SRC, inTree), []);
+});
+
+test('MUST-FAIL: a picture named but not in the tree is caught', () => {
+  const src = { entries: [{ id: 'mac-open-anyway', image: { file: 'help/setup/img/mac-open-anyway.png' } }, { id: 'remove' }] };
+  assert.deepEqual(missingImageFiles(src, () => false), ['mac-open-anyway: help/setup/img/mac-open-anyway.png']);
+  assert.deepEqual(missingImageFiles(src, () => true), []);
+});
+
 test('MUST-FAIL: a wrong picture field is caught', () => {
   const good = { id: 'mac-open-anyway', image: { file: 'help/setup/img/mac-open-anyway.png', alt: 'The Mac says the developer cannot be verified', captured: '2026-12-08', on: 'macOS 12.7, Mac test build', by: 'person' } };
   assert.deepEqual(imageProblems(good), []);
