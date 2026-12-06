@@ -354,6 +354,41 @@ KM.post("/api/karaoke/sing/choose", {"which": "lrc", "x": 1}, j)
 check("S56 an unknown Sing door is 404 and an extra key is 400", nf == 404 and sent[-1][0] == 400)
 check("S57 the older Karaoke doors still answer (Sing did not take them over)", KM.get("/api/karaoke", "", None, j, lambda **k: True, lambda: True) and sent[-1][0] == 200 and "intro" in sent[-1][1])
 
+# ================================================================================================== iPhone-style recordings (WORKER 12-05, Ryan's walk)
+# Ryan's iPhone sent a QuickTime video with NO sound track (the Record button opened the camera; iOS records silently when the browser
+# may not use the microphone). These files are INVENTED: ffmpeg's own tone and grey picture, no voice. Needs ffmpeg (the app ships one).
+ff = P.ffmpeg_path()
+if not ff:
+    print("SKIPPED: S70-S75 iPhone-style files need ffmpeg (FFMPEG_PATH or on PATH); NOT RUN")
+    FAILS.append("S70-S75 NOT RUN (no ffmpeg)")
+else:
+    import subprocess  # noqa: E402
+    ios = tdir / "ios"
+    ios.mkdir()
+    TONE = ["-f", "lavfi", "-i", "sine=frequency=262:duration=3:sample_rate=44100"]
+    PIC = ["-f", "lavfi", "-i", "color=c=gray:s=160x120:d=3:r=30"]
+    for name, args in (("aac.m4a", TONE + ["-c:a", "aac"]), ("with-sound.mov", PIC + TONE + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-f", "mov"]),
+                       ("no-sound.mov", PIC + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mov"])):
+        subprocess.run([ff, "-nostdin", "-v", "error", "-y", *args, str(ios / name)], check=True)
+    room = P.Room(tdir / "work3", ip="127.0.0.1", allow_loopback=True).start()
+    kept = {}
+    for name in ("aac.m4a", "with-sound.mov"):
+        st, _, _ = req("POST", "/k/take", (ios / name).read_bytes(), {"X-Ryagram-Code": room.code, "Content-Type": ""})
+        kept[name] = (st, room.take_path)
+    check("S70 an AAC .m4a (Voice Memos, Safari recorder) arrives from the phone and is kept", kept["aac.m4a"][0] == 200)
+    check("S71 an iPhone camera video WITH sound (.mov, h264 + AAC) arrives and is kept", kept["with-sound.mov"][0] == 200 and room.take_path is not None and room.take_path.suffix == ".mov")
+    a, sr = S.read_sound_any(str(ios / "aac.m4a"))
+    b, _ = S.read_sound_any(str(ios / "with-sound.mov"))
+    check("S72 Score reads both: about 3 s of sound each", abs(len(a) / sr - 3.0) < 0.2 and abs(len(b) / sr - 3.0) < 0.2, (len(a), len(b)))
+    before = room.take_path
+    st, body, _ = req("POST", "/k/take", (ios / "no-sound.mov").read_bytes(), {"X-Ryagram-Code": room.code, "Content-Type": "video/quicktime"})
+    check("S73 MUST-FAIL: a video with NO sound track is refused at the phone in words that say why (the microphone), and nothing is kept",
+          st == 422 and P.W_NO_SOUND_TRACK.encode() in body and room.take_path == before and len(list((tdir / "work3").glob("karaoke-take-*"))) == 1, (st, body[:80]))
+    check("S74 MUST-FAIL: Score on such a video says it has no sound (the microphone), not 'damaged'", refused(lambda: S.read_sound_any(str(ios / "no-sound.mov")), S.W_NO_SOUND_TRACK))
+    check("S75 a file ffmpeg cannot list is never called silent (has_sound is None, so the old checks decide)", P.has_sound(tdir / "work3" / "nothing-here.mov", ff) is None
+          and P.has_sound(ios / "aac.m4a", ff) is True and P.has_sound(ios / "no-sound.mov", ff) is False)
+    room.close()
+
 # ================================================================================================== the rules in the files
 src = "".join((tools / f).read_text(encoding="ascii") for f in ("karaoke_sing.py", "karaoke_phone.py", "karaoke_coach.py"))
 pages = "".join((tools / "maker-karaoke" / f).read_text(encoding="ascii") for f in ("sing.html", "sing.js", "phone.html", "phone.js"))

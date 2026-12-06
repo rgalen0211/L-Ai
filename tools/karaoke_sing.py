@@ -49,6 +49,8 @@ W_DONE = "Done. The recording was deleted."
 W_TIMING_ONLY = "Pitch was not compared: no tune was chosen. Timing and tips only."
 W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's start."
 W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
+W_NO_SOUND_TRACK = ("Your recording has no sound in it: it is a video recorded without the microphone. On a phone, let the browser use the "
+                    "microphone in the phone's settings, then record again. Or record with the phone's voice recorder and choose that file.")
 W_COACH_BETA = "Tips come from your own recording only. The limits are rough and have not been checked on real singing yet."
 
 
@@ -79,6 +81,8 @@ def read_sound_any(path: str, which: str = "take"):
         except (OSError, subprocess.SubprocessError):
             raise MK.Refused(MK.w_unreadable(which)) from None
         if r.returncode != 0 or len(r.stdout) < 2:
+            if P.has_sound(path, ff) is False:      # a video with no sound track: say so, not 'damaged' (Ryan's iPhone walk 12-05)
+                raise MK.Refused(W_NO_SOUND_TRACK)
             raise MK.Refused(MK.w_unreadable(which))
         return np.frombuffer(r.stdout[: len(r.stdout) // 2 * 2], dtype="<i2").astype("float64") / 32768.0, SR
     try:

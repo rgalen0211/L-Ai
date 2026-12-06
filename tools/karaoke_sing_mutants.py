@@ -42,6 +42,10 @@ M = [
     ("F23 a take drowned by the song is told it is speech or noise", SI, "raise MK.Refused(C.W_NO_VOICE_LOUD if share is not None and share >= C.BLEED_SHARE else MK.W_NO_VOICE)", "raise MK.Refused(MK.W_NO_VOICE)"),
     ("F20 a wrong code drops the connection instead of answering the phone", PH,
      "                if not room.check_code(code):\n                    self._drain(n)\n", "                if not room.check_code(code):\n"),
+    ("F24 a phone video with no sound track is kept (Ryan's iPhone walk 12-05)", PH,
+     '        if ext != ".wav" and has_sound(tmp) is False:', '        if False:'),
+    ("F25 Score calls a video with no sound track 'damaged'", SI,
+     "            if P.has_sound(path, ff) is False:", "            if False:"),
 ]
 
 
