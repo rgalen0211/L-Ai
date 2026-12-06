@@ -205,6 +205,37 @@ class CommunityTakedown(comp.Compilations):
         self.restore(late)
         self.assertNotIn(late, self.due(), "a decided case leaves the list")
 
+    def test_the_due_list_edges_day_9_10_14_and_15(self):
+        """CC2 16:33: the window's edges. Today is pinned to a Wednesday (in this test database only) so that 'today is exactly business day n'
+        exists whatever day the test runs on; each counter-notice day C is found so that business day n after C is that Wednesday."""
+        t = dt.date(2026, 11, 18)
+        self.assertEqual(t.isoweekday(), 3)
+        self.d().execute("create or replace function ryagram_private.community_today() returns date language sql stable set search_path = '' as $f$ select date '2026-11-18' $f$")
+        self.assertEqual(self.today(), t)
+
+        def counter_for(n):
+            c = t
+            while bd(c, n) != t:
+                c -= dt.timedelta(days=1)
+            return c
+
+        want = {9: "waiting", 10: "restore_now", 14: "restore_now", 15: "late"}
+        cases = {}
+        for n in want:
+            case = self.hold(item=f"e{n}")["case"]
+            self.record(case, "counter_notice", counter_for(n))
+            cases[case] = n
+        due = self.due()
+        self.assertEqual({n: due[case]["state"] for case, n in cases.items()}, want)
+        by14 = next(case for case, n in cases.items() if n == 14)
+        self.assertEqual(due[by14]["restore_by"], str(t), "day 14 is the restore-by day itself, still restore_now")
+        by10 = next(case for case, n in cases.items() if n == 10)
+        self.assertEqual(due[by10]["restore_from"], str(t), "day 10 is the restore-from day itself")
+        # the restore call on the same edges: day 9 refused, day 10 allowed
+        by9 = next(case for case, n in cases.items() if n == 9)
+        self.refused(self.restore, by9, code="55000")
+        self.assertEqual(self.restore(by10)["outcome"], "restored")
+
     def test_every_act_writes_one_audit_row(self):
         case = self.hold()["case"]
         c = self.counter_on_day(11)
