@@ -1167,7 +1167,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-song", "request-song-pick", "request-song-rights", "request-song-plan", "request-song-build", "request-song-cancel", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-song", "request-song-pick", "request-song-rights", "request-song-plan", "request-song-build", "request-song-cancel", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-auto-build", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1515,6 +1515,7 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .req-state{font-weight:600;white-space:nowrap}
 .req-btns{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
+.phase-says{margin:var(--s3) 0 var(--s2);font-weight:600}.build-hint,.auto-note,.auto-build{margin:var(--s2) 0}
 .runreq:not(.open) .calibrate-card{display:none}
 .runreq p.note:empty{display:none}
 .songreq .song-line{font-size:1.1em;margin:var(--s2) 0}.songreq .song-says{margin:var(--s2) 0}
@@ -1740,7 +1741,7 @@ JS = r"""(function () {
     if (sig === localSig) return;
     localSig = sig;
     $('newreq-h').hidden = !list.length;
-    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, runBlock({ ...x, ui: { ...(x.ui || {}), summary: 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d' } }))));      // the row's own line says what it is (once)
+    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, runBlock({ ...x, ui: { ...(x.ui || {}), open: () => reqOpen.has(x.project_id), remember: on => { if (on) reqOpen.add(x.project_id); else reqOpen.delete(x.project_id); }, summary: 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d' } }))));      // the row's own line says what it is (once)
   }
   let reqSig = '';
   const reqOpen = new Set();      // A2: the requests whose Details are open (kept here, so a list drawn again does not close them)
@@ -2085,6 +2086,10 @@ JS = r"""(function () {
     async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/gamenight-feedback'); } catch (e) { r = null; } v = r; paint(); }
     return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
   }
+  // A press held down on a card (FACES 12-06): the card is not drawn again until the press is over, so the button under the pointer is still there when it is let go (a click needs both halves on one button)
+  let pressedIn = null;
+  document.addEventListener('pointerdown', ev => { pressedIn = ev.target && ev.target.closest ? ev.target.closest('.runreq') : null; }, true);
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { pressedIn = null; }, true);
   // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
   // A2: each request is ONE row (what it is, where it stands, its buttons); the folders, the switch, the notes, what was found and the matches card are behind Details, open in place.
   // `x.ui` (put there by the list, optional): { summary, extra: nodes for the details, open: () => bool, remember: bool => void }
@@ -2095,17 +2100,25 @@ JS = r"""(function () {
     const msg = el('p', { class: 'note', role: 'status' });
     const top = el('div', {}), pv = progressView(), cal = calibrateView(x);
     box.replaceChildren(top, pv.node, cal.node);
-    let timer = null, drawn = false, fails = 0;
+    let timer = null, drawn = false, fails = 0, gen = 0, lastSig = '', autoGo = false;
     async function draw() {
       clearTimeout(timer);
       if (drawn && !box.isConnected) return;       // the list was redrawn: this block is gone, and it must not keep telling the app the page is open
       drawn = true;
-      let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
+      const my = ++gen;
+      let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { if (my !== gen) return; msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
+      if (my !== gen) return;      // a newer question was asked meanwhile: only the newest answer is drawn, and only one chain of questions runs
+      if (pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
       const refreshSaid = a => { if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; };      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
+      // FACES 12-06 (Hide details): the card is drawn again only when what it shows has changed (the moving progress is not part of that and is updated in place), so the buttons stay put between the page's questions
+      const sig = JSON.stringify({ ...r, run: { ...run, progress: null }, st });
+      if (sig !== lastSig) {
+      lastSig = sig;
+      const fk = document.activeElement && top.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;      // the key a person is on stays on it after the card is drawn again
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
-      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
+      const plan = el('button', { type: 'button', 'data-k': 'plan', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
         plan.disabled = true;
         // 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
         const missing = (r.folders || []).filter(f => !f.chosen);
@@ -2119,8 +2132,8 @@ JS = r"""(function () {
         try { await api('/api/request-plan', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; }
         draw();
       } }, 'Plan');
-      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
-      const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
+      const build = el('button', { type: 'button', 'data-k': 'build', 'aria-describedby': st === 'planning' ? 'build-hint-' + x.project_id : null, class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
+      const cancel = el('button', { type: 'button', 'data-k': 'cancel', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
       const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';
       const said = mine ? (run.site_words || run.app_words || '') : '';      // the site's refusal of an update, as one of our own fixed sentences
       const words = (mine && run.words ? [run.words, run.next].filter(Boolean).join(' ') : '') + (said ? ' ' + said : (unsent ? ' ' + unsent : ''));
@@ -2137,13 +2150,31 @@ JS = r"""(function () {
       const needs = (r.folders || []).some(f => !f.chosen);
       const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started')))));
       const summary = opts.summary || x.phrase || '';
+      // FACES 12-06: what the card is doing, in words, so Planning is not read as Building. The phrase is shown only as quoted text (set as text, never as markup).
+      const quoted = x.phrase ? '\u201c' + x.phrase + '\u201d' : '';
+      const phaseWords = st === 'planning' ? 'Planning: Ryagram is listening to your videos' + (quoted ? (x.search === 'words' ? ' to find the words ' : ' to find every ') + quoted : '') + ". Nothing is made yet. You'll see the moments it found, then press Build."
+        : (st === 'building' ? 'Building: Ryagram is making your film on this computer now.' : '');
+      const phaseBox = phaseWords ? el('p', { class: 'phase-says', role: 'status' }, phaseWords) : null;
+      const hint = st === 'planning' ? el('p', { class: 'note build-hint', id: 'build-hint-' + x.project_id }, 'Build unlocks when the plan is ready.') : null;
+      // the per-request switch (compilations only; a song request has its own card and no switch): off unless the person turned it on; kept on this computer
+      const auto = r.auto && r.auto.available ? r.auto : null;
+      const autoBox = auto ? el('input', { type: 'checkbox', id: 'auto-' + x.project_id, 'data-k': 'auto', checked: !!auto.on, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; try { await api('/api/request-auto-build', { project_id: x.project_id, on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; bx.checked = !bx.checked; } draw(); } }) : null;
+      const autoSays = auto && auto.on ? (st === 'drafted' ? (run.auto_due === true ? '' : 'This plan is already ready, so press Build yourself.') : (st === 'building' || st === 'built' ? '' : auto.note)) : '';
+      const autoRow = auto ? el('div', { class: 'auto-build' }, el('label', { class: 'logswitch', for: 'auto-' + x.project_id }, autoBox, ' ' + auto.label), autoSays ? el('p', { class: 'note auto-note', role: 'status' }, autoSays) : null) : null;
       const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
       det.hidden = !open;
-      const moreBtn = el('button', { type: 'button', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = open ? 'runreq open' : 'runreq'; moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
+      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = open ? 'runreq open' : 'runreq'; moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
       const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel, moreBtn));
-      top.replaceChildren(row, ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      top.replaceChildren(row, ...[phaseBox, hint, autoRow].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      if (fk) { const nf = top.querySelector('[data-k="' + fk + '"]'); if (nf && !nf.disabled && nf.focus) nf.focus(); }
+      }
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
+      if (st === 'drafted' && run.auto_due === true && !autoGo) {      // FACES 12-06: the switch was on when this plan became ready: the app asks for its ONE automatic Build (it counts them, and refuses a second)
+        autoGo = true; pv.show(null, 'Building your film on this computer...');
+        try { await api('/api/request-build', { project_id: x.project_id, auto: true }); } catch (e) { msg.textContent = e.message; }
+        autoGo = false; draw(); return;
+      }
       if (busy) timer = setTimeout(draw, 2000);
       else if (waiting) timer = setTimeout(draw, 10000);      // a plan waiting for Build is held open on Ryagram only while this page keeps asking
     }
@@ -3078,6 +3109,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_song_post(path[len("/api/request-song-"):], body))
             elif path == "/api/request-hole-pass":
                 self._json(200, request_hole_pass(body))
+            elif path == "/api/request-auto-build":
+                self._json(200, request_auto_build(body))
             elif path == "/api/local-request-save":
                 self._json(200, local_request_save(body))
             elif path == "/api/request-cancel":
@@ -3797,7 +3830,7 @@ def request_run_status(project_id: str) -> dict:
     """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
     r = _runner()
     r.touch()
-    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view()}
+    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view(), "auto": r.auto_build_view(project_id)}
 
 
 def local_request_save(body: dict) -> dict:
@@ -3874,11 +3907,25 @@ def request_plan(body: dict) -> dict:
 
 
 def request_build(body: dict) -> dict:
+    """The person's press of Build. With "auto": true it is the page's ONE automatic Build for a plan that was made while the switch "Build automatically when the plan is ready" was on (FACES 12-06):
+    the runner decides whether this plan may be built by itself and uses the claim up first; everything else Build needs (nothing else running, room on the graphics card, the plan, the folders) is the same."""
+    if set(body) - {"project_id", "auto"} or ("auto" in body and body["auto"] is not True):
+        raise Problem("Bad request.")
     r, pid = _runner(), _run_project(body)
+    if body.get("auto") is True:
+        _run_call(r.auto_claim, pid)
     _request_may_start(r)
     refreshed = request_refreshed(pid)
     ans = _run_call(r.build, pid)
     return {**ans, "refreshed": refreshed} if refreshed else ans
+
+
+def request_auto_build(body: dict) -> dict:
+    """FACES 12-06: the person's yes or no to "Build automatically when the plan is ready" for ONE request (exactly project_id and a real boolean). Plain compilation requests only: a song request has no such
+    switch and this door refuses it. It is kept in the app's own settings file on this computer; nothing is sent anywhere."""
+    if set(body) != {"project_id", "on"} or not isinstance(body["on"], bool):
+        raise Problem("Bad request.")
+    return _run_call(_runner().set_auto_build, _run_project(body), body["on"])
 
 
 def ai_checklist_tick(body: dict) -> dict:

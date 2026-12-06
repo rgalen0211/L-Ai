@@ -262,6 +262,12 @@ SETTINGS_NAME = "request-settings.json"         # v19: the app's own small setti
 HOLE_LABEL = "Also listen again to the quiet stretches in my videos"
 HOLE_INTRO = "Listening can take longer, because Ryagram also listens again to the quiet stretches in your videos."
 HOLE_NOW = "Listening again to the quiet stretches of this video"
+AUTO_LABEL = "Build automatically when the plan is ready"        # FACES 12-06: the per-request switch (compilations only; a song film is built only on the person's own press of Build)
+AUTO_NOTE = "This will build as soon as the plan is ready."
+AUTO_REFUSED = "This build waits for your own press of Build."
+AUTO_SONG = "A song film is only built when you press Build on its plan."
+AUTO_GONE = "That request is not on this computer's list any more. Wait a moment for the list to refresh, then try again."
+AUTO_CAP = 500                                                      # requests whose switch is remembered (a plain id each, kept on this computer only)
 STEP_CAP = 1000             # step_total 0 to 1000; step_done 0 to step_total and only together with step_total (a lone step_done is a 400 on the site)
 PROGRESS_GAP_S = 10         # BUILDER rule 3: at most one report every 10 seconds per build
 ETA_CAP_S = 86400
@@ -725,12 +731,16 @@ class RequestSettings:
         self.path = Path(path) if path else None
         self._lock = threading.Lock()
         self._hole = True
+        self._auto: list = []                          # FACES 12-06: ids of the requests whose "Build automatically when the plan is ready" is on (off unless listed); kept here, never sent
         try:
             data = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.is_file() else {}
             if isinstance(data, dict) and data.get("schema") == self.SCHEMA and data.get("hole_pass") is False:
                 self._hole = False
+            if isinstance(data, dict) and data.get("schema") == self.SCHEMA and isinstance(data.get("auto_build"), list):
+                self._auto = [x for x in data["auto_build"] if isinstance(x, str) and re.fullmatch(r"[0-9A-Za-z_-]{1,64}", x)][-AUTO_CAP:]
         except Exception:  # noqa: BLE001
             self._hole = True
+            self._auto = []
 
     @property
     def hole_pass(self) -> bool:
@@ -740,14 +750,30 @@ class RequestSettings:
     def set_hole_pass(self, on: bool) -> None:
         with self._lock:
             self._hole = bool(on)
-            if self.path:
-                try:
-                    self.path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = self.path.with_name(self.path.name + ".tmp")
-                    tmp.write_text(json.dumps({"schema": self.SCHEMA, "hole_pass": self._hole}, indent=1), encoding="utf-8")
-                    HELD.replace(tmp, self.path)
-                except OSError:
-                    pass                                # kept for this session; the next start reads the old file
+            self._save()
+
+    def auto_build(self, project_id) -> bool:
+        with self._lock:
+            return project_id in self._auto
+
+    def set_auto_build(self, project_id: str, on: bool) -> None:
+        with self._lock:
+            have = [x for x in self._auto if x != project_id]
+            self._auto = (have + [project_id])[-AUTO_CAP:] if on else have
+            self._save()
+
+    def _save(self) -> None:
+        if self.path:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_name(self.path.name + ".tmp")
+                body = {"schema": self.SCHEMA, "hole_pass": self._hole}
+                if self._auto:
+                    body["auto_build"] = list(self._auto)
+                tmp.write_text(json.dumps(body, indent=1), encoding="utf-8")
+                HELD.replace(tmp, self.path)
+            except OSError:
+                pass                                # kept for this session; the next start reads the old file
 
 
 class RunRefused(ValueError):
@@ -1006,6 +1032,8 @@ class RequestRunner:
             out["found"] = j["found"]                # how many places were found, in numbers and one fixed sentence; for this computer's page only
         if j["state"] in ("planning", "building") and j.get("progress"):
             out["progress"] = progress_view(j["progress"], j["kind"])        # for THIS computer's page only (it holds the file name); nothing in it is ever reported
+        if self._auto_due(j):
+            out["auto_due"] = True                    # this plan may be built by the page, once, because the switch was on when it became ready
         if j["state"] == "built":
             out["film"] = Path(j["film"]).name        # the name only; the page opens the folder through the maker's own open-folder
         return out
@@ -1165,6 +1193,60 @@ class RequestRunner:
             raise RunRefused("Bad request.")
         self.settings.set_hole_pass(on)
         return self.hole_pass_view()
+
+    @staticmethod
+    def _is_song(req) -> bool:
+        return isinstance(req, dict) and (req.get("song") is True or req.get("mode") == "song")
+
+    def auto_build_view(self, project_id: str) -> dict:
+        """The per-request switch "Build automatically when the plan is ready": only for a plain compilation request this computer holds (a song request, or one not on the list, has none). It is
+        saved in the app's own settings file, never sent. The sentence says so only while the switch is on."""
+        got = self._src(project_id).request_for(project_id)
+        if not got or self._is_song(got[0]):
+            return {"available": False}
+        on = self.settings.auto_build(project_id)
+        return {"available": True, "on": on, "label": AUTO_LABEL, "note": AUTO_NOTE if on else ""}
+
+    def set_auto_build(self, project_id: str, on) -> dict:
+        if on is not True and on is not False:
+            raise RunRefused("Bad request.")
+        got = self._src(project_id).request_for(project_id)
+        if not got:
+            raise RunRefused(AUTO_GONE)
+        if self._is_song(got[0]):
+            raise RunRefused(AUTO_SONG)
+        self.settings.set_auto_build(project_id, on)
+        return self.auto_build_view(project_id)
+
+    def _auto_wanted(self, job, found) -> bool:
+        """At the moment a plan becomes ready (the caller holds the lock): may THIS plan be built by itself? Only when the switch is on for this plain compilation request right now, the page is open
+        (it asked within the grace time), the draft found at least one place, and Build's own folder check would pass. Decided once, here, for this plan: a switch turned on later never reaches back."""
+        pid = job["project_id"]
+        got = self._src(pid).request_for(pid)
+        if not got or self._is_song(got[0]) or not self.settings.auto_build(pid):
+            return False
+        if not (isinstance(found, dict) and isinstance(found.get("places"), int) and found["places"] >= 1):
+            return False
+        if self.clock() - self.last_seen > self.page_grace_s:
+            return False
+        return not self._folder_problem(job["names"], self.folders.get(pid))
+
+    def _auto_due(self, j) -> bool:
+        """This plan is waiting for its one automatic Build: decided when the plan was made, not yet taken, and the switch is still on."""
+        if not j or j.get("state") != "drafted" or not j.get("auto") or j.get("auto_taken") or j["rep"].final:
+            return False
+        pid = j["project_id"]
+        got = self._src(pid).request_for(pid)
+        return bool(got) and not self._is_song(got[0]) and self.settings.auto_build(pid)
+
+    def auto_claim(self, project_id: str) -> None:
+        """The page's one automatic Build for this plan. Refused unless the plan was made while the switch was on (see _auto_wanted) and has not been claimed; a claim is used up at once, so a plan gets at
+        most one automatic Build whatever happens next."""
+        with self._lock:
+            j = self.job
+            if not j or j["project_id"] != project_id or not self._auto_due(j):
+                raise RunRefused(AUTO_REFUSED)
+            j["auto_taken"] = True
 
     def _run_help(self, sub="draft-request"):
         env = dict(os.environ, PYTHONPATH=str(self.engine_dir), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
@@ -1517,6 +1599,7 @@ class RequestRunner:
                     kept = not job["cancelled"]
                     if kept:
                         job["state"], job["drafted_at"], job["found"] = "drafted", self.clock(), found
+                        job["auto"], job["auto_taken"] = self._auto_wanted(job, found), False
                         job["words"], job["next"] = "Ready to build. The preview and the draft are on this computer; no film has been written yet.", ("Press Build." if rep.local else "Press Build. Keep this page open: if you close it, the plan is closed on Ryagram.")
                 if kept:
                     sent = bool(rep._progress_sent)
