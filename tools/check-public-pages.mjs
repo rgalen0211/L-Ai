@@ -16,7 +16,7 @@ const exists = (p) => fs.existsSync(path.join(ROOT, p));
 // Pages that must keep search engines away (drafts, private, not a destination). The same list as tests/public-pages.test.mjs, plus anything that says it is a draft.
 export const NOINDEX_EXPECTED = ['connect-ai/index.html', 'game-tv/index.html', 'geo-demo/index.html', 'landing-drafts/song-films/index.html', 'landing-drafts/compilations/index.html',
   'directory-drafts/privacy/index.html', 'directory-drafts/terms/index.html', 'legal-drafts/privacy-policy.html', 'legal-drafts/terms.html', 'ai-content/index.html', 'terms/index.html',
-  'thank-you.html', 'workflow-audit-thanks.html', '404.html', 'app/index.html', 'get-app/index.html'];
+  'thank-you.html', 'workflow-audit-thanks.html', '404.html', 'app/index.html', 'get-app/index.html', 'copyright-draft/index.html'];
 
 const attrsOf = (s) => { const a = {}; for (const m of s.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) a[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? ''; return a; };
 const tagsOf = (html) => [...html.matchAll(/<([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g)].map((m) => ({ tag: m[1].toLowerCase(), a: attrsOf(m[2]) }));
