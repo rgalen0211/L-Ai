@@ -570,7 +570,15 @@ def one_tls_server(cert, key):
 
 check("S103 MUST-FAIL: an expired certificate is refused by a real TLS client that trusts it otherwise", not tls_ok(one_tls_server(c3, k3), c3))
 c4, _ = TLS.ensure(tls_tmp / "old", "127.0.0.1")
-check("S104 ...and ensure() replaces an expired certificate at once", TLS._still_good(c4, "127.0.0.1", _dt.datetime.now(_dt.timezone.utc)))
+check("S104 ...and ensure() replaces an expired certificate at once: a real TLS client that trusts it connects again",
+      tls_ok(one_tls_server(c4, k3), c4))
+_near = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=397 - 10)          # made 387 days ago: 10 days left, under the 30-day renew line
+c5, k5 = TLS.ensure(tls_tmp / "near", "127.0.0.1", now=_near)
+_end5 = (TLS._cert_info(c5) or {}).get("notAfter")
+c6, _ = TLS.ensure(tls_tmp / "near", "127.0.0.1")
+_end6 = (TLS._cert_info(c6) or {}).get("notAfter")
+check("S104b a certificate with only 10 days left is renewed before it runs out (new end date over 300 days away)",
+      bool(_end5 and _end6) and ssl.cert_time_to_seconds(_end6) - time.time() > 300 * 86400 > ssl.cert_time_to_seconds(_end5) - time.time())
 other = TLS.new_key()
 (tls_tmp / "mismatch").mkdir(parents=True, exist_ok=True)
 (tls_tmp / "mismatch" / "cert.pem").write_text(TLS.cert_pem(other, "127.0.0.1"), encoding="ascii")
