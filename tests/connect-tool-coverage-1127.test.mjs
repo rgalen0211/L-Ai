@@ -296,6 +296,7 @@ const PINNED = {
   open_ryagram_home: ['read', true],
   list_games: ['read', true],
   open_games_page: ['read', true],
+  get_help: ['read', true],
 };
 
 test('(c) PINNED: every tool\'s scope and read-only flag are exactly the table (a new tool must be added here on purpose, with the scope it deserves; spend-capable scopes stay out of reach: no tool asks for render_final)', () => {
