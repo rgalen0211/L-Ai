@@ -1,0 +1,5 @@
+{
+ "schema": "ryagram.community-blocked-names/0",
+ "note": "Names of films, shows, songs, games, books and their characters that a Community listing may not carry. Kept by the people who review listings; a name is added when a review finds it. Empty at the start on purpose: the tests use invented names only, and no list of real titles is guessed here. Softer signs (a quoted title, a trademark sign, a run of capitalised words) send a listing to a person instead.",
+ "blocked": []
+}
