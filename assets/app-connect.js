@@ -35,6 +35,7 @@
   const ADDRESS_TIP = 'Use the whole address. The /mcp at the end is the part people miss.';
   const NOT_ALLOWED = 'This AI can’t be connected.';
   const INVITE_ONLY = 'Connecting an AI is not open to your account yet. To ask for it, write to hello@ryagram.com.';
+  const ADMIN_REASON = /^Administrator accounts cannot be connected/;
 
   // ---------------------------------------------------------------- pure helpers (tested in node)
   const requestFromHash = hash => { const m = /^#\/connect\/consent\?request=([^&]+)$/.exec(hash || ''); return m && REQUEST.test(m[1]) ? m[1] : null; };
@@ -86,14 +87,18 @@
     async function signedInEmail() {
       try { const s = window.ryagramApp && window.ryagramApp.client ? (await window.ryagramApp.client.auth.getSession()).data.session : null; return s && s.user && typeof s.user.email === 'string' ? s.user.email.slice(0, 200) : ''; } catch { return ''; }
     }
-    async function accountStrip() {
-      const email = await signedInEmail();
-      if (!email) return null;
+    function switchButton() {
       const out = h('button', { class: 'button secondary', type: 'button', 'data-key': 'consent-switch' }, 'Not you? Switch account');
       out.addEventListener('click', async () => {
         out.disabled = true;
         try { await window.ryagramApp.client.auth.signOut(); } catch { out.disabled = false; }                 // the address is left as it is; the sign-in screen comes back to this same request
       });
+      return out;
+    }
+    async function accountStrip() {
+      const email = await signedInEmail();
+      if (!email) return null;
+      const out = switchButton();
       return h('section', { class: 'consent-account', 'data-key': 'consent-account' },
         h('p', {}, 'You are signed in as ', h('strong', { 'data-key': 'consent-email' }, email), '. Approving connects THIS Ryagram account.'),
         h('p', { class: 'form-note' }, 'Administrator accounts cannot be connected to an AI. If this is not the account you meant, switch.'), out);
@@ -229,8 +234,20 @@
     }
 
     // An account that is not invited and follows a consent link: one plain line, not a blank page (CC1 LOW-2). The server has already refused it; this only says why.
-    function inviteOnlyView() {
-      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('h1', { tabindex: '-1' }, 'Connect an AI'), h('p', { class: 'form-intro', role: 'status' }, INVITE_ONLY)];
+    // The gate says no for several reasons and the generic line fits all but one: an ADMINISTRATOR account can never be connected (by design, connect_person_ok), and "write to us to ask for it" is wrong for it.
+    // So the page asks the server for its own reason once, for this request, and shows the server's true sentence only when it is the administrator one; any other answer, or an error, keeps the plain line.
+    // (CONNECT 12-06: Ryan, signed in as his administrator account, was told "not open to your account yet" on ryagram.com; the sentence below was always meant to be shown and the gate answered first.)
+    async function inviteOnlyView(requestId) {
+      let line = INVITE_ONLY, note = null;
+      const email = await signedInEmail();                                                                  // WHICH account was refused, in words, with the way out (the same button as the consent page: sign out, same request address)
+      if (requestId) {
+        try {
+          const c = await data.connectConsentCheck(requestId);
+          if (c && typeof c.reason === 'string' && ADMIN_REASON.test(c.reason)) { line = c.reason; note = 'Sign in with a regular account to connect an AI.'; }
+        } catch { /* the plain line stays */ }
+      }
+      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('h1', { tabindex: '-1' }, 'Connect an AI'), h('p', { class: 'form-intro', role: 'status' }, line), note ? h('p', { class: 'form-note' }, note) : null,
+        email ? h('section', { class: 'consent-account', 'data-key': 'consent-account' }, h('p', {}, 'You are signed in as ', h('strong', { 'data-key': 'consent-email' }, email), '.'), switchButton()) : null].filter(Boolean);
     }
 
     return { consentView, connectedSection, inviteOnlyView };

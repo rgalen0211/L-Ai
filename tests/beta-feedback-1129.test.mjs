@@ -179,7 +179,7 @@ test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the o
   const idx = read('app/index.html');
   assert.match(idx, /\/assets\/app-data\.js\?v=20261205ct/);
   for (const f of ['app-compilations.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261203rs1`));
-  assert.match(idx, /\/assets\/app-library\.js\?v=20261203dl1/);      // GEO 11-30 step E on D: app-library.js carries D's editor route and the zoom map's      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
+  assert.match(idx, /\/assets\/app-library\.js\?v=20261206aw1/);      // GEO 11-30 step E on D: app-library.js carries D's editor route and the zoom map's      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
   assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261201e1/);
   assert.match(idx, /\/assets\/beta-feedback\.css\?v=20261129a/);
   assert.ok(idx.indexOf('beta-feedback.js') < idx.indexOf('app-compilations.js'));
