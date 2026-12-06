@@ -1,0 +1,6 @@
+/* The setup help page only (/help/setup/). Entries read as separate cards on a phone, the safety stop stands out, small links get a 44px target, a picture never runs off the screen. */
+body.ryagram-look .help-entry{margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--line,#3a3a44)}
+body.ryagram-look .help-entry h3{margin-top:0}
+body.ryagram-look .help-stop{border-left:4px solid var(--warning,#f0c05a);padding-left:.75rem}
+body.ryagram-look .help-tap{display:inline-block;padding:11px 2px;min-height:44px;box-sizing:border-box}
+body.ryagram-look .help-shot img{max-width:100%;height:auto;border:1px solid var(--line,#3a3a44);border-radius:8px}
