@@ -288,11 +288,52 @@ check("S38 a second recording (an m4a sent with NO type, as iOS can) replaces th
 check("S38b the content check knows the phone formats (wav, m4a, mov, 3gp, ogg, webm, flac, amr, caf, mp3, aac) and refuses text", [P.sniff(h) for h in (WAVB, M4AB, b"\x00\x00\x00\x14ftypqt  ", b"\x00\x00\x00\x14ftyp3gp4", b"OggS\x00", b"\x1aE\xdf\xa3", b"fLaC", b"#!AMR\n", b"caff\x00", b"ID3\x04", b"\xff\xf1\x50", b"\xff\xfb\x90")] == [".wav", ".m4a", ".mov", ".3gp", ".ogg", ".webm", ".flac", ".amr", ".caf", ".mp3", ".aac", ".mp3"] and P.sniff(b"<!doctype html>") is None)
 room.discard()
 check("S39 Done: the recording is deleted and the room waits for the next one", room.take_path is None and room.state == "waiting" and not any((tdir / "work").glob("karaoke-take-*")))
+# ---- POST /k/status (FACES 12-06 11:15): the phone says what it is doing; the room keeps the latest in memory only
+def sreq(body, code=None):
+    return req("POST", "/k/status", body, {"X-Ryagram-Code": room.code if code is None else code, "Content-Type": "application/json"})
+
+
+def live_now():
+    v = room.view()["phone_live"]
+    return None if v is None else {k: v[k] for k in ("s", "lvl", "why")}
+
+
+on_disk = sorted(str(f) for f in (tdir / "work").rglob("*"))
+check("S126 before the phone has ever reported, the computer's view has phone_live None", "phone_live" in room.view() and room.view()["phone_live"] is None)
+st, body, _ = sreq(b'{"s":"joined"}')
+v = room.view()["phone_live"]
+check("S127 a known state is kept with no level and no reason, and age_s is fresh; the answer carries nothing but ok", st == 200 and body == b'{"ok": true}' and v is not None
+      and (v["s"], v["lvl"], v["why"]) == ("joined", None, None) and 0 <= v["age_s"] < 2, (st, body, v))
+check("S128 every state the phone page sends is accepted", all(sreq(('{"s":"%s"}' % x).encode())[0] == 200 and live_now()["s"] == x for x in P.STATUS_STATES))
+st, _, _ = sreq(b'{"s":"recording","lvl":0.42}')
+check("S129 the voice level is kept as a number 0..1", st == 200 and live_now() == {"s": "recording", "lvl": 0.42, "why": None})
+st, _, _ = sreq(b'{"s":"blocked","why":"denied"}')
+check("S130 the reason is kept, and the level from an earlier report is not carried over", st == 200 and live_now() == {"s": "blocked", "lvl": None, "why": "denied"})
+time.sleep(0.6)
+check("S130b age_s counts the seconds since the last report", room.view()["phone_live"]["age_s"] >= 0.5)
+kept = live_now()
+bads = [b'{"s":"dancing"}', b'{"s":"recording","lvl":1.5}', b'{"s":"recording","lvl":-0.1}', b'{"s":"recording","lvl":true}', b'{"s":"recording","lvl":NaN}',
+        b'{"s":"recording","lvl":"0.5"}', b'{"s":"blocked","why":"other"}', b'{"s":"joined","extra":1}', b'{"lvl":0.5}', b'["joined"]', b'not json', b'{"s":["joined"]}',
+        b'{"s":"joined","why":null,"lvl":null,"x":0}', b'\xff\xfe{"s":"joined"}']
+got = [sreq(b)[0] for b in bads]
+check("S131 MUST-FAIL: an unknown state, a level outside 0..1 (or not a number), an unknown reason, an extra field or a body that is not JSON is a 400, and nothing is kept", got == [400] * len(bads) and live_now() == kept, got)
+st, _, _ = sreq(b'{"s":"joined","why":"denied"' + b" " * 200 + b"}")
+check("S132 MUST-FAIL: a body over 200 bytes is refused (even if it is good JSON), and nothing is kept", st == 400 and live_now() == kept, st)
+st, body, _ = sreq(b'{"s":"joined"}', code="AAAAAA")
+check("S133 MUST-FAIL: a wrong code is a 403 with the usual words, and nothing is kept", st == 403 and b"code is not right" in body and live_now() == kept, (st, body))
+room.tries = 0
+check("S133b GET /k/status is not a page (404)", req("GET", "/k/status")[0] == 404)
+st, _, _ = req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+check("S134 a good recording (/k/take) sets the phone's state to sent", st == 200 and live_now() == {"s": "sent", "lvl": None, "why": None})
+room.discard()
+check("S135 Done (the take is discarded) clears the phone's state: the next take starts from nothing heard", room.view()["phone_live"] is None)
+check("S136 nothing about the phone's state is written to disk (the work folder is as it was)", sorted(str(f) for f in (tdir / "work").rglob("*")) == on_disk)
 req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 for _ in range(P.MAX_TRIES):
     req("POST", "/k/take", b"x", {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
 time.sleep(0.5)
 check("S40 MUST-FAIL: five wrong codes close the room and delete the recording", room.state == "closed" and room.take_path is None and not any((tdir / "work").glob("karaoke-take-*")))
+check("S137 a closed room forgets the phone's state (the take above had set it to sent) and refuses a new one", room.view()["phone_live"] is None and room.set_status(b'{"s":"joined"}') is False and room._live is None)
 check("S41 the code alphabet has no look-alike characters, and codes differ", not set("0O1IL") & set(P.CODE_ALPHABET) and len({P.new_code() for _ in range(50)}) == 50)
 check("S42 only home-network addresses are used (never a public or loopback one)", P.is_home_address("192.168.1.20") and P.is_home_address("10.0.0.5") and not P.is_home_address("8.8.8.8")
       and not P.is_home_address("127.0.0.1") and not P.is_home_address("169.254.1.1"))

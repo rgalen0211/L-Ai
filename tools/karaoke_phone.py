@@ -3,10 +3,11 @@
 MICROPHONE ONLY, OVER HTTPS (Ryan 12-06 09:3x). A phone's browser gives a live microphone only on https or localhost, so the room serves HTTPS on the home
 Wi-Fi with this computer's OWN certificate (karaoke_tls.py: a per-install key made here, never sent anywhere). The phone shows 'not private' once; the pages explain
 it. The phone page records AUDIO ONLY (getUserMedia + MediaRecorder) and sends it on Send. There is no camera fallback: if the phone cannot record audio, the page
-says so in words. There is no live meter.
+says so in words. Before Send, the phone sends only its state and voice level (/k/status), never sound.
 
 THE ROOM. One small web server on this computer's home Wi-Fi address (a private address only: 10.x, 172.16-31.x, 192.168.x), on a port the system picks, for at most
-ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, and POST /k/take (one recording, with the room's code: new for each room, 5 wrong tries close it). Everything else is 404. The Host header must
+ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, POST /k/take (one recording, with the room's code: new for each room, 5 wrong tries close it) and POST /k/status (the phone
+page's state in fixed words and its voice level 0..1, same code; at most 200 bytes; the room keeps only the latest, in memory, never on disk). Everything else is 404. The Host header must
 be this exact address (no other name reaches it). MAX_TRIES wrong codes close the room. A second recording replaces the first.
 
 WHAT IT NEVER DOES. It never sends anything to the phone except its own page: NOT the song's words (the lyrics rule: the words are on the computer only), not the file
@@ -126,6 +127,11 @@ ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/phone.js": ("phone
 W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a phone cannot reach it. Connect the computer to your home Wi-Fi, "
               "or choose a recording file on this computer instead.")
 W_CLOSED = "The phone room is closed. Press Use my phone again on the computer."
+W_STATUS_BAD = "That phone status is not one this app knows."
+# POST /k/status (FACES 12-06): the phone page says what it is doing, so the computer can show it. Only these words; the room keeps the latest in memory.
+STATUS_STATES = ("joined", "allowed", "blocked", "recording", "stopped", "sent")
+STATUS_WHY = ("denied", "nomic", "video", "early")
+MAX_STATUS_BYTES = 200
 W_NOT_SOUND = "That is not a sound recording this app can read. Record again with the phone's recorder, then press Send."
 W_NO_SOUND_TRACK = ("That recording has no sound in it: the phone recorded a video without its microphone. In the phone's settings, "
                     "let this browser use the microphone, then press Record again and Send.")
@@ -174,6 +180,7 @@ class Room:
         self.tries = 0
         self.take_path: Path | None = None
         self.take_bytes = 0
+        self._live = None                  # the phone's latest /k/status: {s, lvl, why, seen}; in memory only, never on disk or in a log
         self._lock = threading.Lock()
         self._srv = None
         self._opened = None
@@ -234,6 +241,9 @@ class Room:
             def do_POST(self):
                 if not self._door():
                     return
+                if self.path == "/k/status":
+                    self._status()
+                    return
                 if self.path != "/k/take":
                     self._send(404, b"")
                     return
@@ -265,6 +275,27 @@ class Room:
                     self._json(422, {"error": W_NO_SOUND_TRACK})
                     return
                 self._json(200, {"ok": True, "words": "Sent. Look at the computer for your result."})
+
+            def _status(self):
+                """The phone page's latest state (FACES 12-06). Same door and code as /k/take; at most MAX_STATUS_BYTES; anything else is a 400 and nothing is kept."""
+                try:
+                    n = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    n = -1
+                if n <= 0 or n > MAX_STATUS_BYTES:                     # checked BEFORE anything is read
+                    self.close_connection = True
+                    self._json(400, {"error": W_STATUS_BAD})
+                    return
+                code = self.headers.get("X-Ryagram-Code", "").strip().upper()
+                if not room.check_code(code):
+                    self._drain(n)
+                    self._json(403, {"error": "That code is not right. Look at the code on the computer and type it again." if room.state != "closed" else W_CLOSED})
+                    return
+                body = self.rfile.read(n)
+                if len(body) != n or not room.set_status(body):
+                    self._json(400, {"error": W_STATUS_BAD})
+                    return
+                self._json(200, {"ok": True})
 
             def _drain(self, n):
                 """A refused body is read to the end (within the cap), so the phone's browser gets the words instead of a broken connection."""
@@ -306,6 +337,31 @@ class Room:
         self.state = "waiting"
         threading.Thread(target=self._srv.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
         return self
+
+    def set_status(self, body: bytes) -> bool:
+        """Keeps the phone's latest status if it is exactly {"s": one of STATUS_STATES, optional "lvl": 0..1, optional "why": one of STATUS_WHY}. Anything else: False, nothing kept."""
+        import json
+        import math
+        def no_constant(name):
+            raise ValueError(name)
+        try:
+            d = json.loads(body.decode("utf-8"), parse_constant=no_constant)
+        except (UnicodeDecodeError, ValueError):
+            return False
+        if not isinstance(d, dict) or "s" not in d or not set(d) <= {"s", "lvl", "why"}:
+            return False
+        st, lvl, why = d["s"], d.get("lvl"), d.get("why")
+        if not isinstance(st, str) or st not in STATUS_STATES:
+            return False
+        if lvl is not None and (isinstance(lvl, bool) or not isinstance(lvl, (int, float)) or not math.isfinite(lvl) or not 0 <= lvl <= 1):
+            return False
+        if why is not None and (not isinstance(why, str) or why not in STATUS_WHY):
+            return False
+        with self._lock:
+            if self.state == "closed":
+                return False
+            self._live = {"s": st, "lvl": None if lvl is None else float(lvl), "why": why, "seen": self._clock()}
+        return True
 
     def expired(self) -> bool:
         return self._opened is not None and self._clock() - self._opened > self._ttl
@@ -349,6 +405,7 @@ class Room:
         with self._lock:
             old = self.take_path
             self.take_path, self.take_bytes, self.state = tmp, n, "received"
+            self._live = {"s": "sent", "lvl": None, "why": None, "seen": self._clock()}   # a good take: the phone has sent
         if old is not None:
             Path(old).unlink(missing_ok=True)
         return "ok"
@@ -357,6 +414,7 @@ class Room:
         """The person is done with this recording: it is deleted; the room waits for the next one."""
         with self._lock:
             old, self.take_path, self.take_bytes = self.take_path, None, 0
+            self._live = None                                    # a new take starts from nothing heard
             if self.state == "received":
                 self.state = "waiting"
         if old is not None:
@@ -364,6 +422,7 @@ class Room:
 
     def _close_locked(self) -> None:
         self.state = "closed"
+        self._live = None
         old, self.take_path = self.take_path, None
         if old is not None:
             Path(old).unlink(missing_ok=True)
@@ -383,4 +442,13 @@ class Room:
         address = getattr(self, "address", None)
         return {"state": self.state, "address": address, "code": self.code if self.state != "closed" else None,
                 "qr": qr_image(address) if address and self.state != "closed" else None,
-                "received_mb": round(self.take_bytes / 1_000_000, 1) if self.take_path else None}
+                "received_mb": round(self.take_bytes / 1_000_000, 1) if self.take_path else None,
+                "phone_live": self._live_view()}
+
+    def _live_view(self) -> dict | None:
+        """The phone's latest status for the Sing view, with age_s (seconds since it was posted). None before the phone has ever posted, and once the room is closed."""
+        with self._lock:
+            live = self._live if self.state != "closed" else None
+            if live is None:
+                return None
+            return {"s": live["s"], "lvl": live["lvl"], "why": live["why"], "age_s": round(max(0.0, self._clock() - live["seen"]), 1)}
