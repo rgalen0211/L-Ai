@@ -284,6 +284,8 @@ class SongRunner:
                 raise SongRefused(W_PLAN_FIRST)
             if plan["sig"] != self._sig(pid, req, sha):
                 raise SongRefused(W_STALE)
+            if not st["rights"]:                                # the tick can be taken back after the plan: no Build without it
+                raise SongRefused(W_NEED_RIGHTS)
             have = self.folders.get(pid)
             if any(n not in have or not Path(have[n]).is_dir() for n in self._names(req)):
                 raise SongRefused(W_FOLDER_GONE)

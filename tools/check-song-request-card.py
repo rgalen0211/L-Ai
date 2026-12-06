@@ -266,6 +266,14 @@ try:
     a.seen = "changed"
     check(refused(r.plan, PID) == SR.W_CHANGED, "a request the AI changed since the list was read is not planned from the old copy")
 
+    print("F3. the tick taken back after the plan stops Build")
+    r, a, fm, films = fresh("f3")
+    ready(r, fm)
+    r.plan(PID); r.join()
+    r.set_rights(PID, False)
+    check(refused(r.build, PID) == SR.W_NEED_RIGHTS, "the right-to-use tick taken back after the plan: Build is refused")
+    check([c["cmd"] for c in calls()].count("song-build-request") == 0, "and nothing was built")
+
     print("G. cancel, and one at a time")
     r, a, fm, films = fresh("g")
     ready(r, fm)

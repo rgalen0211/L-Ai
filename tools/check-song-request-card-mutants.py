@@ -27,6 +27,7 @@ M = [
     (MOD, "the song module can reach the network", "import threading\n", "import threading\nimport urllib.request\n"),
     (MOD, "one plan builds again and again", 'st["plan"] = None                                   # one press, one plan: another build needs its own plan', "pass"),
     (MOD, "the right-to-use tick is not needed", 'if not st["rights"]:\n                raise SongRefused(W_NEED_RIGHTS)', "if False:\n                raise SongRefused(W_NEED_RIGHTS)"),
+    (MOD, "Build does not look at the tick again", 'if not st["rights"]:                                # the tick can be taken back after the plan: no Build without it\n                raise SongRefused(W_NEED_RIGHTS)', 'if False:\n                raise SongRefused(W_NEED_RIGHTS)'),
     (MOD, "a changed folder does not make the plan out of date", '"folders": sorted((n, str(have.get(n))) for n in self._names(req))}', '"folders": []}'),
 ]
 
