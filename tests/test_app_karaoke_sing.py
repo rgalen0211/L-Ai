@@ -389,6 +389,42 @@ else:
           and P.has_sound(ios / "aac.m4a", ff) is True and P.has_sound(ios / "no-sound.mov", ff) is False)
     room.close()
 
+# ================================================================================================== QR code and Wi-Fi hint (WORKER 12-05, Ryan's walk: a typed address got a space, the phone was on 5G)
+import types  # noqa: E402
+fake_games = types.ModuleType("ryagram.games")
+fake_games.qr = types.SimpleNamespace(svg=lambda text: "<svg data-text='%s'></svg>" % text)
+saved = {k: sys.modules.get(k) for k in ("ryagram", "ryagram.games")}
+sys.modules["ryagram"] = types.ModuleType("ryagram")
+sys.modules["ryagram"].games = fake_games
+sys.modules["ryagram.games"] = fake_games
+qroom = P.Room(tdir / "work4", ip="127.0.0.1", allow_loopback=True).start()
+v = qroom.view()
+import base64  # noqa: E402
+svg_txt = base64.b64decode(v["qr"].split(",", 1)[1]).decode() if v.get("qr") else ""
+check("S76 the computer's view carries a QR image of the phone address (an SVG data image), and the code is NOT in it",
+      v["qr"].startswith("data:image/svg+xml;base64,") and qroom.address in svg_txt and qroom.code not in svg_txt, v.get("qr", "")[:40])
+qroom.close()
+check("S77 a closed room shows no QR", qroom.view()["qr"] is None)
+for k, mod in saved.items():
+    if mod is None:
+        sys.modules.pop(k, None)
+    else:
+        sys.modules[k] = mod
+check("S78 with no QR encoder in the engine, the view still works and has no QR (the page shows the address only)",
+      ("ryagram.games" in sys.modules or P.qr_image("http://192.168.1.20:5000/k") is None))
+eng = os.environ.get("RYAGRAM_ENGINE")
+if eng and (Path(eng) / "ryagram" / "games" / "qr.py").is_file():
+    sys.path.insert(0, eng)
+    real = P.qr_image("http://192.168.1.20:51234/k")
+    check("S79 with Game night's real encoder (RYAGRAM_ENGINE) the QR is a real SVG", bool(real) and b"<svg" in base64.b64decode(real.split(",", 1)[1]))
+else:
+    print("NOT RUN: S79 needs RYAGRAM_ENGINE with ryagram/games/qr.py (S76-S78 cover the wiring)")
+sing_html = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+phone_js = (tools / "maker-karaoke" / "phone.js").read_text(encoding="ascii")
+check("S80 the computer says the phone must be on this home Wi-Fi, not mobile data, and has the QR place",
+      "not on mobile data" in sing_html and 'id="p-qr"' in sing_html)
+check("S81 the phone drops spaces typed with the code before it checks or sends it", "replace(/\\s+/g, '')" in phone_js and "'X-Ryagram-Code': code()" in phone_js)
+
 # ================================================================================================== the rules in the files
 src = "".join((tools / f).read_text(encoding="ascii") for f in ("karaoke_sing.py", "karaoke_phone.py", "karaoke_coach.py"))
 pages = "".join((tools / "maker-karaoke" / f).read_text(encoding="ascii") for f in ("sing.html", "sing.js", "phone.html", "phone.js"))

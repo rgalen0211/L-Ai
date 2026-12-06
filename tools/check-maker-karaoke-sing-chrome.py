@@ -125,6 +125,16 @@ try:
         addr = pc.inner_text("#p-addr").strip()
         code = pc.inner_text("#p-code").strip()
         check(addr.startswith("http://127.0.0.1:") and addr.endswith("/k"), "Use my phone shows the room's address (" + addr + ") and a 6-character code")
+        if (ENGINE / "ryagram" / "games" / "qr.py").is_file():          # the QR is drawn by Game night's encoder when the engine has it
+            try:
+                pc.wait_for_function("() => { const q = document.getElementById('p-qr'); return q && !q.hidden && q.complete && q.naturalWidth > 0; }", timeout=5000)
+                qr_ok = True
+            except Exception:  # noqa: BLE001
+                qr_ok = False
+            check(qr_ok, "a QR code of the phone address shows beside it (WORKER 12-05)")
+        else:
+            print("  NOT RUN: the QR check needs an engine with ryagram/games/qr.py")
+        check("not on mobile data" in pc.inner_text("#phone"), "the phone panel says the phone must be on this Wi-Fi, not mobile data")
         phone = ctx.new_page()
         phone.set_viewport_size({"width": 390, "height": 844})
         phone.goto(addr, wait_until="load")

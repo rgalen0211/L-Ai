@@ -13,6 +13,7 @@ names, not the result. It keeps the recording in the app's work folder only unti
 No voice print is made (Karaoke is not Voice Match). All words are FOR RYAN'S YES."""
 from __future__ import annotations
 
+import base64
 import hmac
 import http.server
 import ipaddress
@@ -104,7 +105,18 @@ def has_sound(path, ff: str | None = None) -> bool | None:
     return "Audio" in streams
 
 
-PHONE_CSP ="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+def qr_image(text: str) -> str | None:
+    """A QR code of the phone address as an SVG data image for the COMPUTER's page (Ryan's walk 12-05: a typed address picked up a
+    space). Game night's own encoder (ryagram/games/qr.py, the engine's); None when this engine has none, and the page then shows the
+    address only. The code is NOT in it: the person still types the code, so a photo of the screen alone does not let a phone in."""
+    try:
+        from ryagram.games import qr      # noqa: PLC0415
+        return "data:image/svg+xml;base64," + base64.b64encode(qr.svg(text).encode("utf-8")).decode("ascii")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+PHONE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"), "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 
 W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a phone cannot reach it. Connect the computer to your home Wi-Fi, "
@@ -341,5 +353,7 @@ class Room:
         """What the COMPUTER's page shows (never sent to the phone)."""
         if self.expired():
             self.close()
-        return {"state": self.state, "address": getattr(self, "address", None), "code": self.code if self.state != "closed" else None,
+        address = getattr(self, "address", None)
+        return {"state": self.state, "address": address, "code": self.code if self.state != "closed" else None,
+                "qr": qr_image(address) if address and self.state != "closed" else None,
                 "received_mb": round(self.take_bytes / 1_000_000, 1) if self.take_path else None}

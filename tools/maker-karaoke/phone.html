@@ -13,11 +13,12 @@
   <h1>Your phone is the microphone</h1>
   <ol>
     <li>Type the code shown on the computer.</li>
-    <li>Press <strong>Record</strong>. Your phone's recorder opens: start recording there.</li>
+    <li>Press <strong>Record</strong>. Your phone's recorder opens: start recording there. On an iPhone it may open the camera: that is fine,
+        but this browser must be allowed to use the microphone (in the phone's settings), or the video has no sound.</li>
     <li>On the computer, press <strong>Start</strong>. Keep the phone where it can hear the computer's count-in beeps, and sing.</li>
     <li>When the song ends, stop the recording, then press <strong>Send</strong>.</li>
   </ol>
-  <p><label for="code">Code</label><br><input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" size="8"></p>
+  <p><label for="code">Code</label><br><input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" size="8"></p>
   <p><label for="take" class="button">Record</label><input id="take" type="file" accept="audio/*" capture="user"></p>
   <p id="chosen" class="note"></p>
   <p><button type="button" id="send" disabled>Send</button></p>

@@ -22,6 +22,8 @@
     $('phone').hidden = !open; $('b-phone').hidden = open; $('b-phone-off').hidden = !open;
     if (open) {
       $('p-addr').textContent = ph.address; $('p-code').textContent = ph.code;
+      $('p-qr').hidden = $('p-qr-line').hidden = !ph.qr;
+      if (ph.qr && $('p-qr').getAttribute('src') !== ph.qr) $('p-qr').setAttribute('src', ph.qr);
       $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : 'Waiting for the phone to send a recording.';
     }
     $('b-start').disabled = !v.lines.length;

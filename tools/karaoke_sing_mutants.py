@@ -46,6 +46,12 @@ M = [
      '        if ext != ".wav" and has_sound(tmp) is False:', '        if False:'),
     ("F25 Score calls a video with no sound track 'damaged'", SI,
      "            if P.has_sound(path, ff) is False:", "            if False:"),
+    ("F26 the QR code also carries the room's code", PH,
+     'qr_image(address) if address and self.state != "closed" else None', 'qr_image(address + "#" + self.code) if address and self.state != "closed" else None'),
+    ("F27 a closed room still shows its QR code", PH,
+     'qr_image(address) if address and self.state != "closed" else None', 'qr_image(address) if address else None'),
+    ("F28 the phone sends spaces typed with the code", "tools/maker-karaoke/phone.js",
+     "$('code').value.replace(/\\s+/g, '').toUpperCase()", "$('code').value.toUpperCase()"),
 ]
 
 

@@ -26,7 +26,10 @@
     <h2 id="h-mic">2. The microphone</h2>
     <p><button type="button" id="b-phone">Use my phone</button> <button type="button" id="b-phone-off" class="link" hidden>Close the phone room</button></p>
     <div id="phone" hidden>
-      <p>On your phone, on the same Wi-Fi, open:</p>
+      <p>Your phone must be on this home Wi-Fi, not on mobile data (5G or 4G).</p>
+      <p id="p-qr-line" hidden>Scan this with the phone's camera:</p>
+      <p><img id="p-qr" class="qr" alt="A QR code of the phone address" hidden></p>
+      <p>Or, on the phone, open:</p>
       <p id="p-addr" class="big"></p>
       <p>and type the code:</p>
       <p id="p-code" class="big code"></p>
