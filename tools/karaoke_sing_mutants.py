@@ -87,6 +87,8 @@ M = [
     ("F83 Play ignores the nudge", SI, "    zero = (go or 0.0) + nudge_s\n", "    zero = go or 0.0\n"),
     ("F85 the tone is never passed to the scorer", SI, "                if TONE.clean_tone(tone) != \"kind\":\n                    kw[\"tone\"] = TONE.clean_tone(tone)\n", ""),
     ("F86 karaoke_tone is left out of the app", "tools/make_app_bundle.py", '"karaoke_sing.py", "karaoke_tone.py")', '"karaoke_sing.py")'),
+    ("F87 the timeline never marks the best line", SI, "\"heard\": bool(heard[n]), \"best\": best == n + 1})", "\"heard\": bool(heard[n]), \"best\": False})"),
+    ("F88 the timeline ignores how late each line was sung", SI, "        a = zero + ln[\"t\"] + lag\n", "        a = zero + ln[\"t\"]\n"),
     ("F60 the microphone door has no size cap", SI, "    if n <= 0 or n > P.MAX_TAKE_BYTES:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})", "    if n <= 0:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})"),
     ("F61 the microphone recording's content is not checked", SI, "ext = P.sniff(head) if left == 0 else None", "ext = (P.sniff(head) or \".wav\") if left == 0 else None"),
     ("F62 the microphone recording's type is not checked", SI, " or (base not in P.TAKE_TYPES and base not in P.LOOSE_TYPES)", ""),

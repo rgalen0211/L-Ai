@@ -837,6 +837,23 @@ S.post("/api/karaoke/sing/score", {"tone": 5}, lambda c, o: got_t.append((c, o))
 S.post("/api/karaoke/sing/score", {"tone": "roast", "x": 1}, lambda c, o: got_t.append((c, o)))
 S._SERVICE["s"] = _keep4
 check("S188 the Score door takes the tone (a short text); a number or an extra field is refused", [c for c, _o in got_t] == [200, 400, 400] and got_t[0][1]["result"].get("tone") == "roast", [c for c, _o in got_t])
+# ---- the result timeline bar (Ryan 12-06 11:47)
+tl = S.timeline([{"t": 1.0}, {"t": 4.0}, {"t": 6.0}], [0.2, None, 0.0], [True, False, True], 1, 3.0, 0.0, 20.0)
+check("S190 the timeline has a segment per line in the recording's time (Go + line + lag, to where the next line was sung, at most 8 s), the best line marked",
+      tl == {"total_s": 20.0, "lines": [{"n": 1, "from_s": 4.2, "to_s": 7.0, "heard": True, "best": True}, {"n": 2, "from_s": 7.0, "to_s": 9.0, "heard": False, "best": False},
+                                        {"n": 3, "from_s": 9.0, "to_s": 14.0, "heard": True, "best": False}]}, tl)
+tl2 = S.timeline([{"t": 1.0}, {"t": 6.0}], [0.0, 0.0], [True, True], None, 3.0, 0.0, 8.0)
+check("S191 segments are clipped to the recording, a line after its end is left out, and no best line marks none",
+      tl2 == {"total_s": 8.0, "lines": [{"n": 1, "from_s": 4.0, "to_s": 8.0, "heard": True, "best": False}]}, tl2)
+tlr = r_kind.get("timeline") or {}
+check("S192 a real score carries the timeline: the recording's length, one segment per line, at most one best line, in order",
+      abs(tlr.get("total_s", 0) - (lambda w: w.getnframes() / w.getframerate())(wave.open(str(tk)))) < 0.05 and len(tlr.get("lines", [])) == len(LINES) and sum(sg["best"] for sg in tlr["lines"]) <= 1
+      and [sg["from_s"] for sg in tlr["lines"]] == sorted(sg["from_s"] for sg in tlr["lines"]), (tlr.get("total_s"), len(tlr.get("lines", []))))
+scss = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
+sjs2 = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
+check("S193 the page draws the bar from the result (best line in the accent colour, a click plays from that line, a playhead), with no inline style attribute",
+      "drawTimeline(r.timeline)" in sjs2 and "playTake(sg.from_s, null)" in sjs2 and "movePlayhead();" in sjs2 and ".timeline .seg.best { background: var(--accent" in scss
+      and "setAttribute('style'" not in sjs2 and ".style =" not in sjs2)
 check("S189 MUST-FAIL: karaoke_tone.py ships in the app with the other karaoke files (without it the installed karaoke would not start)", "karaoke_tone.py" in MAB.KARAOKE_TOOLS)
 check("S185 the page plays the take from a blob fetched with the key, has 'Play my whole take' and a Play on the best line, and lets go of the blob on a new score or Done",
       "fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } })" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs

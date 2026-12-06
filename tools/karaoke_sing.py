@@ -181,6 +181,7 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
     co = C.coach(contour, rms, lines, lags)
     out = words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
     out["play"] = play_spots(lines, lags, co.get("best"), go, nudge_s)
+    out["timeline"] = timeline(lines, lags, heard, co.get("best"), go, nudge_s, len(x) / SR)
     metas = [{"heard": bool(heard[n]), "lag_s": lags[n], "pitch": (tune_res["lines"][n]["pitch"] or None) if tune_res is not None else None} for n in range(len(lines))]
     return TONE.decorate(out, TONE.clean_tone(tone), metas)        # Kind: unchanged; Roast and hype: lines ADDED beside the plain words
 
@@ -200,6 +201,23 @@ def play_spots(lines, lags, best, go, nudge_s: float) -> dict:
         end = min(lines[n + 1]["t"] if n + 1 < len(lines) else lines[n]["t"] + LAST_LINE_S, lines[n]["t"] + PLAY_MAX_LINE_S) + (lags[n] or 0.0)
         spot = {"from_s": round(max(0.0, zero + t - PLAY_PAD_S), 2), "to_s": round(max(0.0, zero + end + PLAY_PAD_S), 2)}
     return {"best": spot}
+
+
+def timeline(lines, lags, heard, best, go, nudge_s: float, total_s: float) -> dict:
+    """The result timeline bar (12-06 11:47): one segment per line in the RECORDING's own time: from Go (+ the nudge) + the line's time + how late
+    it was sung, to where the next line was sung (at most PLAY_MAX_LINE_S), clipped to the recording. best marks the best line."""
+    zero = nudge_s + (go or 0.0)
+    segs = []
+    for n, ln in enumerate(lines):
+        lag = lags[n] or 0.0
+        a = zero + ln["t"] + lag
+        nxt = (lines[n + 1]["t"] + (lags[n + 1] or 0.0)) if n + 1 < len(lines) else (ln["t"] + LAST_LINE_S + lag)
+        b = min(zero + nxt, a + PLAY_MAX_LINE_S)
+        a, b = max(0.0, min(a, total_s)), max(0.0, min(b, total_s))
+        if a >= total_s:
+            continue
+        segs.append({"n": n + 1, "from_s": round(a, 2), "to_s": round(max(a, b), 2), "heard": bool(heard[n]), "best": best == n + 1})
+    return {"total_s": round(total_s, 2), "lines": segs}
 
 
 def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> dict:

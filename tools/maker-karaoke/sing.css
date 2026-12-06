@@ -22,3 +22,10 @@ button.link { background: none; border: none; padding: 0; min-height: 0; text-de
 .line { font-size: 0.95rem; margin: 0.2rem 0; }
 #nudge-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
 #p-level { width: 12rem; }
+/* the result timeline bar (12-06): a segment per line, the best line in the accent colour, a playhead */
+.timeline { position: relative; height: 1.6rem; margin: .8rem 0; background: rgba(127, 127, 127, .25); border-radius: .4rem; }
+.timeline .seg { position: absolute; top: .2rem; bottom: .2rem; left: var(--a, 0%); width: var(--w, 0%); min-width: 3px; padding: 0; border: 0; border-radius: .25rem; background: #8a8a8a; cursor: pointer; }
+.timeline .seg.unheard { background: #5a5a5a; }
+.timeline .seg.best { background: var(--accent, #ff8a3d); }
+.timeline .seg:focus-visible { outline: 2px solid var(--ink, #f4f3ef); outline-offset: 1px; }
+.timeline .playhead { position: absolute; top: 0; bottom: 0; width: 2px; left: var(--x, 0%); background: var(--ink, #f4f3ef); pointer-events: none; }
