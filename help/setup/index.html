@@ -26,42 +26,218 @@
   <p><a class="button" href="#windows">Windows</a> <a class="button" href="#mac">Mac</a></p>
   <section id="windows" aria-label="Windows">
   <h2>Windows</h2>
-    <section class="help-entry" id="windows-install">
-      <h3>Install Ryagram on Windows</h3>
+    <section class="help-entry" id="win-download">
+      <h3>Get Ryagram for Windows</h3>
       <ol>
-        <li>Download the setup file from the Download page.</li>
-        <li>Open the file and follow the setup.</li>
-        <li>Open Ryagram from the Start menu.</li>
+        <li>Sign in on https://ryagram.com and open Compilations or your Account page.</li>
+        <li>Press Download Ryagram for Windows. The file is Ryagram-Setup-0.1-beta.exe.</li>
+        <li>Make sure you have about 1.5 GB free.</li>
+        <li>If you want to check the file, the page shows its SHA-256. You can compare it in PowerShell with: Get-FileHash Ryagram-Setup-0.1-beta.exe -Algorithm SHA256</li>
       </ol>
-      <p class="form-note">Last checked: stub</p>
+      <p class="form-note">Last checked: Windows setup 0.1 beta, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="win-not-ready">
+      <h3>The download is not offered yet</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;is not ready to download yet&rdquo;</p>
+      <p class="help-see"><strong>You see:</strong> &ldquo;Compilations are not open for this account yet&rdquo;</p>
+      <ol>
+        <li>Your account may not have Compilations open yet.</li>
+        <li>Write to us from the Help page and say which message you saw.</li>
+      </ol>
+      <p class="form-note">Last checked: ryagram.com, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="win-security-warning">
+      <h3>Windows warns about the setup file</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;Windows protected your PC&rdquo;</p>
+      <p class="help-see"><strong>You see:</strong> &ldquo;The publisher could not be verified&rdquo;</p>
+      <ol>
+        <li>Check that the file name is Ryagram-Setup-0.1-beta.exe.</li>
+        <li>In the grey box, press Run.</li>
+        <li>In the blue box, press More info. It says Publisher: Unknown publisher. Then press Run anyway.</li>
+        <li>Windows asks because Ryagram is not signed yet.</li>
+        <li>If there is no Run button at all, do not change any Windows setting. Write to us from the Help page.</li>
+      </ol>
+      <p class="form-note">Last checked: Windows setup 0.1 beta, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="win-install">
+      <h3>Install on Windows</h3>
+      <ol>
+        <li>Keep the setup&#x27;s choices as they are. Ryagram goes in your own user folder and needs no administrator.</li>
+        <li>Your films go to Videos, in a folder called Ryagram files.</li>
+        <li>Leave Open Ryagram now ticked and press Finish.</li>
+        <li>A black window opens next to the Ryagram page. Leave it open while you use Ryagram. Closing it stops the app.</li>
+      </ol>
+      <p class="form-note">Last checked: Windows setup 0.1 beta, 2026-12-05</p>
     </section>
   </section>
   <section id="mac" aria-label="Mac">
   <h2>Mac</h2>
-    <section class="help-entry" id="mac-open-anyway">
-      <h3>Your Mac says it cannot open Ryagram</h3>
-      <p class="help-see"><strong>You see:</strong> &ldquo;Ryagram cannot be opened because it is from an unidentified developer.&rdquo;</p>
+    <section class="help-entry" id="mac-unpack">
+      <h3>Unpack Ryagram on a Mac (test build)</h3>
       <ol>
-        <li>Click Done or OK on the message.</li>
-        <li>Open System Settings, then Privacy and Security.</li>
-        <li>Scroll down to the line about Ryagram and click Open Anyway.</li>
-        <li>Type your Mac password if it asks, then click Open.</li>
+        <li>The Mac version is a test build for now. Use the file you were given.</li>
+        <li>Double-click My Ryagram.zip in Finder. You get a folder called My Ryagram.</li>
+        <li>Move that folder where you want it, such as Documents. Keep everything inside it together.</li>
+        <li>If you want to check the file, compare it in Terminal with: shasum -a 256 &quot;My Ryagram.zip&quot;</li>
       </ol>
-      <p class="form-note">Last checked: stub</p>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-open-anyway">
+      <h3>The Mac will not open Ryagram the first time</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;cannot be opened because the developer cannot be verified&rdquo;</p>
+      <p class="help-see"><strong>You see:</strong> &ldquo;Apple could not verify&rdquo;</p>
+      <ol>
+        <li>In the My Ryagram folder, hold Control, click Open Ryagram.command, and choose Open.</li>
+        <li>If there is no Open button on macOS 11 or 12: open the Apple menu, then System Preferences, then Security and Privacy, then the General tab.</li>
+        <li>If there is no Open button on macOS 13 or newer: open the Apple menu, then System Settings, then Privacy and Security, and scroll down.</li>
+        <li>Next to the line that names Open Ryagram.command, press Open Anyway.</li>
+        <li>If the Mac asks for your password, type it. That is the Mac&#x27;s own question, not Ryagram&#x27;s. Then press Open.</li>
+        <li>Only do this for Open Ryagram.command and Open phrase finder.command. If any other name shows there, do not open it and write to us.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-access-privileges">
+      <h3>The Mac says you do not have access privileges</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;could not be executed because you do not have appropriate access privileges&rdquo;</p>
+      <p class="help-see"><strong>You see:</strong> &ldquo;permission denied&rdquo;</p>
+      <ol>
+        <li>This happens when the folder lost its settings while it was copied.</li>
+        <li>Drag the My Ryagram folder to the Trash.</li>
+        <li>Double-click the zip in Finder again to unpack a fresh folder. Do not use another unzip app.</li>
+        <li>Open it again with Control-click and Open.</li>
+        <li>If it happens again, write to us from the Help page. Do not change file permissions yourself.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-zsh-notice">
+      <h3>Terminal says the default shell is now zsh</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;The default interactive shell is now zsh&rdquo;</p>
+      <ol>
+        <li>You can ignore it. It is a general Mac notice, not about Ryagram.</li>
+        <li>You do not need to run the command it suggests.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-terminal-window">
+      <h3>The Terminal window that opens with Ryagram</h3>
+      <ol>
+        <li>A Terminal window opens, checks the app&#x27;s files, then opens Ryagram in your browser.</li>
+        <li>Leave that window open while you use Ryagram. Closing it stops the app.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-network-question">
+      <h3>The Mac asks about incoming network connections</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;accept incoming network connections&rdquo;</p>
+      <ol>
+        <li>You can choose Deny. Ryagram works without it.</li>
+        <li>Only the phone karaoke microphone, a Beta that is off unless it was switched on for you, needs Allow.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-keychain">
+      <h3>The Mac asks about your Keychain</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;keychain&rdquo;</p>
+      <ol>
+        <li>The Mac keeps your Ryagram sign-in in your Keychain.</li>
+        <li>Choose Always Allow or Allow.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="mac-damaged">
+      <h3>The Mac says a file is damaged</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;is damaged and can&#x27;t be opened&rdquo;</p>
+      <p class="help-stop"><strong>Stop here.</strong></p>
+      <ol>
+        <li>Do not try to get around it.</li>
+        <li>Write to us from the Help page and say which file it names.</li>
+      </ol>
+      <p class="form-note">Last checked: Mac test build, 2026-12-05</p>
     </section>
   </section>
   <section id="both" aria-label="On either computer">
   <h2>On either computer</h2>
-    <section class="help-entry" id="approval-wrong-address">
-      <h3>The approval page shows an address that is not ours</h3>
-      <p class="help-see"><strong>You see:</strong> &ldquo;Approve this code on a page that is not ryagram.com or uselai.com&rdquo;</p>
+    <section class="help-entry" id="sign-in">
+      <h3>Sign in from the app</h3>
+      <ol>
+        <li>In the app, press Sign in. It shows a short code and opens the Ryagram website.</li>
+        <li>On the website, check that the code matches and approve it with your account.</li>
+        <li>You never type your password into the app.</li>
+        <li>Never paste a sign-in code into a message to anyone.</li>
+      </ol>
+      <p class="form-note">Last checked: L-Ai 65c8acd6, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="approval-address">
+      <h3>The app stopped a sign-in it did not recognise</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;The site sent an approval address I do not recognise, so I stopped. Nothing was stored.&rdquo;</p>
       <p class="help-stop"><strong>Stop here.</strong></p>
       <ol>
-        <li>Do not type or approve anything.</li>
-        <li>Close the page.</li>
-        <li>Open Ryagram again and use the address it shows you.</li>
+        <li>The app refused a sign-in page it was not built to trust. Nothing was saved.</li>
+        <li>Do not sign in another way and do not change any file in the Ryagram folder.</li>
+        <li>Download the current Ryagram from ryagram.com and sign in from that.</li>
+        <li>If it happens again, write to us from the Help page.</li>
       </ol>
-      <p class="form-note">Last checked: stub</p>
+      <p class="form-note">Last checked: L-Ai 65c8acd6, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="tamper">
+      <h3>The app says its folder is not as it was built</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;This folder is not exactly as it was built. Do not go on&rdquo;</p>
+      <p class="help-see"><strong>You see:</strong> &ldquo;Do not go on. Close this window and send what is written above to the person or company that gave you this app.&rdquo;</p>
+      <p class="help-stop"><strong>Stop here.</strong></p>
+      <ol>
+        <li>Do not open Ryagram from this folder.</li>
+        <li>On Windows, uninstall Ryagram and run the setup file again. On a Mac, drag the My Ryagram folder to the Trash and unpack the zip again in Finder.</li>
+        <li>If the message comes back, write to us from the Help page with a photo of the list it shows.</li>
+        <li>Do not edit or delete the files it lists.</li>
+      </ol>
+      <p class="form-note">Last checked: L-Ai 65c8acd6, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="model-download">
+      <h3>Download the listening model</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;listening model is not on this computer yet&rdquo;</p>
+      <ol>
+        <li>Press Download the listening model on the Ryagram page and wait until it says Done.</li>
+        <li>It is about 464 MB and is downloaded once.</li>
+        <li>It is kept inside the app&#x27;s own folder, in a folder called models.</li>
+        <li>Uninstalling Ryagram on Windows, or deleting the My Ryagram folder on a Mac, removes it too.</li>
+      </ol>
+      <p class="form-note">Last checked: L-Ai 65c8acd6, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="model-no-place">
+      <h3>The app does not know where to keep the model</h3>
+      <p class="help-see"><strong>You see:</strong> &ldquo;This copy does not know where to keep the listening model, so it cannot download one.&rdquo;</p>
+      <ol>
+        <li>Ryagram was started some other way than its own start file.</li>
+        <li>Close it and open it again with Open Ryagram on Windows, or Open Ryagram.command on a Mac.</li>
+      </ol>
+      <p class="form-note">Last checked: L-Ai 65c8acd6, 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="remove">
+      <h3>Remove Ryagram</h3>
+      <ol>
+        <li>On Windows: close the black window, open Settings, then Apps, then Installed apps, find Ryagram and press Uninstall. Read each tick box it shows and tick what you want removed.</li>
+        <li>On a Mac: close the Terminal window and drag the My Ryagram folder to the Trash. If you signed in, open Keychain Access, search for Ryagram and delete that entry.</li>
+      </ol>
+      <p class="form-note">Last checked: 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="report">
+      <h3>Tell us what broke</h3>
+      <ol>
+        <li>On the Ryagram page, press Tell us what broke or rate this and send a short note.</li>
+        <li>Or write to us from the Help page.</li>
+        <li>Never paste a sign-in code into a message to anyone.</li>
+      </ol>
+      <p class="form-note">Last checked: 2026-12-05</p>
+    </section>
+    <section class="help-entry" id="still-stuck">
+      <h3>Still stuck</h3>
+      <ol>
+        <li>These steps do not cover what you see yet.</li>
+        <li>Topics this help covers: install, first open, sign in, the listening model, removing Ryagram, telling us what broke.</li>
+        <li>Write to us from the Help page and say what you see, word for word, with a photo if you can.</li>
+        <li>Do not change any security setting to get past a message.</li>
+      </ol>
+      <p class="form-note">Last checked: 2026-12-05</p>
     </section>
   </section>
   <h2>Still stuck?</h2>
