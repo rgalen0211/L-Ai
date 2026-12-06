@@ -217,6 +217,22 @@ try:
         check(any(w in res for w in WORDS) and re.search(r"Line \d+|on time|late|early", res), "Score shows the lines with their timing: " + res[:120].replace("\n", " | "))
         check(not re.search(r"\b[A-Za-z]:[\\/]|karaoke-take-|\.part\b", res), "the result shows no file path or file name")
         check(pc.locator("#nudge-row").is_visible(), "the 'My song started' nudge is offered after a score")
+        # Play my whole take / Play the best line (Ryan 12-06 11:30 item 2): the recording is fetched with the key and played on this computer
+        pc.evaluate("() => { window.__plays = []; const f = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { "
+                    "window.__plays.push({t: this.currentTime, blob: String(this.src).startsWith('blob:')}); return f.apply(this, arguments).catch(() => {}); }; }")
+        check(pc.locator("#b-play-take").is_visible(), "after a score the page offers Play my whole take")
+        pc.click("#b-play-take")
+        pc.wait_for_function("() => window.__plays.length >= 1", timeout=8000)
+        plays = pc.evaluate("() => window.__plays")
+        check(plays[0]["blob"] and plays[0]["t"] == 0, "Play my whole take plays the recording from its start, from a blob on this page: " + str(plays))
+        if pc.locator("#b-play-best").count():
+            pc.click("#b-play-best")
+            pc.wait_for_function("() => window.__plays.length >= 2", timeout=8000)
+            plays = pc.evaluate("() => window.__plays")
+            check(plays[1]["blob"] and plays[1]["t"] > 1.0, "Play on the best line starts inside the recording, after the count-in (at %.1f s)" % plays[1]["t"])
+        else:
+            check("Best line" not in res, "no Play on the best line only when there is no best line")
+        pc.evaluate("() => { document.querySelectorAll('audio').forEach(a => a.pause()); }")
         check(C.W_BLEED not in res, "a clean take gets NO 'song was loud' note")
         phone.reload(wait_until="load")
         ptxt = phone.inner_text("body")

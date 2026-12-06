@@ -83,6 +83,8 @@ M = [
     ("F71 Stop leaves the computer's microphone recording", "tools/maker-karaoke/sing.js", "    if (mic && mic.state !== 'inactive') mic.stop();\n", ""),
     ("F72 the count-in starts before the recorder", "tools/maker-karaoke/sing.js", "    mic = rec; rec.start(1000); say(W_MIC_ON);\n    start();", "    start();\n    mic = rec; rec.start(1000); say(W_MIC_ON);"),
     ("F81 any browser text from the phone is kept", PH, "if br is not None and (not isinstance(br, str) or br not in STATUS_BROWSERS):", "if br is not None and (not isinstance(br, str)):"),
+    ("F82 Play best line ignores how late the line was sung", SI, "        t = lines[n][\"t\"] + (lags[n] or 0.0)\n", "        t = lines[n][\"t\"]\n"),
+    ("F83 Play ignores the nudge", SI, "    zero = (go or 0.0) + nudge_s\n", "    zero = go or 0.0\n"),
     ("F60 the microphone door has no size cap", SI, "    if n <= 0 or n > P.MAX_TAKE_BYTES:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})", "    if n <= 0:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})"),
     ("F61 the microphone recording's content is not checked", SI, "ext = P.sniff(head) if left == 0 else None", "ext = (P.sniff(head) or \".wav\") if left == 0 else None"),
     ("F62 the microphone recording's type is not checked", SI, " or (base not in P.TAKE_TYPES and base not in P.LOOSE_TYPES)", ""),

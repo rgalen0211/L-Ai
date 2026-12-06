@@ -50,6 +50,9 @@ W_DONE = "Done. The recording was deleted."
 W_MIC_SIZE = "That recording is empty or too long (about 10 minutes at most). Record again."
 W_MIC_NOT_SOUND = "That is not a sound recording this app can read. Record again."
 W_MIC_NAME = "Recorded on this computer"
+W_NO_TAKE_TO_PLAY = "There is no recording to play. Sing first."
+PLAY_TYPES = {".wav": "audio/wav", ".m4a": "audio/mp4", ".mov": "video/quicktime", ".3gp": "audio/3gpp", ".ogg": "audio/ogg", ".webm": "audio/webm",
+              ".flac": "audio/flac", ".amr": "audio/amr", ".caf": "audio/x-caf", ".mp3": "audio/mpeg", ".aac": "audio/aac", ".mp4": "audio/mp4"}
 W_TIMING_ONLY = "Pitch was not compared: no tune was chosen. Timing and tips only."
 W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's start."
 W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
@@ -175,7 +178,26 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
         lags = [o.get("lag_s") for o in ons]
         heard = [o["heard"] for o in ons]
     co = C.coach(contour, rms, lines, lags)
-    return words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
+    out = words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
+    out["play"] = play_spots(lines, lags, co.get("best"), go, nudge_s)
+    return out
+
+
+PLAY_PAD_S = 0.3
+PLAY_MAX_LINE_S = 8.0
+
+
+def play_spots(lines, lags, best, go, nudge_s: float) -> dict:
+    """Where the computer plays the recording (Ryan 12-06 11:30 item 2): the song's 0:00 is at Go (+ the nudge) in the recording; the best line
+    starts at its time plus how late it was sung, and ends at the next line (at most PLAY_MAX_LINE_S), with PLAY_PAD_S either side."""
+    zero = (go or 0.0) + nudge_s
+    spot = None
+    if best:
+        n = best - 1
+        t = lines[n]["t"] + (lags[n] or 0.0)
+        end = min(lines[n + 1]["t"] if n + 1 < len(lines) else lines[n]["t"] + LAST_LINE_S, lines[n]["t"] + PLAY_MAX_LINE_S) + (lags[n] or 0.0)
+        spot = {"from_s": round(max(0.0, zero + t - PLAY_PAD_S), 2), "to_s": round(max(0.0, zero + end + PLAY_PAD_S), 2)}
+    return {"best": spot}
 
 
 def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> dict:
@@ -528,6 +550,15 @@ class SingService:
                 old.unlink(missing_ok=True)
         return self.view()
 
+    def take_audio(self):
+        """The CURRENT take (the phone's, this computer's microphone, or a chosen file) for the computer's own page to play. Never sent to the phone."""
+        with self._lock:
+            take = str(self._room.take_path) if (self._room is not None and self._room.take_path) else self._take_file
+        if not take or not self._exists(take):
+            raise MK.Refused(W_NO_TAKE_TO_PLAY)
+        p = Path(take)
+        return p.read_bytes(), PLAY_TYPES.get(p.suffix.lower(), "application/octet-stream")
+
     def score(self, nudge_s: float = 0.0) -> dict:
         if isinstance(nudge_s, bool):
             raise MK.Refused(MK.W_BAD)
@@ -594,6 +625,13 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         return True
     if path == "/api/karaoke/sing":
         send_json(200, service().view())
+    elif path == "/api/karaoke/sing/take-audio":
+        try:
+            body, ctype = service().take_audio()
+        except MK.Refused as e:
+            send_json(400, {"error": str(e)})
+            return True
+        send(200, body, ctype, MK.KAR_CSP)
     else:
         send_json(404, {"error": "Not found."})
     return True

@@ -791,7 +791,35 @@ check("S153 MUST-FAIL: the Sing page asks this computer's microphone for audio o
 check("S154 MUST-FAIL: the recorder starts BEFORE the count-in is scheduled, and Stop (or the words ending) stops it",
       0 <= sjs.find("mic = rec; rec.start(1000);") < sjs.find("    start();                                   // the count-in") and "    if (mic && mic.state !== 'inactive') mic.stop();\n" in sjs.replace(chr(13), ""))
 check("S155 MUST-FAIL (Ryan 12-06 11:30 item 4): the Sing page has NO 'score a recording you already made' (a coach feature later) and offers 'Use this computer's microphone'; the recording goes only to the app's own door",
-      "already made" not in shtml and "already made" not in sjs and 'id="b-take"' not in shtml and "which: 'take'" not in sjs and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 2)
+      "already made" not in shtml and "already made" not in sjs and 'id="b-take"' not in shtml and "which: 'take'" not in sjs and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 3)
+# ---- Play best line / Play my whole take (Ryan 12-06 11:30 item 2)
+sp = S.play_spots([{"t": 1.0}, {"t": 4.0}], [0.2, None], 1, 3.0, 0.5)
+check("S180 the best line plays from Go + nudge + its time + how late it was sung, to the next line, with 0.3 s either side", sp == {"best": {"from_s": 4.4, "to_s": 8.0}}, sp)
+sp2 = S.play_spots([{"t": 1.0}, {"t": 30.0}], [0.0, 0.0], 1, None, 0.0)
+check("S181 with no Go the recording's own 0:00 is used, and a long gap is cut to 8 s; no best line gives no spot",
+      sp2 == {"best": {"from_s": 0.7, "to_s": 9.3}} and S.play_spots([{"t": 1.0}], [0.0], None, 2.0, 0.0) == {"best": None}, sp2)
+ppick = {"lrc": str(lrcf), "target": None, "take": str(tk)}
+pls = S.SingService(work_dir=tdir / "wplay", picker=lambda w: ppick[w], room_factory=lambda work: None)
+S._SERVICE["s"], _keep3 = pls, S._SERVICE["s"]
+got = []
+S.get("/api/karaoke/sing/take-audio", "", lambda c, b, t, csp=None: got.append((c, b, t)), lambda c, o: got.append((c, o)), lambda **k: True, lambda: True)
+none_yet = got[-1]
+pls.choose("lrc")
+pls.choose("take")
+r_play = pls.score(0.0)["result"]
+S.get("/api/karaoke/sing/take-audio", "", lambda c, b, t, csp=None: got.append((c, b, t)), lambda c, o: got.append((c, o)), lambda **k: True, lambda: True)
+check("S182 the score says where to play, and the computer's page gets the CURRENT take (and only with a take: before, the words say to sing first)",
+      none_yet == (400, {"error": S.W_NO_TAKE_TO_PLAY}) and "play" in r_play and got[-1][0] == 200 and got[-1][1] == Path(tk).read_bytes() and got[-1][2] == "audio/wav", (none_yet, r_play.get("play")))
+den2 = []
+S.get("/api/karaoke/sing/take-audio", "", lambda c, b, t, csp=None: den2.append(c), lambda c, o: den2.append(c), lambda **k: den2.append("asked") or False, lambda: True)
+check("S183 MUST-FAIL: the take is served only with the app's own key", den2 == ["asked"])
+pls.done()
+S.get("/api/karaoke/sing/take-audio", "", lambda c, b, t, csp=None: got.append((c, b, t)), lambda c, o: got.append((c, o)), lambda **k: True, lambda: True)
+check("S184 after Done there is nothing to play (and the person's chosen file is untouched)", got[-1] == (400, {"error": S.W_NO_TAKE_TO_PLAY}) and Path(tk).is_file())
+S._SERVICE["s"] = _keep3
+check("S185 the page plays the take from a blob fetched with the key, has 'Play my whole take' and a Play on the best line, and lets go of the blob on a new score or Done",
+      "fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } })" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs
+      and "    forgetTake();" in sjs and "if (!v.has_take) forgetTake();" in sjs)
 
 tmp.cleanup()
 print()

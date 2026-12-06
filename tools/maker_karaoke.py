@@ -29,7 +29,7 @@ import karaoke_core as K  # noqa: E402
 PAGE_DIR = HERE / "maker-karaoke"
 ASSETS = {"/karaoke": ("karaoke.html", "text/html; charset=utf-8"), "/karaoke.js": ("karaoke.js", "text/javascript; charset=utf-8"),
           "/karaoke.css": ("karaoke.css", "text/css; charset=utf-8")}
-KAR_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+KAR_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 SOUND_EXTS = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus", ".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi")
 TEXT_EXTS = (".txt", ".csv", ".tsv", ".mel")
 LRC_EXTS = (".lrc",)
