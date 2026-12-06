@@ -27,6 +27,7 @@ RYAN, OTHER, THIRD, WORKER = core.RYAN, core.OTHER, comp.THIRD, core.WORKER
 MIG = core.ROOT / "migrations" / "20261206000300_community_reports.sql"
 RB = core.ROOT / "rollbacks" / "20261206000300_community_reports_rollback.sql"
 STEP = core.ROOT / "live-steps" / "106_community_reports_check.sql"
+RB_TAKEDOWN = core.ROOT / "rollbacks" / "20261206000600_community_takedown_rollback.sql"   # a later migration on top of this one
 REASONS = ["copyright", "private_person", "sexual_real_person", "minor", "impersonation", "harassment", "other"]
 NEXT = {"copyright": "review_and_copyright_page", "sexual_real_person": "hide_now", "minor": "hide_now", "impersonation": "hide_now",
         "private_person": "review", "harassment": "review", "other": "review"}
@@ -45,6 +46,11 @@ class CommunityReports(comp.Compilations):
 
     def decide(self, item, decision, kind="recipe", who=RYAN):
         return self.db.as_(who).one("select admin_community_item_decide(%s, %s, %s)", kind, item, decision)
+
+    def undo_takedown(self):
+        """20261206000600 (the copyright takedown path) sits on these tables when applied: undo it first, the way the undo order goes on live (109, then 106)."""
+        if self.admin("select to_regclass('public.community_copyright_cases') is not null"):
+            self.d().execute(RB_TAKEDOWN.read_text(encoding="utf-8"))
 
     def step(self, text=None):
         return self.d().execute(text if text is not None else STEP.read_text(encoding="utf-8")).fetchall()
@@ -170,6 +176,7 @@ class CommunityReports(comp.Compilations):
         self.db.c.execute("rollback")
         self.assertEqual((self.rows(), len(self.hidden())), (1, 1), "nothing was changed")
         self.d().execute("delete from public.community_reports")
+        self.undo_takedown()
         self.d().execute(RB.read_text(encoding="utf-8"))
         rows = self.step()
         self.assertTrue(rows[0][1].startswith("STOP"), rows)
@@ -196,6 +203,7 @@ class CommunityReports(comp.Compilations):
     def test_before_the_note_checker_the_file_stops_and_changes_nothing(self):
         """The real checker exists here (every migration is applied), so the guard is pointed at a name that is not there: the same code path as before step 89."""
         self.d().execute("delete from public.community_reports")
+        self.undo_takedown()
         self.d().execute(RB.read_text(encoding="utf-8"))
         text = MIG.read_text(encoding="utf-8")
         missing = text.replace("to_regprocedure('ryagram_private.beta_note_problem(text,integer)')", "to_regprocedure('ryagram_private.no_such_checker(text,integer)')")
