@@ -61,5 +61,5 @@ test('SIGN-IN LANDING: a DIFFERENT account from a tab left on the last account\'
 
 test('WIRING: the stamps moved so a returning visitor gets the fix', () => {
   const html = read('app/index.html');
-  for (const [f, v] of [['app-data.js', '20261204sh1'], ['app-library.js', '20261206dk1'], ['app-auth.js', '20261204dm1']]) assert.match(html, new RegExp(`${f.replace('.', '\\.')}\\?v=${v}`), f);        // (app-data moved again with the Windows download button)
+  for (const [f, v] of [['app-data.js', '20261204sh1'], ['app-library.js', '20261206do1'], ['app-auth.js', '20261204dm1']]) assert.match(html, new RegExp(`${f.replace('.', '\\.')}\\?v=${v}`), f);        // (app-data moved again with the Windows download button)
 });

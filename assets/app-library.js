@@ -52,6 +52,7 @@
   // Data choice and account deletion show once SQL 0900 and delete-account are live (accountTools: true), or in mock mode.
   const byodGuideOn = () => (window.ryagramConfig?.uploads === true && window.ryagramConfig?.byodGuide === true) || !!window.ryagramMock;
   const uploadsOn = () => window.ryagramConfig?.uploads === true || !!window.ryagramMock;
+  const OWN_DATA = '#/own-data';      // "Use my own data" from the one start screen (GAMES 12-06, Ryan 13:00): open only where uploads are
   const accountToolsOn = () => window.ryagramConfig?.accountTools === true || !!window.ryagramMock;
   // The delayed-rendering notice and the help form show once SQL 20261010000100 is applied (opsTools: true), or in mock mode.
   // The guided builder (#/build) shows once the guided-builder function is deployed (guidedBuilder: true), or in mock mode.
@@ -193,8 +194,10 @@
         else if (!liveEditorOn() && /^#\/editor\/(data|compilation)(?:\/[0-9a-fA-F-]{36})?$/.test(hash)) view = editorOffView();
         else if (departmentsOn() && window.ryagramDepartments.idFromHash(hash)) view = await deptUi().pageView(window.ryagramDepartments.idFromHash(hash));
         else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, { ...((window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null) || {}),
-          aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false });      // the start screen offers Ask your AI on a no-match only to an invited account
+          aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false,      // the start screen offers Ask your AI on a no-match only to an invited account
+          ownDataHref: describeOn() && uploadsOn() ? OWN_DATA : null });      // uploads off: the button says it is not open yet
         else if (builderOn() && describeOn() && hash === '#/build/ready') view = await builderUi().builderView(onStop, { ready: true });   // the ready-made films, from the tutorial only (Ryan 12-06 13:00)
+        else if (builderOn() && describeOn() && uploadsOn() && hash === OWN_DATA) view = ownDataView();
         else if (intakeOn() && window.ryagramIntake && hash === '#/new') view = intakeUi().intakeView(onStop);
         else if (wizardOn() && hash === '#/tester-start') view = await wizardUi().wizardView(onStop);
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
@@ -416,6 +419,26 @@
     const connectUi = () => connectCache || (connectCache = window.ryagramConnect.create({ h, data, busy, showError, errorLine, date }));
     let deviceCache = null;
     const deviceUi = () => deviceCache || (deviceCache = window.ryagramDevice.create({ h, data, busy, showError, errorLine, date, whoami: async () => (window.ryagramApp?.client ? (await window.ryagramApp.client.auth.getSession()).data.session?.user?.email || '' : '') }));
+
+    // --- #/own-data  "Use my own data" (GAMES 12-06): name the film, then its page opens on Advanced, where the upload is; the rights tick and the keep choice stay there, as today
+    function ownDataView() {
+      const error = errorLine();
+      const input = h('input', { id: 'od-title', name: 'title', required: true, maxlength: '200', autocomplete: 'off',
+                                 placeholder: 'What’s the story?' });
+      const create = h('button', { class: 'button primary', type: 'submit' }, 'Create');
+      const form = h('form', { class: 'inline-form', onsubmit: async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        error.hidden = true;
+        await busy(create, 'Creating…', async () => {
+          try {
+            const { version } = await data.createProject(input.value);
+            location.hash = `#/v/${version.id}?section=advanced`;
+          } catch (err) { showError(error, err); }
+        });
+      } }, h('label', { for: 'od-title' }, 'Name your film'), h('div', { class: 'inline-row' }, input, create), error);
+      return [h('a', { href: '#/build', class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Use my own data'), form];
+    }
 
     // --- #/  all projects
     async function libraryView() {

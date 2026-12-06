@@ -320,6 +320,19 @@ test('start screen: Use my own data is a clear button when there is somewhere to
   assert.ok(b.text().includes('choose a file: CSV or Excel'));
 });
 
+test('Use my own data opens only where uploads are: name the film, then its page on Advanced, where the upload is', () => {
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  assert.match(lib, /const OWN_DATA = '#\/own-data';/);
+  assert.match(lib, /ownDataHref: describeOn\(\) && uploadsOn\(\) \? OWN_DATA : null/);      // uploads off (live today): the button says it is not open yet
+  assert.match(lib, /builderOn\(\) && describeOn\(\) && uploadsOn\(\) && hash === OWN_DATA\) view = ownDataView\(\)/);
+  const fn = lib.slice(lib.indexOf('function ownDataView()'), lib.indexOf('// --- #/  all projects'));
+  assert.ok(fn.length > 100, 'ownDataView is there');
+  assert.match(fn, /data\.createProject\(input\.value\)/);
+  assert.match(fn, /location\.hash = `#\/v\/\$\{version\.id\}\?section=advanced`/);      // the rights tick and the keep choice stay in the upload panel there
+  assert.match(fn, /h\('h1', \{ tabindex: '-1' \}, 'Use my own data'\)/);
+  assert.match(fn, /required: true, maxlength: '200'/);
+});
+
 test('the welcome card: shown to a new person, gone after Not now or a finished tutorial, then only the small Tutorial link', () => {
   const fresh = loadWithStore();
   const s1 = fresh.D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
