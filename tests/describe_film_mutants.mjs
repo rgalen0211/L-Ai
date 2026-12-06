@@ -22,7 +22,7 @@ const MUTANTS = [
   ['fitting matches not first', D, "(y.fits - x.fits) || ", "", 'fitting matches come before'],
   ['per-dot pace said to be built', D, "'Seconds per dot is not built yet. We offer seconds per year.'", "'Done.'", "what Ryan's sentence asks"],
   ['dot value not read', D, "if (dot) out.dotValue", "if (false) out.dotValue", "what Ryan's sentence asks"],
-  ['numbers count as topic words', D, " && !/^\\d+$/.test(w)", "", 'empty or odd input'],
+  ['numbers count as topic words', D, " && !/^\\d+$/.test(w)", "", "Ryan's test case"],  // '1 dot = 20' would match 'per 1,000' in a title
   ['state data passes a county pick', D, "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place))", "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place) - 1)", 'a match that does not fit the place'],
   ['county read as state', D, "if (/county|counties/.test(g)) return 'county';\n", "", 'place levels'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],
