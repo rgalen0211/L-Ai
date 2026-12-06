@@ -3,6 +3,7 @@
 export interface HelpEntry {
   id: string; topic: string; platform: "windows" | "mac" | "both"; kind: "steps" | "if-you-see"; title: string;
   steps: string[]; see: string[]; match: string[]; stop: boolean; last_checked: string; see_source?: string;
+  image?: { file: string; alt: string; captured: string; on: string; by: "person" | "script" };
 }
 export interface HelpSource { version: number; date: string; help_url: string; about: string; topics: string[]; entries: HelpEntry[] }
 export const HELP_SOURCE: HelpSource = {
@@ -338,7 +339,14 @@ export const HELP_SOURCE: HelpSource = {
     "not on this computer yet"
    ],
    "stop": false,
-   "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+   "last_checked": "L-Ai 65c8acd6, 2026-12-05",
+   "image": {
+    "file": "model-download.png",
+    "alt": "listening model is not on this computer yet",
+    "captured": "2026-12-06",
+    "on": "Windows 11, the desktop maker page from L-Ai 55ce018d, light look, captured by script",
+    "by": "script"
+   }
   },
   {
    "id": "model-no-place",
