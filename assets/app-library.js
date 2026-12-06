@@ -1559,9 +1559,11 @@
         } }, 'These are right');
         const rows = report.rows;
         const per = report.periods;
-        return h('div', { class: 'mapping-form' },
+        // The preview of the first rows as the film will read them (GAMES 12-06, Ryan's 13:00 walk; assets/app-upload-preview.js), redrawn on any change; behind describeFilm.
+        const pv = describeOn() && window.ryagramUploadPreview ? window.ryagramUploadPreview.box({ h, report, mapping }) : null;
+        return h('div', { class: 'mapping-form', onchange: () => { if (pv) pv.redraw(); }, oninput: () => { if (pv) pv.redraw(); } },
           h('p', { class: 'form-note' }, `We found ${rows.toLocaleString()} rows${per ? `, ${per.first} to ${per.last}` : ''}. Check what each column means. Only you can see these values.`),
-          wideBox, select('The place column', 'place_index'), select('The period column', 'period_index'), geo, county, cadence, values, provBox, trustBox,
+          wideBox, select('The place column', 'place_index'), select('The period column', 'period_index'), geo, county, cadence, values, pv ? pv.el : null, provBox, trustBox,
           h('div', { class: 'actions-row' }, confirmBtn), note);
       }
 

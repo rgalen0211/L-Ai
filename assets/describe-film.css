@@ -52,3 +52,10 @@
 .describe-own.is-off{border:1px dashed var(--line-2,rgba(255,255,255,.16));border-radius:var(--radius-sm,12px);opacity:.7}
 .describe-none{font-family:var(--serif,Georgia,serif);font-size:1.6rem;margin:8px 0}
 .describe-list{display:grid;gap:10px}
+/* The preview of a person's own data under the column choices (GAMES 12-06). */
+.upload-preview-box{margin:12px 0}
+.upload-preview-box h4{margin:0 0 6px}
+.upload-preview-table{overflow-x:auto}
+.upload-preview{border-collapse:collapse;min-width:100%;font-size:.9rem}
+.upload-preview th,.upload-preview td{text-align:left;padding:6px 10px;border-top:1px solid var(--line,rgba(255,255,255,.09));white-space:nowrap}
+.upload-preview th{color:var(--muted,#9a99a3);font-weight:500}
