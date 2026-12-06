@@ -59,3 +59,34 @@
 .upload-preview{border-collapse:collapse;min-width:100%;font-size:.9rem}
 .upload-preview th,.upload-preview td{text-align:left;padding:6px 10px;border-top:1px solid var(--line,rgba(255,255,255,.09));white-space:nowrap}
 .upload-preview th{color:var(--muted,#9a99a3);font-weight:500}
+/* WEB 12-06 (Ryan 13:00): the start screen fits the window. On a laptop or a big screen the page does not scroll more than the footer: the fields sit in one tight block (search and
+   "Use my own data" on one row, Where and When on the next), the Tutorial link rides up beside the tip line, the space around the page is tighter, and the dataset list takes the rest
+   of the height and scrolls inside itself. --describe-above is the height of everything above the list plus the footer below it. Checked at 1920x1080 and 1366x768 by WEB's describe-look-shots. */
+@media (min-width:900px) and (min-height:600px){
+  body:has(.describe-start) .app-main,body.ds-page:has(.describe-start) .app-main{padding-top:4px;padding-bottom:4px}
+  body:has(.describe-start) #library{margin-top:8px}
+  body:has(.describe-start) .app-foot{margin-top:8px;padding:4px 18px}
+  body:has(.describe-start) #library>h1{margin:0 0 6px;font-size:1.9rem}
+  .describe-start{position:relative;gap:8px}
+  .describe-head{position:absolute;top:-38px;right:0;margin:0}
+  .describe-top{grid-template-columns:minmax(0,1fr) 340px;column-gap:20px;row-gap:6px}
+  .describe-fields{display:contents}
+  .describe-fields>:first-child{grid-column:1;grid-row:1}
+  .describe-side{grid-column:2;grid-row:1}
+  .describe-where{grid-column:1;grid-row:2}
+  .describe-when{grid-column:2;grid-row:2}
+  .describe-fields label.describe-place{padding:0 12px;margin:0}
+  .describe-where{gap:6px}
+  .describe-when input{width:6.5em}
+  .describe-results{min-height:0}
+  .describe-results>h2{margin:2px 0 8px;font-size:1.2rem}
+  .describe-results .describe-list{max-height:calc(100dvh - var(--describe-above,612px));min-height:184px;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+  .describe-start:has(.describe-welcome:not([hidden])){--describe-above:694px}
+}
+@media (min-width:1200px) and (min-height:600px){
+  .describe-results .describe-list{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+}
+@media (max-width:560px){
+ .describe-fields label.describe-place{padding:0 12px;margin:0 6px 6px 0}
+ .describe-fields .describe-where{gap:0}
+}
