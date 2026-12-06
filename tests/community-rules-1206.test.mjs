@@ -206,3 +206,22 @@ test('the shared case list: Ryagram portable.py gives the same answers (engine s
     assert.deepEqual(JSON.parse(r.stdout), SHARED.map(([, bad]) => bad));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// The SERVER copy (supabase/functions/_shared/community_rules.ts, made by tools/sync-community-rules.mjs): the same bytes as the page's file, so a
+// function that later accepts an upload or a report runs exactly the page's checks. Nothing imports it yet (uploads are closed).
+test('the server copy equals the page file and the lists, byte for byte (run node tools/sync-community-rules.mjs after any change)', async () => {
+  const { want } = await import('../tools/sync-community-rules.mjs');
+  const have = read('supabase/functions/_shared/community_rules.ts').replace(/\r\n/g, '\n');
+  assert.equal(have, want());
+  const body = have.split('// ---- BEGIN assets/community-rules.js\n')[1].split('\n// ---- END assets/community-rules.js')[0];
+  assert.equal(body, read('assets/community-rules.js').replace(/\r\n/g, '\n').replace(/\n$/, ''));
+});
+
+test('MUST-FAIL: a server copy that drifts from the page file (one rule changed by hand) is noticed', async () => {
+  const { render } = await import('../tools/sync-community-rules.mjs');
+  const js = read('assets/community-rules.js');
+  const drifted = render(js.replace('phraseWords: 10', 'phraseWords: 99'), read('community-rules/preview-sources.json'), read('community-rules/blocked-names.json'));
+  assert.notEqual(drifted, read('supabase/functions/_shared/community_rules.ts').replace(/\r\n/g, '\n'));
+  const lists = render(js, read('community-rules/preview-sources.json'), JSON.stringify({ blocked: [{ name: 'Zorblax Chronicles' }] }));
+  assert.notEqual(lists, read('supabase/functions/_shared/community_rules.ts').replace(/\r\n/g, '\n'), 'a list change is noticed too');
+});
