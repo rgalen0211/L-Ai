@@ -843,8 +843,8 @@ check("S190 the timeline has a segment per line in the recording's time (Go + li
       tl == {"total_s": 20.0, "lines": [{"n": 1, "from_s": 4.2, "to_s": 7.0, "heard": True, "best": True}, {"n": 2, "from_s": 7.0, "to_s": 9.0, "heard": False, "best": False},
                                         {"n": 3, "from_s": 9.0, "to_s": 14.0, "heard": True, "best": False}]}, tl)
 tl2 = S.timeline([{"t": 1.0}, {"t": 6.0}], [0.0, 0.0], [True, True], None, 3.0, 0.0, 8.0)
-check("S191 segments are clipped to the recording, a line after its end is left out, and no best line marks none",
-      tl2 == {"total_s": 8.0, "lines": [{"n": 1, "from_s": 4.0, "to_s": 8.0, "heard": True, "best": False}]}, tl2)
+check("S191 segments are clipped to the recording, a line after its end is kept as an empty slot at the end (one entry per line, so the page's labels stay matched), and no best line marks none",
+      tl2 == {"total_s": 8.0, "lines": [{"n": 1, "from_s": 4.0, "to_s": 8.0, "heard": True, "best": False}, {"n": 2, "from_s": 8.0, "to_s": 8.0, "heard": True, "best": False}]}, tl2)
 tlr = r_kind.get("play") or {}
 check("S192 a real score carries the timeline in result.play (total_s + lines, beside best): the recording's length, one segment per line, at most one best line, in order",
       abs(tlr.get("total_s", 0) - (lambda w: w.getnframes() / w.getframerate())(wave.open(str(tk)))) < 0.05 and len(tlr.get("lines", [])) == len(LINES) and sum(sg["best"] for sg in tlr["lines"]) <= 1

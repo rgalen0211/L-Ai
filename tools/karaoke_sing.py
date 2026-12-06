@@ -205,7 +205,7 @@ def play_spots(lines, lags, best, go, nudge_s: float) -> dict:
 
 def timeline(lines, lags, heard, best, go, nudge_s: float, total_s: float) -> dict:
     """The result timeline bar (12-06 11:47): one segment per line in the RECORDING's own time: from Go (+ the nudge) + the line's time + how late
-    it was sung, to where the next line was sung (at most PLAY_MAX_LINE_S), clipped to the recording. best marks the best line."""
+    it was sung, to where the next line was sung (at most PLAY_MAX_LINE_S), clipped to the recording. best marks the best line. One entry per line, in order."""
     zero = nudge_s + (go or 0.0)
     segs = []
     for n, ln in enumerate(lines):
@@ -213,9 +213,7 @@ def timeline(lines, lags, heard, best, go, nudge_s: float, total_s: float) -> di
         a = zero + ln["t"] + lag
         nxt = (lines[n + 1]["t"] + (lags[n + 1] or 0.0)) if n + 1 < len(lines) else (ln["t"] + LAST_LINE_S + lag)
         b = min(zero + nxt, a + PLAY_MAX_LINE_S)
-        a, b = max(0.0, min(a, total_s)), max(0.0, min(b, total_s))
-        if a >= total_s:
-            continue
+        a, b = max(0.0, min(a, total_s)), max(0.0, min(b, total_s))   # a line after the take's end stays (empty at the end): lines[i] is result.lines[i]
         segs.append({"n": n + 1, "from_s": round(a, 2), "to_s": round(max(a, b), 2), "heard": bool(heard[n]), "best": best == n + 1})
     return {"total_s": round(total_s, 2), "lines": segs}
 
