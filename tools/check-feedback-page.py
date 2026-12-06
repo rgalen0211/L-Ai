@@ -68,7 +68,7 @@ def main():
                 p.click('[data-feedback-link] a')
                 p.wait_for_selector('h1:has-text("Beta feedback")', timeout=15000)
                 opts = p.locator('#feedback-part option')
-                check(opts.count() == 10, f'one closed question: nine parts and "Choose a part" ({opts.count()})')
+                check(opts.count() == 12, f'one closed question: eleven parts (Karaoke and Community with BUILDER b690ab9a) and "Choose a part" ({opts.count()})')
                 check(p.locator('.bfb').count() == 0 and 'Choose a part above' in p.inner_text('main'), 'nothing to send before a part is chosen')
                 p.screenshot(path=str(OUT / '1-page.png'), full_page=True)
                 p.select_option('#feedback-part', 'data_films')
