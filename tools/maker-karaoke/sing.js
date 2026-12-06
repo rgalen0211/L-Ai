@@ -27,6 +27,10 @@
       $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : 'Waiting for the phone to send a recording.';
     }
     $('guide-row').hidden = !v.guide; $('guide-words').textContent = v.guide_words; if (!v.guide) $('guide').checked = false;
+    const pt = v.part;                                                   // walk 4 (a): part of the song
+    $('x-part').hidden = !pt; $('part-note').hidden = !pt; $('part-note').textContent = pt ? pt.note : '';
+    if (pt && document.activeElement !== $('part-from') && document.activeElement !== $('part-to')) { $('part-from').value = pt.from; $('part-to').value = pt.to; }
+    $('b-part').disabled = !v.names.lrc;
     $('b-start').disabled = !v.lines.length;
     const scorable = !!(v.names.lrc && v.has_take);                    // walk 3 note 1: nothing to score yet reads as such, not as a ready button
     $('b-score').disabled = !scorable || v.busy; $('b-score').textContent = scorable ? 'Score' : 'Sing first';
@@ -129,6 +133,8 @@
   wire('b-target', b => act(b, '/api/karaoke/sing/choose', { which: 'target' }));
   wire('x-target', b => act(b, '/api/karaoke/sing/clear', { which: 'target' }));
   wire('b-take', b => act(b, '/api/karaoke/sing/choose', { which: 'take' }));
+  wire('b-part', b => act(b, '/api/karaoke/sing/part', { from: $('part-from').value.trim(), to: $('part-to').value.trim() }));
+  wire('x-part', b => { $('part-from').value = ''; $('part-to').value = ''; act(b, '/api/karaoke/sing/part', { from: '', to: '' }); });
   wire('b-phone', b => act(b, '/api/karaoke/sing/phone', { open: true }));
   wire('b-phone-off', b => act(b, '/api/karaoke/sing/phone', { open: false }));
   wire('b-start', () => start());

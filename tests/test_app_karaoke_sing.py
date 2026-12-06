@@ -604,6 +604,57 @@ check("S112 walk 3 note 1, karaoke page: Score starts as 'Sing first' and reads 
       'id="kar-go" class="button primary" disabled>Sing first<' in kar_html and "scorable ? 'Score' : (v.names.take ? 'Choose the files first' : 'Sing first')" in kar_js)
 check("S113 walk 3 note 2, karaoke page: every chosen row's button reads 'Change'",
       "$('kar-' + k + '-btn').textContent = v.names[k] ? 'Change' : 'Choose a file'" in kar_js)
+# ================================================================================================== PART OF THE SONG (walk 4 item a, Ryan 12-06 10:59; invented words only)
+cut = S.part_lrc(LRC, 5.0, 11.0)
+cut_lines = K.parse_lrc(cut)
+check("S114 part_lrc keeps only the lines that start inside the part, moved so the part starts at 0, and ends the last one at the part's end",
+      [(ln["t"], ln["text"]) for ln in cut_lines] == [(1.0, "seven sleepy pigeons"), (3.0, "marble staircase evening"), (5.0, "velvet ribbon river")]
+      and S.lrc_display(cut, cut_lines)[-1]["end"] == 6.0 and "paper lantern" not in cut and "tin roof" not in cut, cut)
+# the singer starts the song at 5.5 s when Go sounds: song lines at 6, 8, 10 are part times 0.5, 2.5, 4.5; the second is sung 0.6 s late
+ptk = wav(tdir / "part-take.wav", take([(0.5, tone(262, 1.0)), (3.1, tone(294, 1.0)), (4.5, tone(330, 1.0))], total=16.0)[0])
+rp = S.score_take(ptk, LRC, None, part=(5.5, 11.5))
+said = " | ".join(ln["words"] for ln in rp["lines"])
+check("S115 a take of only the part is scored against only the part's lines: the late line is named, lines outside the part are not",
+      len(rp["lines"]) == 3 and "marble staircase evening: 0.6 seconds late" in said and "seven sleepy pigeons: on time" in said
+      and "paper lantern" not in said and "tin roof" not in said, said)
+rw = S.score_take(ptk, LRC, None)
+said_w = " | ".join(ln["words"] for ln in rw["lines"])
+check("S116 MUST-FAIL: the same take scored as the WHOLE song does not give the part's answer (the part really moves the lines)",
+      "marble staircase evening: 0.6 seconds late" not in said_w and len(rw["lines"]) == 6, said_w)
+pmel = tdir / "part-tune.txt"
+pmel.write_text("6.0 7.0 60\n8.0 9.0 62\n10.0 11.0 64\n", encoding="utf-8")
+rpt = S.score_take(wav(tdir / "part-take-tuned.wav", take([(0.5, tone(262, 1.0)), (2.5, tone(294, 1.0)), (4.5, tone(330, 1.0))], total=16.0)[0]), LRC, str(pmel), part=(5.5, 11.5))
+check("S117 with a tune, the tune is cut to the same part: pitch and timing come back on the tune and on time",
+      rpt["pitch_words"] == "Pitch: mostly on the tune." and rpt["timing_words"] == "Timing: mostly on time.", (rpt["pitch_words"], rpt["timing_words"]))
+ppick = {"lrc": str(lrcf), "take": str(ptk), "target": str(pmel)}
+psvc = S.SingService(work_dir=tdir / "wp", picker=lambda w: ppick[w], room_factory=lambda work: None)
+check("S118 MUST-FAIL: a part before any timing file is refused in words", refused(lambda: psvc.set_part("0:05", "0:11"), S.W_NEED_LRC))
+psvc.choose("lrc")
+check("S119 MUST-FAIL: a part that is not minutes:seconds, too short, ends first, or holds no line is refused in words, and nothing changes",
+      refused(lambda: psvc.set_part("abc", "0:11"), S.W_PART_BAD) and refused(lambda: psvc.set_part("0:05", "1:75"), S.W_PART_BAD)
+      and refused(lambda: psvc.set_part("0:05", "0:09"), S.W_PART_ORDER) and refused(lambda: psvc.set_part("0:11", "0:05"), S.W_PART_ORDER)
+      and refused(lambda: psvc.set_part("1:00", "2:00"), S.W_PART_EMPTY) and psvc.view()["part"] is None and len(psvc.view()["lines"]) == 6)
+pv = psvc.set_part("0:05.5", "0:11.5")
+check("S120 a part is shown on the page: only its lines, from 0, and the words say to set the song to the start time and press play at Go",
+      [ln["text"] for ln in pv["lines"]] == ["seven sleepy pigeons", "marble staircase evening", "velvet ribbon river"] and pv["lines"][0]["t"] == 0.5
+      and pv["part"]["from"] == "0:05.5" and pv["part"]["to"] == "0:11.5" and "set your own song to 0:05.5" in pv["part"]["note"], pv["part"])
+psvc.choose("target")
+check("S121 the guide tune on the page is cut to the part as well (it plays from the part's start)", psvc.view()["guide"] == [[0.5, 1.5, 60.0], [2.5, 3.5, 62.0], [4.5, 5.5, 64.0]], psvc.view()["guide"])
+psvc.choose("take")
+rs = psvc.score(0.0)["result"]
+check("S122 Score on the page uses the part (the service passes it to the scorer)", len(rs["lines"]) == 3 and not any("paper lantern" in ln["words"] or "tin roof" in ln["words"] for ln in rs["lines"]), [ln["words"] for ln in rs["lines"]])
+check("S123 the whole song again: empty times clear the part", psvc.set_part("", "")["part"] is None and len(psvc.view()["lines"]) == 6)
+psvc.set_part("0:05", "0:11")
+psvc.choose("lrc")
+check("S124 choosing a timing file again starts as the whole song (an old part never sticks to a new file)", psvc.view()["part"] is None)
+sent = []
+S._SERVICE["s"], _keep = psvc, S._SERVICE["s"]
+S.post("/api/karaoke/sing/part", {"from": "0:05", "to": "0:11", "x": 1}, lambda c, j: sent.append(c))
+S.post("/api/karaoke/sing/part", {"from": 5, "to": 11}, lambda c, j: sent.append(c))
+S.post("/api/karaoke/sing/part", {"from": "0:05", "to": "0:11"}, lambda c, j: sent.append(c))
+S._SERVICE["s"] = _keep
+check("S125 the part route takes exactly two short texts: an extra field or numbers are refused (400), a good part is taken (200)", sent == [400, 400, 200], sent)
+
 tmp.cleanup()
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed (real singing and a real phone: NOT RUN, not proven here)")

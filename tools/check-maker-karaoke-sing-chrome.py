@@ -127,6 +127,20 @@ try:
         check(pc.locator("#b-start").is_enabled(), "after the timing file, Start can be pressed")
         check(pc.inner_text("#b-lrc").strip() == "Change" and pc.inner_text("#b-score").strip() == "Sing first" and pc.locator("#b-score").is_disabled(),
               "walk 3 notes 1 and 2: the chosen timing file's button reads 'Change' (no Remove: it is required), and Score still reads 'Sing first' with no take")
+        lines_now = "() => fetch('/api/karaoke/sing', {headers: {'X-Maker-Token': sessionStorage.getItem('maker-token') || ''}}).then(r => r.json()).then(v => v.lines.map(l => [l.t, l.text]))"
+        pc.fill("#part-from", "0:03"); pc.fill("#part-to", "0:05")
+        pc.click("#b-part")
+        pc.wait_for_function("() => document.getElementById('msg').textContent.length > 0", timeout=8000)
+        check("at least 5 seconds" in pc.inner_text("#msg") and pc.locator("#part-note").is_hidden(), "walk 4 (a) MUST-FAIL: a part shorter than 5 seconds is refused in words on the page, and no part is set")
+        pc.fill("#part-from", "0:03.5"); pc.fill("#part-to", "0:09")
+        pc.click("#b-part")
+        pc.wait_for_function("() => !document.getElementById('part-note').hidden", timeout=8000)
+        got = pc.evaluate(lines_now)
+        check(got == [[0.5, "copper kettle humming"], [2.5, "window full of gulls"], [4.5, "and the tide came walking"]] and "set your own song to 0:03.5" in pc.inner_text("#part-note") and pc.locator("#x-part").is_visible(),
+              "walk 4 (a): 'Use this part' keeps only the part's lines, from 0, and the page says to set the song to the start time: " + str(got))
+        pc.click("#x-part")
+        pc.wait_for_function("() => document.getElementById('part-note').hidden", timeout=8000)
+        check(len(pc.evaluate(lines_now)) == 4 and pc.locator("#x-part").is_hidden(), "walk 4 (a): 'Whole song' brings every line back")
         pc.click("#b-phone")
         pc.wait_for_function("() => /^[A-Z2-9]{6}$/.test(document.getElementById('p-code').textContent.trim())", timeout=8000)
         addr = pc.inner_text("#p-addr").strip()

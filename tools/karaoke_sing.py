@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,18 @@ W_GUIDE = ("Play the tune quietly as a guide, on this computer only. It is not p
            "than it was, so keep it quiet or wear headphones on the computer.")
 GUIDE_GAIN = 0.05            # the guide notes' loudness on the computer (the count beeps are 0.5)
 W_COACH_BETA = "Tips come from your own recording only. The limits are rough and have not been checked on real singing yet."
+
+# PART OF THE SONG (walk 4, Ryan 12-06 10:59): score only the lines between two times, so a repeat test is about a minute. The part is cut from the timing file
+# itself (part_lrc), so the words on the page, the colour wipe and the score all see only that part, with the part's start as time 0 (the count-in's Go).
+PART_MIN_S = 5.0
+W_PART_BAD = "Type the part as minutes and seconds, for example 1:05 to 2:05."
+W_PART_ORDER = "The part must end after it starts and be at least 5 seconds long."
+W_PART_EMPTY = "No line of the timing file starts inside this part. Choose other times."
+
+
+def w_part_note(a: str, b: str) -> str:
+    return (f"Only the lines from {a} to {b} are shown and scored. Before you press Start, set your own song to {a} and pause it; "
+            "when the count says Go, press play.")
 
 
 def ffmpeg_path() -> str | None:
@@ -103,10 +116,12 @@ def _resample(a, sr: int):
     return np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), np.asarray(a, dtype="float64"))
 
 
-def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None) -> dict:
-    """The measurement and the words. Raises MK.Refused in words."""
+def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None, part=None) -> dict:
+    """The measurement and the words. Raises MK.Refused in words. part = (a, b) seconds: only that part of the song (the take starts at its Go)."""
     sound_reader = sound_reader or read_sound_any
     text_reader = text_reader or MK.read_text
+    if part:
+        lrc_text = part_lrc(lrc_text, part[0], part[1])
     try:
         lines = K.parse_lrc(lrc_text)
     except K.KarError as e:
@@ -133,12 +148,16 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
     if target_path:
         if target_path.lower().endswith(MK.TEXT_EXTS):
             try:
-                tgt = K.melody_contour(K.parse_melody(text_reader(target_path, "target")))
+                notes = K.parse_melody(text_reader(target_path, "target"))
+                tgt = K.melody_contour(part_melody(notes, part[0], part[1]) if part else notes)
             except K.KarError as e:
                 raise MK.Refused(e.words) from None
         else:
             ta, tsr = sound_reader(target_path, "target")
-            tgt = K.pitch_contour(_resample(ta, tsr), SR)
+            tr = _resample(ta, tsr)
+            if part:
+                tr = tr[int(part[0] * SR):int(part[1] * SR)]
+            tgt = K.pitch_contour(tr, SR)
         try:
             tune_res = K.score_take(contour, tgt, lines, SR, take_is_contour=True)
         except K.KarError as e:
@@ -255,6 +274,57 @@ def lrc_display(text: str, lines: list) -> list:
     return out
 
 
+_PART_TIME = re.compile(r"^\s*(?:(\d{1,3}):)?(\d{1,2}(?:\.\d{1,3})?)\s*$")
+
+
+def part_seconds(text) -> float:
+    """'1:05', '1:05.5', '65' or '65.5' as seconds. Raises MK.Refused(W_PART_BAD)."""
+    m = _PART_TIME.match(str(text or ""))
+    if not m or (m.group(1) is not None and float(m.group(2)) >= 60):
+        raise MK.Refused(W_PART_BAD)
+    return int(m.group(1) or 0) * 60 + float(m.group(2))
+
+
+def clock(t: float) -> str:
+    t = max(0.0, float(t))
+    m, s = divmod(t, 60)
+    return f"{int(m)}:{s:04.1f}".replace(".0", "") if s != int(s) else f"{int(m)}:{int(s):02d}"
+
+
+def _stamp(t: float, open_: str = "[", close: str = "]") -> str:
+    t = max(0.0, t)
+    m, s = divmod(round(t, 2), 60)
+    return f"{open_}{int(m):02d}:{s:05.2f}{close}"
+
+
+def part_lrc(text: str, a: float, b: float) -> str:
+    """The timing file cut to the part [a, b): every line whose stamp is inside it is kept with its stamps (and word tags) moved back by a, so the part starts at 0;
+    lines outside are dropped; a gap marker at b - a ends the last kept line at the part's end. Nothing else of the file is kept."""
+    out = []
+    for raw in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        s = raw.strip().lstrip(chr(0xFEFF))
+        stamps, pos = [], 0
+        while True:
+            m = K._STAMP.match(s, pos)
+            if not m:
+                break
+            stamps.append(_secs(m.group(0)))
+            pos = m.end()
+        keep = [t for t in stamps if a <= t < b]
+        if not keep:
+            continue
+        rest = WORD_TAG.sub(lambda m: _stamp(_secs(m.group(0)) - a, "<", ">"), s[pos:])
+        out.append("".join(_stamp(t - a) for t in keep) + rest)
+    if out:
+        out.append(_stamp(b - a))
+    return "\n".join(out) + "\n"
+
+
+def part_melody(notes, a: float, b: float) -> list:
+    """FACES' melody notes [start, end, note] cut to the part and moved back by a."""
+    return [[max(s, a) - a, min(e, b) - a, n] for s, e, n in notes if e > a and s < b]
+
+
 def show_line(ln: dict) -> dict:
     return {"t": ln["t"], "text": ln["text"], "end": ln.get("end", ln["t"] + LAST_LINE_S), "words": ln.get("words")}
 
@@ -276,6 +346,7 @@ class SingService:
         self._take_file = None
         self._room = None
         self._busy = False
+        self._part = None                     # (a, b) seconds, or None for the whole song
 
     def work_dir(self) -> Path:
         if self._work is None:
@@ -296,10 +367,40 @@ class SingService:
         return {"title": W_TITLE, "intro": W_INTRO, "spotify": W_SPOTIFY, "rights": MK.W_RIGHTS, "beta": W_COACH_BETA, "busy": self._busy,
                 "names": {"lrc": os.path.basename(self._lrc) if self._lrc else None, "target": os.path.basename(self._target) if self._target else None,
                           "take": os.path.basename(self._take_file) if self._take_file else None},
-                "none_chosen": MK.W_NONE_CHOSEN, "lines": [show_line(ln) for ln in self._lrc_lines],
+                "none_chosen": MK.W_NONE_CHOSEN, "lines": [show_line(ln) for ln in self._shown_lines()],
+                "part": ({"from": clock(self._part[0]), "to": clock(self._part[1]), "note": w_part_note(clock(self._part[0]), clock(self._part[1]))} if self._part else None),
                 "count": {"count_hz": C.COUNT_HZ, "go_hz": C.GO_HZ, "beep_s": C.BEEP_S, "beeps": C.COUNT_BEEPS},
-                "guide": self._guide, "guide_words": W_GUIDE, "guide_gain": GUIDE_GAIN,
+                "guide": (part_melody(self._guide, *self._part) if (self._guide and self._part) else self._guide), "guide_words": W_GUIDE, "guide_gain": GUIDE_GAIN,
                 "phone": room, "has_take": bool(self._take_file or (self._room is not None and self._room.take_path))}
+
+    def _shown_lines(self) -> list:
+        if not self._part or not self._lrc:
+            return self._lrc_lines
+        try:
+            text = part_lrc(MK.read_text(self._lrc, "lrc"), *self._part)
+            return lrc_display(text, K.parse_lrc(text))
+        except (K.KarError, MK.Refused):
+            return []
+
+    def set_part(self, a_text, b_text) -> dict:
+        """The part of the song to show and score; both empty = the whole song again."""
+        if not str(a_text or "").strip() and not str(b_text or "").strip():
+            with self._lock:
+                self._part = None
+            return self.view()
+        if not self._lrc:
+            raise MK.Refused(W_NEED_LRC)
+        a, b = part_seconds(a_text), part_seconds(b_text)
+        if not (b - a >= PART_MIN_S):
+            raise MK.Refused(W_PART_ORDER)
+        try:
+            if not K.parse_lrc(part_lrc(MK.read_text(self._lrc, "lrc"), a, b)):
+                raise MK.Refused(W_PART_EMPTY)
+        except K.KarError:
+            raise MK.Refused(W_PART_EMPTY) from None
+        with self._lock:
+            self._part = (a, b)
+        return self.view()
 
     def choose(self, which: str) -> dict:
         if which not in ("lrc", "target", "take"):
@@ -320,6 +421,7 @@ class SingService:
                     raise MK.Refused(W_NO_LINES)
                 with self._lock:
                     self._lrc, self._lrc_lines = str(got), lines
+                    self._part = None                 # a new timing file starts as the whole song
             elif which == "target":
                 guide = None
                 if low.endswith(MK.TEXT_EXTS):          # a melody text can be played as a guide; a recording is not (walk item 4)
@@ -392,10 +494,10 @@ class SingService:
                 if not self._exists(p):
                     raise MK.Refused(MK.w_cant_open(which))
             self._busy = True
-            lrc, target = self._lrc, self._target
+            lrc, target, part = self._lrc, self._target, self._part
         try:
             try:
-                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s)
+                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s, part=part) if part else self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s)
             except MK.Refused:
                 raise
             except Exception:  # noqa: BLE001
@@ -457,7 +559,9 @@ def post(path: str, body: dict, send_json) -> bool:
             send_json(200, s.score(body.get("nudge_s", 0.0)))
         elif path == "/api/karaoke/sing/done" and not body:
             send_json(200, s.done())
-        elif path in ("/api/karaoke/sing/choose", "/api/karaoke/sing/clear", "/api/karaoke/sing/phone", "/api/karaoke/sing/score", "/api/karaoke/sing/done"):
+        elif path == "/api/karaoke/sing/part" and set(body) == {"from", "to"} and all(isinstance(body[k], str) and len(body[k]) <= 12 for k in ("from", "to")):
+            send_json(200, s.set_part(body["from"], body["to"]))
+        elif path in ("/api/karaoke/sing/choose", "/api/karaoke/sing/clear", "/api/karaoke/sing/phone", "/api/karaoke/sing/score", "/api/karaoke/sing/done", "/api/karaoke/sing/part"):
             raise MK.Refused(MK.W_BAD)
         else:
             send_json(404, {"error": "Not found."})

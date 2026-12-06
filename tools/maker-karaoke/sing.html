@@ -21,6 +21,8 @@
     <h2 id="h-files">1. Your files</h2>
     <div class="row"><span class="label">Timing file (.lrc)</span> <span id="n-lrc" class="name"></span> <button type="button" class="button secondary" id="b-lrc">Choose a file</button></div>
     <div class="row"><span class="label">The song's tune (optional)</span> <span id="n-target" class="name"></span> <button type="button" class="button secondary" id="b-target">Choose a file</button> <button type="button" id="x-target" class="link" hidden>Remove</button></div>
+    <div class="row" id="part-row"><span class="label">Part of the song (optional)</span> <label>from <input id="part-from" size="6" maxlength="12" inputmode="decimal" placeholder="1:05"></label> <label>to <input id="part-to" size="6" maxlength="12" inputmode="decimal" placeholder="2:05"></label> <button type="button" class="button secondary" id="b-part">Use this part</button> <button type="button" id="x-part" class="link" hidden>Whole song</button></div>
+    <p id="part-note" class="note" hidden></p>
   </section>
 
   <section class="panel" aria-labelledby="h-mic">
