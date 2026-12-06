@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "date": "2026-12-05",
+  "help_url": "https://ryagram.com/help/",
+  "about": "One help source for the Ryagram Help pages and the get_help connector tool. Every step is for the person to do themselves. Nothing here is a command for an AI to run on a person's computer.",
+  "topics": ["install", "first-open", "sign-in", "model-download", "folders", "update", "remove", "report"],
+  "entries": [
+    {
+      "id": "win-download",
+      "topic": "install",
+      "platform": "windows",
+      "kind": "steps",
+      "title": "Get Ryagram for Windows",
+      "steps": [
+        "Sign in on https://ryagram.com and open Compilations or your Account page.",
+        "Press Download Ryagram for Windows. The file is Ryagram-Setup-0.1-beta.exe.",
+        "Make sure you have about 1.5 GB free.",
+        "If you want to check the file, the page shows its SHA-256. You can compare it in PowerShell with: Get-FileHash Ryagram-Setup-0.1-beta.exe -Algorithm SHA256"
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "Windows setup 0.1 beta, 2026-12-05"
+    },
+    {
+      "id": "win-not-ready",
+      "topic": "install",
+      "platform": "windows",
+      "kind": "if-you-see",
+      "title": "The download is not offered yet",
+      "steps": [
+        "Your account may not have Compilations open yet.",
+        "Write to us from the Help page and say which message you saw."
+      ],
+      "see": ["is not ready to download yet", "Compilations are not open for this account yet"],
+      "see_source": "site",
+      "match": ["not ready to download", "not open for this account"],
+      "stop": false,
+      "last_checked": "ryagram.com, 2026-12-05"
+    },
+    {
+      "id": "win-security-warning",
+      "topic": "install",
+      "platform": "windows",
+      "kind": "if-you-see",
+      "title": "Windows warns about the setup file",
+      "steps": [
+        "Check that the file name is Ryagram-Setup-0.1-beta.exe.",
+        "In the grey box, press Run.",
+        "In the blue box, press More info. It says Publisher: Unknown publisher. Then press Run anyway.",
+        "Windows asks because Ryagram is not signed yet.",
+        "If there is no Run button at all, do not change any Windows setting. Write to us from the Help page."
+      ],
+      "see": ["Windows protected your PC", "The publisher could not be verified"],
+      "see_source": "computer",
+      "match": ["windows protected your pc", "publisher could not be verified", "unknown publisher"],
+      "stop": false,
+      "last_checked": "Windows setup 0.1 beta, 2026-12-05"
+    },
+    {
+      "id": "win-install",
+      "topic": "install",
+      "platform": "windows",
+      "kind": "steps",
+      "title": "Install on Windows",
+      "steps": [
+        "Keep the setup's choices as they are. Ryagram goes in your own user folder and needs no administrator.",
+        "Your films go to Videos, in a folder called Ryagram files.",
+        "Leave Open Ryagram now ticked and press Finish.",
+        "A black window opens next to the Ryagram page. Leave it open while you use Ryagram. Closing it stops the app."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "Windows setup 0.1 beta, 2026-12-05"
+    },
+    {
+      "id": "mac-unpack",
+      "topic": "install",
+      "platform": "mac",
+      "kind": "steps",
+      "title": "Unpack Ryagram on a Mac (test build)",
+      "steps": [
+        "The Mac version is a test build for now. Use the file you were given.",
+        "Double-click My Ryagram.zip in Finder. You get a folder called My Ryagram.",
+        "Move that folder where you want it, such as Documents. Keep everything inside it together.",
+        "If you want to check the file, compare it in Terminal with: shasum -a 256 \"My Ryagram.zip\""
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-open-anyway",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "The Mac will not open Ryagram the first time",
+      "steps": [
+        "In the My Ryagram folder, hold Control, click Open Ryagram.command, and choose Open.",
+        "If there is no Open button on macOS 11 or 12: open the Apple menu, then System Preferences, then Security and Privacy, then the General tab.",
+        "If there is no Open button on macOS 13 or newer: open the Apple menu, then System Settings, then Privacy and Security, and scroll down.",
+        "Next to the line that names Open Ryagram.command, press Open Anyway.",
+        "If the Mac asks for your password, type it. That is the Mac's own question, not Ryagram's. Then press Open.",
+        "Only do this for Open Ryagram.command and Open phrase finder.command. If any other name shows there, do not open it and write to us."
+      ],
+      "see": ["cannot be opened because the developer cannot be verified", "Apple could not verify"],
+      "see_source": "computer",
+      "match": ["developer cannot be verified", "could not verify", "open anyway", "unidentified developer"],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-access-privileges",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "The Mac says you do not have access privileges",
+      "steps": [
+        "This happens when the folder lost its settings while it was copied.",
+        "Drag the My Ryagram folder to the Trash.",
+        "Double-click the zip in Finder again to unpack a fresh folder. Do not use another unzip app.",
+        "Open it again with Control-click and Open.",
+        "If it happens again, write to us from the Help page. Do not change file permissions yourself."
+      ],
+      "see": ["could not be executed because you do not have appropriate access privileges", "permission denied"],
+      "see_source": "computer",
+      "match": ["access privileges", "permission denied", "could not be executed"],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-zsh-notice",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "Terminal says the default shell is now zsh",
+      "steps": [
+        "You can ignore it. It is a general Mac notice, not about Ryagram.",
+        "You do not need to run the command it suggests."
+      ],
+      "see": ["The default interactive shell is now zsh"],
+      "see_source": "computer",
+      "match": ["default interactive shell", "zsh"],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-terminal-window",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "steps",
+      "title": "The Terminal window that opens with Ryagram",
+      "steps": [
+        "A Terminal window opens, checks the app's files, then opens Ryagram in your browser.",
+        "Leave that window open while you use Ryagram. Closing it stops the app."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-network-question",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "The Mac asks about incoming network connections",
+      "steps": [
+        "You can choose Deny. Ryagram works without it.",
+        "Only the phone karaoke microphone, a Beta that is off unless it was switched on for you, needs Allow."
+      ],
+      "see": ["accept incoming network connections"],
+      "see_source": "computer",
+      "match": ["incoming network connections", "python3"],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "mac-keychain",
+      "topic": "sign-in",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "The Mac asks about your Keychain",
+      "steps": [
+        "The Mac keeps your Ryagram sign-in in your Keychain.",
+        "Choose Always Allow or Allow."
+      ],
+      "see": ["keychain"],
+      "see_source": "computer",
+      "match": ["keychain"],
+      "stop": false,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "sign-in",
+      "topic": "sign-in",
+      "platform": "both",
+      "kind": "steps",
+      "title": "Sign in from the app",
+      "steps": [
+        "In the app, press Sign in. It shows a short code and opens the Ryagram website.",
+        "On the website, check that the code matches and approve it with your account.",
+        "You never type your password into the app.",
+        "Never paste a sign-in code into a message to anyone."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+    },
+    {
+      "id": "approval-address",
+      "topic": "sign-in",
+      "platform": "both",
+      "kind": "if-you-see",
+      "title": "The app stopped a sign-in it did not recognise",
+      "steps": [
+        "The app refused a sign-in page it was not built to trust. Nothing was saved.",
+        "Do not sign in another way and do not change any file in the Ryagram folder.",
+        "Download the current Ryagram from ryagram.com and sign in from that.",
+        "If it happens again, write to us from the Help page."
+      ],
+      "see": ["The site sent an approval address I do not recognise, so I stopped. Nothing was stored."],
+      "see_source": "app",
+      "match": ["approval address", "do not recognise"],
+      "stop": true,
+      "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+    },
+    {
+      "id": "tamper",
+      "topic": "first-open",
+      "platform": "both",
+      "kind": "if-you-see",
+      "title": "The app says its folder is not as it was built",
+      "steps": [
+        "Do not open Ryagram from this folder.",
+        "On Windows, uninstall Ryagram and run the setup file again. On a Mac, drag the My Ryagram folder to the Trash and unpack the zip again in Finder.",
+        "If the message comes back, write to us from the Help page with a photo of the list it shows.",
+        "Do not edit or delete the files it lists."
+      ],
+      "see": [
+        "This folder is not exactly as it was built. Do not go on",
+        "Do not go on. Close this window and send what is written above to the person or company that gave you this app."
+      ],
+      "see_source": "app",
+      "match": ["not exactly as it was built", "do not go on"],
+      "stop": true,
+      "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+    },
+    {
+      "id": "model-download",
+      "topic": "model-download",
+      "platform": "both",
+      "kind": "if-you-see",
+      "title": "Download the listening model",
+      "steps": [
+        "Press Download the listening model on the Ryagram page and wait until it says Done.",
+        "It is about 464 MB and is downloaded once.",
+        "It is kept inside the app's own folder, in a folder called models.",
+        "Uninstalling Ryagram on Windows, or deleting the My Ryagram folder on a Mac, removes it too."
+      ],
+      "see": ["listening model is not on this computer yet"],
+      "see_source": "app",
+      "match": ["listening model", "not on this computer yet"],
+      "stop": false,
+      "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+    },
+    {
+      "id": "model-no-place",
+      "topic": "model-download",
+      "platform": "both",
+      "kind": "if-you-see",
+      "title": "The app does not know where to keep the model",
+      "steps": [
+        "Ryagram was started some other way than its own start file.",
+        "Close it and open it again with Open Ryagram on Windows, or Open Ryagram.command on a Mac."
+      ],
+      "see": ["This copy does not know where to keep the listening model, so it cannot download one."],
+      "see_source": "app",
+      "match": ["does not know where to keep"],
+      "stop": false,
+      "last_checked": "L-Ai 65c8acd6, 2026-12-05"
+    },
+    {
+      "id": "mac-damaged",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "The Mac says a file is damaged",
+      "steps": [
+        "Do not try to get around it.",
+        "Write to us from the Help page and say which file it names."
+      ],
+      "see": ["is damaged and can't be opened"],
+      "see_source": "computer",
+      "match": ["is damaged", "can't be opened", "cannot be opened"],
+      "stop": true,
+      "last_checked": "Mac test build, 2026-12-05"
+    },
+    {
+      "id": "remove",
+      "topic": "remove",
+      "platform": "both",
+      "kind": "steps",
+      "title": "Remove Ryagram",
+      "steps": [
+        "On Windows: close the black window, open Settings, then Apps, then Installed apps, find Ryagram and press Uninstall. Read each tick box it shows and tick what you want removed.",
+        "On a Mac: close the Terminal window and drag the My Ryagram folder to the Trash. If you signed in, open Keychain Access, search for Ryagram and delete that entry."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "2026-12-05"
+    },
+    {
+      "id": "report",
+      "topic": "report",
+      "platform": "both",
+      "kind": "steps",
+      "title": "Tell us what broke",
+      "steps": [
+        "On the Ryagram page, press Tell us what broke or rate this and send a short note.",
+        "Or write to us from the Help page.",
+        "Never paste a sign-in code into a message to anyone."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "2026-12-05"
+    },
+    {
+      "id": "still-stuck",
+      "topic": "report",
+      "platform": "both",
+      "kind": "steps",
+      "title": "Still stuck",
+      "steps": [
+        "These steps do not cover what you see yet.",
+        "Topics this help covers: install, first open, sign in, the listening model, removing Ryagram, telling us what broke.",
+        "Write to us from the Help page and say what you see, word for word, with a photo if you can.",
+        "Do not change any security setting to get past a message."
+      ],
+      "see": [],
+      "match": [],
+      "stop": false,
+      "last_checked": "2026-12-05"
+    }
+  ]
+}
