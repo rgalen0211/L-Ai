@@ -226,11 +226,11 @@
       if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
       box.append(bp);
     }
-    { const b = document.createElement('button'); b.type = 'button'; b.className = 'button secondary'; b.id = 'b-play-take'; b.textContent = 'Play my whole take'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(0, null); }); box.append(p('', 'play-row')); box.lastChild.append(b); }
     if (r.play && r.play.lines && r.play.lines.length && r.play.total_s) {
       tlBar = timelineBar(r, r.play, (from, to) => playTake(from, to), t => document.createElement(t)); box.append(tlBar);
       box.append(p('Orange is your best line. A dim part could not be heard clearly.', 'note'));
     } else tlBar = null;
+    { const b = document.createElement('button'); b.type = 'button'; b.className = 'button secondary'; b.id = 'b-play-take'; b.textContent = 'Play my whole take'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(0, null); }); box.append(p('', 'play-row')); box.lastChild.append(b); }
     const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
     const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
     const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);

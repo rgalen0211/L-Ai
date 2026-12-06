@@ -73,5 +73,6 @@ check((res.get("guard") or 0) > 0 and res.get("id") == "timeline", "a take with 
 check("timelineBar(r, r.play, (from, to) => playTake(from, to)" in js and "Orange is your best line. A dim part could not be heard clearly." in js and "tlBar.moveHead(takeAudio.currentTime)" in js and "innerHTML" not in js, "the page draws the bar under the best line, explains the colours, moves the playhead with the audio, and uses no HTML strings")
 check(all(s in css for s in (".tl-seg.best { background: #ff8a3d; }", ".tl-seg.unheard { opacity: 0.35; }", ".tl-head")), "the bar has its orange best line, its dim lines and its playhead in the stylesheet")
 check(re.search(r"[^\x00-\x7f]", js) is None, "sing.js stays ASCII")
+check(js.index("box.append(bp)") < js.index("tlBar = timelineBar(") < js.index("b.id = 'b-play-take'") < js.index("h.textContent = 'Tips'"), "the result card reads: best line with Play, the bar, then Play my whole take, then the tips")
 print("RESULT: " + ("PASS" if ok else "FAIL"))
 sys.exit(0 if ok else 1)
