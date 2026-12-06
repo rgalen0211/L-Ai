@@ -127,3 +127,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible,v
   .rg-num{grid-row:auto}
   .rg-waitlist{grid-template-columns:1fr 1fr;align-items:start;gap:56px}
 }
+
+.rg-tiles{display:grid;gap:22px;margin-top:26px}
+.rg-tile{display:grid;gap:10px;align-content:start}
+.rg-tile img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+.rg-tile h3{margin:0}.rg-tile p{margin:0}
+.rg-tile a{font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+.rg-tile .rg-tag{margin-bottom:0;justify-self:start}
+@media(min-width:900px){.rg-tiles{grid-template-columns:repeat(3,1fr);gap:28px}}
