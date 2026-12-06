@@ -42,7 +42,7 @@ test('MUST-FAIL: a not-invited account cannot use the consent page by URL: the s
   assert.equal(c.invited, false);
   await assert.rejects(data.connectConsentDecide(GOOD, true, ['read']), /not enabled for AI assistants|invite/);   // and deciding is refused too
   const lib = read('assets/app-library.js');
-  assert.match(lib, /else if \(connectOn\(\) && window\.ryagramConnect\.requestFromHash\(hash\)\) view = \(await connectAllowed\(data\)\) \? await connectUi\(\)\.consentView\(window\.ryagramConnect\.requestFromHash\(hash\)\) : connectUi\(\)\.inviteOnlyView\(\)/);
+  assert.match(lib, /else if \(connectOn\(\) && window\.ryagramConnect\.requestFromHash\(hash\)\) view = \(await connectAllowed\(data\)\) \? await connectUi\(\)\.consentView\(window\.ryagramConnect\.requestFromHash\(hash\)\) : await connectUi\(\)\.inviteOnlyView\(window\.ryagramConnect\.requestFromHash\(hash\)\)/);
 });
 
 test('WIRING: the section and the route both go through connectAllowed, which needs the flag AND a yes; nothing is cached; the flag stays off', () => {
@@ -60,6 +60,7 @@ test('PLAIN LINE (CC1 LOW-2): an account that may not connect and follows a cons
   assert.match(src, /const INVITE_ONLY = 'Connecting an AI is not open to your account yet\. To ask for it, write to hello@ryagram\.com\.';/);
   const view = src.slice(src.indexOf('function inviteOnlyView'), src.indexOf('return { consentView, connectedSection, inviteOnlyView }'));
   assert.match(view, /h\('h1', \{ tabindex: '-1' \}, 'Connect an AI'\)/);
-  assert.match(view, /role: 'status' \}, INVITE_ONLY\)/);
-  assert.doesNotMatch(view, /data\./, 'it asks the server nothing and offers no button');
+  assert.match(view, /let line = INVITE_ONLY/); assert.match(view, /role: 'status' \}, line\)/);
+  assert.doesNotMatch(view, /connectConsentDecide|navigate/, 'it can only ask the server for its reason (never decide), navigates nowhere and offers no button');
+  assert.equal([...view.matchAll(/data\./g)].length, 1, 'one question to the server: connectConsentCheck, for the reason (tests/connect-admin-words-1206.test.mjs)');
 });
