@@ -169,9 +169,15 @@
     };
     run = requestAnimationFrame(tick);
   }
+  // the game-night tone (Kind or Roast and hype) is kept in this browser only; Kind sends nothing extra, so the plain result is exactly what it was
+  const TONE_KEY = 'ryagram-karaoke-tone';
+  const tone = () => ($('tone-roast').checked ? 'roast' : 'kind');
+  $('tone-kind').checked = true;      // Kind is the default
+  try { if (localStorage.getItem(TONE_KEY) === 'roast') { $('tone-roast').checked = true; $('tone-kind').checked = false; } } catch (e) { /* the default is Kind */ }
+  ['tone-kind', 'tone-roast'].forEach(id => $(id).addEventListener('change', () => { try { localStorage.setItem(TONE_KEY, tone()); } catch (e) { /* not kept: still works this time */ } }));
   function showResult(r) {
     const box = $('result');
-    box.replaceChildren(p(r.timing_words, 'head'), p(r.pitch_words, 'head'), p(r.go_words, 'note'));
+    box.replaceChildren(...(r.tone_open ? [p(r.tone_open, 'tone-line')] : []), p(r.timing_words, 'head'), p(r.pitch_words, 'head'), p(r.go_words, 'note'));
     if (r.bleed_words) box.append(p(r.bleed_words, 'note'));
     if (r.steady_words) box.append(p(r.steady_words));
     if (r.vibrato_words) box.append(p(r.vibrato_words));
@@ -179,13 +185,14 @@
     const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
     const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
     const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);
-    r.lines.forEach(l => box.append(p(l.words, 'line')));
+    r.lines.forEach(l => { box.append(p(l.words, 'line')); if (l.tone_words) box.append(p(l.tone_words, 'tone-line')); });
+    if (r.tone_close) box.append(p(r.tone_close, 'tone-line'));
     box.append(p(r.caveat, 'note'), p(r.beta, 'note'));
     box.hidden = false; $('nudge-row').hidden = false;
   }
   async function score(nudge) {
     say(''); $('b-score').disabled = true; $('b-rescore').disabled = true;
-    try { const r = await api('/api/karaoke/sing/score', { nudge_s: nudge }); paint(r); showResult(r.result); } catch (e) { say(e.message); }
+    try { const r = await api('/api/karaoke/sing/score', tone() === 'roast' ? { nudge_s: nudge, tone: 'roast' } : { nudge_s: nudge }); paint(r); showResult(r.result); } catch (e) { say(e.message); }
     $('b-rescore').disabled = false; if (V) paint(V);
   }
   function wire(id, fn) { $(id).addEventListener('click', ev => { if (!ev.isTrusted) return; fn(ev.currentTarget); }); }
