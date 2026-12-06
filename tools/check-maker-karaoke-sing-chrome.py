@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -157,19 +158,16 @@ try:
         check("microphone" in ptxt and not any(w in ptxt for w in WORDS), "the phone page loads and shows none of the song's words")
         st0 = phone.evaluate("() => ({secure: window.isSecureContext, files: document.querySelectorAll('input[type=file], [capture]').length})")
         check(st0["secure"] and st0["files"] == 0, "the phone page is a secure page (so the microphone is allowed) and has NO file input or camera capture: " + str(st0))
+        gated = pc.locator("#start-why").count() > 0                   # FACES walk-3 fix: with the room open, Start waits until the phone says it is recording
+        if gated:
+            check(pc.locator("#b-start").is_disabled() and pc.inner_text("#start-why").strip() != "", "with the phone room open and the phone not recording, Start waits and says why: " + pc.inner_text("#start-why")[:80])
         phone.fill("#code", code.lower())
+        t_rec = time.monotonic()
         phone.click("#rec")
         phone.wait_for_function("() => !document.getElementById('stop').hidden", timeout=8000)
-        phone.wait_for_timeout(14500)                                     # the stand-in take is 14 s; the fake microphone plays it from the start
-        phone.click("#stop")
-        phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
-        gum = phone.evaluate("() => window.__gum")
-        check(len(gum) == 1 and gum[0].get("audio") and not gum[0].get("video"), "Start recording asked for the MICROPHONE only (audio, no video): " + str(gum)[:120])
-        phone.click("#send")
-        phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
-        check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
-        pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
-        check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
+        pc.wait_for_function("() => !document.getElementById('b-start').disabled", timeout=10000)
+        if gated:
+            check(True, "the phone's 'recording' report reached the computer (POST /k/status -> phone_live) and opened Start")
         pc.click("#b-start")
         pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
         shown = pc.inner_text("#words")
@@ -183,6 +181,16 @@ try:
               "the colour wipe runs word by word on a word-tagged line (one piece on an untagged one): " + str(wipe)[:160])
         if pc.locator("#b-stop").is_visible():
             pc.click("#b-stop")
+        phone.wait_for_timeout(max(0, int((14.5 - (time.monotonic() - t_rec)) * 1000)))   # the stand-in take is 14 s; the fake microphone plays it from the start
+        phone.click("#stop")
+        phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
+        gum = phone.evaluate("() => window.__gum")
+        check(len(gum) == 1 and gum[0].get("audio") and not gum[0].get("video"), "Start recording asked for the MICROPHONE only (audio, no video): " + str(gum)[:120])
+        phone.click("#send")
+        phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
+        check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
+        pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
+        check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
         pc.click("#b-score")
         pc.wait_for_function("() => !document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0", timeout=60000)
@@ -224,6 +232,9 @@ try:
         check(not pc.locator("#guide").is_checked() and "not part of the score" in pc.inner_text("#guide-row"), "a melody tune shows the guide box, UNticked, saying it is not part of the score")
         pc.evaluate("() => { window.__osc = 0; const B = window.BaseAudioContext || window.AudioContext; const f = B.prototype.createOscillator; "
                     "B.prototype.createOscillator = function () { window.__osc++; return f.apply(this, arguments); }; }")
+        if pc.locator("#b-phone-off").is_visible():                      # the guide is heard on the computer: close the phone room so Start is not waiting for a phone
+            pc.click("#b-phone-off")
+            pc.wait_for_function("() => !document.getElementById('b-phone').hidden", timeout=8000)
         counts = []
         for tick in (False, True):
             if tick:
