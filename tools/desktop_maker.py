@@ -2695,6 +2695,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             n = int(self.headers.get("Content-Length") or 0)
+            if urlparse(self.path).path == "/api/karaoke/sing/take":          # Karaoke: this computer's microphone recording, a raw body (not JSON); token checked above
+                mk = _kar_mod()
+                if mk is None:
+                    self.close_connection = True
+                    self._json(404, {"error": "Not found."})
+                else:
+                    mk.post_take(n, self.headers.get("Content-Type", ""), self.rfile, self._json, lambda: setattr(self, "close_connection", True))
+                return
             if n > (600_000 if urlparse(self.path).path.startswith(("/api/song", "/api/edit")) else 200_000):
                 raise Problem("That request is too large.")
             body = json.loads(self.rfile.read(n) or b"{}")
