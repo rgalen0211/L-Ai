@@ -69,6 +69,16 @@ test('a preview may name its own plain file (WEB recipes-source), and still pass
   assert.equal(withFault(l => { l.preview.file = 'every-word-gettysburg.webp'; }).status, 'ready_for_review');
 });
 
+test('no preview yet (null, as WEB\'s draft cards have) passes; a missing preview key is still refused', () => {
+  assert.equal(withFault(l => { l.preview = null; }).status, 'ready_for_review');
+  assert.deepEqual(rules(withFault(l => { delete l.preview; })), ['preview_kind']);
+});
+
+test('WEB\'s public-domain sample phrase (9 words, from 1863) fits the phrase cap; one of 11 words does not', () => {
+  assert.equal(withFault(l => { l.recipe.find.text = 'of the people, by the people, for the people'; }).status, 'ready_for_review');
+  assert.deepEqual(rules(withFault(l => { l.recipe.find.text = 'of the people, by the people, for the people, shall not'; })), ['phrase_long']);
+});
+
 test('the shipped recipe shapes pass: v0 and v1 schema names, slots and find', () => {
   const r = check({ ...good(), recipe: { ...good().recipe, schema: 'ryagram.recipe/1' } });
   assert.equal(r.status, 'ready_for_review', JSON.stringify(r));
@@ -110,8 +120,8 @@ const FAULTS = [
   ['a drive path', l => { l.recipe.slots[0].label = 'D:' + U(92) + 'films'; }, ['path']],
   ['a folder path', l => { l.recipe.slots[0].label = 'from /home/zed/films'; }, ['path']],
   ['an episode number', l => { l.recipe.name = 'Best of S02E05'; }, ['episode']],
-  ['a phrase with too many words', l => { l.recipe.find.text = 'one two three four five six seven eight nine'; }, ['phrase_long']],
-  ['a phrase too long', l => { l.recipe.find.text = 'supercalifragilistic'.repeat(4); }, ['phrase_long']],
+  ['a phrase with too many words', l => { l.recipe.find.text = 'one two three four five six seven eight nine ten eleven'; }, ['phrase_long']],
+  ['a phrase too long', l => { l.recipe.find.text = 'supercalifragilistic'.repeat(5); }, ['phrase_long']],
   ['a blocked name in the title', l => { l.title = 'Zorblax Chronicles moments'; }, ['blocked']],
   ['a blocked name in the phrase, folded', l => { l.recipe.find.text = 'captain  PELLWICK!'; }, ['blocked']],
   ['a blocked name in a slot label', l => { l.recipe.slots[0].label = 'Your zorblax-chronicles footage'; }, ['blocked']],

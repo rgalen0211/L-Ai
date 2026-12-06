@@ -38,7 +38,7 @@ Unknown keys are refused at every level of the card. `words` is the version of t
 - A preview that is not public-domain or Ryagram sample footage, an id not on the checked list (or under the wrong kind), or a credit that is not the list's exactly.
 - Not a recipe file; a recipe over 64 KB; a song recipe (it carries lyric lines).
 - Anywhere in the card or the recipe: hidden or control characters; a media, lyric or picture file name; embedded data (`data:` or a long base64 run); a web, file or e-mail address; a drive or folder path; an episode or season number; a recipe text over 200 characters.
-- The words to find (`find.text`, a hook's `phrase`) over 8 words or 60 characters, so a recipe never carries a quote or a lyric.
+- The words to find (`find.text`, a hook's `phrase`) over 10 words or 80 characters, so a recipe never carries a long quote or a verse.
 - A name on the blocked list, matched as whole words after folding case, punctuation and apostrophes.
 
 ## What goes to a person (needs_review)

@@ -14,7 +14,7 @@
   const LICENCES = ['CC0-1.0', 'CC-BY-4.0'];                       // a closed choice; which ones is Ryan's pick (proposals/BUILDER-LAWYER-REVIEW-ADDENDUM-1206.md item 10a)
   const DECLARATION = '1206a';                                     // the version of the declaration words the author ticked (WORDS.declaration)
   const PREVIEW_KINDS = ['public_domain', 'ryagram_sample'];
-  const LIMITS = { title: [3, 60], summary: [10, 300], recipeBytes: 64 * 1024, string: 200, phraseWords: 8, phraseChars: 60, base64Run: 120 };
+  const LIMITS = { title: [3, 60], summary: [10, 300], recipeBytes: 64 * 1024, string: 200, phraseWords: 10, phraseChars: 80, base64Run: 120 };
   const LISTING_KEYS = ['schema', 'title', 'summary', 'licence', 'preview', 'recipe'];
   const LICENCE_KEYS = ['id', 'declared', 'words'];
   const PREVIEW_KEYS = ['kind', 'source_id', 'credit', 'file'];
@@ -46,7 +46,7 @@
     email: 'A recipe never holds an e-mail address.',
     path: 'A recipe never holds a folder or file path from a computer.',
     episode: 'A recipe never names an episode or a season.',
-    phrase_long: 'The words to find can be at most 8 words and 60 characters, so a recipe never carries a quote or a lyric.',
+    phrase_long: 'The words to find can be at most 10 words and 80 characters, so a recipe never carries a long quote or a verse.',
     blocked: 'A recipe may not name a film, show, song, game, book or other work, or its characters. Remove the name.',
     review_quote: 'A person will check this: it looks like a quoted title.',
     review_mark: 'A person will check this: it has a trademark or copyright sign.',
@@ -137,7 +137,8 @@
     }
 
     const pv = listing.preview;
-    if (!isObj(pv) || !PREVIEW_KINDS.includes(pv.kind)) problems.push({ field: 'preview.kind', rule: 'preview_kind', words: WORDS.preview_kind });
+    if (pv === null) { /* no preview yet: the card says so; nothing to check */ }
+    else if (!isObj(pv) || !PREVIEW_KINDS.includes(pv.kind)) problems.push({ field: 'preview.kind', rule: 'preview_kind', words: WORDS.preview_kind });
     else {
       closedKeys(pv, PREVIEW_KEYS, 'preview', problems);
       const src = sources.find(x => x && x.id === pv.source_id && x.kind === pv.kind);
