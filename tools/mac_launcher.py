@@ -85,6 +85,9 @@ def zip_mode(arcname: str) -> int:
 def add_to_zip(z: zipfile.ZipFile, path, arcname) -> None:
     info = zipfile.ZipInfo.from_file(str(path), str(arcname).replace("\\", "/"))
     info.external_attr = zip_mode(info.filename)
+    # Mark the entry as made on Unix. Python on Windows writes 0 (MS-DOS), and the Mac's unzip then ignores the mode bits above:
+    # mac-build-1204 unpacked with no run permission and Ryan had to chmod it (WORKER 12-05).
+    info.create_system = 3
     info.compress_type = zipfile.ZIP_DEFLATED
     with open(path, "rb") as f:
         z.writestr(info, f.read(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
