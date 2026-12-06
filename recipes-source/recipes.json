@@ -1,24 +1,36 @@
 {
-  "version": 1,
-  "note": "Sample recipes for the layout only. Real community recipes arrive with the community rules (BUILDER) and previews from public-domain or sample footage.",
+  "version": 2,
+  "note": "Each recipe holds BUILDER's listing parts (title, summary, licence, preview); the page and tests build the full listing with the recipe file and run assets/community-rules.js checkListing on it. The licence line is the licence id only; its words are Ryan's to choose.",
   "recipes": [
     {
       "id": "sample-phrase-strung",
-      "name": "A phrase, strung together",
       "sample": true,
-      "summary": "Finds every time a phrase is said in your own videos and joins the moments with a short crossfade.",
       "needs": "one or more of your own videos where people speak.",
-      "licence": "Free to use and change. The recipe holds only a public-domain phrase (words from 1863) and no video.",
-      "preview": null
+      "listing": {
+        "title": "A phrase, strung together",
+        "summary": "Finds every time a phrase is said in your own videos and joins the moments with a short crossfade.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
     },
     {
       "id": "sample-phrase-quick-cuts",
-      "name": "A phrase, quick cuts",
       "sample": true,
-      "summary": "The same idea with hard cuts and shorter moments, in a smaller film.",
       "needs": "one or two of your own videos where people speak.",
-      "licence": "Free to use and change. The recipe holds only a public-domain phrase (words from 1863) and no video.",
-      "preview": null
+      "listing": {
+        "title": "A phrase, quick cuts",
+        "summary": "The same idea with hard cuts and shorter moments, in a smaller film.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
     }
   ]
 }

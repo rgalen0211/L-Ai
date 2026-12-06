@@ -29,15 +29,15 @@ def card(x, files_dir):
         sys.exit(f'bad recipe id: {rid!r}')
     if not os.path.exists(os.path.join(files_dir, rid + '.json')):
         sys.exit(f'recipe file missing: {rid}.json')
-    out = [f'    <section class="recipe-card" id="{e(rid)}">', f'      <h2>{e(x["name"])}</h2>']
+    out = [f'    <section class="recipe-card" id="{e(rid)}">', f'      <h2>{e(x["listing"]["title"])}</h2>']
     if x.get('sample'):
         out.append(f'      <p class="rg-tag">{e(WORDS["sample"])}</p>')
-    out.append(f'      <p>{e(x["summary"])}</p>')
+    out.append(f'      <p>{e(x["listing"]["summary"])}</p>')
     out.append(f'      <p class="form-note">{e(WORDS["needs"])} {e(x["needs"])}</p>')
-    out.append(f'      <p class="form-note">{e(WORDS["licence"])} {e(x["licence"])}</p>')
-    pv = x.get('preview')
+    out.append(f'      <p class="form-note">{e(WORDS["licence"])} {e(x["listing"]["licence"]["id"])}</p>')
+    pv = x['listing'].get('preview')
     if pv:
-        out.append(f'      <p class="form-note">{e(WORDS["preview"])} {e(pv["note"])}</p>')
+        out.append(f'      <p class="form-note">{e(WORDS["preview"])} {e(pv["credit"])}</p>')
     else:
         out.append(f'      <p class="form-note">{e(WORDS["nopreview"])}</p>')
     out.append(f'      <p><a class="button recipe-use" href="{FILES_URL}{e(rid)}.json" download>{e(WORDS["use"])}</a></p>')
