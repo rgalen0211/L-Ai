@@ -10,15 +10,17 @@ const noHang = (r) => { if (r.error || /test timed out after/.test(String(r.stdo
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.mut-servericon');
 const SUITE = 'connect-server-icon-1203.test.mjs';
-const MCP = 'supabase/functions/connect-core/mcp.ts', LOGO = 'assets/ryagram-logo-256.png';
+const MCP = 'supabase/functions/connect-core/mcp.ts', LOGO = 'assets/ryagram-logo-256.png', ICON = 'assets/ryagram-connector-icon-128.png';
 const mutants = [
   ['the icon is removed from serverInfo', MCP, ', icons: [{ src: SERVER_ICON_DATA, mimeType: "image/png", sizes: ["128x128"] }]', ''],
   ['a web address instead of the data: address', MCP, 'src: SERVER_ICON_DATA,', 'src: "https://uselai.com/favicon.ico",'],
   ['the wrong mime type', MCP, 'mimeType: "image/png"', 'mimeType: "image/gif"'],
   ['a size that is not the real size', MCP, 'sizes: ["128x128"]', 'sizes: ["16x16"]'],
-  ['a different image (one changed picture byte)', MCP, 'ADDPmHLAAAHU0lEQVR4nO1dO27d', 'ADDPmHLAAAHU0lEQVR4nO1dO27e'],
+  ['a different image (one changed picture byte)', MCP, '3MTU9IbNm4NGXW2iqkQGMVVpiIT5Kx', '3MTU9IbNm4NGXW2iqkQGMVVpiIT5Ky'],
   ['the title is changed', MCP, 'name: "ryagram", title: "Ryagram"', 'name: "ryagram", title: "L\'Ai"'],
   ['the standalone logo is cut short', LOGO, null, null],
+  ['the 128 px icon file is cut short', ICON, null, null],
+  ['the old icon address is put back (a web address)', MCP, 'export const SERVER_ICON_DATA = "data:image/png;base64,', 'export const SERVER_ICON_DATA = "https://uselai.com/favicon.ico#data:image/png;base64,'],
 ];
 
 function run(cwd) { return noHang(spawnSync(process.execPath, ['--test', '--test-timeout=120000', path.join('tests', SUITE)], { encoding: 'utf8', cwd, timeout: 300000, killSignal: 'SIGKILL' })); }
@@ -26,7 +28,7 @@ function fresh() {
   fs.rmSync(scratch, { recursive: true, force: true });
   fs.mkdirSync(path.join(scratch, 'supabase'), { recursive: true });
   fs.cpSync(path.join(root, 'supabase', 'functions'), path.join(scratch, 'supabase', 'functions'), { recursive: true });
-  for (const f of ['favicon.ico', LOGO]) { fs.mkdirSync(path.dirname(path.join(scratch, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(scratch, f)); }
+  for (const f of [ICON, LOGO]) { fs.mkdirSync(path.dirname(path.join(scratch, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(scratch, f)); }
   fs.mkdirSync(path.join(scratch, 'tests'), { recursive: true });
   fs.copyFileSync(path.join(root, 'tests', SUITE), path.join(scratch, 'tests', SUITE));
   if (fs.existsSync(path.join(root, 'package.json'))) fs.copyFileSync(path.join(root, 'package.json'), path.join(scratch, 'package.json'));
