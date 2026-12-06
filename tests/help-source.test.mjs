@@ -26,6 +26,41 @@ export function missingAppWords(src, codeText) {
   return out;
 }
 
+/** The optional picture of an entry (GEO's screenshot plan 12-06). Absent is fine; when present it must be exactly
+ * {file, alt, captured, on, by}: a PNG under help/setup/img/ named after the entry, plain alt text, the capture date, what it was
+ * captured on (a picture goes stale with every OS or installer change, like last_checked), and who captured it. Returns the problems. */
+export const IMAGE_KEYS = ['alt', 'by', 'captured', 'file', 'on'];
+export function imageProblems(e) {
+  if (e.image === undefined) return [];
+  const im = e.image, out = [];
+  if (im === null || typeof im !== 'object' || Array.isArray(im)) return [`${e.id}: image is not an object`];
+  const keys = Object.keys(im).sort();
+  if (keys.join(',') !== IMAGE_KEYS.join(',')) out.push(`${e.id}: image keys ${keys.join(',')}`);
+  if (im.file !== `help/setup/img/${e.id}.png`) out.push(`${e.id}: image file must be help/setup/img/${e.id}.png`);
+  if (typeof im.alt !== 'string' || im.alt.trim().length < 8 || im.alt.length > 200) out.push(`${e.id}: image alt (8 to 200 characters)`);
+  if (typeof im.captured !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(im.captured)) out.push(`${e.id}: image captured date`);
+  if (typeof im.on !== 'string' || im.on.trim().length < 3) out.push(`${e.id}: image on (what it was captured on)`);
+  if (!['person', 'script'].includes(im.by)) out.push(`${e.id}: image by (person or script)`);
+  return out;
+}
+
+test('an entry picture, when there is one, has exactly the agreed fields (GEO 12-06 plan)', () => {
+  assert.deepEqual(SRC.entries.flatMap(imageProblems), []);
+});
+
+test('MUST-FAIL: a wrong picture field is caught', () => {
+  const good = { id: 'mac-open-anyway', image: { file: 'help/setup/img/mac-open-anyway.png', alt: 'The Mac says the developer cannot be verified', captured: '2026-12-08', on: 'macOS 12.7, Mac test build', by: 'person' } };
+  assert.deepEqual(imageProblems(good), []);
+  const bad = (patch) => imageProblems({ ...good, image: { ...good.image, ...patch } });
+  assert.equal(bad({ file: 'help/setup/img/other-entry.png' }).length, 1);
+  assert.equal(bad({ file: 'https://example.com/x.png' }).length, 1);
+  assert.equal(bad({ alt: '' }).length, 1);
+  assert.equal(bad({ captured: 'today' }).length, 1);
+  assert.equal(bad({ by: 'ai' }).length, 1);
+  assert.equal(bad({ extra: 1 }).length, 1);
+  assert.equal(imageProblems({ id: 'x', image: 'pic.png' }).length, 1);
+});
+
 test('the top of the file: version, date, help address, topics', () => {
   assert.equal(typeof SRC.version, 'number');
   assert.match(SRC.date, /^\d{4}-\d{2}-\d{2}$/);
