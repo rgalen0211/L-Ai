@@ -31,6 +31,7 @@ import karaoke_core as K      # noqa: E402
 import karaoke_coach as C     # noqa: E402
 import karaoke_phone as P     # noqa: E402
 import maker_karaoke as MK    # noqa: E402
+import karaoke_tone as TONE   # noqa: E402  FACES 12-06: Kind / Roast and hype
 
 PAGE_DIR = HERE / "maker-karaoke"
 ASSETS = {"/karaoke/sing": ("sing.html", "text/html; charset=utf-8"), "/karaoke/sing.js": ("sing.js", "text/javascript; charset=utf-8"),
@@ -50,6 +51,9 @@ W_DONE = "Done. The recording was deleted."
 W_MIC_SIZE = "That recording is empty or too long (about 10 minutes at most). Record again."
 W_MIC_NOT_SOUND = "That is not a sound recording this app can read. Record again."
 W_MIC_NAME = "Recorded on this computer"
+W_NO_TAKE_TO_PLAY = "There is no recording to play. Sing first."
+PLAY_TYPES = {".wav": "audio/wav", ".m4a": "audio/mp4", ".mov": "video/quicktime", ".3gp": "audio/3gpp", ".ogg": "audio/ogg", ".webm": "audio/webm",
+              ".flac": "audio/flac", ".amr": "audio/amr", ".caf": "audio/x-caf", ".mp3": "audio/mpeg", ".aac": "audio/aac", ".mp4": "audio/mp4"}
 W_TIMING_ONLY = "Pitch was not compared: no tune was chosen. Timing and tips only."
 W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's start."
 W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
@@ -119,7 +123,7 @@ def _resample(a, sr: int):
     return np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), np.asarray(a, dtype="float64"))
 
 
-def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None, part=None) -> dict:
+def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None, part=None, tone: str = "kind") -> dict:
     """The measurement and the words. Raises MK.Refused in words. part = (a, b) seconds: only that part of the song (the take starts at its Go)."""
     sound_reader = sound_reader or read_sound_any
     text_reader = text_reader or MK.read_text
@@ -175,7 +179,27 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
         lags = [o.get("lag_s") for o in ons]
         heard = [o["heard"] for o in ons]
     co = C.coach(contour, rms, lines, lags)
-    return words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
+    out = words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
+    out["play"] = play_spots(lines, lags, co.get("best"), go, nudge_s)
+    metas = [{"heard": bool(heard[n]), "lag_s": lags[n], "pitch": (tune_res["lines"][n]["pitch"] or None) if tune_res is not None else None} for n in range(len(lines))]
+    return TONE.decorate(out, TONE.clean_tone(tone), metas)        # Kind: unchanged; Roast and hype: lines ADDED beside the plain words
+
+
+PLAY_PAD_S = 0.3
+PLAY_MAX_LINE_S = 8.0
+
+
+def play_spots(lines, lags, best, go, nudge_s: float) -> dict:
+    """Where the computer plays the recording (Ryan 12-06 11:30 item 2): the song's 0:00 is at Go (+ the nudge) in the recording; the best line
+    starts at its time plus how late it was sung, and ends at the next line (at most PLAY_MAX_LINE_S), with PLAY_PAD_S either side."""
+    zero = (go or 0.0) + nudge_s
+    spot = None
+    if best:
+        n = best - 1
+        t = lines[n]["t"] + (lags[n] or 0.0)
+        end = min(lines[n + 1]["t"] if n + 1 < len(lines) else lines[n]["t"] + LAST_LINE_S, lines[n]["t"] + PLAY_MAX_LINE_S) + (lags[n] or 0.0)
+        spot = {"from_s": round(max(0.0, zero + t - PLAY_PAD_S), 2), "to_s": round(max(0.0, zero + end + PLAY_PAD_S), 2)}
+    return {"best": spot}
 
 
 def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> dict:
@@ -528,7 +552,16 @@ class SingService:
                 old.unlink(missing_ok=True)
         return self.view()
 
-    def score(self, nudge_s: float = 0.0) -> dict:
+    def take_audio(self):
+        """The CURRENT take (the phone's, this computer's microphone, or a chosen file) for the computer's own page to play. Never sent to the phone."""
+        with self._lock:
+            take = str(self._room.take_path) if (self._room is not None and self._room.take_path) else self._take_file
+        if not take or not self._exists(take):
+            raise MK.Refused(W_NO_TAKE_TO_PLAY)
+        p = Path(take)
+        return p.read_bytes(), PLAY_TYPES.get(p.suffix.lower(), "application/octet-stream")
+
+    def score(self, nudge_s: float = 0.0, tone: str = "kind") -> dict:
         if isinstance(nudge_s, bool):
             raise MK.Refused(MK.W_BAD)
         try:
@@ -552,7 +585,12 @@ class SingService:
             lrc, target, part = self._lrc, self._target, self._part
         try:
             try:
-                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s, part=part) if part else self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s)
+                kw = {}
+                if part:
+                    kw["part"] = part
+                if TONE.clean_tone(tone) != "kind":
+                    kw["tone"] = TONE.clean_tone(tone)
+                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s, **kw)
             except MK.Refused:
                 raise
             except Exception:  # noqa: BLE001
@@ -594,6 +632,13 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         return True
     if path == "/api/karaoke/sing":
         send_json(200, service().view())
+    elif path == "/api/karaoke/sing/take-audio":
+        try:
+            body, ctype = service().take_audio()
+        except MK.Refused as e:
+            send_json(400, {"error": str(e)})
+            return True
+        send(200, body, ctype, MK.KAR_CSP)
     else:
         send_json(404, {"error": "Not found."})
     return True
@@ -610,8 +655,8 @@ def post(path: str, body: dict, send_json) -> bool:
             send_json(200, s.clear(body["which"]))
         elif path == "/api/karaoke/sing/phone" and set(body) == {"open"} and isinstance(body["open"], bool):
             send_json(200, s.phone_open() if body["open"] else s.phone_close())
-        elif path == "/api/karaoke/sing/score" and set(body) <= {"nudge_s"}:
-            send_json(200, s.score(body.get("nudge_s", 0.0)))
+        elif path == "/api/karaoke/sing/score" and set(body) <= {"nudge_s", "tone"} and isinstance(body.get("tone", "kind"), str) and len(body.get("tone", "")) <= 12:
+            send_json(200, s.score(body.get("nudge_s", 0.0), body.get("tone", "kind")))
         elif path == "/api/karaoke/sing/done" and not body:
             send_json(200, s.done())
         elif path == "/api/karaoke/sing/part" and set(body) == {"from", "to"} and all(isinstance(body[k], str) and len(body[k]) <= 12 for k in ("from", "to")):

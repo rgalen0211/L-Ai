@@ -66,6 +66,21 @@
     if (!r.ok) throw new Error(j.error || 'Something went wrong.');
     return j;
   }
+  // play the take on this computer (karaoke Beta list 12-06 item 2): fetched with the app's key, played from a blob, never kept by the page
+  let takeUrl = null, takeAudio = null, stopAt = null;
+  async function playTake(from, to) {
+    try {
+      if (!takeUrl) {
+        const r = await fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } });
+        if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) { j = {}; } throw new Error(j.error || 'Something went wrong.'); }
+        takeUrl = URL.createObjectURL(await r.blob());
+      }
+      if (!takeAudio) { takeAudio = new Audio(); takeAudio.addEventListener('timeupdate', () => { if (stopAt !== null && takeAudio.currentTime >= stopAt) { takeAudio.pause(); stopAt = null; } }); }
+      if (takeAudio.src !== takeUrl) takeAudio.src = takeUrl;
+      stopAt = to; takeAudio.currentTime = from || 0; await takeAudio.play();
+    } catch (e) { say(e && e.message ? e.message : 'This recording could not be played here.'); }
+  }
+  function forgetTake() { if (takeAudio) takeAudio.pause(); if (takeUrl) URL.revokeObjectURL(takeUrl); takeUrl = null; stopAt = null; }
   function p(text, cls) { const e = document.createElement('p'); if (cls) e.className = cls; e.textContent = text; return e; }
   function say(t) { $('msg').textContent = t || ''; }
   function paint(v) {
@@ -95,6 +110,7 @@
     const scorable = !!(v.names.lrc && v.has_take);                    // walk 3 note 1: nothing to score yet reads as such, not as a ready button
     $('b-score').disabled = !scorable || v.busy; $('b-score').textContent = scorable ? 'Score' : 'Sing first';
     $('b-done').hidden = !v.has_take;
+    if (!v.has_take) forgetTake();
     $('back').href = '/karaoke?t=' + encodeURIComponent(T);
     if (open && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 1000);      // the phone's state is shown live while the room is open
     if (!open && poll) { clearInterval(poll); poll = null; }
@@ -181,7 +197,12 @@
     if (r.bleed_words) box.append(p(r.bleed_words, 'note'));
     if (r.steady_words) box.append(p(r.steady_words));
     if (r.vibrato_words) box.append(p(r.vibrato_words));
-    if (r.best_words) box.append(p(r.best_words));
+    if (r.best_words) {
+      const bp = p(r.best_words);
+      if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
+      box.append(bp);
+    }
+    { const b = document.createElement('button'); b.type = 'button'; b.className = 'button secondary'; b.id = 'b-play-take'; b.textContent = 'Play my whole take'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(0, null); }); box.append(p('', 'play-row')); box.lastChild.append(b); }
     const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
     const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
     const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);
@@ -191,6 +212,7 @@
     box.hidden = false; $('nudge-row').hidden = false;
   }
   async function score(nudge) {
+    forgetTake();                              // a new score may be of a new take
     say(''); $('b-score').disabled = true; $('b-rescore').disabled = true;
     try { const r = await api('/api/karaoke/sing/score', tone() === 'roast' ? { nudge_s: nudge, tone: 'roast' } : { nudge_s: nudge }); paint(r); showResult(r.result); } catch (e) { say(e.message); }
     $('b-rescore').disabled = false; if (V) paint(V);
