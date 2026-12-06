@@ -297,14 +297,14 @@
       const askTable = notes.length ? h('table', { class: 'describe-asks' }, h('thead', {}, h('tr', {}, h('th', {}, 'You asked'), h('th', {}, 'What we would offer'))),
         h('tbody', {}, notes.map(n => h('tr', {}, h('td', {}, n.ask), h('td', {}, n.answer))))) : null;
       if (r.matches.length) {
-        results.replaceChildren(h('h2', {}, 'Data that fits'), h('div', { class: 'builder-list describe-list' }, r.matches.map(m => cardFor(m.dataset,
-          [h('span', { class: 'describe-why' }, 'Matched on: ', h('i', {}, m.matched.join(', ')), '.'), gaps(m.notCovered)], m.fits))), askTable);
+        results.replaceChildren(...[h('h2', {}, 'Data that fits'), h('div', { class: 'builder-list describe-list' }, r.matches.map(m => cardFor(m.dataset,
+          [h('span', { class: 'describe-why' }, 'Matched on: ', h('i', {}, m.matched.join(', ')), '.'), gaps(m.notCovered)], m.fits))), askTable].filter(Boolean));      // a real DOM prints "null" for a null child
         return;
       }
-      results.replaceChildren(h('p', { class: 'describe-none', role: 'status' }, "Ryagram doesn't have this data yet."), askTable,
+      results.replaceChildren(...[h('p', { class: 'describe-none', role: 'status' }, "Ryagram doesn't have this data yet."), askTable,
         h('h2', {}, 'Closest we have'), r.closest.length ? h('div', { class: 'builder-list describe-list' }, r.closest.map(c => cardFor(c.dataset, h('span', { class: 'describe-why' }, c.note), false)))
           : h('p', { class: 'form-note' }, 'Nothing that fits your place and years.'),
-        ctx.aiInvited ? h('p', { class: 'form-note' }, h('a', { class: 'button primary describe-ai', href: '#/start' }, 'Ask your AI to find this data')) : null);
+        ctx.aiInvited && h('p', { class: 'form-note' }, h('a', { class: 'button primary describe-ai', href: '#/start' }, 'Ask your AI to find this data'))].filter(Boolean));
     }
     draw();
     const el = h('div', { class: 'describe-start' }, card,
