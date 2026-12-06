@@ -62,7 +62,7 @@ with sync_playwright() as pw:
             go(p, '#/help')
             rows = p.eval_on_selector_all('label:has(> input[type=radio])', 'els => els.map(e => Math.round(e.getBoundingClientRect().height))')
             check(rows and min(rows) >= 44, f'phone: every radio row on Get help is at least 44 px tall ({min(rows) if rows else None})')
-            go(p, '#/build')
+            go(p, '#/build/ready')          # the tutorial (with describeFilm on, always in mock, #/build is Describe your film)
             sm = p.locator('.builder-sample-link a')
             check(sm.count() == 1 and sm.bounding_box()['height'] >= 44, 'phone: the tutorial’s sample link is at least 44 px tall')
         check(not errs, 'no page errors' + (f': {errs[:2]}' if errs else ''))

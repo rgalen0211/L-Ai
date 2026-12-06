@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     # ---- the other pages (Credits, My films, Tutorial; Account is not folded on this branch): measured to the bottom of the footer, the mock bar (a test artefact) hidden
     cfg2 = re.sub(r":\s*'account'", ': true', cfg)
     PAGE_LIMITS = {'Credits': (1.35, 1.5), 'My films': (1.4, 1.5), 'Tutorial': (1.4, 1.5), 'Help': (1.3, 1.5), 'Home': (1.4, 1.8)}
-    ROUTE = {'Credits': '#/credits', 'My films': '#/films', 'Tutorial': '#/build', 'Help': '#/help', 'Home': '#/'}
+    ROUTE = {'Credits': '#/credits', 'My films': '#/films', 'Tutorial': '#/build/ready', 'Help': '#/help', 'Home': '#/'}
 
     def foot(p):
         return p.evaluate("Math.round(document.querySelector('footer').getBoundingClientRect().bottom + scrollY)")

@@ -55,7 +55,7 @@ function serve() {
 }
 export const ROUTES = [
   ['projects', '?mock#/', 'Your projects'], ['signed-out', '?signedout#/', 'Sign in'], ['account', '?mock#/account', 'Your account'], ['credits', '?mock#/credits', 'Credits'],
-  ['build', '?mock#/build', 'film step by step'], ['looks', '?mock#/looks', 'Your look'], ['help', '?mock#/help', 'Get help'], ['admin-ops', '?mock#/admin/ops', 'Operations'],
+  ['build', '?mock#/build', 'Describe your film'], ['build-ready', '?mock#/build/ready', 'film step by step'], ['looks', '?mock#/looks', 'Your look'], ['help', '?mock#/help', 'Get help'], ['admin-ops', '?mock#/admin/ops', 'Operations'],
 ];
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
