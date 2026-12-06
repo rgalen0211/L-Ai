@@ -382,9 +382,13 @@ ph = sent[-1][1]["phone"]
 check("S50 Use my phone: the address and the code are shown on the computer", ph["state"] == "waiting" and ph["address"].startswith("https://127.0.0.1:") and len(ph["code"]) == 6)
 rm = svc._room
 c = http.client.HTTPSConnection("127.0.0.1", rm.port, timeout=5, context=ssl.create_default_context(cafile=str(rm.cert_path)))
-c.request("POST", "/k/take", body=open(tk, "rb").read(), headers={"Host": rm.host, "X-Ryagram-Code": rm.code, "Content-Type": "audio/wav"})
-c.getresponse().read()
-c.close()
+try:                                   # crash-safe: a room that is not HTTPS, or a certificate for another address (F39, F40), must FAIL S51, not stop the test
+    c.request("POST", "/k/take", body=open(tk, "rb").read(), headers={"Host": rm.host, "X-Ryagram-Code": rm.code, "Content-Type": "audio/wav"})
+    c.getresponse().read()
+except (ssl.SSLError, OSError, http.client.HTTPException) as e:
+    print("note: the phone upload before S51 did not get through: " + type(e).__name__)
+finally:
+    c.close()
 KM.post("/api/karaoke/sing/score", {"nudge_s": 0}, j)
 check("S51 the phone's recording is scored through the doors, with tips and no path in the answer", sent[-1][0] == 200 and sent[-1][1]["result"]["tips"] and not re.search(r"\b[A-Za-z]:(?:\\\\|/(?!/))|work[/\\]|karaoke-take|w3", json.dumps(sent[-1][1])), str(sent[-1])[:300])
 for bad in ({"nudge_s": True}, {"nudge_s": 9}, {"nudge_s": "nan"}, {"nudge_s": 0, "x": 1}):
@@ -394,7 +398,7 @@ for bad in ({"nudge_s": True}, {"nudge_s": 9}, {"nudge_s": "nan"}, {"nudge_s": 0
 check("S52 MUST-FAIL: a nudge that is not a number in range, or an extra key, is refused", sent[-1][0] == 400, sent[-1])
 taken = rm.take_path
 KM.post("/api/karaoke/sing/done", {}, j)
-check("S53 Done deletes the phone's recording (and says so)", sent[-1][0] == 200 and sent[-1][1]["msg"] == S.W_DONE and not taken.exists() and rm.take_path is None)
+check("S53 Done deletes the phone's recording (and says so)", sent[-1][0] == 200 and sent[-1][1]["msg"] == S.W_DONE and taken is not None and not taken.exists() and rm.take_path is None)   # crash-safe: no upload (F39/F40) FAILS here
 KM.post("/api/karaoke/sing/choose", {"which": "take"}, j)
 KM.post("/api/karaoke/sing/done", {}, j)
 check("S54 a recording the person chose on this computer is theirs: Done leaves it on disk", Path(tk).is_file())
@@ -576,9 +580,12 @@ key_text = (r2.tls_dir / TLS.KEY_NAME).read_bytes()
 pc2 = http.client.HTTPSConnection("127.0.0.1", r2.port, timeout=5, context=ssl.create_default_context(cafile=str(r2.cert_path)))
 served_tls = []
 for pth in ("/tls/room-key.pem", "/room-key.pem", "/k/../tls/room-key.pem", "/room-cert.pem"):
-    pc2.request("GET", pth, headers={"Host": r2.host})
-    rr = pc2.getresponse()
-    served_tls.append((rr.status, rr.read()))
+    try:                               # crash-safe: a certificate for another address (F40) FAILS S101, not stops the test
+        pc2.request("GET", pth, headers={"Host": r2.host})
+        rr = pc2.getresponse()
+        served_tls.append((rr.status, rr.read()))
+    except (ssl.SSLError, OSError, http.client.HTTPException):
+        served_tls.append((None, b""))
 key_body = b"".join(key_text.splitlines()[1:-1])
 check("S101 the private key is never served (every such path is 404) and no served byte holds it",
       all(s == 404 for s, _ in served_tls) and not any(key_body[:40] in b for _, b in served_tls))
