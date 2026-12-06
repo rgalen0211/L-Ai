@@ -817,6 +817,27 @@ pls.done()
 S.get("/api/karaoke/sing/take-audio", "", lambda c, b, t, csp=None: got.append((c, b, t)), lambda c, o: got.append((c, o)), lambda **k: True, lambda: True)
 check("S184 after Done there is nothing to play (and the person's chosen file is untouched)", got[-1] == (400, {"error": S.W_NO_TAKE_TO_PLAY}) and Path(tk).is_file())
 S._SERVICE["s"] = _keep3
+# ---- the game-night tone (Ryan 12-06 11:30 item 3; FACES' karaoke_tone, wired here)
+import karaoke_tone as TONE  # noqa: E402
+import make_app_bundle as MAB  # noqa: E402
+tsv = S.SingService(work_dir=tdir / "wtone", picker=lambda w: ppick[w], room_factory=lambda work: None)
+tsv.choose("lrc")
+tsv.choose("take")
+r_kind = tsv.score(0.0)["result"]
+r_bad = tsv.score(0.0, "shout")["result"]
+r_roast = tsv.score(0.0, "roast")["result"]
+plain = lambda r: {k: v for k, v in r.items() if not k.startswith("tone")} | {"lines": [{k: v for k, v in row.items() if k != "tone_words"} for row in r["lines"]]}   # noqa: E731
+check("S186 Kind (the default, and any unknown tone) gives today's words with no tone lines", "tone" not in r_kind and not any("tone_words" in row for row in r_kind["lines"]) and r_bad == r_kind)
+check("S187 Roast and hype ADDS a line under each line and an opening and closing line, and the plain words are exactly the Kind words",
+      r_roast.get("tone") == "roast" and r_roast.get("tone_open") and r_roast.get("tone_close") and all(row.get("tone_words") for row in r_roast["lines"]) and plain(r_roast) == r_kind)
+got_t = []
+S._SERVICE["s"], _keep4 = tsv, S._SERVICE["s"]
+S.post("/api/karaoke/sing/score", {"tone": "roast"}, lambda c, o: got_t.append((c, o)))
+S.post("/api/karaoke/sing/score", {"tone": 5}, lambda c, o: got_t.append((c, o)))
+S.post("/api/karaoke/sing/score", {"tone": "roast", "x": 1}, lambda c, o: got_t.append((c, o)))
+S._SERVICE["s"] = _keep4
+check("S188 the Score door takes the tone (a short text); a number or an extra field is refused", [c for c, _o in got_t] == [200, 400, 400] and got_t[0][1]["result"].get("tone") == "roast", [c for c, _o in got_t])
+check("S189 MUST-FAIL: karaoke_tone.py ships in the app with the other karaoke files (without it the installed karaoke would not start)", "karaoke_tone.py" in MAB.KARAOKE_TOOLS)
 check("S185 the page plays the take from a blob fetched with the key, has 'Play my whole take' and a Play on the best line, and lets go of the blob on a new score or Done",
       "fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } })" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs
       and "    forgetTake();" in sjs and "if (!v.has_take) forgetTake();" in sjs)

@@ -31,6 +31,7 @@ import karaoke_core as K      # noqa: E402
 import karaoke_coach as C     # noqa: E402
 import karaoke_phone as P     # noqa: E402
 import maker_karaoke as MK    # noqa: E402
+import karaoke_tone as TONE   # noqa: E402  FACES 12-06: Kind / Roast and hype
 
 PAGE_DIR = HERE / "maker-karaoke"
 ASSETS = {"/karaoke/sing": ("sing.html", "text/html; charset=utf-8"), "/karaoke/sing.js": ("sing.js", "text/javascript; charset=utf-8"),
@@ -122,7 +123,7 @@ def _resample(a, sr: int):
     return np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), np.asarray(a, dtype="float64"))
 
 
-def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None, part=None) -> dict:
+def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: float = 0.0, sound_reader=None, text_reader=None, part=None, tone: str = "kind") -> dict:
     """The measurement and the words. Raises MK.Refused in words. part = (a, b) seconds: only that part of the song (the take starts at its Go)."""
     sound_reader = sound_reader or read_sound_any
     text_reader = text_reader or MK.read_text
@@ -180,7 +181,8 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
     co = C.coach(contour, rms, lines, lags)
     out = words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
     out["play"] = play_spots(lines, lags, co.get("best"), go, nudge_s)
-    return out
+    metas = [{"heard": bool(heard[n]), "lag_s": lags[n], "pitch": (tune_res["lines"][n]["pitch"] or None) if tune_res is not None else None} for n in range(len(lines))]
+    return TONE.decorate(out, TONE.clean_tone(tone), metas)        # Kind: unchanged; Roast and hype: lines ADDED beside the plain words
 
 
 PLAY_PAD_S = 0.3
@@ -559,7 +561,7 @@ class SingService:
         p = Path(take)
         return p.read_bytes(), PLAY_TYPES.get(p.suffix.lower(), "application/octet-stream")
 
-    def score(self, nudge_s: float = 0.0) -> dict:
+    def score(self, nudge_s: float = 0.0, tone: str = "kind") -> dict:
         if isinstance(nudge_s, bool):
             raise MK.Refused(MK.W_BAD)
         try:
@@ -583,7 +585,12 @@ class SingService:
             lrc, target, part = self._lrc, self._target, self._part
         try:
             try:
-                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s, part=part) if part else self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s)
+                kw = {}
+                if part:
+                    kw["part"] = part
+                if TONE.clean_tone(tone) != "kind":
+                    kw["tone"] = TONE.clean_tone(tone)
+                res = self._scorer(take, MK.read_text(lrc, "lrc"), target, nudge_s, **kw)
             except MK.Refused:
                 raise
             except Exception:  # noqa: BLE001
@@ -648,8 +655,8 @@ def post(path: str, body: dict, send_json) -> bool:
             send_json(200, s.clear(body["which"]))
         elif path == "/api/karaoke/sing/phone" and set(body) == {"open"} and isinstance(body["open"], bool):
             send_json(200, s.phone_open() if body["open"] else s.phone_close())
-        elif path == "/api/karaoke/sing/score" and set(body) <= {"nudge_s"}:
-            send_json(200, s.score(body.get("nudge_s", 0.0)))
+        elif path == "/api/karaoke/sing/score" and set(body) <= {"nudge_s", "tone"} and isinstance(body.get("tone", "kind"), str) and len(body.get("tone", "")) <= 12:
+            send_json(200, s.score(body.get("nudge_s", 0.0), body.get("tone", "kind")))
         elif path == "/api/karaoke/sing/done" and not body:
             send_json(200, s.done())
         elif path == "/api/karaoke/sing/part" and set(body) == {"from", "to"} and all(isinstance(body[k], str) and len(body[k]) <= 12 for k in ("from", "to")):
