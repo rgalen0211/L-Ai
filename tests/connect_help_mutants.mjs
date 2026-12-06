@@ -34,6 +34,7 @@ const mutants = [
   ['the description no longer says guide only', H, 'THIS IS A GUIDE ONLY: read the steps', 'Read the steps'],
   ['the description drops "never run a command for them"', H, 'Never run a command for them, ', ''],
   ['a stop entry is no longer marked as a stop', H, 'if (e.stop) lines.push("   This is a safety stop.', 'if (false) lines.push("   This is a safety stop.'],
+  ['the help picture capture notes are handed on', H, 'stop: e.stop, see: e.see, steps: e.steps });', 'stop: e.stop, see: e.see, steps: e.steps, image: e.image });'],
   ['the internal build notes are handed on', H, 'stop: e.stop, see: e.see, steps: e.steps });', 'stop: e.stop, see: e.see, steps: e.steps, last_checked: e.last_checked });'],
   // permissions and honesty hints
   ['get_help needs write permission', H, 'scope: "read", readOnly: true, idempotent: true,', 'scope: "write", readOnly: true, idempotent: true,'],
