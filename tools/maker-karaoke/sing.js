@@ -13,7 +13,10 @@
     const s = live.s, quiet = typeof live.age_s === 'number' && live.age_s > 5;
     if (s === 'recording') {
       if (quiet) { r.text = 'The phone has gone quiet. It may have locked, a call may have come in, or the page was closed. Look at the phone.'; r.alert = true; r.why = 'Start waits: the phone has gone quiet.'; return r; }
-      r.text = 'Phone recording'; r.level = Math.max(0, Math.min(1, Number(live.lvl) || 0)); r.canStart = true; r.why = ''; return r;
+      r.canStart = true; r.why = '';
+      if (typeof live.lvl === 'number' && isFinite(live.lvl)) { r.text = 'Phone recording'; r.level = Math.max(0, Math.min(1, live.lvl)); }
+      else r.text = 'Phone recording (its level meter is not available, the recording is still being made)';      // never a flat bar shown as if it worked
+      return r;
     }
     if (s === 'blocked') { r.text = 'The phone\'s microphone is blocked: see the phone.'; r.alert = true; r.why = 'Start waits: the phone\'s microphone is blocked.'; return r; }
     if (s === 'stopped') {

@@ -19,7 +19,8 @@
   </ol>
   <p><label for="code">Code</label><br><input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" size="8"></p>
   <p><button type="button" id="rec">Start recording</button> <button type="button" id="stop" hidden>Stop</button></p>
-  <p id="level-row" hidden><label for="level">Your voice:</label> <meter id="level" min="0" max="1" value="0"></meter></p>
+  <p id="level-row" hidden><label for="level">Your voice:</label> <meter id="level" min="0" max="1" value="0"></meter><br><canvas id="wave" width="300" height="60" aria-hidden="true"></canvas></p>
+  <p id="reload-row" hidden><button type="button" id="reload">Reload this page</button></p>
   <p id="chosen" class="note"></p>
   <p><button type="button" id="send" disabled>Send</button></p>
   <p id="msg" role="alert"></p>

@@ -7,3 +7,4 @@ meter#level { width: 12rem; vertical-align: middle; }
 button:disabled { opacity: 0.45; }
 .note { opacity: 0.8; font-size: 0.95rem; }
 #msg { min-height: 1.4em; font-weight: 600; }
+canvas#wave { display: block; width: 100%; max-width: 20rem; height: 3.75rem; border: 1px solid currentColor; border-radius: 0.4rem; margin-top: 0.3rem; }

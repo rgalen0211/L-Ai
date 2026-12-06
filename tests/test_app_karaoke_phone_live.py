@@ -37,6 +37,7 @@ CASES = {
     "allowed": {"s": "allowed", "age_s": 1},
     "blocked": {"s": "blocked", "why": "denied", "age_s": 1},
     "rec": {"s": "recording", "lvl": 0.4, "age_s": 1},
+    "rec_nolvl": {"s": "recording", "age_s": 1},
     "rec_loud": {"s": "recording", "lvl": 7, "age_s": 0},
     "rec_quiet": {"s": "recording", "lvl": 0.4, "age_s": 9},
     "stopped": {"s": "stopped", "age_s": 2},
@@ -61,6 +62,7 @@ check(g("joined").get("canStart") is False and "Phone joined" in g("joined").get
 check(g("allowed").get("canStart") is False and "allowed" in g("allowed").get("text", ""), "microphone allowed, not yet recording: Start not allowed")
 check(g("blocked").get("canStart") is False and "blocked: see the phone" in g("blocked").get("text", "") and g("blocked").get("alert") is True, "microphone blocked: said in words, Start not allowed, alert")
 check(g("rec").get("canStart") is True and g("rec").get("text") == "Phone recording" and g("rec").get("level") == 0.4 and g("rec").get("why") == "", "phone recording: Start allowed, the level is shown, no reason line")
+check(g("rec_nolvl").get("level") is None and g("rec_nolvl").get("canStart") is True and "not available" in g("rec_nolvl").get("text", ""), "a phone whose level meter cannot run is recording but the computer shows NO bar (never a flat one as if it worked)")
 check(g("rec_loud").get("level") == 1, "a level above 1 is shown as full, not past the bar")
 check(g("rec_quiet").get("canStart") is False and g("rec_quiet").get("alert") is True and "gone quiet" in g("rec_quiet").get("text", "") and g("rec_quiet").get("level") is None, "recording but silent for over 5 s: gone quiet, alert, Start not allowed")
 check(g("stopped").get("canStart") is False and g("stopped").get("alert") is False, "a normal Stop is not an alarm and does not allow Start")
