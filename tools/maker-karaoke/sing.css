@@ -21,3 +21,4 @@ button.link { background: none; border: none; padding: 0; min-height: 0; text-de
 .head { font-weight: 700; font-size: 1.1rem; }
 .line { font-size: 0.95rem; margin: 0.2rem 0; }
 #nudge-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+#p-level { width: 12rem; }

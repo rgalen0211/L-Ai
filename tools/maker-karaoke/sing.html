@@ -46,6 +46,7 @@
         <p>Then press Allow when the phone asks to use the microphone. Only the microphone is used, never the camera.</p>
       </div>
       <p id="p-state" role="status"></p>
+      <p id="p-level-row" hidden><meter id="p-level" min="0" max="1" value="0"></meter></p>
     </div>
     <p class="note">No phone? <button type="button" id="b-take" class="link">Choose a recording on this computer</button> <span id="n-take"></span></p>
   </section>
@@ -54,6 +55,7 @@
     <h2 id="h-sing">3. Sing</h2>
     <p class="note">Press Start recording on the phone first. Then press Start here. When the count says Go, press play on the song in your own app.</p>
     <p id="guide-row" hidden><label><input type="checkbox" id="guide"> <span id="guide-words"></span></label></p>
+    <p id="start-why" class="note" role="status"></p>
     <p><button type="button" id="b-start" class="button primary" disabled>Start</button> <button type="button" class="button secondary" id="b-stop" hidden>Stop the words</button></p>
     <div id="stage" aria-live="off" hidden>
       <p id="count" class="count"></p>
