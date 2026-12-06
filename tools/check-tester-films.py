@@ -39,7 +39,7 @@ def row_text(b, cfg, query, opts, errs, finish=False):
     p.on('pageerror', lambda e: errs.append(str(e))); p.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
     p.goto(f'http://127.0.0.1:{PORT}/app/?mock&empty{query}#/', wait_until='load'); p.wait_for_selector('h1:has-text("Your projects")')
     p.click('button:has-text("Pause worker")')
-    p.click('#first-film'); p.click('.builder-start[data-start="housing"]'); p.wait_for_selector('.builder-summary', timeout=15000)
+    p.evaluate("location.hash = '#/build/ready'"); p.click('.builder-start[data-start="housing"]'); p.wait_for_selector('.builder-summary', timeout=15000)
     p.click('button:has-text("Make the film and a free contact sheet")'); p.wait_for_selector('h1:has-text("Version 1")', timeout=20000); p.wait_for_selector('.job-row-queued', timeout=20000)
     if finish:
         p.click('button:has-text("Resume worker")'); p.wait_for_selector('.job-row-complete', timeout=40000)

@@ -91,7 +91,7 @@ def main():
                     return page.locator('.film-grid > li').count()
 
                 def builder_make(query):
-                    page.goto(f'{base}/app/?mock&noinvite{query}#/build', wait_until='load')
+                    page.goto(f'{base}/app/?mock&noinvite{query}#/build/ready', wait_until='load')
                     start = page.locator('button.builder-start').first
                     start.wait_for(timeout=20000)
                     start.click()

@@ -74,6 +74,10 @@ def main():
             check(not p.evaluate('document.documentElement.scrollWidth > innerWidth + 1'), 'no sideways scroll on the library')
             p.screenshot(path=str(OUT / '1-library.png'), full_page=True)
             p.click('#first-film')
+            if p.evaluate('!!(window.ryagramDescribe && window.ryagramDescribe.enabled())'):          # describeFilm on (always in mock): Describe your film first
+                p.wait_for_selector('main h1:visible:has-text("Describe your film")', timeout=15000)
+                check(p.locator('#dsc-text').count() == 1, '"Make your first film" opens Describe your film')
+                p.evaluate("location.hash = '#/build/ready'")          # the ready-made starts, as the tutorial links them
             p.wait_for_selector('h2:has-text("Start from a ready-made film")', timeout=15000)
             starts = p.locator('.builder-start')
             check(starts.count() == 3, f'three ready-made starts ({starts.count()})')
