@@ -244,3 +244,12 @@ test('wiring: the route, the front door, the builder hook, the script before the
   assert.match(bld, /if \(from\) \{ try \{ await applyStart\(from\.start\); s\.step = STEPS\.length - 1;/);
   assert.ok(html.indexOf('/assets/app-describe.js?v=') > 0 && html.indexOf('/assets/app-describe.js?v=') < html.indexOf('/assets/app-library.js?v='));
 });
+
+test('under real matches the AI path is a quiet link; it is the main button only when nothing matches', async () => {
+  const D = load();
+  const ui = D.create({ h, data: fakeData(), aiInvited: async () => true });
+  const hit = await ui.resultsView(D.parse('#/describe/results?q=housing'));
+  assert.deepEqual(allOf(hit, e => e.tag === 'a' && e.attrs.href === '#/start').map(e => e.attrs.class), ['describe-ai']);
+  const none = await ui.resultsView(D.parse('#/describe/results?q=volcanoes'));
+  assert.deepEqual(allOf(none, e => e.tag === 'a' && e.attrs.href === '#/start').map(e => e.attrs.class), ['describe-ai button primary']);
+});

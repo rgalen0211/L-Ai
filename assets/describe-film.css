@@ -1,0 +1,29 @@
+/* Describe your film (#/describe, GAMES 12-06). Scoped to its own classes; the site's input and button looks stay as they are. */
+.describe-form{display:grid;gap:20px;max-width:720px;margin-top:8px}
+.describe-form .describe-q{display:grid;gap:8px;font-weight:600}
+.describe-form textarea{width:100%;box-sizing:border-box;resize:vertical;font-weight:400}
+.describe-form fieldset{border:0;margin:0;padding:0;min-width:0}
+.describe-form legend{font-weight:600;padding:0;margin-bottom:8px}
+.describe-where{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.describe-where legend{flex-basis:100%}
+.describe-form label.describe-place{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line-2,rgba(255,255,255,.16));border-radius:999px;cursor:pointer;font-weight:500}
+.describe-form label.describe-place input{width:auto;min-height:0;margin:0}
+.describe-form label.describe-place.is-off{opacity:.5;cursor:not-allowed}
+.describe-form label.describe-place:has(input:checked){border-color:var(--accent,#ff8a3d)}
+.describe-where select{flex-basis:100%;max-width:360px}
+.describe-where select[hidden]{display:none}
+.describe-where .form-note,.describe-when .form-note{flex-basis:100%;margin:4px 0 0}
+.describe-when{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.describe-when legend{flex-basis:100%}
+.describe-when input{width:7.5em}
+.describe-form .actions-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.describe-learn{display:inline-flex;align-items:center;min-height:44px}
+.describe-asked{margin:8px 0 0}
+.describe-match{display:grid;gap:6px}
+.describe-match .button{justify-self:start;width:auto}
+.describe-gaps{margin:2px 0 4px;padding-left:20px;color:var(--warn,#f0c05a)}
+.describe-asks{border-collapse:collapse;width:100%;max-width:820px;margin:16px 0}
+.describe-asks th,.describe-asks td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid var(--line,rgba(255,255,255,.09))}
+.describe-asks th{color:var(--muted,#9a99a3);font-weight:500}
+.describe-closest,.describe-ai-box{margin-top:28px}
+.describe-ai-box .button{display:inline-flex;align-items:center;min-height:44px;margin-top:8px}

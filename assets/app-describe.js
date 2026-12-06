@@ -188,7 +188,7 @@
         const picked = (inputs.find(i => i.checked && !i.disabled) || {}).value || 'country';
         location.hash = href('results', { text: String(text.value || '').trim().slice(0, 300), place: picked, state: picked === 'country' ? '' : state.value, from: okYear(from.value), to: okYear(to.value) });
       } },
-        h('label', { class: 'field', for: 'dsc-text' }, h('span', { id: 'dsc-text-h' }, 'What is your film about?'), text),
+        h('label', { class: 'describe-q', for: 'dsc-text' }, h('span', { id: 'dsc-text-h' }, 'What is your film about?'), text),
         h('fieldset', { class: 'describe-where' }, h('legend', {}, 'Where?'), radios, state, h('p', { class: 'form-note' }, 'The same state and county list See your county uses.')),
         h('fieldset', { class: 'describe-when' }, h('legend', {}, 'When?'), h('span', {}, 'From '), from, h('span', {}, ' to '), to, h('p', { class: 'form-note' }, 'Leave blank for every year the data has.')),
         h('div', { class: 'actions-row' }, find, ai, h('a', { href: '#/build', class: 'describe-learn' }, 'Learn how (tutorial)')));
@@ -201,7 +201,8 @@
       catch (err) { return [back(a), h('h1', { tabindex: '-1' }, 'Data that fits'), h('p', { class: 'app-error', role: 'alert' }, err.message)]; }
       const r = match(catalog, a);
       const ai = await aiInvited().catch(() => false);
-      const aiLink = ai ? h('a', { href: '#/start', class: 'describe-ai' }, 'Ask your AI to find this data') : null;
+      const aiLink = ai ? h('a', { href: '#/start', class: 'describe-ai button primary' }, 'Ask your AI to find this data') : null;      // the main way on when nothing matches
+      const aiPlain = ai ? h('a', { href: '#/start', class: 'describe-ai' }, 'Ask your AI to find this data') : null;               // a quiet link under real matches
       const card = (d, extra, button) => h('div', { class: 'builder-card describe-match', 'data-ds': d.id },
         h('strong', {}, d.title), h('span', { class: 'meta' }, [d.geography, coverage(d)].filter(Boolean).join(' · ')),
         h('span', { class: 'meta' }, `Source: ${d.publisher} · Licence: ${d.licence_short}`), extra, button);
@@ -214,7 +215,7 @@
           h('span', { class: 'describe-why' }, 'Matched on: ', h('i', {}, m.matched.join(', ')), '.'),
           m.notCovered.length ? h('ul', { class: 'describe-gaps' }, m.notCovered.map(n => h('li', {}, n))) : null],
           h('a', { class: `button ${m.fits ? 'primary' : 'secondary'}`, href: href('use', a, m.dataset.id), 'data-use': m.dataset.id }, 'Use this data')))),
-          askTable, h('p', { class: 'form-note' }, 'Not what you meant? ', aiLink ? [aiLink, ' · '] : null, h('a', { href: '#/build' }, 'See every dataset'))];
+          askTable, h('p', { class: 'form-note' }, 'Not what you meant? ', aiPlain ? [aiPlain, ' · '] : null, h('a', { href: '#/build' }, 'See every dataset'))];
       }
       return [back(a), asked(a), h('h1', { tabindex: '-1', class: 'describe-none' }, "Ryagram doesn't have this data yet."), askTable,
         h('section', { class: 'describe-closest', 'aria-labelledby': 'dsc-closest-h' }, h('h2', { id: 'dsc-closest-h' }, 'Closest we have'),
