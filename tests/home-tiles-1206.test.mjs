@@ -24,7 +24,9 @@ function tileProblems(t) {
   const title = (t.match(/<h3>([^<]*)<\/h3>/) || [])[1];
   if (!Object.keys(KNOWN).includes(title)) return ['unknown or missing title'];
   const img = t.match(/<img src="(\/assets\/[^"?]+)(?:\?v=[0-9a-z]+)?" width="(\d+)" height="(\d+)" loading="lazy" alt="([^"]+)">/);
-  if (!img) bad.push(`${title}: picture markup`);
+  const vid = t.match(/<video class="rg-loop rg-tile-loop" muted loop playsinline preload="none" poster="(\/assets\/[^"?]+)" width="960" height="540" data-name="[^"]+" aria-label="[^"]{40,}"><source src="(\/assets\/[^"]+\.mp4)" type="video\/mp4"><\/video>/);
+  if (!img && vid) { for (const f of vid.slice(1)) if (!fs.existsSync(path.join(root, f.slice(1)))) bad.push(`${title}: ${f} is missing`); }
+  else if (!img) bad.push(`${title}: picture markup`);
   else {
     const f = path.join(root, img[1].slice(1));
     if (!fs.existsSync(f)) bad.push(`${title}: ${img[1]} is missing`);
@@ -47,7 +49,7 @@ test('the words: no dashes, no "AI", no old brand, no copyrighted names, no outs
   assert.ok(!/L['’]Ai|Ryan|uselai/.test(section));
   assert.ok(!/\b(Disney|Spotify|Netflix|YouTube|Marvel|Taylor Swift|Beatles)\b/i.test(section));
   const hrefs = [...section.matchAll(/href="([^"]*)"/g)].map(m => m[1]);
-  for (const h of hrefs) assert.equal(h, '/app/#/create-account');
+  for (const h of hrefs) assert.ok(h === '/app/#/create-account' || h === 'https://youtu.be/UC4j77KYVQ8', h);   // the account link, and the lead tile's "Watch the full film"
 });
 
 test('the stylesheet has the tiles rules and the page asks for its new stamp; a phone gets one column, a wide screen three', () => {
@@ -55,7 +57,7 @@ test('the stylesheet has the tiles rules and the page asks for its new stamp; a 
   assert.match(css, /\.rg-tiles\{display:grid;gap:22px/);
   assert.match(css, /@media\(min-width:900px\)\{\.rg-tiles\{grid-template-columns:repeat\(3,1fr\)/);
   assert.match(css, /\.rg-tile a\{[^}]*min-height:44px/);
-  assert.match(html, /ryagram\.css\?v=20261206hr2/);
+  assert.match(html, /ryagram\.css\?v=20261206tl1/);
 });
 
 test('MUST-FAIL: a Karaoke tile with no label, a tile whose picture file is missing, a tile with two lines, and a label on Data films are caught', () => {

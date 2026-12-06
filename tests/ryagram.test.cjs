@@ -111,7 +111,7 @@ test('the shipped page shows four films, the two finished-film loops first, then
   assert.match(films[0], /href="https:\/\/youtu\.be\/6Vgfp4WzHh4"[^>]*rel="noopener"/);
   assert.match(films[1], /href="https:\/\/youtu\.be\/h32_9Gd8cOg"[^>]*rel="noopener"/);
   for (const f of films.slice(0, 2)) {
-    assert.match(f, /<video class="rg-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-loop-[a-z]+\.jpg"/);
+    assert.match(f, /<div class="rg-loop-wrap"><video class="rg-loop rg-tile-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-loop-[a-z]+\.jpg"/);
     assert.match(f, /aria-label="[^"]{20,}"/);                                  // a described, silent loop
     assert.doesNotMatch(f, /\sautoplay[\s>]/);                                 // started by ryagram-loops.js, only while visible
   }
