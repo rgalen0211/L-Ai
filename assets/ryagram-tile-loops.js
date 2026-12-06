@@ -25,12 +25,12 @@
     v.addEventListener('pause', () => label(btn, v));
     v.parentNode.appendChild(btn);
   }
-  if (reduced) { for (const v of tiles) v.pause(); return; }
-  if (typeof IntersectionObserver !== 'function') { for (const v of tiles) play(v); return; }
+  if (reduced) for (const v of tiles) v.pause();
+  if (typeof IntersectionObserver !== 'function') { if (!reduced) for (const v of tiles) play(v); return; }
   const watcher = new IntersectionObserver(entries => {
     for (const e of entries) {
       const s = state.get(e.target);
-      if (e.isIntersecting) { if (!s.held) play(e.target); } else e.target.pause();
+      if (e.isIntersecting) { if (!reduced && !s.held) play(e.target); } else e.target.pause();   // reduced motion: a tile the visitor started still stops when it leaves, but never starts by itself
     }
   }, { threshold: 0.35 });
   for (const v of tiles) watcher.observe(v);

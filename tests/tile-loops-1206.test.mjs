@@ -75,11 +75,16 @@ test('a click pauses, a second click plays, and a paused tile stays paused when 
 
 test('reduced motion: nothing starts on its own, the poster shows, and the button still plays it', () => {
   const r = run({ reduced: true });
-  assert.equal(r.observed.length, 0);
   for (const v of r.videos) assert.equal(v.plays, 0);
   assert.equal(r.buttons[1].attrs['aria-label'], 'Play: B');
   r.buttons[1].l.click();
   assert.equal(r.videos[1].plays, 1);
+  // GAMES' nit 12-06: a tile the visitor started stops when it leaves the screen, and does not restart by itself when it returns
+  assert.equal(r.observed.length, 2);
+  r.fire([{ target: r.videos[1], isIntersecting: false }]);
+  assert.equal(r.videos[1].paused, true);
+  r.fire([{ target: r.videos[1], isIntersecting: true }]);
+  assert.equal(r.videos[1].paused, true);
 });
 
 test('without IntersectionObserver the tiles play; a refused play never throws', () => {
@@ -91,7 +96,7 @@ test('without IntersectionObserver the tiles play; a refused play never throws',
 
 test('MUST-FAIL: a tile video with controls or autoplay, or a script that resumes a visitor-paused tile, is caught', () => {
   assert.ok(/\sautoplay|\scontrols/.test('<video class="rg-loop rg-tile-loop" muted loop controls>'));
-  const broken = code.replace('if (!s.held) play(e.target)', 'play(e.target)');
+  const broken = code.replace('!reduced && !s.held', '!reduced');
   assert.notEqual(broken, code);
   let cb; const v = fakeVideo('A'); const b = [];
   vm.runInNewContext(broken, { document: { querySelectorAll: () => [v], createElement: () => { const x = { l: {}, setAttribute() {}, addEventListener(e, f) { this.l[e] = f; } }; b.push(x); return x; } }, matchMedia: () => ({ matches: false }), IntersectionObserver: function (fn) { cb = fn; this.observe = () => {}; } });
