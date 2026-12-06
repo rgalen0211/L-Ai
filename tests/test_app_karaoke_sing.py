@@ -655,6 +655,86 @@ S.post("/api/karaoke/sing/part", {"from": "0:05", "to": "0:11"}, lambda c, j: se
 S._SERVICE["s"] = _keep
 check("S125 the part route takes exactly two short texts: an extra field or numbers are refused (400), a good part is taken (200)", sent == [400, 400, 200], sent)
 
+# ================================================================================================== this computer's microphone (Ryan 12-06 11:14 item 1)
+import io  # noqa: E402
+
+mdir = tdir / "wm"
+mpick = {"lrc": str(lrcf), "target": None, "take": str(tk)}
+msvc = S.SingService(work_dir=mdir, picker=lambda w: mpick[w], room_factory=lambda work: None)
+S._SERVICE["s"], _keep = msvc, S._SERVICE["s"]
+msent, closed = [], []
+mj = lambda c, o: msent.append((c, o))        # noqa: E731
+TAKEB = Path(tk).read_bytes()
+
+
+class NoRead(io.BytesIO):
+    """A body that must not be read (a wrong size is refused before reading)."""
+    def read(self, *a):
+        raise AssertionError("read")
+
+
+def mic(body, ctype="audio/wav", n=None, stream=None):
+    closed.clear()
+    try:
+        KM.post_take(len(body) if n is None else n, ctype, stream or io.BytesIO(body), mj, lambda: closed.append(1))
+    except AssertionError:
+        msent.append(("read", None))
+    return msent[-1]
+
+
+def mic_files():
+    return sorted(f.name for f in mdir.glob("karaoke-mic-*")) if mdir.is_dir() else []
+
+
+KM.post("/api/karaoke/sing/choose", {"which": "lrc"}, mj)
+c_, o_ = mic(TAKEB)
+mf = msvc._mic_file
+check("S140 a recording from this computer's microphone arrives in the karaoke work folder, named by its content, and the page says where it came from",
+      c_ == 200 and o_["has_take"] and o_["names"]["take"] == S.W_MIC_NAME and mf and Path(mf).is_file() and Path(mf).parent == mdir and Path(mf).suffix == ".wav", (c_, o_ and o_.get("names")))
+check("S140b nothing in the answer shows a path or a file name", not re.search(r"\b[A-Za-z]:(?:\\\\|/(?!/))|karaoke-mic|wm[/\\]", json.dumps(o_)))
+KM.post("/api/karaoke/sing/score", {}, mj)
+check("S141 the microphone recording is scored like the phone's", msent[-1][0] == 200 and msent[-1][1]["result"]["tips"], msent[-1][0])
+r0 = mic(b"", n=0, stream=NoRead())
+r1 = mic(b"", n=P.MAX_TAKE_BYTES + 1, stream=NoRead())
+check("S142 MUST-FAIL: an empty or too-long recording is refused in words BEFORE anything is read, the connection is closed, and the take is kept",
+      r0 == (400, {"error": S.W_MIC_SIZE}) and r1 == (400, {"error": S.W_MIC_SIZE}) and closed == [1] and msvc._mic_file == mf and Path(mf).is_file(), (r0, r1))
+r2 = mic(b"<html><script>x</script></html>")
+check("S143 MUST-FAIL: a body that is not sound is refused by its CONTENT (even as audio/wav), nothing new is kept, no part file is left",
+      r2 == (400, {"error": S.W_MIC_NOT_SOUND}) and msvc._mic_file == mf and mic_files() == [Path(mf).name], (r2, mic_files()))
+r3 = mic(TAKEB, ctype="text/html")
+check("S144 MUST-FAIL: real sound sent as a type that is not sound is refused (the type and the content must BOTH pass)", r3 == (400, {"error": S.W_MIC_NOT_SOUND}) and msvc._mic_file == mf, r3)
+r4 = mic(TAKEB[:1000], n=len(TAKEB))
+check("S145 a body that stops short is refused and nothing is kept", r4 == (400, {"error": S.W_MIC_SIZE}) and msvc._mic_file == mf and mic_files() == [Path(mf).name], (r4, mic_files()))
+mic(TAKEB)
+mf2 = msvc._mic_file
+check("S146 a second microphone recording replaces the first, and the first is deleted", mf2 != mf and not Path(mf).exists() and mic_files() == [Path(mf2).name], mic_files())
+KM.post("/api/karaoke/sing/done", {}, mj)
+check("S147 Done deletes the microphone recording", msent[-1][0] == 200 and not Path(mf2).exists() and msvc._mic_file is None and msvc.view()["names"]["take"] is None and mic_files() == [])
+mic(TAKEB)
+mf3 = msvc._mic_file
+KM.post("/api/karaoke/sing/choose", {"which": "take"}, mj)
+check("S148 choosing a recording on this computer instead deletes the microphone recording; the chosen file is the person's and is untouched",
+      not Path(mf3).exists() and Path(tk).is_file() and msent[-1][1]["names"]["take"] == Path(tk).name and mic_files() == [])
+KM.post("/api/karaoke/sing/done", {}, mj)
+check("S148b Done after a chosen file leaves that file alone", Path(tk).is_file())
+mic(TAKEB)
+mf4 = msvc._mic_file
+KM.post("/api/karaoke/sing/clear", {"which": "take"}, mj)
+check("S149 removing the take deletes the microphone recording", not Path(mf4).exists() and msvc._mic_file is None and mic_files() == [])
+mic(TAKEB)
+mf5 = msvc._mic_file
+S.close_all()
+check("S150 the app closing deletes the microphone recording", not Path(mf5).exists() and msvc._mic_file is None and msvc._take_file is None and mic_files() == [])
+KM._FLAG["on"] = False
+r6 = mic(b"", n=len(TAKEB), stream=NoRead())
+KM.enable()
+check("S151 MUST-FAIL: with the Karaoke switch off, the microphone door says Not found and reads nothing", r6[0] == 404 and closed == [1], r6)
+dm = (tools / "desktop_maker.py").read_text(encoding="utf-8")
+i_post = dm.index("    def do_POST(self):")
+i_auth, i_take, i_json = dm.index("if not self._auth():", i_post), dm.index('"/api/karaoke/sing/take"', i_post), dm.index("json.loads(self.rfile.read(n)", i_post)
+check("S152 in the maker, the microphone door is behind the app's own key and comes before the JSON reader (a raw body is never parsed as JSON)", i_post < i_auth < i_take < i_json)
+S._SERVICE["s"] = _keep
+
 tmp.cleanup()
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all checks passed (real singing and a real phone: NOT RUN, not proven here)")
