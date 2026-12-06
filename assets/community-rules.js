@@ -178,5 +178,159 @@
     return out;
   }
 
-  window.ryagramCommunityRules = Object.freeze({ SCHEMA, RECIPE_SCHEMAS, LICENCES, DECLARATION, PREVIEW_KINDS, LIMITS, WORDS, MEDIA_EXT, checkListing, sentences, blockedHits, fold });
+  // ---------------------------------------------------------------- MEDIA (Ryan 12-06 11:53: Community shares recipes AND media that does not violate copyright)
+  // Allowed: the person's own footage, photos and recordings; public-domain works; works under a licence that allows sharing (named); Ryagram data films made
+  // from public data. Never: copyrighted material the person has no right to share, and the standing never-list. These checks cannot see inside a file: they
+  // hold the person to a declaration, keep the card's words clean, refuse a file already taken down, and send every card to a person before it is shown.
+  // USER UPLOADS ARE CLOSED (UPLOADS_OPEN false) until counsel's items are done (DMCA agent registration, terms): only Ryagram's own posts pass the gate.
+  const MEDIA_SCHEMA = 'ryagram.community-media/0';
+  const UPLOADS_OPEN = false;
+  const MEDIA_DECLARATION = '1206m';
+  const NEVER_DECLARATION = '1206n';
+  const MEDIA_KEYS = ['schema', 'title', 'summary', 'kind', 'file', 'source', 'licence', 'credit', 'source_page', 'people', 'declaration', 'never'];
+  const FILE_KEYS = ['name', 'type', 'bytes', 'sha256'];
+  const PEOPLE_KEYS = ['real_people', 'minors', 'realistic_other', 'consent'];
+  const DECL_KEYS = ['declared', 'words'];
+  const MEDIA_TYPES = {
+    video: { ext: ['mp4', 'webm'], type: ['video/mp4', 'video/webm'], max: 200 * 1024 * 1024 },
+    picture: { ext: ['png', 'jpg', 'jpeg', 'webp'], type: ['image/png', 'image/jpeg', 'image/webp'], max: 20 * 1024 * 1024 },
+    sound: { ext: ['mp3', 'm4a', 'ogg', 'wav'], type: ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'], max: 50 * 1024 * 1024 },
+  };
+  const SOURCES = ['my_own', 'public_domain', 'open_licence', 'ryagram_data_film'];
+  // Which licence each source may carry. Sharing must be allowed by the licence itself; NoDerivatives is left out because a Ryagram film is usually an edit.
+  const SOURCE_LICENCES = {
+    my_own: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0'],
+    public_domain: ['PDM-1.0', 'CC0-1.0'],
+    open_licence: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-4.0'],
+    ryagram_data_film: ['CC-BY-4.0'],
+  };
+  const REAL_PEOPLE = ['none', 'only_me', 'others'];
+  const REPORT_SCHEMA = 'ryagram.community-report/0';
+  const REPORT_REASONS = ['copyright', 'private_person', 'sexual_real_person', 'minor', 'impersonation', 'harassment', 'other'];
+  const URGENT = ['sexual_real_person', 'minor', 'impersonation'];                     // hidden at once while a person looks
+  const REPORT_KEYS = ['schema', 'item_id', 'reason', 'note'];
+  Object.assign(LIMITS, { reportNote: 500, mediaTitle: [3, 80], mediaSummary: [0, 500], credit: [3, 200] });
+
+  Object.assign(WORDS, {
+    media_declaration: 'I made this, or I have the right to share it, and the licence I picked is the one it is shared under.',
+    never_declaration: 'It shows no sexual content of a real person, nothing that harms or exploits a child, no harassment, and no one pretending to be a real private person. Anyone whose realistic face or voice is in it has agreed.',
+    uploads_closed: 'Sharing your own media is coming soon. For now, Community shows only what Ryagram posts.',
+    media_shape: 'This upload is not in the form Community reads.',
+    media_title: 'The name must be 3 to 80 characters.',
+    media_summary: 'The description can be at most 500 characters.',
+    media_kind: 'Pick whether this is a video, a picture or a sound.',
+    file_name: 'The file name must be a plain name ending in the right type, with no folder in it.',
+    file_type: 'That kind of file cannot be shared here.',
+    file_big: 'That file is too big to share here.',
+    file_hash: 'The file is missing its fingerprint.',
+    taken_down: 'This file was taken down before and cannot be shared again.',
+    source: 'Say where this came from: your own, public domain, shared under an open licence, or a Ryagram data film.',
+    media_licence: 'That licence does not fit where this came from. Pick one of the licences offered.',
+    credit_needed: 'Say who made it, the way its licence or archive asks to be credited.',
+    source_page_needed: 'Give the https address of the page that shows its licence.',
+    data_film_ours: 'Only Ryagram posts its own data films here.',
+    declaration_media: 'Tick the declaration that you made this or have the right to share it.',
+    never_ticked: 'Tick the declaration about what Community never shows.',
+    people: 'Say whether real people appear in it.',
+    consent: 'Anyone whose realistic face or voice is in it must have agreed. Tick that they have, or do not share it.',
+    review_people: 'A person will check this: other people appear in it.',
+    review_minor: 'A person will check this: a child appears in it.',
+    report_shape: 'That report is not in the form Community reads.',
+    report_reason: 'Pick why you are reporting this.',
+    report_note: 'The note can be at most 500 characters, with no address or link.',
+    report_copyright: 'For a copyright claim, use the copyright notice page so the claim has what the law asks for. Your report also asks a person to look now.',
+    report_urgent: 'Thank you. This is hidden while a person looks at it.',
+    report_queued: 'Thank you. A person will look at this.',
+  });
+
+  const SHA256 = /^[0-9a-f]{64}$/;
+  const HTTPS_PAGE = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i;
+
+  function decl(obj, words, field, rule, oldRule, out) {
+    if (!isObj(obj) || obj.declared !== true) { out.push({ field, rule, words: WORDS[rule] }); return; }
+    closedKeys(obj, DECL_KEYS, field, out);
+    if (obj.words !== words) out.push({ field: `${field}.words`, rule: oldRule, words: WORDS[oldRule] });
+  }
+
+  // by: 'ryagram' for Ryagram's own posts (the Beta gallery); anything else is a user upload, refused while uploads are closed.
+  function checkMedia(item, lists, by) {
+    const problems = [], review = [];
+    const blocked = (lists && lists.blocked) || [], takendown = (lists && lists.takendown) || [];
+    const done = () => ({ status: problems.length ? 'refused' : review.length ? 'needs_review' : 'ready_for_review', problems, review });
+    if (!UPLOADS_OPEN && by !== 'ryagram') problems.push({ field: 'upload', rule: 'uploads_closed', words: WORDS.uploads_closed });
+    if (!isObj(item) || item.schema !== MEDIA_SCHEMA) { problems.push({ field: 'schema', rule: 'media_shape', words: WORDS.media_shape }); return done(); }
+    closedKeys(item, MEDIA_KEYS, 'media', problems);
+
+    const t = item.title, s = item.summary === undefined ? '' : item.summary;
+    if (typeof t !== 'string' || t.trim().length < LIMITS.mediaTitle[0] || t.length > LIMITS.mediaTitle[1]) problems.push({ field: 'title', rule: 'media_title', words: WORDS.media_title });
+    if (typeof s !== 'string' || s.length > LIMITS.mediaSummary[1]) problems.push({ field: 'summary', rule: 'media_summary', words: WORDS.media_summary });
+
+    const spec = MEDIA_TYPES[item.kind];
+    if (!spec) problems.push({ field: 'kind', rule: 'media_kind', words: WORDS.media_kind });
+    const f = item.file;
+    if (!isObj(f)) problems.push({ field: 'file', rule: 'file_name', words: WORDS.file_name });
+    else {
+      closedKeys(f, FILE_KEYS, 'file', problems);
+      const m = typeof f.name === 'string' ? /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}\.([a-z0-9]{2,4})$/.exec(f.name) : null;
+      if (!m || f.name.includes('..')) problems.push({ field: 'file.name', rule: 'file_name', words: WORDS.file_name });
+      else if (spec && (!spec.ext.includes(m[1].toLowerCase()) || !spec.type.includes(f.type))) problems.push({ field: 'file.type', rule: 'file_type', words: WORDS.file_type });
+      if (spec && (!Number.isInteger(f.bytes) || f.bytes <= 0 || f.bytes > spec.max)) problems.push({ field: 'file.bytes', rule: 'file_big', words: WORDS.file_big });
+      if (typeof f.sha256 !== 'string' || !SHA256.test(f.sha256)) problems.push({ field: 'file.sha256', rule: 'file_hash', words: WORDS.file_hash });
+      else if (takendown.includes(f.sha256)) problems.push({ field: 'file.sha256', rule: 'taken_down', words: WORDS.taken_down });
+    }
+
+    const src = item.source;
+    if (!SOURCES.includes(src)) problems.push({ field: 'source', rule: 'source', words: WORDS.source });
+    else {
+      if (!SOURCE_LICENCES[src].includes(item.licence)) problems.push({ field: 'licence', rule: 'media_licence', words: WORDS.media_licence });
+      const needsCredit = src !== 'my_own';
+      const c = item.credit;
+      if (needsCredit && (typeof c !== 'string' || c.trim().length < LIMITS.credit[0] || c.length > LIMITS.credit[1])) problems.push({ field: 'credit', rule: 'credit_needed', words: WORDS.credit_needed });
+      if (src === 'open_licence' && (typeof item.source_page !== 'string' || !HTTPS_PAGE.test(item.source_page))) problems.push({ field: 'source_page', rule: 'source_page_needed', words: WORDS.source_page_needed });
+      if (src === 'ryagram_data_film' && by !== 'ryagram') problems.push({ field: 'source', rule: 'data_film_ours', words: WORDS.data_film_ours });
+    }
+
+    decl(item.declaration, MEDIA_DECLARATION, 'declaration', 'declaration_media', 'declaration_old', problems);
+    decl(item.never, NEVER_DECLARATION, 'never', 'never_ticked', 'declaration_old', problems);
+
+    const p = item.people;
+    if (!isObj(p) || !REAL_PEOPLE.includes(p.real_people) || typeof p.minors !== 'boolean' || typeof p.realistic_other !== 'boolean') {
+      problems.push({ field: 'people', rule: 'people', words: WORDS.people });
+    } else {
+      closedKeys(p, PEOPLE_KEYS, 'people', problems);
+      if (p.realistic_other && p.consent !== true) problems.push({ field: 'people.consent', rule: 'consent', words: WORDS.consent });
+      if (p.real_people === 'others' || p.realistic_other) review.push({ field: 'people', rule: 'review_people', words: WORDS.review_people });
+      if (p.minors) review.push({ field: 'people.minors', rule: 'review_minor', words: WORDS.review_minor });
+    }
+
+    // The card's own words: the same checks as a recipe card (no addresses, paths, hidden characters, blocked names; soft signs to a person).
+    for (const [where, text] of [['title', t], ['summary', s], ['credit', item.credit]]) {
+      if (typeof text !== 'string' || !text) continue;
+      textProblems(where, text, problems, review, { scanCaps: where === 'summary' });
+      for (const name of blockedHits(text, blocked)) problems.push({ field: where, rule: 'blocked', words: WORDS.blocked, name });
+    }
+    return done();
+  }
+
+  // The report button. It collects no name, address or contact: a copyright claim goes to the copyright notice page (the DMCA draft), which asks for what
+  // the law needs. next: 'hide_now' (urgent reasons: hidden at once while a person looks), 'review', or 'review_and_copyright_page'.
+  function checkReport(report) {
+    const problems = [];
+    if (!isObj(report) || report.schema !== REPORT_SCHEMA) return { ok: false, problems: [{ field: 'schema', rule: 'report_shape', words: WORDS.report_shape }] };
+    closedKeys(report, REPORT_KEYS, 'report', problems);
+    if (typeof report.item_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(report.item_id)) problems.push({ field: 'item_id', rule: 'report_shape', words: WORDS.report_shape });
+    if (!REPORT_REASONS.includes(report.reason)) problems.push({ field: 'reason', rule: 'report_reason', words: WORDS.report_reason });
+    const n = report.note === undefined ? '' : report.note;
+    if (typeof n !== 'string' || n.length > LIMITS.reportNote || INVISIBLE.test(n) || PATTERNS.slice(0, 2).some(([re]) => re.test(n))) {
+      problems.push({ field: 'note', rule: 'report_note', words: WORDS.report_note });
+    }
+    if (problems.length) return { ok: false, problems };
+    const urgent = URGENT.includes(report.reason);
+    const next = urgent ? 'hide_now' : report.reason === 'copyright' ? 'review_and_copyright_page' : 'review';
+    const words = urgent ? WORDS.report_urgent : report.reason === 'copyright' ? WORDS.report_copyright : WORDS.report_queued;
+    return { ok: true, problems: [], next, words };
+  }
+
+  window.ryagramCommunityRules = Object.freeze({ SCHEMA, RECIPE_SCHEMAS, LICENCES, DECLARATION, PREVIEW_KINDS, LIMITS, WORDS, MEDIA_EXT, checkListing, sentences, blockedHits, fold,
+    MEDIA_SCHEMA, UPLOADS_OPEN, MEDIA_DECLARATION, NEVER_DECLARATION, MEDIA_TYPES, SOURCES, SOURCE_LICENCES, REPORT_SCHEMA, REPORT_REASONS, URGENT, checkMedia, checkReport });
 })();

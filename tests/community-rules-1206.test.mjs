@@ -154,9 +154,9 @@ test('a person sees each sentence once, refusals first', () => {
   assert.deepEqual([...CR.sentences(r)], [CR.WORDS.title, CR.WORDS.media, CR.WORDS.review_quote, CR.WORDS.review_word]);
 });
 
-test('every word a person can see is plain: no address, no path, no house folder, none longer than 140 characters', () => {
+test('every word a person can see is plain: no address, no path, no house folder, none longer than 160 characters (a declaration 260)', () => {
   for (const [k, w] of Object.entries(CR.WORDS)) {
-    assert.ok(w.length <= 140, k);
+    assert.ok(w.length <= (/declaration$/.test(k) ? 260 : 160), k);         // the declarations a person ticks may run to two short sentences
     assert.doesNotMatch(w, /@|https?:|[A-Za-z]:\\|Ryagram-scratch|\.(mp4|json)\b/, k);
   }
 });

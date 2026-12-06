@@ -48,3 +48,56 @@ A quoted title, a trademark or copyright sign, a show or studio word (season, of
 - The recipe's full schema check stays the engine's (`ryagram/recipe/rules.py`), and it runs again when a person re-imports a recipe into the app.
 - Uploads by users: not in the Beta. When they come, the same checks run on the server too; a page check alone is never the gate.
 - Which licences to offer, the declaration words, and every sentence in `WORDS`: Ryan's yes. The legal questions are in `proposals/BUILDER-LAWYER-REVIEW-ADDENDUM-1206.md` item 10.
+
+# Media in Community (Ryan 12-06 11:53)
+
+Community shares recipes AND media that does not violate copyright. **User uploads are CLOSED** (`UPLOADS_OPEN = false` in the rules file) until counsel's items are done: the DMCA agent registration and the terms (`proposals/BUILDER-LAWYER-REVIEW-ADDENDUM-1206.md` item 11). For Thursday the gallery shows only what Ryagram posts: public-domain works and our own films.
+
+## Calling it
+```js
+const r = R.checkMedia(item, { blocked, takendown }, 'ryagram');   // 'ryagram' for our own posts; anything else is a user upload, refused while uploads are closed
+// r.status: 'refused' | 'needs_review' | 'ready_for_review'   (a person still reviews every card)
+```
+`takendown` is the list of SHA-256 fingerprints of files taken down before; a file on it can never be shared again.
+
+## An item
+```json
+{
+ "schema": "ryagram.community-media/0",
+ "title": "3 to 80 characters", "summary": "up to 500 characters",
+ "kind": "video | picture | sound",
+ "file": { "name": "a-plain-name.mp4", "type": "video/mp4", "bytes": 123, "sha256": "64 hex" },
+ "source": "my_own | public_domain | open_licence | ryagram_data_film",
+ "licence": "one that fits the source (below)",
+ "credit": "who made it (needed for everything but my_own)",
+ "source_page": "https page that shows the licence (open_licence only)",
+ "people": { "real_people": "none | only_me | others", "minors": false, "realistic_other": false, "consent": true },
+ "declaration": { "declared": true, "words": "1206m" },
+ "never": { "declared": true, "words": "1206n" }
+}
+```
+Licences by source: my_own: CC0, CC BY, CC BY-SA, CC BY-NC. public_domain: Public Domain Mark or CC0. open_licence: CC0, CC BY, CC BY-SA, CC BY-NC, CC BY-NC-SA (NoDerivatives is left out, since a Ryagram film is usually an edit). ryagram_data_film: CC BY, and only Ryagram posts these.
+
+## Refused
+Uploads closed (for anyone but Ryagram); the wrong shape or an unknown key; a title or summary out of length; a kind not offered; a file name with a folder, a type that does not match its name or kind, a file too big (video 200 MB, picture 20 MB, sound 50 MB), no fingerprint, or a fingerprint that was taken down; no source; a licence that does not fit the source; no credit where one is needed; an open licence with no https licence page; either declaration not ticked, or ticked against old words; people not said; a realistic face or voice of someone else without their consent ticked; and in the title, summary and credit the same text checks as a recipe card (addresses, paths, hidden characters, blocked names).
+
+## To a person (needs_review)
+Other people in it (even with consent ticked), any child in it, and the soft signs of a recipe card. The checks cannot see inside a file: the declaration, the fingerprint list and a person's review are the gate.
+
+## The two declarations (Ryan's yes on the words)
+- `WORDS.media_declaration`: "I made this, or I have the right to share it, and the licence I picked is the one it is shared under."
+- `WORDS.never_declaration`: the standing never-list in plain words (no sexual content of a real person, nothing that harms or exploits a child, no harassment, no one pretending to be a real private person; a realistic face or voice only with that person's agreement).
+
+# The report button
+```js
+const res = R.checkReport({ schema: 'ryagram.community-report/0', item_id, reason, note });
+// res.ok, res.problems, res.next: 'hide_now' | 'review' | 'review_and_copyright_page', res.words: the sentence to show
+```
+Reasons: copyright, private_person, sexual_real_person, minor, impersonation, harassment, other. It collects no name, address or contact, and a note of at most 500 characters with no link or address. Urgent reasons (sexual content of a real person, a child, impersonation) hide the item at once while a person looks. A copyright report sends the person on to the copyright notice page as well, because a legal notice must carry what the law asks for.
+
+# The takedown path
+1. Anyone presses Report on a card. Urgent reasons hide it at once; the rest wait for a person.
+2. A copyright owner uses the copyright notice page (the DMCA draft: L-Ai `builder-copyright-page-draft-1206` b2ef8bda, not live, agent details as placeholders). A complete notice takes the item down.
+3. The item's fingerprint goes on the takendown list, so the same file cannot be shared again.
+4. The person who shared it is told and may send a counter-notice through the same page; repeat infringers lose sharing. (Counsel writes the exact steps, times and the repeat-infringer rule.)
+5. None of this is live. Before public uploads open: the DMCA agent registration, the terms, the server copy of these checks (a page check alone is never the gate), and a tested report and takedown queue.
