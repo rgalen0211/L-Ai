@@ -5,6 +5,7 @@
 // Spec: MCP Apps extension (modelcontextprotocol/ext-apps, 2026-01-26): tool `_meta.ui.resourceUri`, resource mimeType `text/html;profile=mcp-app`, resource `_meta.ui` { csp, domain, prefersBorder }.
 
 import { EDITOR_BUILD, EDITOR_HTML } from "./editor_page.ts";
+import { COMPILATION_URI, compilationHtml, isCompilationUri } from "./compilation_card.ts";
 import { HOME_URI, homeHtml, isHomeUri } from "./home_panel.ts";
 import { probeCsp, probePage, probeResources } from "./probe.ts";
 
@@ -36,7 +37,7 @@ export interface McpAppConfig {
 }
 
 /** Which tools show which page. The tool's text and structured data are exactly what they were. */
-export const UI_TOOL_URIS: Readonly<Record<string, string>> = Object.freeze({ whoami_and_credits: CARD_URI, list_projects: CARD_URI });
+export const UI_TOOL_URIS: Readonly<Record<string, string>> = Object.freeze({ get_compilation_status: COMPILATION_URI, whoami_and_credits: CARD_URI, list_projects: CARD_URI });
 
 /** Claude's rule for `_meta.ui.domain`: the first 32 hex characters of the SHA-256 of the server URL, then `.claudemcpcontent.com` (Claude's "Get started with MCP Apps"). */
 export async function claudeUiDomain(serverUrl: string): Promise<string> {
@@ -80,7 +81,7 @@ const CARD_SCRIPT = [
   "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}",
   "function row(k,v){var r=el('div','row');r.appendChild(el('span','k',k));r.appendChild(el('span','v',v));return r;}",
   "function whole(n){return typeof n==='number'&&isFinite(n)?String(Math.round(n)):null;}",
-  "function head(){var t=el('div','top');t.appendChild(el('span','mark',\"L'Ai\"));t.appendChild(el('h1','','Ryagramming'));return t;}",
+  "function head(){var t=el('div','top');t.appendChild(el('h1','','Ryagramming'));return t;}",
   // a host that will not open a link says so; the address is then given in words, once, to open by hand (the chat editor does the same)
   "function openFailed(){var n=card.querySelector('.openfail');if(!n){n=el('p','hint openfail');n.setAttribute('role','alert');card.appendChild(n);}n.textContent='Your chat app did not open it. Open this address in your browser: '+appUrl;size();}",
   "function paint(sc){",
@@ -137,12 +138,13 @@ export function cardHtml(appUrl?: string): string {
   const link = appUrl && APP_URL.test(appUrl) ? appUrl : "";
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     "<title>Ryagram</title><style>" + CARD_STYLE + "</style></head><body data-app-url=\"" + link + "\">" +
-    "<main class=\"card\" id=\"card\" aria-live=\"polite\"><div class=\"top\"><span class=\"mark\" aria-hidden=\"true\">L'Ai</span><h1>Ryagramming</h1></div><p class=\"hint\">Opening Ryagram...</p></main>" +
+    "<main class=\"card\" id=\"card\" aria-live=\"polite\"><div class=\"top\"><h1>Ryagramming</h1></div><p class=\"hint\">Opening Ryagram...</p></main>" +
     "<script>" + CARD_SCRIPT + "</script></body></html>";
 }
 
 export function resourceList(cfg?: McpAppConfig) {
   return [{ uri: CARD_URI, name: "Ryagram card", description: "A small card showing the Ryagram account and projects the AI is working with.", mimeType: MCP_APP_MIME },
+    { uri: COMPILATION_URI, name: "Ryagram compilation status", description: "Where one compilation stands: the request in words, a step line and a progress strip, with a button to open the Compilations page on the site.", mimeType: MCP_APP_MIME },
     ...(cfg?.chatEditor ? [{ uri: EDITOR_URI, name: "Ryagram editor", description: "The Ryagram live editor for one of the person's films.", mimeType: MCP_APP_MIME }] : []),
     ...(cfg?.homePanel ? [{ uri: HOME_URI, name: "Ryagram home", description: "The person's Ryagram departments, with what works today and what is coming soon.", mimeType: MCP_APP_MIME }] : []),
     ...probeResources(!!cfg?.probe, MCP_APP_MIME)];
@@ -158,6 +160,8 @@ export function readResource(uri: unknown, cfg: McpAppConfig) {
     // the same list in OpenAI's own spelling too, so a host that reads only that one still has the declared origin
     return { contents: [{ uri: uri as string, mimeType: MCP_APP_MIME, text: probe, _meta: { ui, "openai/widgetCSP": { connect_domains: csp.connectDomains, resource_domains: csp.resourceDomains } } }] };
   }
+  // the Compilations status page: under the same one switch as the card (the caller serves resources only when it is on), and with exactly the card's own limits (no network, no frames): it is read as the card and only its text and address differ
+  if (isCompilationUri(uri)) { const r = readResource(CARD_URI, cfg)!; return { contents: [{ ...r.contents[0], uri: uri as string, text: compilationHtml(cfg.appUrl) }] }; }
   const editor = isEditorUri(uri);
   const home = isHomeUri(uri);
   if (uri !== CARD_URI && !(editor && cfg.chatEditor) && !(home && cfg.homePanel)) return null;

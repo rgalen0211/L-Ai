@@ -4,6 +4,7 @@ What it proves: the departments are drawn from the tool's result as text (a host
 to the host as a user message and a host that refuses it gets the line to say, the site page is opened only as the app address plus a plain fragment, nothing leaves the page, and a phone width does not scroll sideways.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -77,7 +78,8 @@ def open_page(b, width, structured, caps=None, reply=None):
     return cc, pg, pg.frames[1], reqs, errs
 
 with sync_playwright() as pw:
-    b = pw.chromium.launch(channel='chrome')
+    chrome = os.environ.get('RYAGRAM_TEST_CHROME')      # CC1 12-04: the installed Chrome crashed at start on a test PC; the headless shell every other browser check uses can be named
+    b = pw.chromium.launch(executable_path=chrome) if chrome else pw.chromium.launch(channel='chrome')
     print('the Ryagram home panel: departments drawn from the tool result, buttons for what works, nothing to press for what is coming soon')
     cc, pg, fr, reqs, errs = open_page(b, 640, VIEW)
     heads = fr.eval_on_selector_all('h2', 'els => els.map(e => e.textContent)')

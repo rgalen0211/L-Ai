@@ -5,3 +5,4 @@ private/
 geo-dayton-real*.json
 .mut-dm/
 .mut-adminwords/
+.mut-help/
