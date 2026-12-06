@@ -1,5 +1,5 @@
 // WEB 12-06 (GEO-HELP-SCREENSHOTS-PLAN-1206.md, item 4): the PLUMBING for an optional picture on a help entry, proved on two made-up placeholder PNGs built here.
-// No real picture exists yet and none ships: help/img/ is empty. Whether pictures go on the setup page at all is Ryan's question (Q1 in GEO's plan).
+// The plumbing is proved here on made-up placeholders built in the test; the real pictures (help/img/, named by entries in the source) are held to the same rules at the end of this file. Whether pictures go on the setup page at all was Ryan's question (Q1 in GEO's plan).
 // The rules a shipped picture must meet are checked by pictureProblems(), and each rule has a MUST-FAIL: a text chunk naming a path, a file over 150 KB, a picture wider than 900 px, an empty alt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,7 +96,7 @@ test('PLUMBING: an entry with a picture gets one img with its alt and the size r
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the real page has no picture yet, and every picture in help/img or named in the source meets the rules', () => {
+test('every picture on the real page, in help/img and named in the source, meets the rules (none yet is also fine)', () => {
   const page = fs.readFileSync(path.join(root, 'help', 'setup', 'index.html'), 'utf8');
   const src = JSON.parse(fs.readFileSync(path.join(root, 'help-source', 'setup-help.json'), 'utf8'));
   const named = src.entries.filter(e => e.image);
