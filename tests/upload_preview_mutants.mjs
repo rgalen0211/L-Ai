@@ -8,19 +8,19 @@ import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const P = f => path.join(root, f);
-const P = 'assets/app-upload-preview.js', L = 'assets/app-library.js', HTML = 'app/index.html';
+const PV = 'assets/app-upload-preview.js', L = 'assets/app-library.js', HTML = 'app/index.html';
 
 const MUTANTS = [
-  ['more than 5 rows', P, "const MAX_ROWS = 5,", "const MAX_ROWS = 50,", 'the first rows'],
-  ['value columns not by their name', P, "(mapping.measure_names && mapping.measure_names[String(i)]) || ", "", 'the first rows'],
-  ['monthly still says Year', P, "mapping.cadence === 'monthly' ? 'Month' : 'Year'", "'Year'", 'the first rows'],
-  ['out-of-range column read', P, ".filter(i => okIndex(i, width)).slice(0, 8)", ".slice(0, 8)", 'nothing honest to show'],
-  ['table with no place chosen', P, "if (!okIndex(mapping.place_index, width) || !okIndex(mapping.period_index, width)) return null;", "", 'nothing honest to show'],
-  ['old report gets an empty box', P, "if (!report || !Array.isArray(report.preview) || !report.preview.length) return null;", "if (!report) return null;", 'nothing honest to show'],
-  ['no redraw', P, "    function redraw() {\n", "    function redraw() { if (holder.kids && holder.kids.length) return;\n", 'the box redraws'],
-  ['unmatched line dropped', P, "      if (r.unmatched) kids.push(", "      if (false) kids.push(", 'the box redraws'],
-  ['unmatched says state for counties', P, "geography === 'us_counties' ? 'a county' : 'a state'", "'a state'", 'the unmatched line'],
-  ['cells not cleaned', P, ".replace(/\s+/g, ' ').trim().slice(0, MAX_CELL);", ".slice(0, 999);", 'odd cells'],
+  ['more than 5 rows', PV, "const MAX_ROWS = 5,", "const MAX_ROWS = 50,", 'the first rows'],
+  ['value columns not by their name', PV, "(mapping.measure_names && mapping.measure_names[String(i)]) || ", "", 'the first rows'],
+  ['monthly still says Year', PV, "mapping.cadence === 'monthly' ? 'Month' : 'Year'", "'Year'", 'the first rows'],
+  ['out-of-range column read', PV, ".filter(i => okIndex(i, width)).slice(0, 8)", ".slice(0, 8)", 'nothing honest to show'],
+  ['table with no place chosen', PV, "if (!okIndex(mapping.place_index, width) || !okIndex(mapping.period_index, width)) return null;", "", 'nothing honest to show'],
+  ['old report gets an empty box', PV, "if (!report || !Array.isArray(report.preview) || !report.preview.length) return null;", "if (!report) return null;", 'nothing honest to show'],
+  ['no redraw', PV, "    function redraw() {\n", "    function redraw() { if (holder.kids && holder.kids.length) return;\n", 'the box redraws'],
+  ['unmatched line dropped', PV, "      if (r.unmatched) kids.push(", "      if (false) kids.push(", 'the box redraws'],
+  ['unmatched says state for counties', PV, "geography === 'us_counties' ? 'a county' : 'a state'", "'a state'", 'the unmatched line'],
+  ['cells not cleaned', PV, ".replace(/\s+/g, ' ').trim().slice(0, MAX_CELL);", ".slice(0, 999);", 'odd cells'],
   ['preview shown with the switch off', L, "const pv = describeOn() && window.ryagramUploadPreview ?", "const pv = window.ryagramUploadPreview ?", 'wiring'],
   ['no redraw on change', L, "onchange: () => { if (pv) pv.redraw(); }, oninput", "oninput", 'wiring'],
 ];
