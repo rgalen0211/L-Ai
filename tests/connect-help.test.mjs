@@ -126,6 +126,31 @@ test('case, spacing and punctuation do not decide a match; the person\'s own sur
   assert.ok(c.data.entries.map((e) => e.id).includes('mac-access-privileges'));
 });
 
+test('a wrong topic guess does not hide a message the help knows: the words on the screen beat the topic (WORKER\'s probe)', async () => {
+  const { A, call } = world();
+  const a = await call(A, { topic: 'install', message: 'zsh: permission denied: ./Open Ryagram.command' });
+  assert.ok(a.data.entries.map((e) => e.id).includes('mac-access-privileges'), a.text);
+  const b = await call(A, { topic: 'first-open', message: 'Windows protected your PC' });
+  assert.deepEqual(b.data.entries.map((e) => e.id), ['win-security-warning']);
+  const c = await call(A, { topic: 'install', platform: 'mac', message: 'is damaged and can\'t be opened' });
+  assert.equal(c.data.entries[0].id, 'mac-damaged'); assert.equal(c.data.entries[0].stop, true);
+  const d = await call(A, { topic: 'install', platform: 'mac', message: 'Windows protected your PC' });     // the platform filter still holds
+  assert.equal(d.data.found, 'none');
+  const e = await call(A, { topic: 'folders', message: 'my purple elephant sings' });                       // and a message the help does not know is still "not found"
+  assert.equal(e.data.found, 'none');
+  const f = await call(A, { topic: 'sign-in', message: 'The site sent an approval address I do not recognise' });   // in its own topic it still leads
+  assert.equal(f.data.entries[0].id, 'approval-address');
+});
+
+test('the damaged-file stop is not offered for a Gatekeeper message (WORKER\'s source fix 79b48f1e)', async () => {
+  const { A, call } = world();
+  for (const message of ['cannot be opened because the developer cannot be verified', 'can\'t be opened because Apple cannot check it for malicious software']) {
+    const r = await call(A, { message });
+    assert.equal(r.data.entries[0].id, 'mac-open-anyway', message);
+    assert.ok(!r.data.entries.some((e) => e.id === 'mac-damaged'), 'the safety stop answered a Gatekeeper message: ' + message);
+  }
+});
+
 test('an unknown message gets "not found", the still-stuck entry and the Help address, and never an invented step', async () => {
   const { A, call } = world();
   for (const message of ['my purple elephant sings at midnight', 'zzzz', 'error 0x80070005 in qwertyuiop']) {

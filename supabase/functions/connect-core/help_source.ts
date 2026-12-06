@@ -136,14 +136,16 @@ export const HELP_SOURCE: HelpSource = {
    ],
    "see": [
     "cannot be opened because the developer cannot be verified",
-    "Apple could not verify"
+    "Apple could not verify",
+    "can't be opened because Apple cannot check it for malicious software"
    ],
    "see_source": "computer",
    "match": [
     "developer cannot be verified",
     "could not verify",
     "open anyway",
-    "unidentified developer"
+    "unidentified developer",
+    "cannot check it for malicious software"
    ],
    "stop": false,
    "last_checked": "Mac test build, 2026-12-05"
@@ -374,8 +376,8 @@ export const HELP_SOURCE: HelpSource = {
    "see_source": "computer",
    "match": [
     "is damaged",
-    "can't be opened",
-    "cannot be opened"
+    "damaged and can't be opened",
+    "damaged and cannot be opened"
    ],
    "stop": true,
    "last_checked": "Mac test build, 2026-12-05"

@@ -53,7 +53,9 @@ export function lookup(args: { topic?: string; platform?: string; message?: stri
   const message = typeof args.message === "string" ? args.message : "";
   if (message.trim() !== "") {
     const scoped = args.topic ? all.filter((e) => e.topic === args.topic) : all;
-    const scored = scoped.map((e, i) => ({ e, s: scoreEntry(e, message), i })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, MAX_ENTRIES);
+    const rank = (list: HelpEntry[]) => list.map((e, i) => ({ e, s: scoreEntry(e, message), i })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, MAX_ENTRIES);
+    let scored = rank(scoped);
+    if (!scored.length && args.topic) scored = rank(all);          // the words on the screen beat a topic guess (WORKER's probe, 12-05): a message the help knows is never answered "nothing matches" only because the AI guessed the topic wrong
     return scored.length ? { found: "entries", entries: scored.map((x) => x.e) } : { found: "none", entries: [] };
   }
   if (args.topic) {

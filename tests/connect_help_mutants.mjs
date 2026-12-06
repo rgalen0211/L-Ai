@@ -26,6 +26,8 @@ const mutants = [
   ['the Help address is left out', H, 'const page = `The Help page: ${HELP_SOURCE.help_url}`;', 'const page = "";'],
   // matching
   ['the platform filter is ignored', H, 'const forPlatform = (e: HelpEntry, platform?: string) => !platform || e.platform === "both" || e.platform === platform;', 'const forPlatform = (e: HelpEntry, platform?: string) => true;'],
+  ['a wrong topic guess hides a message the help knows', H, 'if (!scored.length && args.topic) scored = rank(all);', ''],
+  ['the topic fallback ignores the platform', H, 'if (!scored.length && args.topic) scored = rank(all);', 'if (!scored.length && args.topic) scored = rank(HELP_SOURCE.entries.filter((e) => e.id !== STILL_STUCK_ID));'],
   ['matching is case-sensitive', H, 's.toLowerCase().replace(', 's.replace('],
   // guide only, stops
   ['the answers stop saying the steps are for the person', H, 'const GUIDE_ONLY = "These steps are for the person to do themselves on their own computer, one at a time. Read them out in your own words and let them tell you what they see; do not run anything for them.";', 'const GUIDE_ONLY = "Follow these steps.";'],
