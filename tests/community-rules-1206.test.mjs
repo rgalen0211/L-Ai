@@ -94,6 +94,7 @@ const FAULTS = [
   ['a title too long', l => { l.title = 'a'.repeat(61); }, ['title']],
   ['a summary too short', l => { l.summary = 'short'; }, ['summary']],
   ['a licence not offered', l => { l.licence.id = 'All rights reserved'; }, ['licence']],
+  ['an open licence Ryan has not picked (CC BY-SA, CC2 15:31)', l => { l.licence.id = 'CC-BY-SA-4.0'; }, ['licence']],
   ['no licence at all', l => { delete l.licence; }, ['licence']],
   ['the declaration not ticked', l => { l.licence.declared = 'yes'; }, ['declared']],
   ['the declaration ticked against old words', l => { l.licence.words = '1101a'; }, ['declaration_old']],
@@ -141,6 +142,7 @@ const REVIEWS = [
   ['a trademark sign', l => { l.title = 'Wave moments' + U(0x2122); }, ['review_mark']],
   ['a (c) mark', l => { l.summary = 'Every greeting in your footage (c) whoever made it, cut together.'; }, ['review_mark']],
   ['a show word', l => { l.summary = 'Every greeting from the whole season of your footage, cut together.'; }, ['review_word']],
+  ['the word episodes with no number (CC2 15:31)', l => { l.summary = 'Every greeting from all the episodes of your footage, cut together.'; }, ['review_word']],
   ['a run of capitalised words in the summary', l => { l.summary = 'Every time the crew of Mount Zelber says hello in your footage.'; }, ['review_names']],
   ['a name-like phrase', l => { l.recipe.find.text = 'Hello Pellbrook'; }, ['review_names']],
 ];
@@ -224,4 +226,9 @@ test('MUST-FAIL: a server copy that drifts from the page file (one rule changed 
   assert.notEqual(drifted, read('supabase/functions/_shared/community_rules.ts').replace(/\r\n/g, '\n'));
   const lists = render(js, read('community-rules/preview-sources.json'), JSON.stringify({ blocked: [{ name: 'Zorblax Chronicles' }] }));
   assert.notEqual(lists, read('supabase/functions/_shared/community_rules.ts').replace(/\r\n/g, '\n'), 'a list change is noticed too');
+});
+
+// CC2 15:31: the licence list is Ryan's legal pick (addendum item 10a), so it is pinned exactly: a third licence added by hand fails here.
+test('the recipe licences are exactly the two Ryan is asked about, in order', () => {
+  assert.deepEqual([...CR.LICENCES], ['CC0-1.0', 'CC-BY-4.0']);
 });
