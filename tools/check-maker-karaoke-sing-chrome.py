@@ -194,6 +194,27 @@ try:
         pc.click("#b-done")
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
         check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
+        # the guide tune (walk 12-05 item 4): hidden until a melody TEXT is the tune; unticked by default; its notes play only when ticked
+        check(pc.locator("#guide-row").is_hidden(), "with no tune chosen, the guide box is not shown")
+        melf = tmp / "invented-guide.txt"
+        melf.write_text("start,end,note\n0.5,1.0,60\n1.0,1.5,64\n1.5,2.0,67\n", encoding="ascii")
+        picks["target"] = str(melf)
+        pc.click("#b-target")
+        pc.wait_for_function("() => !document.getElementById('guide-row').hidden", timeout=8000)
+        check(not pc.locator("#guide").is_checked() and "not part of the score" in pc.inner_text("#guide-row"), "a melody tune shows the guide box, UNticked, saying it is not part of the score")
+        pc.evaluate("() => { window.__osc = 0; const B = window.BaseAudioContext || window.AudioContext; const f = B.prototype.createOscillator; "
+                    "B.prototype.createOscillator = function () { window.__osc++; return f.apply(this, arguments); }; }")
+        counts = []
+        for tick in (False, True):
+            if tick:
+                pc.check("#guide")
+            pc.evaluate("() => { window.__osc = 0; }")
+            pc.click("#b-start")
+            pc.wait_for_function("() => !document.getElementById('b-stop').hidden", timeout=8000)
+            counts.append(pc.evaluate("() => window.__osc"))
+            pc.click("#b-stop")
+        beeps = C.COUNT_BEEPS + 1
+        check(counts == [beeps, beeps + 3], f"the guide's notes play only when ticked (sounds made: unticked {counts[0]}, ticked {counts[1]}; count-in {beeps}, guide notes 3)")
         pc.screenshot(path=str(BASE / "karaoke-sing-chrome.png"), full_page=True)
         check(not errors, "no page errors" + (f": {errors[:2]}" if errors else ""))
         check(not outside, "nothing was requested from outside 127.0.0.1" + (f": {outside[:2]}" if outside else ""))
