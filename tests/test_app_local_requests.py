@@ -90,9 +90,11 @@ src_ts = (HERE.parent / "supabase" / "functions" / "connect-core" / "tools.ts").
 m_name = re.search(r"const NAME_PATTERN = String\.raw`([^`]*)`", src_ts)
 m_place = re.search(r"const PLACE = /(.*)/;", src_ts)
 m_phrase = re.search(r'phrase: \{ type: "string", minLength: 1, maxLength: (\d+), description: "The words to find', src_ts)
-m_fold = re.search(r'folders: \{ type: "array", minItems: 1, maxItems: (\d+)', src_ts)
+m_fold = re.search(r'folders: \{ type: "array", minItems: 1, maxItems: (\d+|MAX_FOLDERS)\b', src_ts)
+if m_fold and m_fold.group(1) == "MAX_FOLDERS":     # main (a5f6c4bc) names the limit; n1f writes the number
+    m_fold = re.search(r"const MAX_FOLDERS = (\d+);", src_ts)
 js2py = lambda t: re.sub(r"(?<!\\)\\/", "/", t.replace('\\u0000', '\\x00').replace('\\u001f', '\\x1f'))      # the same rule, written for JavaScript and for Python (a lone \/ is just /)
-check("A13 the limits are the connector's own: the same name rule, the same place rule, the same phrase length; the app's 8 folders is under the connector's 10 and equals the plan step's", bool(m_name and m_place and m_phrase and m_fold) and js2py(m_name.group(1)) == LR._mc.NAME.pattern
+check("A13 the limits are the connector's own: the same name rule, the same place rule, the same phrase length; the app's 8 folders is at most the connector's (10 on n1f, 8 on main) and equals the plan step's", bool(m_name and m_place and m_phrase and m_fold) and js2py(m_name.group(1)) == LR._mc.NAME.pattern
       and js2py(m_place.group(1)) == LR._PLACE.pattern and int(m_phrase.group(1)) == LR.PHRASE_MAX and LR.MAX_FOLDERS <= int(m_fold.group(1)) and LR.MAX_FOLDERS == RR.MAX_FOLDERS, (m_name and m_name.group(1), m_place and m_place.group(1), m_phrase and m_phrase.groups(), m_fold and m_fold.groups()))
 check("A14 the copies of the app's own path and link rules are the plan step's, letter for letter", LR._PATHISH.pattern == RR._PATHISH.pattern and LR._LINKISH.pattern == RR._LINKISH.pattern and LR._PATHISH.flags == RR._PATHISH.flags and LR._LINKISH.flags == RR._LINKISH.flags, None)
 
