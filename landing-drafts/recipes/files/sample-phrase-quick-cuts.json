@@ -1,0 +1,10 @@
+{
+  "schema": "ryagram.recipe/0",
+  "name": "A phrase, quick cuts",
+  "slots": [{"id": "source-1", "label": "Your videos", "accepts": "video", "multiple": true}],
+  "find": {"op": "words", "text": "government of the people", "unit": "words", "slots": ["source-1"]},
+  "select": {"min_length": 1, "max_length": 5, "min_seconds": 0.2, "max_seconds": 2.5, "speakers": {"include": [], "exclude": []}},
+  "arrange": {"order": "text", "join": "cut", "crossfade_ms": 0},
+  "effects": {"padding": {"lead_ms": 80, "trail_ms": 100}},
+  "render": {"preset": "720p30", "crf": 22}
+}

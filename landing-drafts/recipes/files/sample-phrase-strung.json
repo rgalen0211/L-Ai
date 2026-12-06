@@ -1,0 +1,10 @@
+{
+  "schema": "ryagram.recipe/0",
+  "name": "A phrase, strung together",
+  "slots": [{"id": "source-1", "label": "Your videos", "accepts": "video", "multiple": true}],
+  "find": {"op": "words", "text": "of the people, by the people, for the people", "unit": "words", "slots": ["source-1"]},
+  "select": {"min_length": 1, "max_length": 8, "min_seconds": 0.2, "max_seconds": 4.0, "speakers": {"include": [], "exclude": []}},
+  "arrange": {"order": "text", "join": "crossfade", "crossfade_ms": 120},
+  "effects": {"padding": {"lead_ms": 120, "trail_ms": 160}},
+  "render": {"preset": "1080p30", "crf": 18}
+}

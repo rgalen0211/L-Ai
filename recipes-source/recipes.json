@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "note": "Sample recipes for the layout only. Real community recipes arrive with the community rules (BUILDER) and previews from public-domain or sample footage.",
+  "recipes": [
+    {
+      "id": "sample-phrase-strung",
+      "name": "A phrase, strung together",
+      "sample": true,
+      "summary": "Finds every time a phrase is said in your own videos and joins the moments with a short crossfade.",
+      "needs": "one or more of your own videos where people speak.",
+      "licence": "Free to use and change. The recipe holds only a public-domain phrase (words from 1863) and no video.",
+      "preview": null
+    },
+    {
+      "id": "sample-phrase-quick-cuts",
+      "name": "A phrase, quick cuts",
+      "sample": true,
+      "summary": "The same idea with hard cuts and shorter moments, in a smaller film.",
+      "needs": "one or two of your own videos where people speak.",
+      "licence": "Free to use and change. The recipe holds only a public-domain phrase (words from 1863) and no video.",
+      "preview": null
+    }
+  ]
+}
