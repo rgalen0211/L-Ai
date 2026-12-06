@@ -20,7 +20,7 @@ const MUTANTS = [
   ['no redraw', PV, "    function redraw() {\n", "    function redraw() { if (holder.kids && holder.kids.length) return;\n", 'the box redraws'],
   ['unmatched line dropped', PV, "      if (r.unmatched) kids.push(", "      if (false) kids.push(", 'the box redraws'],
   ['unmatched says state for counties', PV, "geography === 'us_counties' ? 'a county' : 'a state'", "'a state'", 'the unmatched line'],
-  ['cells not cleaned', PV, ".replace(/\s+/g, ' ').trim().slice(0, MAX_CELL);", ".slice(0, 999);", 'odd cells'],
+  ['cells not cleaned', PV, ".replace(/\\s+/g, ' ').trim().slice(0, MAX_CELL);", ".slice(0, 999);", 'odd cells'],
   ['preview shown with the switch off', L, "const pv = describeOn() && window.ryagramUploadPreview ?", "const pv = window.ryagramUploadPreview ?", 'wiring'],
   ['no redraw on change', L, "onchange: () => { if (pv) pv.redraw(); }, oninput", "oninput", 'wiring'],
 ];
