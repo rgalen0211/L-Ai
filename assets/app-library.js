@@ -198,6 +198,7 @@
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
         else if (!zoomMapOn() && hash === '#/labs/map') view = zoomMapOffView();
         else if (myFilmsOn() && window.ryagramFilms && window.ryagramFilms.kindFromHash(hash)) view = await filmsUi().filmsView(onStop, window.ryagramFilms.kindFromHash(hash));
+        else if (window.ryagramFeedbackPage && window.ryagramFeedbackPage.on() && hash === window.ryagramFeedbackPage.HASH) { window.ryagramBetaFeedback.init({ h, data }); view = window.ryagramFeedbackPage.view({ h }); }   // the one-page Beta feedback form (GAMES 12-06): off with the control's switch
         else if (builderOn() && hash === '#/build/sample') view = await builderUi().builderView(onStop, { sample: true });   // the tutorial's sample: makes nothing (NEXT-BUILDER 38)
         else if (looksOn() && hash === '#/looks') view = await looksUi().listView();
         else if (looksOn() && (m = hash.match(/^#\/looks\/new(?:\?preset=([a-z0-9-]+))?$/))) view = await looksUi().editorView('new', m[1] || 'wtds-classic', onStop);
@@ -992,6 +993,7 @@
       if (await connectAllowed(data)) sections.push(await connectUi().connectedSection({ open: connectApp }));
       if (desktopOn()) { const windows = await deviceUi().windowsAppSection(); if (windows) sections.push(windows); }                // the Windows download card: testers only
       if (desktopOn()) { const computers = await deviceUi().computersSection(); if (computers) sections.push(computers); }          // null for an account that is not a tester and has no computer
+      if (window.ryagramFeedbackPage) { const fb = window.ryagramFeedbackPage.accountLink(h); if (fb) sections.push(fb); }          // null while the Beta feedback switch is off
       if (!accountToolsOn()) return helpSection ? [...sections, helpSection] : sections;
 
       // The store / don't-keep choice (spec 2B-6), as the default for uploads. Only while uploads are on: with uploads off there is nothing to upload (BUILDER 11-23).
