@@ -206,7 +206,11 @@ def _write_private(path: Path, text: str) -> None:
 
 
 def _cert_info(cert_path: Path) -> dict | None:
-    """What Python's ssl reads back from a certificate file, or None when it cannot."""
+    """What Python's ssl reads back from a certificate file, or None when it cannot.
+
+    This uses a private helper of Python's ssl module. If a later bundled Python changes it, this returns None, _still_good says no,
+    and a new certificate is made at every room start (phones would see the not-private screen every time). So: whenever the
+    bundled Python moves, rerun tests/test_app_karaoke_sing.py; S100, S102 and S104b fail if this stops reading certificates."""
     try:
         return ssl._ssl._test_decode_cert(str(cert_path))           # noqa: SLF001  (the stdlib's own decoder, used by its tests)
     except Exception:                                                # noqa: BLE001
