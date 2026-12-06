@@ -71,3 +71,26 @@ test('MUST-FAIL: a later function that names another house mailbox is caught', (
   fns.set('public.planted', { file: 'planted.sql', body: "create function public.planted() returns text language sql as $$ select 'write to help@uselai.com' $$" });
   assert.deepEqual(wrongAddresses(fns), ['public.planted (planted.sql): help@uselai.com']);
 });
+
+// CONNECT 08:09: the edge functions' own sources (supabase/functions/**) are the other place the database side speaks to people. Every house
+// address there must be the constant too (the connector's messages were swapped in 45320da1 and 45494a27; this keeps them so).
+const FN_DIR = path.join(root, 'supabase', 'functions');
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|js|json|sql|html|txt)$/.test(e.name) ? [path.join(d, e.name)] : []);
+export function wrongInSources(entries) {
+  const bad = [];
+  for (const [file, txt] of entries) for (const a of txt.match(HOUSE) || []) if (a !== CONTACT) bad.push(`${file}: ${a}`);
+  return bad;
+}
+const fnSources = () => walk(FN_DIR).map(f => [path.relative(root, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8')]);
+
+test('every edge function source names no house address but the contact constant', () => {
+  const src = fnSources();
+  assert.ok(src.length > 50, `the walk is not blind: ${src.length} files`);
+  assert.deepEqual(wrongInSources(src), []);
+});
+
+test('MUST-FAIL: the old mailbox planted in a function source is caught', () => {
+  const src = fnSources();
+  src.push(['supabase/functions/planted/index.ts', "const HELP = 'Write to ryagram@uselai.com for help.';"]);
+  assert.deepEqual(wrongInSources(src), ['supabase/functions/planted/index.ts: ryagram@uselai.com']);
+});
