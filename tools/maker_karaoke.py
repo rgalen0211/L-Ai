@@ -356,6 +356,16 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
     return True
 
 
+def post_take(n: int, ctype: str, stream, send_json, close) -> None:
+    """The Sing page's own microphone recording (a raw body, not JSON): karaoke_sing.post_take, behind the same switch."""
+    if not on():
+        close()
+        send_json(404, {"error": "Not found."})
+        return
+    import karaoke_sing  # noqa: PLC0415
+    karaoke_sing.post_take(n, ctype, stream, send_json, close)
+
+
 def post(path: str, body: dict, send_json) -> bool:
     if not path.startswith("/api/karaoke"):
         return False

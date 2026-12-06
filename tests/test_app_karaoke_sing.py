@@ -288,11 +288,60 @@ check("S38 a second recording (an m4a sent with NO type, as iOS can) replaces th
 check("S38b the content check knows the phone formats (wav, m4a, mov, 3gp, ogg, webm, flac, amr, caf, mp3, aac) and refuses text", [P.sniff(h) for h in (WAVB, M4AB, b"\x00\x00\x00\x14ftypqt  ", b"\x00\x00\x00\x14ftyp3gp4", b"OggS\x00", b"\x1aE\xdf\xa3", b"fLaC", b"#!AMR\n", b"caff\x00", b"ID3\x04", b"\xff\xf1\x50", b"\xff\xfb\x90")] == [".wav", ".m4a", ".mov", ".3gp", ".ogg", ".webm", ".flac", ".amr", ".caf", ".mp3", ".aac", ".mp3"] and P.sniff(b"<!doctype html>") is None)
 room.discard()
 check("S39 Done: the recording is deleted and the room waits for the next one", room.take_path is None and room.state == "waiting" and not any((tdir / "work").glob("karaoke-take-*")))
+# ---- POST /k/status (FACES 12-06 11:15): the phone says what it is doing; the room keeps the latest in memory only
+def sreq(body, code=None):
+    return req("POST", "/k/status", body, {"X-Ryagram-Code": room.code if code is None else code, "Content-Type": "application/json"})
+
+
+def live_now():
+    v = room.view()["phone_live"]
+    return None if v is None else {k: v[k] for k in ("s", "lvl", "why")}
+
+
+on_disk = sorted(str(f) for f in (tdir / "work").rglob("*"))
+check("S126 before the phone has ever reported, the computer's view has phone_live None", "phone_live" in room.view() and room.view()["phone_live"] is None)
+st, body, _ = sreq(b'{"s":"joined"}')
+v = room.view()["phone_live"]
+check("S127 a known state is kept with no level and no reason, and age_s is fresh; the answer carries nothing but ok", st == 200 and body == b'{"ok": true}' and v is not None
+      and (v["s"], v["lvl"], v["why"]) == ("joined", None, None) and 0 <= v["age_s"] < 2, (st, body, v))
+check("S128 every state the phone page sends is accepted", all(sreq(('{"s":"%s"}' % x).encode())[0] == 200 and (live_now() or {}).get("s") == x for x in P.STATUS_STATES))
+st, _, _ = sreq(b'{"s":"recording","lvl":0.42}')
+check("S129 the voice level is kept as a number 0..1", st == 200 and live_now() == {"s": "recording", "lvl": 0.42, "why": None})
+st, _, _ = sreq(b'{"s":"blocked","why":"denied"}')
+check("S130 the reason is kept, and the level from an earlier report is not carried over", st == 200 and live_now() == {"s": "blocked", "lvl": None, "why": "denied"})
+time.sleep(0.6)
+check("S130b age_s counts the seconds since the last report", (room.view()["phone_live"] or {}).get("age_s", 0) >= 0.5)
+kept = live_now()
+bads = [b'{"s":"dancing"}', b'{"s":"recording","lvl":1.5}', b'{"s":"recording","lvl":-0.1}', b'{"s":"recording","lvl":true}', b'{"s":"recording","lvl":NaN}',
+        b'{"s":"recording","lvl":"0.5"}', b'{"s":"blocked","why":"other"}', b'{"s":"joined","extra":1}', b'{"lvl":0.5}', b'["joined"]', b'not json', b'{"s":["joined"]}',
+        b'{"s":"joined","why":null,"lvl":null,"x":0}', b'\xff\xfe{"s":"joined"}']
+got = [sreq(b)[0] for b in bads]
+check("S131 MUST-FAIL: an unknown state, a level outside 0..1 (or not a number), an unknown reason, an extra field or a body that is not JSON is a 400, and nothing is kept", got == [400] * len(bads) and live_now() == kept, got)
+st, _, _ = sreq(b'{"s":"joined","why":"denied"' + b" " * 200 + b"}")
+check("S132 MUST-FAIL: a body over 200 bytes is refused (even if it is good JSON), and nothing is kept", st == 400 and live_now() == kept, st)
+st, body, _ = sreq(b'{"s":"joined"}', code="AAAAAA")
+check("S133 MUST-FAIL: a wrong code is a 403 with the usual words, and nothing is kept", st == 403 and b"code is not right" in body and live_now() == kept, (st, body))
+room.tries = 0
+check("S133b GET /k/status is not a page (404)", req("GET", "/k/status")[0] == 404)
+st, _, _ = sreq(b'{"s":"blocked","why":"denied","br":"chrome-ios"}')
+b1 = (room.view()["phone_live"] or {}).get("br")
+sreq(b'{"s":"joined"}')
+b2 = (room.view()["phone_live"] or {}).get("br")
+check("S138 the phone may say its browser (one fixed word), so the computer can name it in the blocked words; a later report keeps it", st == 200 and b1 == "chrome-ios" and b2 == "chrome-ios", (st, b1, b2))
+got_br = [sreq(x)[0] for x in (b'{"s":"joined","br":"Mozilla/5.0 (iPhone)"}', b'{"s":"joined","br":5}', b'{"s":"joined","br":"CHROME-IOS"}')]
+check("S139 MUST-FAIL: a browser that is not one of the fixed words (a user-agent text, a number, other spelling) is a 400 and nothing is kept", got_br == [400, 400, 400]
+      and (room.view()["phone_live"] or {}).get("br") == "chrome-ios", got_br)
+st, _, _ = req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
+check("S134 a good recording (/k/take) sets the phone's state to sent", st == 200 and live_now() == {"s": "sent", "lvl": None, "why": None})
+room.discard()
+check("S135 Done (the take is discarded) clears the phone's state: the next take starts from nothing heard", room.view()["phone_live"] is None)
+check("S136 nothing about the phone's state is written to disk (the work folder is as it was)", sorted(str(f) for f in (tdir / "work").rglob("*")) == on_disk)
 req("POST", "/k/take", WAVB, {"X-Ryagram-Code": room.code, "Content-Type": "audio/wav"})
 for _ in range(P.MAX_TRIES):
     req("POST", "/k/take", b"x", {"X-Ryagram-Code": "AAAAAA", "Content-Type": "audio/wav"})
 time.sleep(0.5)
 check("S40 MUST-FAIL: five wrong codes close the room and delete the recording", room.state == "closed" and room.take_path is None and not any((tdir / "work").glob("karaoke-take-*")))
+check("S137 a closed room forgets the phone's state (the take above had set it to sent) and refuses a new one", room.view()["phone_live"] is None and room.set_status(b'{"s":"joined"}') is False and room._live is None)
 check("S41 the code alphabet has no look-alike characters, and codes differ", not set("0O1IL") & set(P.CODE_ALPHABET) and len({P.new_code() for _ in range(50)}) == 50)
 check("S42 only home-network addresses are used (never a public or loopback one)", P.is_home_address("192.168.1.20") and P.is_home_address("10.0.0.5") and not P.is_home_address("8.8.8.8")
       and not P.is_home_address("127.0.0.1") and not P.is_home_address("169.254.1.1"))
@@ -654,6 +703,95 @@ S.post("/api/karaoke/sing/part", {"from": 5, "to": 11}, lambda c, j: sent.append
 S.post("/api/karaoke/sing/part", {"from": "0:05", "to": "0:11"}, lambda c, j: sent.append(c))
 S._SERVICE["s"] = _keep
 check("S125 the part route takes exactly two short texts: an extra field or numbers are refused (400), a good part is taken (200)", sent == [400, 400, 200], sent)
+
+# ================================================================================================== this computer's microphone (Ryan 12-06 11:14 item 1)
+import io  # noqa: E402
+
+mdir = tdir / "wm"
+mpick = {"lrc": str(lrcf), "target": None, "take": str(tk)}
+msvc = S.SingService(work_dir=mdir, picker=lambda w: mpick[w], room_factory=lambda work: None)
+S._SERVICE["s"], _keep = msvc, S._SERVICE["s"]
+msent, closed = [], []
+mj = lambda c, o: msent.append((c, o))        # noqa: E731
+TAKEB = Path(tk).read_bytes()
+
+
+class NoRead(io.BytesIO):
+    """A body that must not be read (a wrong size is refused before reading)."""
+    def read(self, *a):
+        raise AssertionError("read")
+
+
+def mic(body, ctype="audio/wav", n=None, stream=None):
+    closed.clear()
+    try:
+        KM.post_take(len(body) if n is None else n, ctype, stream or io.BytesIO(body), mj, lambda: closed.append(1))
+    except AssertionError:
+        msent.append(("read", None))
+    return msent[-1]
+
+
+def mic_files():
+    return sorted(f.name for f in mdir.glob("karaoke-mic-*")) if mdir.is_dir() else []
+
+
+KM.post("/api/karaoke/sing/choose", {"which": "lrc"}, mj)
+c_, o_ = mic(TAKEB)
+mf = msvc._mic_file
+check("S140 a recording from this computer's microphone arrives in the karaoke work folder, named by its content, and the page says where it came from",
+      c_ == 200 and o_["has_take"] and o_["names"]["take"] == S.W_MIC_NAME and mf and Path(mf).is_file() and Path(mf).parent == mdir and Path(mf).suffix == ".wav", (c_, o_ and o_.get("names")))
+check("S140b nothing in the answer shows a path or a file name", not re.search(r"\b[A-Za-z]:(?:\\\\|/(?!/))|karaoke-mic|wm[/\\]", json.dumps(o_)))
+KM.post("/api/karaoke/sing/score", {}, mj)
+check("S141 the microphone recording is scored like the phone's", msent[-1][0] == 200 and msent[-1][1]["result"]["tips"], msent[-1][0])
+r0 = mic(b"", n=0, stream=NoRead())
+r1 = mic(b"", n=P.MAX_TAKE_BYTES + 1, stream=NoRead())
+check("S142 MUST-FAIL: an empty or too-long recording is refused in words BEFORE anything is read, the connection is closed, and the take is kept",
+      r0 == (400, {"error": S.W_MIC_SIZE}) and r1 == (400, {"error": S.W_MIC_SIZE}) and closed == [1] and msvc._mic_file == mf and Path(mf).is_file(), (r0, r1))
+r2 = mic(b"<html><script>x</script></html>")
+check("S143 MUST-FAIL: a body that is not sound is refused by its CONTENT (even as audio/wav), nothing new is kept, no part file is left",
+      r2 == (400, {"error": S.W_MIC_NOT_SOUND}) and msvc._mic_file == mf and mic_files() == [Path(mf).name], (r2, mic_files()))
+r3 = mic(TAKEB, ctype="text/html")
+check("S144 MUST-FAIL: real sound sent as a type that is not sound is refused (the type and the content must BOTH pass)", r3 == (400, {"error": S.W_MIC_NOT_SOUND}) and msvc._mic_file == mf, r3)
+r4 = mic(TAKEB[:1000], n=len(TAKEB))
+check("S145 a body that stops short is refused and nothing is kept", r4 == (400, {"error": S.W_MIC_SIZE}) and msvc._mic_file == mf and mic_files() == [Path(mf).name], (r4, mic_files()))
+mic(TAKEB)
+mf2 = msvc._mic_file
+check("S146 a second microphone recording replaces the first, and the first is deleted", mf2 != mf and not Path(mf).exists() and mic_files() == [Path(mf2).name], mic_files())
+KM.post("/api/karaoke/sing/done", {}, mj)
+check("S147 Done deletes the microphone recording", msent[-1][0] == 200 and not Path(mf2).exists() and msvc._mic_file is None and msvc.view()["names"]["take"] is None and mic_files() == [])
+mic(TAKEB)
+mf3 = msvc._mic_file
+KM.post("/api/karaoke/sing/choose", {"which": "take"}, mj)
+check("S148 choosing a recording on this computer instead deletes the microphone recording; the chosen file is the person's and is untouched",
+      not Path(mf3).exists() and Path(tk).is_file() and msent[-1][1]["names"]["take"] == Path(tk).name and mic_files() == [])
+KM.post("/api/karaoke/sing/done", {}, mj)
+check("S148b Done after a chosen file leaves that file alone", Path(tk).is_file())
+mic(TAKEB)
+mf4 = msvc._mic_file
+KM.post("/api/karaoke/sing/clear", {"which": "take"}, mj)
+check("S149 removing the take deletes the microphone recording", not Path(mf4).exists() and msvc._mic_file is None and mic_files() == [])
+mic(TAKEB)
+mf5 = msvc._mic_file
+S.close_all()
+check("S150 the app closing deletes the microphone recording", not Path(mf5).exists() and msvc._mic_file is None and msvc._take_file is None and mic_files() == [])
+KM._FLAG["on"] = False
+r6 = mic(b"", n=len(TAKEB), stream=NoRead())
+KM.enable()
+check("S151 MUST-FAIL: with the Karaoke switch off, the microphone door says Not found and reads nothing", r6[0] == 404 and closed == [1], r6)
+dm = (tools / "desktop_maker.py").read_text(encoding="utf-8")
+i_post = dm.index("    def do_POST(self):")
+i_auth, i_take, i_json = dm.index("if not self._auth():", i_post), dm.index('"/api/karaoke/sing/take"', i_post), dm.index("json.loads(self.rfile.read(n)", i_post)
+check("S152 in the maker, the microphone door is behind the app's own key and comes before the JSON reader (a raw body is never parsed as JSON)", i_post < i_auth < i_take < i_json)
+S._SERVICE["s"] = _keep
+sjs = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
+shtml = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+check("S153 MUST-FAIL: the Sing page asks this computer's microphone for audio only, with echo cancelling, noise suppression and auto gain OFF (the count-in must be heard)",
+      "const MIC_ASK = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false };" in sjs and "getUserMedia(MIC_ASK)" in sjs
+      and sjs.count("getUserMedia(") == 1 and "MIC_ASK.video" not in sjs)
+check("S154 MUST-FAIL: the recorder starts BEFORE the count-in is scheduled, and Stop (or the words ending) stops it",
+      0 <= sjs.find("mic = rec; rec.start(1000);") < sjs.find("    start();                                   // the count-in") and "    if (mic && mic.state !== 'inactive') mic.stop();\n" in sjs.replace(chr(13), ""))
+check("S155 MUST-FAIL (Ryan 12-06 11:30 item 4): the Sing page has NO 'score a recording you already made' (a coach feature later) and offers 'Use this computer's microphone'; the recording goes only to the app's own door",
+      "already made" not in shtml and "already made" not in sjs and 'id="b-take"' not in shtml and "which: 'take'" not in sjs and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 2)
 
 tmp.cleanup()
 print()

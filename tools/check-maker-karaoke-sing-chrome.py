@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -175,20 +176,16 @@ try:
         check("microphone" in ptxt and not any(w in ptxt for w in WORDS), "the phone page loads and shows none of the song's words")
         st0 = phone.evaluate("() => ({secure: window.isSecureContext, files: document.querySelectorAll('input[type=file], [capture]').length})")
         check(st0["secure"] and st0["files"] == 0, "the phone page is a secure page (so the microphone is allowed) and has NO file input or camera capture: " + str(st0))
+        gated = pc.locator("#start-why").count() > 0                   # FACES walk-3 fix: with the room open, Start waits until the phone says it is recording
+        if gated:
+            check(pc.locator("#b-start").is_disabled() and pc.inner_text("#start-why").strip() != "", "with the phone room open and the phone not recording, Start waits and says why: " + pc.inner_text("#start-why")[:80])
         phone.fill("#code", code.lower())
+        t_rec = time.monotonic()
         phone.click("#rec")
         phone.wait_for_function("() => !document.getElementById('stop').hidden", timeout=8000)
-        phone.wait_for_timeout(14500)                                     # the stand-in take is 14 s; the fake microphone plays it from the start
-        phone.click("#stop")
-        phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
-        gum = phone.evaluate("() => window.__gum")
-        check(len(gum) == 1 and gum[0].get("audio") and not gum[0].get("video"), "Start recording asked for the MICROPHONE only (audio, no video): " + str(gum)[:120])
-        phone.click("#send")
-        phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
-        check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
-        pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
-        check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
-        check(pc.inner_text("#b-score").strip() == "Score" and pc.locator("#b-score").is_enabled(), "walk 3 note 1: once the phone's take arrived, the button reads 'Score' and can be pressed")
+        pc.wait_for_function("() => !document.getElementById('b-start').disabled", timeout=10000)
+        if gated:
+            check(True, "the phone's 'recording' report reached the computer (POST /k/status -> phone_live) and opened Start")
         pc.click("#b-start")
         pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
         shown = pc.inner_text("#words")
@@ -202,6 +199,17 @@ try:
               "the colour wipe runs word by word on a word-tagged line (one piece on an untagged one): " + str(wipe)[:160])
         if pc.locator("#b-stop").is_visible():
             pc.click("#b-stop")
+        phone.wait_for_timeout(max(0, int((14.5 - (time.monotonic() - t_rec)) * 1000)))   # the stand-in take is 14 s; the fake microphone plays it from the start
+        phone.click("#stop")
+        phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
+        gum = phone.evaluate("() => window.__gum")
+        check(len(gum) == 1 and gum[0].get("audio") and not gum[0].get("video"), "Start recording asked for the MICROPHONE only (audio, no video): " + str(gum)[:120])
+        phone.click("#send")
+        phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
+        check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])
+        pc.wait_for_function("() => /arriv|received|got/i.test(document.getElementById('p-state').textContent)", timeout=15000)
+        check(True, "the computer's phone panel says the recording arrived: " + pc.inner_text("#p-state")[:80])
+        check(pc.inner_text("#b-score").strip() == "Score" and pc.locator("#b-score").is_enabled(), "walk 3 note 1: once the phone's take arrived, the button reads 'Score' and can be pressed")
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
         pc.click("#b-score")
         pc.wait_for_function("() => !document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0", timeout=60000)
@@ -220,7 +228,8 @@ try:
         check(takef.is_file(), "the original file the 'phone' chose is untouched (it is the person's own)")
         picks["take"] = str(loudf)                                       # CC1 20:09: play a loud-song take through the page too
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)   # the phone take's Done has finished
-        pc.click("#b-take")
+        svc.choose("take")                                               # the server door for a chosen file stays (a coach feature later); the Sing page has no button for it
+        pc.reload(wait_until="load")
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
         pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
         pc.click("#b-score")
@@ -233,6 +242,39 @@ try:
         pc.click("#b-done")
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
         check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
+        # this computer's microphone (Ryan 12-06 11:14 item 1): Chrome's fake microphone plays the stand-in take; Start records with the count-in inside
+        check(pc.locator("#b-take").count() == 0 and "already made" not in pc.inner_text("body") and pc.locator("#use-mic").count() == 1,
+              "the Sing page offers 'Use this computer's microphone' and no longer 'Score a recording you already made' (Ryan 12-06 11:30 item 4)")
+        if pc.locator("#b-phone-off").is_visible():                      # with the phone room open, Start waits for a phone
+            pc.click("#b-phone-off")
+            pc.wait_for_function("() => !document.getElementById('b-phone').hidden", timeout=8000)
+        pc.evaluate("() => { window.__pcgum = []; const md = navigator.mediaDevices; const g = md.getUserMedia.bind(md); "
+                    "md.getUserMedia = c => { window.__pcgum.push(JSON.parse(JSON.stringify(c))); return g(c); }; }")
+        pc.check("#use-mic")
+        pc.click("#b-start")
+        pc.wait_for_function("() => /Recording on this computer/.test(document.getElementById('msg').textContent)", timeout=8000)
+        pc.wait_for_timeout(15000)                                       # the stand-in take is 14 s
+        if pc.locator("#b-stop").is_visible():
+            pc.click("#b-stop")
+        pc.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^(Recording|Saving)/.test(t); }", timeout=20000)
+        mmsg = pc.inner_text("#msg")
+        micf = sorted((tmp / "karaoke-work").glob("karaoke-mic-*"))
+        check("Recorded" in mmsg and len(micf) == 1 and "Recorded on this computer" in pc.inner_text("#n-take") and "karaoke-mic" not in pc.inner_text("body"),
+              "Stop sends the computer's recording; the page says it was recorded here (no file name): " + mmsg[:80] + " | " + str([f.name[:16] for f in micf]))
+        gum2 = pc.evaluate("() => window.__pcgum")
+        check(gum2 == [{"audio": {"echoCancellation": False, "noiseSuppression": False, "autoGainControl": False}, "video": False}],
+              "MUST-FAIL: the computer's microphone is asked for audio only, with echo cancelling, noise suppression and auto gain OFF: " + str(gum2)[:160])
+        pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
+        pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
+        pc.click("#b-score")
+        pc.wait_for_function("() => (!document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0)"
+                             " || document.getElementById('msg').textContent.length > 0", timeout=60000)
+        mres = pc.inner_text("#result") if pc.locator("#result").is_visible() else ""
+        check(any(w in mres for w in WORDS) and re.search(r"Line \d+|on time|late|early", mres), "the computer's recording is scored with its lines: " + (mres or pc.inner_text("#msg"))[:120].replace("\n", " | "))
+        pc.click("#b-done")
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
+        check(micf and not micf[0].exists() and not list((tmp / "karaoke-work").glob("karaoke-mic-*")), "Done deletes the computer's recording")
+        pc.uncheck("#use-mic")
         # the guide tune (walk 12-05 item 4): hidden until a melody TEXT is the tune; unticked by default; its notes play only when ticked
         check(pc.locator("#guide-row").is_hidden(), "with no tune chosen, the guide box is not shown")
         melf = tmp / "invented-guide.txt"
@@ -245,6 +287,9 @@ try:
               "walk 3 note 2: both chosen rows read 'Change'; only the optional tune also has 'Remove'")
         pc.evaluate("() => { window.__osc = 0; const B = window.BaseAudioContext || window.AudioContext; const f = B.prototype.createOscillator; "
                     "B.prototype.createOscillator = function () { window.__osc++; return f.apply(this, arguments); }; }")
+        if pc.locator("#b-phone-off").is_visible():                      # the guide is heard on the computer: close the phone room so Start is not waiting for a phone
+            pc.click("#b-phone-off")
+            pc.wait_for_function("() => !document.getElementById('b-phone').hidden", timeout=8000)
         counts = []
         for tick in (False, True):
             if tick:

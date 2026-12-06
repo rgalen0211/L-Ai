@@ -47,6 +47,9 @@ W_NEED_LRC = "The timing file is not chosen yet. Press Choose a file next to Tim
 W_NEED_TAKE = "There is no recording yet. Send it from the phone, or choose a recording file on this computer, then press Score."
 W_NO_LINES = "The timing file has no lines with times in it. Choose the song's .lrc timing file."
 W_DONE = "Done. The recording was deleted."
+W_MIC_SIZE = "That recording is empty or too long (about 10 minutes at most). Record again."
+W_MIC_NOT_SOUND = "That is not a sound recording this app can read. Record again."
+W_MIC_NAME = "Recorded on this computer"
 W_TIMING_ONLY = "Pitch was not compared: no tune was chosen. Timing and tips only."
 W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's start."
 W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
@@ -344,6 +347,7 @@ class SingService:
         self._target = None
         self._guide = None
         self._take_file = None
+        self._mic_file = None                 # a recording made by this computer's microphone: the app's own file, deleted on Done (a chosen file is the person's and is left alone)
         self._room = None
         self._busy = False
         self._part = None                     # (a, b) seconds, or None for the whole song
@@ -366,7 +370,7 @@ class SingService:
         room = self._room.view() if self._room is not None else None
         return {"title": W_TITLE, "intro": W_INTRO, "spotify": W_SPOTIFY, "rights": MK.W_RIGHTS, "beta": W_COACH_BETA, "busy": self._busy,
                 "names": {"lrc": os.path.basename(self._lrc) if self._lrc else None, "target": os.path.basename(self._target) if self._target else None,
-                          "take": os.path.basename(self._take_file) if self._take_file else None},
+                          "take": (W_MIC_NAME if (self._mic_file and self._take_file == self._mic_file) else os.path.basename(self._take_file)) if self._take_file else None},
                 "none_chosen": MK.W_NONE_CHOSEN, "lines": [show_line(ln) for ln in self._shown_lines()],
                 "part": ({"from": clock(self._part[0]), "to": clock(self._part[1]), "note": w_part_note(clock(self._part[0]), clock(self._part[1]))} if self._part else None),
                 "count": {"count_hz": C.COUNT_HZ, "go_hz": C.GO_HZ, "beep_s": C.BEEP_S, "beeps": C.COUNT_BEEPS},
@@ -434,6 +438,7 @@ class SingService:
             else:
                 with self._lock:
                     self._take_file = str(got)
+                self._drop_mic()
         return self.view()
 
     def clear(self, which: str) -> dict:
@@ -445,6 +450,7 @@ class SingService:
                 self._guide = None
             else:
                 self._take_file = None
+        self._drop_mic() if which == "take" else None
         return self.view()
 
     def phone_open(self) -> dict:
@@ -469,9 +475,58 @@ class SingService:
             self._room.discard()
         with self._lock:
             self._take_file = None
+        self._drop_mic()
         v = self.view()
         v["msg"] = W_DONE
         return v
+
+    def _drop_mic(self) -> None:
+        """Deletes this computer's microphone recording unless it is still the take in use."""
+        with self._lock:
+            old = self._mic_file if self._mic_file != self._take_file else None
+            if old is not None:
+                self._mic_file = None
+        if old is not None:
+            Path(old).unlink(missing_ok=True)
+
+    def mic_take(self, stream, n: int, ctype: str) -> dict:
+        """A recording from this computer's microphone (the Sing page records it with the count-in inside). The same limits and content check as
+        the phone room: at most P.MAX_TAKE_BYTES, a sound type, and the CONTENT must be sound. It replaces any earlier take. The caller has checked
+        the size BEFORE calling (nothing is read when it is wrong)."""
+        base = (ctype or "").split(";", 1)[0].strip().lower()
+        work = self.work_dir()
+        work.mkdir(parents=True, exist_ok=True)
+        part = work / ("karaoke-mic-" + os.urandom(8).hex() + ".part")
+        left, head = n, b""
+        with open(part, "wb") as f:
+            while left > 0:
+                chunk = stream.read(min(1 << 16, left))
+                if not chunk:
+                    break
+                if len(head) < 16:
+                    head += chunk[: 16 - len(head)]
+                f.write(chunk)
+                left -= len(chunk)
+        ext = P.sniff(head) if left == 0 else None
+        if left > 0 or ext is None or (base not in P.TAKE_TYPES and base not in P.LOOSE_TYPES):
+            part.unlink(missing_ok=True)
+            raise MK.Refused(W_MIC_SIZE if left > 0 else W_MIC_NOT_SOUND)
+        got = part.with_suffix(ext)
+        part.rename(got)
+        with self._lock:
+            if self._busy:
+                busy = True
+            else:
+                busy = False
+                self._take_file = self._mic_file = str(got)
+        if busy:
+            got.unlink(missing_ok=True)
+            raise MK.Refused(MK.W_BUSY)
+        self._drop_mic()
+        for old in work.glob("karaoke-mic-*"):                 # any earlier microphone recording is not the take any more
+            if str(old) != self._mic_file:
+                old.unlink(missing_ok=True)
+        return self.view()
 
     def score(self, nudge_s: float = 0.0) -> dict:
         if isinstance(nudge_s, bool):
@@ -575,3 +630,22 @@ def close_all() -> None:
     s = _SERVICE["s"]
     if s is not None:
         s.phone_close()
+        with s._lock:
+            mic, s._mic_file = s._mic_file, None
+            if s._take_file == mic:
+                s._take_file = None
+        if mic:
+            Path(mic).unlink(missing_ok=True)
+
+
+def post_take(n: int, ctype: str, stream, send_json, close) -> None:
+    """POST /api/karaoke/sing/take: the raw recording from this computer's microphone. The maker has checked its token. A wrong size is refused
+    BEFORE anything is read (and the connection is closed after the words)."""
+    if n <= 0 or n > P.MAX_TAKE_BYTES:
+        close()
+        send_json(400, {"error": W_MIC_SIZE})
+        return
+    try:
+        send_json(200, service().mic_take(stream, n, ctype))
+    except MK.Refused as e:
+        send_json(400, {"error": str(e)})
