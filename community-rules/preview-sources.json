@@ -1,0 +1,42 @@
+{
+ "schema": "ryagram.community-preview-sources/0",
+ "note": "Footage a Community preview may be made from. Seeded 12-06 from GAMES' starter pack fetch list (Ryagram games-sample-fetch-1206, ryagram/games/packs/starter-us.fetch.json; GEO's checked public-domain facts). The credit is sample_pack.credit_for(holder). Nothing here is fetched by the page; a preview is made locally and reviewed. ryagram_sample rows are Ryagram's own footage and are added when it exists.",
+ "sources": [
+  {
+   "id": "sp-01",
+   "kind": "public_domain",
+   "title": "That's one small step for man",
+   "credit": "Source: NASA, public domain in the U.S."
+  },
+  {
+   "id": "sp-02",
+   "kind": "public_domain",
+   "title": "Apollo 11, the first step (TV picture)",
+   "credit": "Source: NASA (Apollo Lunar Surface Journal), public domain in the U.S."
+  },
+  {
+   "id": "sp-04",
+   "kind": "public_domain",
+   "title": "Inaugural address",
+   "credit": "Source: John F. Kennedy Presidential Library, public domain in the U.S."
+  },
+  {
+   "id": "sp-05",
+   "kind": "public_domain",
+   "title": "The Right of the People to Rule",
+   "credit": "Source: Library of Congress (Edison, 1912), public domain in the U.S."
+  },
+  {
+   "id": "sp-06",
+   "kind": "public_domain",
+   "title": "The Gettysburg Address",
+   "credit": "Source: LibriVox, public domain in the U.S."
+  },
+  {
+   "id": "sp-07",
+   "kind": "public_domain",
+   "title": "The Gettysburg Address (second reading)",
+   "credit": "Source: Britton Rea, public domain in the U.S."
+  }
+ ]
+}
