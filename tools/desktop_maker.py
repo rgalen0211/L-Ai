@@ -84,7 +84,7 @@ def list_recipes(folder: Path) -> list[dict]:
         except Exception as e:  # noqa: BLE001
             out.append({"file": p.name, "ok": False, "problem": str(e)[:200]})
             continue
-        out.append({"file": p.name, "ok": True, "name": rec["name"], "slots": [{"id": s["id"], "label": s["label"], "multiple": bool(s["multiple"]), "accepts": s["accepts"]} for s in rec["slots"]],
+        out.append({"file": p.name, "ok": True, "name": rec["name"], "slots": [{"id": s["id"], "label": s["label"], "multiple": bool(s["multiple"]), "optional": bool(s.get("optional", False)), "accepts": s["accepts"]} for s in rec["slots"]],
                     "find": (rec.get("find") or {}).get("text", ""), "has_find": isinstance(rec.get("find"), dict), "op": (rec.get("find") or {}).get("op", "words")})
     return out
 
@@ -333,9 +333,10 @@ def precheck(body: dict) -> dict:
         extra = sorted(set(binds) - {s["id"] for s in rec["slots"]})
         if extra:
             problems.append("Not a slot of this recipe: " + ", ".join(extra))
+        none_filled = not any(binds.get(s["id"]) for s in rec["slots"])
         for s in rec["slots"]:
             items = binds.get(s["id"], [])
-            if not items:
+            if not items and (not s.get("optional") or (none_filled and s is rec["slots"][0])):       # an OPTIONAL slot may stay empty (ENGINE 89ccb18a); if every slot is empty the first one is named, as the engine does
                 problems.append(f"The slot \u201c{s['label']}\u201d has no file yet.")
             if len(items) > 1 and not s["multiple"]:
                 problems.append(f"The slot \u201c{s['label']}\u201d takes one file; it has {len(items)}.")
@@ -1480,8 +1481,8 @@ JS = r"""(function () {
     for (const s of current.slots) {
       const files = binds[s.id] || [];
       const dropNote = el('p', { class: 'note drop-note' });
-      const zone = el('div', { class: 'slot', role: 'group', 'aria-label': `${s.label}: you can drop a video file here` }, el('h3', {}, s.label), el('p', { class: 'note' }, (s.multiple ? 'One or more video files.' : 'One video file.') + ' Drag a video file here from a folder window, or press Choose a file.'), dropNote,
-        files.length ? el('ul', {}, files.map(f => el('li', {}, f))) : el('p', { class: 'note' }, 'No file chosen yet.'),
+      const zone = el('div', { class: 'slot', role: 'group', 'aria-label': `${s.label}: you can drop a video file here` }, el('h3', {}, s.optional ? s.label + ' (optional)' : s.label), el('p', { class: 'note' }, (s.multiple ? 'One or more video files.' : 'One video file.') + (s.optional ? ' Optional: you can leave this empty.' : '') + ' Drag a video file here from a folder window, or press Choose a file.'), dropNote,
+        files.length ? el('ul', {}, files.map(f => el('li', {}, f))) : el('p', { class: 'note' }, s.optional ? 'Nothing chosen: this one is skipped.' : 'No file chosen yet.'),
         folderNotes[s.id] ? el('p', { class: 'note', role: 'status' }, folderNotes[s.id]) : null,
         el('div', { class: 'row' }, el('button', { type: 'button', class: 'button secondary', 'aria-label': `Choose a file for ${s.label}`, onclick: async ev => {
           const btn = ev.currentTarget; btn.disabled = true;      // (currentTarget is gone after an await, so keep the button)
