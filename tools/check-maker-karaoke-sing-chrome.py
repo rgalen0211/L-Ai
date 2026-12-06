@@ -106,11 +106,12 @@ try:
     outside = []
     with sync_playwright() as pw:
         chrome = os.environ.get("RYAGRAM_TEST_CHROME")          # CC1 18:44: the headless shell every other browser check uses; else the installed Chrome
-        b = pw.chromium.launch(executable_path=chrome) if chrome else pw.chromium.launch(channel="chrome")
+        fake_mic = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={takef}"]   # the phone's microphone plays the stand-in take (12-06: microphone only)
+        b = pw.chromium.launch(executable_path=chrome, args=fake_mic) if chrome else pw.chromium.launch(channel="chrome", args=fake_mic)
         ctx = b.new_context(viewport={"width": 1100, "height": 1500})
         errors = []
         ctx.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
-        ctx.on("request", lambda r: outside.append(r.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
+        ctx.on("request", lambda r: outside.append(r.url) if not re.match(r"^(https?://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
         pc = ctx.new_page()
         pc.on("pageerror", lambda e: errors.append(str(e)))
         pc.goto(f"http://127.0.0.1:{port}/karaoke/sing?t=tok", wait_until="load")
@@ -126,7 +127,7 @@ try:
         pc.wait_for_function("() => /^[A-Z2-9]{6}$/.test(document.getElementById('p-code').textContent.trim())", timeout=8000)
         addr = pc.inner_text("#p-addr").strip()
         code = pc.inner_text("#p-code").strip()
-        check(addr.startswith("http://127.0.0.1:") and addr.endswith("/k"), "Use my phone shows the room's address (" + addr + ") and a 6-character code")
+        check(addr.startswith("https://127.0.0.1:") and addr.endswith("/k"), "Use my phone shows the room's HTTPS address (" + addr + ") and a 6-character code")
         if (ENGINE / "ryagram" / "games" / "qr.py").is_file():          # the QR is drawn by Game night's encoder when the engine has it
             try:
                 pc.wait_for_function("() => { const q = document.getElementById('p-qr'); return q && !q.hidden && q.complete && q.naturalWidth > 0; }", timeout=5000)
@@ -137,14 +138,33 @@ try:
         else:
             print("  NOT RUN: the QR check needs an engine with ryagram/games/qr.py")
         check("not on mobile data" in pc.inner_text("#phone"), "the phone panel says the phone must be on this Wi-Fi, not mobile data")
-        phone = ctx.new_page()
-        phone.set_viewport_size({"width": 390, "height": 844})
+        strict = b.new_context()                                         # a phone that has NOT yet accepted the computer's own certificate
+        warned = False
+        try:
+            strict.new_page().goto(addr, wait_until="load", timeout=8000)
+        except Exception as e:  # noqa: BLE001
+            warned = "CERT" in str(e).upper()
+        strict.close()
+        check(warned, "MUST-FAIL: a phone that has not accepted the computer's certificate gets the browser's warning first (it is not trusted silently)")
+        pctx = b.new_context(ignore_https_errors=True, permissions=["microphone"], viewport={"width": 390, "height": 844})   # the person accepted it once
+        pctx.on("request", lambda r: outside.append(r.url) if not re.match(r"^(https?://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
+        pctx.add_init_script("""(() => { window.__gum = []; const md = navigator.mediaDevices; if (!md) return; const g = md.getUserMedia.bind(md);
+            md.getUserMedia = c => { window.__gum.push(JSON.parse(JSON.stringify(c))); return g(c); }; })();""")
+        phone = pctx.new_page()
+        phone.on("pageerror", lambda e: errors.append(str(e)))
         phone.goto(addr, wait_until="load")
         ptxt = phone.inner_text("body")
         check("microphone" in ptxt and not any(w in ptxt for w in WORDS), "the phone page loads and shows none of the song's words")
+        st0 = phone.evaluate("() => ({secure: window.isSecureContext, files: document.querySelectorAll('input[type=file], [capture]').length})")
+        check(st0["secure"] and st0["files"] == 0, "the phone page is a secure page (so the microphone is allowed) and has NO file input or camera capture: " + str(st0))
         phone.fill("#code", code.lower())
-        phone.set_input_files("#take", str(takef))
+        phone.click("#rec")
+        phone.wait_for_function("() => !document.getElementById('stop').hidden", timeout=8000)
+        phone.wait_for_timeout(14500)                                     # the stand-in take is 14 s; the fake microphone plays it from the start
+        phone.click("#stop")
         phone.wait_for_function("() => !document.getElementById('send').disabled", timeout=8000)
+        gum = phone.evaluate("() => window.__gum")
+        check(len(gum) == 1 and gum[0].get("audio") and not gum[0].get("video"), "Start recording asked for the MICROPHONE only (audio, no video): " + str(gum)[:120])
         phone.click("#send")
         phone.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^Sending/.test(t); }", timeout=15000)
         check("Sent" in phone.inner_text("#msg"), "the phone sends the recording and says to look at the computer: " + phone.inner_text("#msg")[:80])

@@ -65,6 +65,18 @@ M = [
     ("F36 removing the tune leaves its guide behind", SI, "                self._target = None\n                self._guide = None\n", "                self._target = None\n"),
     ("F37 the guide plays without the box ticked", "tools/maker-karaoke/sing.js", "if (!V.guide || !$('guide').checked) return;", "if (!V.guide) return;"),
     ("F38 Stop leaves the guide playing", "tools/maker-karaoke/sing.js", "  function stopWords() {\n    stopGuide();\n", "  function stopWords() {\n"),
+    ('F39 the phone room is plain http again', PH,
+     '        self._srv = TLSServer((ip, 0), H)\n', '        self._srv = http.server.ThreadingHTTPServer((ip, 0), H)\n'),
+    ('F40 the certificate names another address', 'tools/karaoke_tls.py',
+     '_tlv(0x87, addr.packed)', '_tlv(0x87, ipaddress.ip_address("10.9.8.7").packed)'),
+    ('F41 an expired certificate is kept', 'tools/karaoke_tls.py',
+     '    return end - now > _dt.timedelta(days=RENEW_DAYS)\n', '    return True\n'),
+    ('F42 every certificate gets a new key', 'tools/karaoke_tls.py',
+     '    if kp.exists():\n        k = _read_key(kp)\n', '    if False:\n        k = _read_key(kp)\n'),
+    ('F43 the camera file input comes back on the phone page', 'tools/maker-karaoke/phone.html',
+     '  <p id="msg" role="alert"></p>\n', '  <p><input id="take" type="file" accept="audio/*" capture="user"></p>\n  <p id="msg" role="alert"></p>\n'),
+    ('F46 the room allows old TLS versions', 'tools/karaoke_tls.py',
+     '    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n', '    ctx.minimum_version = ssl.TLSVersion.TLSv1\n'),
 ]
 
 
