@@ -181,7 +181,7 @@ def score_take(take_path: str, lrc_text: str, target_path: str | None, nudge_s: 
     co = C.coach(contour, rms, lines, lags)
     out = words(lines, lags, heard, tune_res, co, go is not None, nudge_s)
     out["play"] = play_spots(lines, lags, co.get("best"), go, nudge_s)
-    out["timeline"] = timeline(lines, lags, heard, co.get("best"), go, nudge_s, len(x) / SR)
+    out["play"].update(timeline(lines, lags, heard, co.get("best"), go, nudge_s, len(x) / SR))   # play.total_s + play.lines: the shape FACES' bar reads (12-06 11:52)
     metas = [{"heard": bool(heard[n]), "lag_s": lags[n], "pitch": (tune_res["lines"][n]["pitch"] or None) if tune_res is not None else None} for n in range(len(lines))]
     return TONE.decorate(out, TONE.clean_tone(tone), metas)        # Kind: unchanged; Roast and hype: lines ADDED beside the plain words
 

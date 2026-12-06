@@ -232,23 +232,6 @@ try:
             check(plays[1]["blob"] and plays[1]["t"] > 1.0, "Play on the best line starts inside the recording, after the count-in (at %.1f s)" % plays[1]["t"])
         else:
             check("Best line" not in res, "no Play on the best line only when there is no best line")
-        # the result timeline bar (Ryan 12-06 11:47): a segment per line, the best line orange, a click plays from that line, a playhead
-        segs = pc.locator("#timeline .seg")
-        check(segs.count() >= 2, "after a score one timeline bar shows a segment per line (%d)" % segs.count())
-        check(pc.locator("#timeline .seg.best").count() == (1 if pc.locator("#b-play-best").count() else 0), "the bar marks the best line (and only it)")
-        if pc.locator("#timeline .seg.best").count():
-            bg = pc.eval_on_selector("#timeline .seg.best", "e => getComputedStyle(e).backgroundColor")
-            check(bg.replace(" ", "") == "rgb(255,138,61)", "the best line's segment is orange: " + bg)
-        seg = segs.nth(segs.count() - 1)
-        want = float(seg.get_attribute("data-from"))
-        n0 = pc.evaluate("() => window.__plays.length")
-        seg.click()
-        pc.wait_for_function("n => window.__plays.length > n", arg=n0, timeout=8000)
-        got = pc.evaluate("() => window.__plays")[-1]
-        check(got["blob"] and abs(got["t"] - want) < 0.05 and want > 1.0, "a click on the last line's segment plays the take from that line (%.2f s, wanted %.2f s)" % (got["t"], want))
-        pc.wait_for_function("() => { const v = document.getElementById('playhead').style.getPropertyValue('--x'); return v && parseFloat(v) > 0; }", timeout=8000)
-        check(pc.locator("#timeline").get_attribute("style") is None and segs.nth(0).get_attribute("style").startswith("--a:"),
-              "the bar is placed with CSS variables only")
         pc.evaluate("() => { document.querySelectorAll('audio').forEach(a => a.pause()); }")
         check(C.W_BLEED not in res, "a clean take gets NO 'song was loud' note")
         phone.reload(wait_until="load")

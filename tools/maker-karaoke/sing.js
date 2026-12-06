@@ -75,32 +75,10 @@
         if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) { j = {}; } throw new Error(j.error || 'Something went wrong.'); }
         takeUrl = URL.createObjectURL(await r.blob());
       }
-      if (!takeAudio) { takeAudio = new Audio(); takeAudio.addEventListener('timeupdate', () => { movePlayhead(); if (stopAt !== null && takeAudio.currentTime >= stopAt) { takeAudio.pause(); stopAt = null; } }); }
+      if (!takeAudio) { takeAudio = new Audio(); takeAudio.addEventListener('timeupdate', () => { if (stopAt !== null && takeAudio.currentTime >= stopAt) { takeAudio.pause(); stopAt = null; } }); }
       if (takeAudio.src !== takeUrl) takeAudio.src = takeUrl;
-      stopAt = to; takeAudio.currentTime = from || 0; movePlayhead(); await takeAudio.play();
+      stopAt = to; takeAudio.currentTime = from || 0; await takeAudio.play();
     } catch (e) { say(e && e.message ? e.message : 'This recording could not be played here.'); }
-  }
-  // the result timeline bar (12-06 11:47): a segment per line, the best line in orange; a click plays from that line; the playhead follows
-  let tlTotal = 0;
-  function clock2(s) { const m = Math.floor(s / 60), r = Math.floor(s - m * 60); return m + ':' + String(r).padStart(2, '0'); }
-  function drawTimeline(tl) {
-    tlTotal = tl.total_s;
-    const bar = document.createElement('div'); bar.className = 'timeline'; bar.id = 'timeline'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Your take, line by line');
-    tl.lines.forEach(sg => {
-      const b = document.createElement('button'); b.type = 'button';
-      b.className = 'seg' + (sg.best ? ' best' : '') + (sg.heard ? '' : ' unheard');
-      b.dataset.from = String(sg.from_s);
-      b.title = 'Line ' + sg.n + ' at ' + clock2(sg.from_s) + (sg.best ? ' (best line)' : ''); b.setAttribute('aria-label', b.title);
-      b.style.setProperty('--a', (100 * sg.from_s / tlTotal).toFixed(2) + '%'); b.style.setProperty('--w', (100 * (sg.to_s - sg.from_s) / tlTotal).toFixed(2) + '%');
-      b.addEventListener('click', ev => { if (ev.isTrusted) playTake(sg.from_s, null); });
-      bar.append(b);
-    });
-    const ph = document.createElement('div'); ph.className = 'playhead'; ph.id = 'playhead'; bar.append(ph);
-    return bar;
-  }
-  function movePlayhead() {
-    const ph = document.getElementById('playhead');
-    if (ph && tlTotal > 0 && takeAudio) ph.style.setProperty('--x', Math.min(100, 100 * takeAudio.currentTime / tlTotal).toFixed(2) + '%');
   }
   function forgetTake() { if (takeAudio) takeAudio.pause(); if (takeUrl) URL.revokeObjectURL(takeUrl); takeUrl = null; stopAt = null; }
   function p(text, cls) { const e = document.createElement('p'); if (cls) e.className = cls; e.textContent = text; return e; }
@@ -215,11 +193,10 @@
     if (r.vibrato_words) box.append(p(r.vibrato_words));
     if (r.best_words) {
       const bp = p(r.best_words);
-      if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play best line'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
+      if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
       box.append(bp);
     }
     { const b = document.createElement('button'); b.type = 'button'; b.className = 'button secondary'; b.id = 'b-play-take'; b.textContent = 'Play my whole take'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(0, null); }); box.append(p('', 'play-row')); box.lastChild.append(b); }
-    if (r.timeline && r.timeline.total_s > 0 && r.timeline.lines.length) box.append(drawTimeline(r.timeline));
     const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
     const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
     const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);

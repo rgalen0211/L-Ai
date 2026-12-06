@@ -845,15 +845,12 @@ check("S190 the timeline has a segment per line in the recording's time (Go + li
 tl2 = S.timeline([{"t": 1.0}, {"t": 6.0}], [0.0, 0.0], [True, True], None, 3.0, 0.0, 8.0)
 check("S191 segments are clipped to the recording, a line after its end is left out, and no best line marks none",
       tl2 == {"total_s": 8.0, "lines": [{"n": 1, "from_s": 4.0, "to_s": 8.0, "heard": True, "best": False}]}, tl2)
-tlr = r_kind.get("timeline") or {}
-check("S192 a real score carries the timeline: the recording's length, one segment per line, at most one best line, in order",
+tlr = r_kind.get("play") or {}
+check("S192 a real score carries the timeline in result.play (total_s + lines, beside best): the recording's length, one segment per line, at most one best line, in order",
       abs(tlr.get("total_s", 0) - (lambda w: w.getnframes() / w.getframerate())(wave.open(str(tk)))) < 0.05 and len(tlr.get("lines", [])) == len(LINES) and sum(sg["best"] for sg in tlr["lines"]) <= 1
       and [sg["from_s"] for sg in tlr["lines"]] == sorted(sg["from_s"] for sg in tlr["lines"]), (tlr.get("total_s"), len(tlr.get("lines", []))))
-scss = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
-sjs2 = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
-check("S193 the page draws the bar from the result (best line in the accent colour, a click plays from that line, a playhead), with no inline style attribute",
-      "drawTimeline(r.timeline)" in sjs2 and "playTake(sg.from_s, null)" in sjs2 and "movePlayhead();" in sjs2 and ".timeline .seg.best { background: var(--accent" in scss
-      and "setAttribute('style'" not in sjs2 and ".style =" not in sjs2)
+check("S193 result.play keeps its 'best' spot and adds total_s and lines, each line with from_s, to_s, heard and best (the shape the page's bar reads)",
+      set(tlr) == {"best", "total_s", "lines"} and all(set(sg) == {"n", "from_s", "to_s", "heard", "best"} for sg in tlr["lines"]), sorted(tlr))
 check("S189 MUST-FAIL: karaoke_tone.py ships in the app with the other karaoke files (without it the installed karaoke would not start)", "karaoke_tone.py" in MAB.KARAOKE_TOOLS)
 check("S185 the page plays the take from a blob fetched with the key, has 'Play my whole take' and a Play on the best line, and lets go of the blob on a new score or Done",
       "fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } })" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs
