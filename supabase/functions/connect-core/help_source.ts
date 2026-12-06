@@ -344,7 +344,7 @@ export const HELP_SOURCE: HelpSource = {
     "file": "model-download.png",
     "alt": "listening model is not on this computer yet",
     "captured": "2026-12-06",
-    "on": "Windows 11, the desktop maker page from L-Ai 55ce018d, light look, captured by script",
+    "on": "Windows 11, the desktop maker page, light look, captured by script",
     "by": "script"
    }
   },
