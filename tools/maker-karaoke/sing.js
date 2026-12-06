@@ -67,7 +67,7 @@
     return j;
   }
   // play the take on this computer (karaoke Beta list 12-06 item 2): fetched with the app's key, played from a blob, never kept by the page
-  let takeUrl = null, takeAudio = null, stopAt = null;
+  let takeUrl = null, takeAudio = null, stopAt = null, tlBar = null;
   async function playTake(from, to) {
     try {
       if (!takeUrl) {
@@ -75,7 +75,7 @@
         if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) { j = {}; } throw new Error(j.error || 'Something went wrong.'); }
         takeUrl = URL.createObjectURL(await r.blob());
       }
-      if (!takeAudio) { takeAudio = new Audio(); takeAudio.addEventListener('timeupdate', () => { if (stopAt !== null && takeAudio.currentTime >= stopAt) { takeAudio.pause(); stopAt = null; } }); }
+      if (!takeAudio) { takeAudio = new Audio(); takeAudio.addEventListener('timeupdate', () => { if (tlBar) tlBar.moveHead(takeAudio.currentTime); if (stopAt !== null && takeAudio.currentTime >= stopAt) { takeAudio.pause(); stopAt = null; } }); }
       if (takeAudio.src !== takeUrl) takeAudio.src = takeUrl;
       stopAt = to; takeAudio.currentTime = from || 0; await takeAudio.play();
     } catch (e) { say(e && e.message ? e.message : 'This recording could not be played here.'); }
@@ -191,6 +191,30 @@
   $('tone-kind').checked = true;      // Kind is the default
   try { if (localStorage.getItem(TONE_KEY) === 'roast') { $('tone-roast').checked = true; $('tone-kind').checked = false; } } catch (e) { /* the default is Kind */ }
   ['tone-kind', 'tone-roast'].forEach(id => $(id).addEventListener('change', () => { try { localStorage.setItem(TONE_KEY, tone()); } catch (e) { /* not kept: still works this time */ } }));
+  // TIMELINE-BEGIN
+  // ONE bar for the whole take (Beta list 12-06): a segment per scored line, in the take's own time, the best line in orange, a line that could not be heard dim; pressing a segment plays that line.
+  // Built from result.play = {best, total_s, lines: [{from_s, to_s, heard, best}]}; pure DOM building (no HTML strings), so the page test runs it in node.
+  function timelineBar(r, play, onPlay, mk) {
+    const total = Math.max(Number(play.total_s) || 0, 0.1), pct = s => Math.max(0, Math.min(100, s / total * 100));
+    const wrap = mk('div'); wrap.className = 'tl'; wrap.id = 'timeline';
+    wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', 'The whole take, line by line. Press a part to hear it.');
+    const track = mk('div'); track.className = 'tl-track';
+    play.lines.forEach((ln, i) => {
+      const seg = mk('button'); seg.type = 'button';
+      seg.className = 'tl-seg' + (ln.heard ? '' : ' unheard') + (ln.best ? ' best' : '');
+      const left = pct(ln.from_s), width = Math.max(0.6, pct(ln.to_s) - left);
+      seg.style.setProperty('left', left.toFixed(2) + '%'); seg.style.setProperty('width', width.toFixed(2) + '%');
+      const words = r.lines && r.lines[i] ? r.lines[i].words : '';
+      seg.setAttribute('aria-label', words); seg.title = words;
+      seg.addEventListener('click', ev => { if (ev.isTrusted) onPlay(ln.from_s, ln.to_s); });
+      track.append(seg);
+    });
+    const head = mk('div'); head.className = 'tl-head'; head.id = 'tl-head'; head.style.setProperty('left', '0%'); track.append(head);
+    wrap.append(track);
+    wrap.moveHead = t => head.style.setProperty('left', pct(t).toFixed(2) + '%');
+    return wrap;
+  }
+  // TIMELINE-END
   function showResult(r) {
     const box = $('result');
     box.replaceChildren(...(r.tone_open ? [p(r.tone_open, 'tone-line')] : []), p(r.timing_words, 'head'), p(r.pitch_words, 'head'), p(r.go_words, 'note'));
@@ -203,6 +227,10 @@
       box.append(bp);
     }
     { const b = document.createElement('button'); b.type = 'button'; b.className = 'button secondary'; b.id = 'b-play-take'; b.textContent = 'Play my whole take'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(0, null); }); box.append(p('', 'play-row')); box.lastChild.append(b); }
+    if (r.play && r.play.lines && r.play.lines.length && r.play.total_s) {
+      tlBar = timelineBar(r, r.play, (from, to) => playTake(from, to), t => document.createElement(t)); box.append(tlBar);
+      box.append(p('Orange is your best line. A dim part could not be heard clearly.', 'note'));
+    } else tlBar = null;
     const h = document.createElement('h3'); h.textContent = 'Tips'; box.append(h);
     const ul = document.createElement('ul'); r.tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); box.append(ul);
     const h2 = document.createElement('h3'); h2.textContent = 'Line by line'; box.append(h2);
