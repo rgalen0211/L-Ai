@@ -27,7 +27,7 @@ export function missingAppWords(src, codeText) {
 }
 
 /** The optional picture of an entry (GEO's screenshot plan 12-06). Absent is fine; when present it must be exactly
- * {file, alt, captured, on, by}: a PNG under help/setup/img/ named after the entry, plain alt text, the capture date, what it was
+ * {file, alt, captured, on, by}: a bare PNG name equal to the entry id (it lives in help/img/, WEB's folder, as WEB's generator reads it), plain alt text, the capture date, what it was
  * captured on (a picture goes stale with every OS or installer change, like last_checked), and who captured it. Returns the problems. */
 export const IMAGE_KEYS = ['alt', 'by', 'captured', 'file', 'on'];
 export function imageProblems(e) {
@@ -36,7 +36,7 @@ export function imageProblems(e) {
   if (im === null || typeof im !== 'object' || Array.isArray(im)) return [`${e.id}: image is not an object`];
   const keys = Object.keys(im).sort();
   if (keys.join(',') !== IMAGE_KEYS.join(',')) out.push(`${e.id}: image keys ${keys.join(',')}`);
-  if (im.file !== `help/setup/img/${e.id}.png`) out.push(`${e.id}: image file must be help/setup/img/${e.id}.png`);
+  if (im.file !== `${e.id}.png`) out.push(`${e.id}: image file must be ${e.id}.png (a bare name; the Help page serves it from help/img/, WEB's folder)`);
   if (typeof im.alt !== 'string' || im.alt.trim().length < 8 || im.alt.length > 200) out.push(`${e.id}: image alt (8 to 200 characters)`);
   if (typeof im.captured !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(im.captured)) out.push(`${e.id}: image captured date`);
   if (typeof im.on !== 'string' || im.on.trim().length < 3) out.push(`${e.id}: image on (what it was captured on)`);
@@ -50,23 +50,26 @@ test('an entry picture, when there is one, has exactly the agreed fields (GEO 12
 
 /** Pictures named by the source that are not in this tree (BUILDER 12-06 note: the file must land with its entry). */
 export const missingImageFiles = (src, exists) => src.entries.filter(e => e.image && typeof e.image.file === 'string' && !exists(e.image.file)).map(e => `${e.id}: ${e.image.file}`);
-const inTree = rel => fs.existsSync(new URL(`../${rel}`, import.meta.url));
+export const IMAGE_DIR = 'help/img/';          // WEB's folder (tools/build-help-setup.py serves /help/img/<file>); BUILDER 00:34 caught the two sides disagreeing
+const inTree = name => fs.existsSync(new URL(`../${IMAGE_DIR}${name}`, import.meta.url));
 
 test('every picture the source names is in the tree', () => {
   assert.deepEqual(missingImageFiles(SRC, inTree), []);
 });
 
 test('MUST-FAIL: a picture named but not in the tree is caught', () => {
-  const src = { entries: [{ id: 'mac-open-anyway', image: { file: 'help/setup/img/mac-open-anyway.png' } }, { id: 'remove' }] };
-  assert.deepEqual(missingImageFiles(src, () => false), ['mac-open-anyway: help/setup/img/mac-open-anyway.png']);
+  const src = { entries: [{ id: 'mac-open-anyway', image: { file: 'mac-open-anyway.png' } }, { id: 'remove' }] };
+  assert.deepEqual(missingImageFiles(src, () => false), ['mac-open-anyway: mac-open-anyway.png']);
   assert.deepEqual(missingImageFiles(src, () => true), []);
 });
 
 test('MUST-FAIL: a wrong picture field is caught', () => {
-  const good = { id: 'mac-open-anyway', image: { file: 'help/setup/img/mac-open-anyway.png', alt: 'The Mac says the developer cannot be verified', captured: '2026-12-08', on: 'macOS 12.7, Mac test build', by: 'person' } };
+  const good = { id: 'mac-open-anyway', image: { file: 'mac-open-anyway.png', alt: 'The Mac says the developer cannot be verified', captured: '2026-12-08', on: 'macOS 12.7, Mac test build', by: 'person' } };
   assert.deepEqual(imageProblems(good), []);
   const bad = (patch) => imageProblems({ ...good, image: { ...good.image, ...patch } });
-  assert.equal(bad({ file: 'help/setup/img/other-entry.png' }).length, 1);
+  assert.equal(bad({ file: 'other-entry.png' }).length, 1);
+  assert.equal(bad({ file: 'help/setup/img/mac-open-anyway.png' }).length, 1);   // a path, not WEB's bare name
+  assert.ok(/^[a-z0-9][a-z0-9-]*[.]png$/.test(good.image.file), "the good example also passes WEB's generator rule (build-help-setup.py figure())");
   assert.equal(bad({ file: 'https://example.com/x.png' }).length, 1);
   assert.equal(bad({ alt: '' }).length, 1);
   assert.equal(bad({ captured: 'today' }).length, 1);
