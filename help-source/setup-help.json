@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "date": "2026-12-05",
+  "help_url": "https://ryagram.com/help/setup/",
+  "entries": [
+    {
+      "id": "mac-open-anyway",
+      "topic": "first-open",
+      "platform": "mac",
+      "kind": "if-you-see",
+      "title": "Your Mac says it cannot open Ryagram",
+      "see": [
+        "Ryagram cannot be opened because it is from an unidentified developer."
+      ],
+      "match": [
+        "unidentified developer",
+        "cannot be opened",
+        "Open Anyway"
+      ],
+      "stop": false,
+      "steps": [
+        "Click Done or OK on the message.",
+        "Open System Settings, then Privacy and Security.",
+        "Scroll down to the line about Ryagram and click Open Anyway.",
+        "Type your Mac password if it asks, then click Open."
+      ],
+      "last_checked": "stub"
+    },
+    {
+      "id": "windows-install",
+      "topic": "install",
+      "platform": "windows",
+      "kind": "steps",
+      "title": "Install Ryagram on Windows",
+      "see": [],
+      "match": [
+        "install",
+        "setup",
+        "windows"
+      ],
+      "stop": false,
+      "steps": [
+        "Download the setup file from the Download page.",
+        "Open the file and follow the setup.",
+        "Open Ryagram from the Start menu."
+      ],
+      "last_checked": "stub"
+    },
+    {
+      "id": "approval-wrong-address",
+      "topic": "sign-in",
+      "platform": "both",
+      "kind": "if-you-see",
+      "title": "The approval page shows an address that is not ours",
+      "see": [
+        "Approve this code on a page that is not ryagram.com or uselai.com"
+      ],
+      "match": [
+        "approve",
+        "code",
+        "address"
+      ],
+      "stop": true,
+      "steps": [
+        "Do not type or approve anything.",
+        "Close the page.",
+        "Open Ryagram again and use the address it shows you."
+      ],
+      "last_checked": "stub"
+    }
+  ]
+}

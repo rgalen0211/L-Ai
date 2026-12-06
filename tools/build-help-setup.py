@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""WEB 12-05: build ryagram.com/help/setup/ from the ONE help source (help-source/setup-help.json).
+
+    python tools/build-help-setup.py            # writes help/setup/index.html
+    python tools/build-help-setup.py --check    # exits 1 if the page on disk is not what the source makes
+
+The same file is read by the connector tool get_help (CONNECT), so the page and the person's AI always say the same words.
+The words of the steps are WORKER's; the few words around them (the headings below) are FOR RYAN'S YES."""
+import html, json, os, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'help-source', 'setup-help.json')
+OUT = os.path.join(ROOT, 'help', 'setup', 'index.html')
+WORDS = {
+    'title': 'Setting up Ryagram', 'lede': 'Step by step, for Windows and Mac. If you see a message you do not understand, find it below.',
+    'which': 'Which computer do you have?', 'windows': 'Windows', 'mac': 'Mac', 'both': 'On either computer',
+    'see': 'You see:', 'stop': 'Stop here.', 'checked': 'Last checked:', 'back': 'Back to Help',
+    'stuck': 'Still stuck?',
+}
+SECTIONS = [('windows', 'windows'), ('mac', 'mac'), ('both', 'both')]
+e = lambda s: html.escape(str(s), quote=True)
+
+def contact():
+    return json.load(open(os.path.join(ROOT, 'tests', 'contact-address.json'), encoding='utf-8'))['address']
+
+def entry(x):
+    out = [f'    <section class="help-entry" id="{e(x["id"])}">', f'      <h3>{e(x["title"])}</h3>']
+    for s in x.get('see') or []:
+        out.append(f'      <p class="help-see"><strong>{e(WORDS["see"])}</strong> &ldquo;{e(s)}&rdquo;</p>')
+    if x.get('stop'):
+        out.append(f'      <p class="help-stop"><strong>{e(WORDS["stop"])}</strong></p>')
+    out.append('      <ol>')
+    out += [f'        <li>{e(s)}</li>' for s in x['steps']]
+    out.append('      </ol>')
+    if x.get('last_checked'):
+        out.append(f'      <p class="form-note">{e(WORDS["checked"])} {e(x["last_checked"])}</p>')
+    out.append('    </section>')
+    return '\n'.join(out)
+
+def page(src):
+    entries = src['entries']
+    head = f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Built from help-source/setup-help.json by tools/build-help-setup.py. Do not edit by hand: edit the source and rebuild. -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>{e(WORDS["title"])} | Ryagram help</title>
+<meta name="description" content="Step by step setup help for Ryagram on Windows and Mac, and what to do when you see a message.">
+<link rel="canonical" href="https://ryagram.com/help/setup/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@100&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
+<link rel="stylesheet" href="/assets/help.css?v=20261118a">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
+</head>
+<body class="ryagram-look">
+<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
+<main class="container help-main" id="main">
+  <p><a href="/help/">{e(WORDS["back"])}</a></p>
+  <h1>{e(WORDS["title"])}</h1>
+  <p class="help-lede">{e(WORDS["lede"])}</p>
+  <h2>{e(WORDS["which"])}</h2>
+  <p><a class="button" href="#windows">{e(WORDS["windows"])}</a> <a class="button" href="#mac">{e(WORDS["mac"])}</a></p>
+'''
+    body = []
+    for plat, label in SECTIONS:
+        items = [x for x in entries if x['platform'] == plat]
+        if not items: continue
+        body.append(f'  <section id="{plat}" aria-label="{e(WORDS[label])}">\n  <h2>{e(WORDS[label])}</h2>')
+        body += [entry(x) for x in items]
+        body.append('  </section>')
+    tail = f'''  <h2>{e(WORDS["stuck"])}</h2>
+  <p>If you are signed in, open <a href="/app/#/help">Get help</a> in the app. Otherwise write to <a href="mailto:{e(contact())}">{e(contact())}</a> and say what you see on the screen. We reply within 2 working days.</p>
+</main>
+<footer><div class="container footer-row"><span>Ryagram. Operated by L'Ai, LLC.</span><a href="/ryagram/">About Ryagram</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a></div></footer>
+</body>
+</html>
+'''
+    return head + '\n'.join(body) + '\n' + tail
+
+def main():
+    src = json.load(open(SRC, encoding='utf-8'))
+    out = page(src)
+    if '--check' in sys.argv:
+        cur = open(OUT, encoding='utf-8', newline='').read().replace('\r\n', '\n') if os.path.exists(OUT) else None
+        sys.exit(0 if cur == out else 1)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    open(OUT, 'w', encoding='utf-8', newline='').write(out)
+    print('wrote', OUT, len(src['entries']), 'entries')
+
+main()
