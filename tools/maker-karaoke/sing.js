@@ -4,6 +4,28 @@
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* works without it */ }
   const $ = id => document.getElementById(id);
   let V = null, poll = null, run = null, audio = null, guideNotes = [];
+  // PHONE-STATE-BEGIN
+  // What the phone says about itself (from the room: {s, lvl, why, age_s}) turned into words, a level, and whether Start may be pressed. Pure: the page test runs it in node.
+  function phoneView(live) {
+    const WHY = 'Start waits until the phone says it is recording.';
+    const r = { text: '', level: null, canStart: false, why: WHY, alert: false };
+    if (!live) { r.text = 'Waiting for the phone to join. On the phone, open the address and type the code.'; return r; }
+    const s = live.s, quiet = typeof live.age_s === 'number' && live.age_s > 5;
+    if (s === 'recording') {
+      if (quiet) { r.text = 'The phone has gone quiet. It may have locked, a call may have come in, or the page was closed. Look at the phone.'; r.alert = true; r.why = 'Start waits: the phone has gone quiet.'; return r; }
+      r.text = 'Phone recording'; r.level = Math.max(0, Math.min(1, Number(live.lvl) || 0)); r.canStart = true; r.why = ''; return r;
+    }
+    if (s === 'blocked') { r.text = 'The phone\'s microphone is blocked: see the phone.'; r.alert = true; r.why = 'Start waits: the phone\'s microphone is blocked.'; return r; }
+    if (s === 'stopped') {
+      if (live.why === 'early') { r.text = 'The phone\'s recording stopped early: the phone cut off the microphone. Look at the phone.'; r.alert = true; }
+      else r.text = 'The phone stopped recording.';
+      return r;
+    }
+    if (s === 'sent') { r.text = 'The phone sent its recording.'; return r; }
+    r.text = s === 'allowed' ? 'The phone\'s microphone is allowed. Press Start recording on the phone.' : 'Phone joined. Press Start recording on the phone.';
+    return r;
+  }
+  // PHONE-STATE-END
   async function api(path, body) {
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Maker-Token': T, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
@@ -19,20 +41,24 @@
     $('n-target').textContent = v.names.target || v.none_chosen; $('x-target').hidden = !v.names.target;
     $('n-take').textContent = v.names.take ? ('Chosen: ' + v.names.take) : '';
     const ph = v.phone, open = !!(ph && ph.state !== 'closed');
+    const pv = open ? phoneView(ph.phone_live) : null;
     $('phone').hidden = !open; $('b-phone').hidden = open; $('b-phone-off').hidden = !open;
     if (open) {
       $('p-addr').textContent = ph.address; $('p-code').textContent = ph.code;
       $('p-qr').hidden = $('p-qr-line').hidden = !ph.qr;
       if (ph.qr && $('p-qr').getAttribute('src') !== ph.qr) $('p-qr').setAttribute('src', ph.qr);
-      $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : 'Waiting for the phone to send a recording.';
+      $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : pv.text;
+      $('p-level-row').hidden = pv.level === null; if (pv.level !== null) $('p-level').value = pv.level;
+      if (run && pv.alert) say(pv.text);      // a phone that goes quiet mid-song is said at once, not at the end
     }
     $('guide-row').hidden = !v.guide; $('guide-words').textContent = v.guide_words; if (!v.guide) $('guide').checked = false;
-    $('b-start').disabled = !v.lines.length;
+    $('b-start').disabled = !v.lines.length || (open && !pv.canStart);
+    $('start-why').textContent = (open && v.lines.length && !pv.canStart) ? pv.why : '';
     $('b-score').disabled = !(v.names.lrc && v.has_take) || v.busy;
     $('b-done').hidden = !v.has_take;
     $('back').href = '/karaoke?t=' + encodeURIComponent(T);
-    if (open && ph.state === 'waiting' && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 2000);
-    if ((!open || ph.state !== 'waiting') && poll) { clearInterval(poll); poll = null; }
+    if (open && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 1000);      // the phone's state is shown live while the room is open
+    if (!open && poll) { clearInterval(poll); poll = null; }
   }
   function beep(ctx, at, hz, len) {
     const o = ctx.createOscillator(), g = ctx.createGain();
