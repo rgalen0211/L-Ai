@@ -382,11 +382,11 @@
     const builderUi = () => builderCache || (builderCache = window.ryagramBuilder.create({ h, data, busy, showError, errorLine, date }));
     let describeCache = null;
     const describeOn = () => !!(window.ryagramDescribe && window.ryagramDescribe.enabled());
-    const describeUi = () => describeCache || (describeCache = window.ryagramDescribe.create({ h, data, aiInvited: async () => (startOn() ? connectAllowed(data).catch(() => false) : false) }));
+    const describeUi = () => describeCache || (describeCache = window.ryagramDescribe.create({ h, data, showError, errorLine, aiInvited: async () => (startOn() ? connectAllowed(data).catch(() => false) : false) }));
     // "Use this data": the builder, filled from the chosen dataset, open on its Review; a dataset gone from the catalog is said on the results page's own back link.
     async function describeUse(onStop, m) {
       let opts;
-      try { opts = await describeUi().useOpts(m); } catch (err) { return [h('a', { href: window.ryagramDescribe.href('results', m), class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Describe your film'), h('p', { class: 'app-error', role: 'alert' }, err.message)]; }
+      try { opts = await describeUi().useOpts(m); } catch (err) { const error = errorLine(); showError(error, err); return [h('a', { href: window.ryagramDescribe.href('results', m), class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Describe your film'), error]; }   // the page's own plain-words error line, never the raw message
       return builderUi().builderView(onStop, opts);
     }
     // "Your look" (assets/app-looks.js): built once, with this page's helpers.

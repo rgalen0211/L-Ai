@@ -253,3 +253,14 @@ test('under real matches the AI path is a quiet link; it is the main button only
   const none = await ui.resultsView(D.parse('#/describe/results?q=volcanoes'));
   assert.deepEqual(allOf(none, e => e.tag === 'a' && e.attrs.href === '#/start').map(e => e.attrs.class), ['describe-ai button primary']);
 });
+
+test('a failed catalog read never puts the server message on the page', async () => {
+  const D = load();
+  const bad = { builderCatalog: async () => { throw new Error('relation "public.builder_catalog" does not exist'); } };
+  const out = await D.create({ h, data: bad }).resultsView(D.parse('#/describe/results?q=housing'));
+  assert.ok(!textOf(out).includes('relation'));
+  assert.ok(textOf(out).includes('The list of data could not be loaded. Try again in a moment.'));
+  let shown = null;
+  const viaPage = await D.create({ h, data: bad, errorLine: () => h('p', { class: 'app-error' }), showError: (el, err) => { shown = err; el.replaceChildren('plain words'); } }).resultsView(D.parse('#/describe/results?q=housing'));
+  assert.ok(shown && textOf(viaPage).includes('plain words') && !textOf(viaPage).includes('relation'));
+});

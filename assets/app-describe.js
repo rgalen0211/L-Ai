@@ -198,7 +198,10 @@
     async function resultsView(a) {
       let catalog;
       try { catalog = (await data.builderCatalog()).datasets || []; }
-      catch (err) { return [back(a), h('h1', { tabindex: '-1' }, 'Data that fits'), h('p', { class: 'app-error', role: 'alert' }, err.message)]; }
+      catch (err) {      // the library page's own plain-words error line when it is passed in; a fixed sentence otherwise (never a server phrase)
+        if (ctx.errorLine && ctx.showError) { const e = ctx.errorLine(); ctx.showError(e, err); return [back(a), h('h1', { tabindex: '-1' }, 'Data that fits'), e]; }
+        return [back(a), h('h1', { tabindex: '-1' }, 'Data that fits'), h('p', { class: 'app-error', role: 'alert' }, 'The list of data could not be loaded. Try again in a moment.')];
+      }
       const r = match(catalog, a);
       const ai = await aiInvited().catch(() => false);
       const aiLink = ai ? h('a', { href: '#/start', class: 'describe-ai button primary' }, 'Ask your AI to find this data') : null;      // the main way on when nothing matches
