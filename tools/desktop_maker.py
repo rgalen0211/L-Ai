@@ -933,8 +933,10 @@ def maker_js() -> str:
 
 def pick_recipe_file() -> str:
     """The operating system's own file dialog for ONE recipe file (.json). Returns its path, or "" when the person closed the dialog."""
-    code = ("import tkinter as tk" + chr(92) + "nfrom tkinter import filedialog" + chr(92) + "nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)" + chr(92) + "n"
-            "res = filedialog.askopenfilename(title='Choose a recipe file', filetypes=[('Recipe files', '*.json')])" + chr(92) + "n"
+    # Real newlines: chr(92) + "n" here sent a backslash and an n, so `python -c` stopped on a SyntaxError and the dialog never
+    # opened ("Use a recipe from a file" did nothing on any computer since 10-27; Ryan's Mac test 12-05). tools/check-maker-pickers.py.
+    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+            "res = filedialog.askopenfilename(title='Choose a recipe file', filetypes=[('Recipe files', '*.json')])\n"
             "import json; print(json.dumps(res or ''))")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
     try:
