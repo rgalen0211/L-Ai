@@ -27,6 +27,9 @@ FAULTS = {
     "T11 the facts are replaced": (TOOL, 'row["tone_words"] = pick(LINES[line_band(meta)], i, seed)', 'row["words"] = pick(LINES[line_band(meta)], i, seed)', "the facts are never replaced"),
     "T12 the rotation ignores the seed": (TOOL, "return table[(n + seed) % len(table)]", "return table[n % len(table)]", "a different seed rotates"),
     "T13 the checker stops checking": (TOOL, '"you are", "you\'re", "your voice", "your body", "your face",', '', "the banned-words checker itself"),
+    "T15 nothing heard is judged as a rough take": (TOOL, 'if not heard:\n        return "unheard"', 'if not heard:\n        return "rough"', "the whole take: mostly great"),
+    "T16 an opening line claims round one": (TOOL, '"Game night: a great take!"', '"Game night, round one: a great take!"', "no opening line claims a round number"),
+    "T17 the unheard opening judges the singing": (TOOL, '"No verdict: the microphone heard nothing to judge."', '"No verdict: a brave take, the microphone heard nothing."', "when nothing was heard the words are about the microphone"),
     "T14 the whole-take band is wrong": (TOOL, 'return "great" if great >= 0.6 else ("rough" if rough >= 0.4 else "fine")', 'return "great" if great >= 0.6 else "fine"', "the whole take"),
 }
 
