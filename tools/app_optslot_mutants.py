@@ -1,6 +1,6 @@
 """Must-fail runner for tests/test_app_optslot.py (the desktop maker honours an optional recipe slot): each planted fault breaks ONE thing in a scratch COPY of the tools and the test, and the test must then FAIL on its own line.
 Baseline (unbroken copy) must PASS first; a pattern that is absent or occurs twice is BADPATTERN and the run exits 1; a crash is not a catch. Run one runner at a time, alone:
-  RYAGRAM_ENGINE=<checkout with the optional-slot recipe format> RYAGRAM_MUT_WORK=D:/Ryagram-scratch/FACES/mut-optslot py -I -B tools/app_optslot_mutants.py"""
+  RYAGRAM_ENGINE=<checkout with the optional-slot recipe format> RYAGRAM_MUT_WORK=<a scratch folder on D:> py -I -B tools/app_optslot_mutants.py"""
 import os
 import shutil
 import subprocess
