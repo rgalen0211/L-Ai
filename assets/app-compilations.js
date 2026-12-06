@@ -76,14 +76,14 @@
   }
 
   const WORDS = {
-    // FOR RYAN'S YES: intro, local (last sentence), waiting, saved, noApp, folderAsk, folderNote, songRow, song_request, stale, door are new honest-launch words.
+    // FOR RYAN'S YES: intro, local (last sentence), waiting, saved, noApp, folderAsk, folderNote, songRow (12-06: now points to the app), song_request, stale, door are new honest-launch words.
     intro: 'Save a request: a phrase and folder names. The Ryagram app makes the film; it is not open to everyone yet.',
     local: 'Your videos never leave your computer. This page saves only your request: the words, the names of your folders, your note and the name of your compilation. Nothing is made until the app opens for you. No credits are used.',
     waiting: 'Saved. Nothing is made until the Ryagram app opens for you; it will find this request.',
     saved: 'Saved. Nothing is made yet: the Ryagram app, not open to everyone yet, makes the film. No credits are used.',
     folderAsk: 'The Ryagram app will ask you where each folder is.',
     folderNote: 'A folder’s name cannot have a comma or a semicolon.',
-    songRow: 'This request asks for a song; Compilations do not make songs. Save a new one without the song.',
+    songRow: 'This request asks for a song. Open the Ryagram app to see the plan and build it.',
     door: 'Compilations are not open for this account yet. Nothing was saved.',
     earlier: 'This is for an earlier version of your request. Save again to start over.',
     states: { planning: 'The Ryagram app is planning your film.', matching: 'The Ryagram app is finding the matches on your computer.', building: 'The Ryagram app is making your film on your computer.', done: 'Done. Your film is on your computer.', failed: 'It did not finish.', cancelled: 'Stopped.' },

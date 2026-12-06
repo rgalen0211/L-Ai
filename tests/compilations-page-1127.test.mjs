@@ -110,7 +110,7 @@ test('WEB fold3 (FACES honest launch words; WORKER 11:49): no promise of a film,
   // a song request: no "as a song", its own plain line, no edit promised
   assert.ok(!/as a song/.test(C.requestLine({ request: { phrase: 'x', folders: ['a'], song: true } })));
   assert.ok(C.isSong({ request: { song: true } }) && C.isSong({ request: { mode: 'song' } }) && !C.isSong({ request: { song: false } }));
-  assert.equal(W.songRow, 'This request asks for a song; Compilations do not make songs. Save a new one without the song.');
+  assert.equal(W.songRow, 'This request asks for a song. Open the Ryagram app to see the plan and build it.');
   assert.ok(!/Take out the song/.test(W.errors.song_request) && /without the song/.test(W.errors.song_request));
   assert.ok(pg.includes('isSong(r) ? WORDS.songRow'));
   // the door: the server's refusal for an account that is not let in gets its own sentence (no role guessed)
