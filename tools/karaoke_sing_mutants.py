@@ -77,6 +77,20 @@ M = [
      '  <p id="msg" role="alert"></p>\n', '  <p><input id="take" type="file" accept="audio/*" capture="user"></p>\n  <p id="msg" role="alert"></p>\n'),
     ('F46 the room allows old TLS versions', 'tools/karaoke_tls.py',
      '    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n', '    ctx.minimum_version = ssl.TLSVersion.TLSv1\n'),
+    ("F47 the phone's level is not range-checked", PH, " or not 0 <= lvl <= 1)", ")"),
+    ("F48 an unknown phone state is kept", PH, "if not isinstance(st, str) or st not in STATUS_STATES:", "if not isinstance(st, str):"),
+    ("F49 an unknown reason is kept", PH, "(not isinstance(why, str) or why not in STATUS_WHY)", "(not isinstance(why, str))"),
+    ("F50 extra fields in a status are allowed", PH, ' or not set(d) <= {"s", "lvl", "why"}', ""),
+    ("F51 no size cap on a status", PH, "if n <= 0 or n > MAX_STATUS_BYTES:", "if n <= 0:"),
+    ("F52 a status is kept without the code", PH,
+     '                if not room.check_code(code):\n                    self._drain(n)\n                    self._json(403, {"error": "That code is not right. Look at the code on the computer and type it again." if room.state != "closed" else W_CLOSED})\n                    return\n                body = self.rfile.read(n)\n',
+     '                body = self.rfile.read(n)\n'),
+    ("F53 a good take does not say sent", PH, '            self._live = {"s": "sent", "lvl": None, "why": None, "seen": self._clock()}', "            pass"),
+    ("F54 Done keeps the phone's old state", PH, "            self._live = None                                    # a new take starts from nothing heard\n", ""),
+    ("F55 closing the room keeps the phone's state", PH, '        self.state = "closed"\n        self._live = None\n', '        self.state = "closed"\n'),
+    ("F56 the computer's view leaves out phone_live", PH, '"phone_live": self._live_view()}', '"phone_live": None}'),
+    ("F57 age_s never grows", PH, 'round(max(0.0, self._clock() - live["seen"]), 1)', "0.0"),
+    ("F58 true is taken as a level", PH, "isinstance(lvl, bool) or ", ""),
 ]
 
 
