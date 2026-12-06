@@ -105,9 +105,9 @@
         "If the Mac asks for your password, type it. That is the Mac's own question, not Ryagram's. Then press Open.",
         "Only do this for Open Ryagram.command and Open phrase finder.command. If any other name shows there, do not open it and write to us."
       ],
-      "see": ["cannot be opened because the developer cannot be verified", "Apple could not verify"],
+      "see": ["cannot be opened because the developer cannot be verified", "Apple could not verify", "can't be opened because Apple cannot check it for malicious software"],
       "see_source": "computer",
-      "match": ["developer cannot be verified", "could not verify", "open anyway", "unidentified developer"],
+      "match": ["developer cannot be verified", "could not verify", "open anyway", "unidentified developer", "cannot check it for malicious software"],
       "stop": false,
       "last_checked": "Mac test build, 2026-12-05"
     },
@@ -295,7 +295,7 @@
       ],
       "see": ["is damaged and can't be opened"],
       "see_source": "computer",
-      "match": ["is damaged", "can't be opened", "cannot be opened"],
+      "match": ["is damaged", "damaged and can't be opened", "damaged and cannot be opened"],
       "stop": true,
       "last_checked": "Mac test build, 2026-12-05"
     },
