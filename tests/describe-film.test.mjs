@@ -338,12 +338,21 @@ test('the welcome card: shown to a new person, gone after Not now or a finished 
   }
   const odd = loadWithStore({ 'ryagram.tutorialCard': 'banana' });
   assert.equal(odd.card.state(), '', 'an unknown value counts as not seen');
-  odd.card.set('banana');
-  assert.equal(odd.mem.get('ryagram.tutorialCard'), 'banana', 'only done or dismissed are ever written');
+  const fresh2 = loadWithStore();
+  fresh2.card.set('banana');
+  assert.equal(fresh2.mem.has('ryagram.tutorialCard'), false, 'only done or dismissed are ever written');
+  fresh2.card.set('done');
+  assert.equal(fresh2.mem.get('ryagram.tutorialCard'), 'done');
   const broken = { localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } } };
   vm.runInNewContext(src, { window: broken, URLSearchParams, location: { hash: '' }, setTimeout });
   assert.equal(broken.ryagramTutorialCard.state(), '');
   assert.doesNotThrow(() => broken.ryagramTutorialCard.set('done'));
+  const locked = {};      // a browser that refuses storage altogether: reading window.localStorage itself throws
+  Object.defineProperty(locked, 'localStorage', { get() { throw new Error('SecurityError'); } });
+  vm.runInNewContext(src, { window: locked, URLSearchParams, location: { hash: '' }, setTimeout });
+  assert.equal(locked.ryagramTutorialCard.state(), '');
+  assert.doesNotThrow(() => locked.ryagramTutorialCard.set('dismissed'));
+  assert.doesNotThrow(() => locked.ryagramDescribe.startScreen({ h, catalog: CATALOG, onUse: async () => {} }));
 });
 
 test('builder wiring: the start screen replaces the first step when on; ready-made films only from the tutorial; the sample finishes the tutorial', () => {
