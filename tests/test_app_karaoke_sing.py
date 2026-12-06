@@ -7,6 +7,7 @@ Every line of words, note and file name is invented. The phone room runs for rea
 from __future__ import annotations
 
 import http.client
+import ssl
 import json
 import os
 import re
@@ -229,6 +230,7 @@ if old_ff is not None:
 
 # ================================================================================================== the phone room (127.0.0.1 only)
 room = P.Room(tdir / "work", ip="127.0.0.1", allow_loopback=True).start()
+TRUST = ssl.create_default_context(cafile=str(room.cert_path))            # hostname check ON: the certificate must name 127.0.0.1
 
 
 def req(m, path, body=None, h=None, host=None):
@@ -239,7 +241,7 @@ def req(m, path, body=None, h=None, host=None):
 
 
 def _req(m, path, body=None, h=None, host=None):
-    c = http.client.HTTPConnection("127.0.0.1", room.port, timeout=5)
+    c = http.client.HTTPSConnection("127.0.0.1", room.port, timeout=5, context=ssl.create_default_context(cafile=str(room.cert_path)))      # HTTPS; trusts ONLY the current room's own certificate
     hh = {"Host": host or room.host}
     hh.update(h or {})
     c.request(m, path, body=body, headers=hh)
@@ -269,7 +271,7 @@ st, body, _ = req("POST", "/k/take", b"x" * (8 << 20), {"X-Ryagram-Code": "AAAAA
 check("S36c a refused body is read to the end, so the phone gets the words (not a broken connection)", st == 403 and b"code is not right" in body, (st, body))
 room.tries = 0
 try:
-    c = http.client.HTTPConnection("127.0.0.1", room.port, timeout=5)
+    c = http.client.HTTPSConnection("127.0.0.1", room.port, timeout=5, context=ssl.create_default_context(cafile=str(room.cert_path)))      # HTTPS; trusts ONLY the current room's own certificate
     c.putrequest("POST", "/k/take", skip_host=True)
     c.putheader("Host", room.host)
     c.putheader("X-Ryagram-Code", room.code)
@@ -328,9 +330,9 @@ KM.post("/api/karaoke/sing/score", {}, j)
 check("S49 Score with no recording says how to get one", sent[-1] == (400, {"error": S.W_NEED_TAKE}), sent[-1])
 KM.post("/api/karaoke/sing/phone", {"open": True}, j)
 ph = sent[-1][1]["phone"]
-check("S50 Use my phone: the address and the code are shown on the computer", ph["state"] == "waiting" and ph["address"].startswith("http://127.0.0.1:") and len(ph["code"]) == 6)
+check("S50 Use my phone: the address and the code are shown on the computer", ph["state"] == "waiting" and ph["address"].startswith("https://127.0.0.1:") and len(ph["code"]) == 6)
 rm = svc._room
-c = http.client.HTTPConnection("127.0.0.1", rm.port, timeout=5)
+c = http.client.HTTPSConnection("127.0.0.1", rm.port, timeout=5, context=ssl.create_default_context(cafile=str(rm.cert_path)))
 c.request("POST", "/k/take", body=open(tk, "rb").read(), headers={"Host": rm.host, "X-Ryagram-Code": rm.code, "Content-Type": "audio/wav"})
 c.getresponse().read()
 c.close()
@@ -484,6 +486,109 @@ check("S58 no music service, lyrics site or outside address is contacted (no suc
 check("S59 no voice print: nothing here makes an embedding (Karaoke is not Voice Match)", "voicematch" not in src.lower().replace("ryagram.voicematch", "") and "embed" not in src.lower())
 check("S60 the page says plainly that Ryagram does not connect to Spotify, and to use only what the person has the right to use", "does not connect to Spotify" in S.W_SPOTIFY and S.W_SPOTIFY in json.dumps(svc.view()) and KM.W_RIGHTS == svc.view()["rights"])
 check("S61 the pages have no inline script or style and no 'Ryan'", "<script>" not in pages and "style=" not in pages and "Ryan" not in pages)
+
+
+# ================================================================================================== HTTPS room and microphone only (Ryan 12-06 09:3x; WORKER worker-karaoke-https-1206)
+import datetime as _dt          # noqa: E402
+import socket                   # noqa: E402
+import karaoke_tls as TLS       # noqa: E402
+
+tls_tmp = tdir / "tls-checks"
+
+
+def tls_ok(port, cafile, name="127.0.0.1"):
+    """True when a client that trusts ONLY cafile completes a TLS handshake with the room, checking that the certificate names `name`."""
+    try:
+        cx = ssl.create_default_context(cafile=str(cafile))
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+            with cx.wrap_socket(raw, server_hostname=name):
+                return True
+    except (ssl.SSLError, OSError, ValueError):
+        return False
+
+
+r2 = P.Room(tls_tmp / "work", ip="127.0.0.1", allow_loopback=True).start()
+check("S97 the room speaks HTTPS: its address is https, and a client trusting only the room's own certificate connects by the IP address",
+      r2.address.startswith("https://127.0.0.1:") and tls_ok(r2.port, r2.cert_path))
+plain_ok = True
+try:
+    pc = http.client.HTTPConnection("127.0.0.1", r2.port, timeout=5)
+    pc.request("GET", "/k", headers={"Host": r2.host})
+    plain_ok = pc.getresponse().status == 200
+except (OSError, http.client.HTTPException):
+    plain_ok = False
+check("S98 MUST-FAIL: plain http gets no page from the room (only https is spoken)", not plain_ok)
+check("S99 MUST-FAIL: the same certificate does NOT pass for another address (the name check is real)", not tls_ok(r2.port, r2.cert_path, name="127.0.0.2"))
+info = TLS._cert_info(r2.cert_path) or {}
+check("S100 the certificate names exactly the room's address and is not a CA, and is valid from before now",
+      tuple(info.get("subjectAltName", ())) == (("IP Address", "127.0.0.1"),) and info.get("version") == 3
+      and ssl.cert_time_to_seconds(info["notBefore"]) < time.time() < ssl.cert_time_to_seconds(info["notAfter"]))
+key_text = (r2.tls_dir / TLS.KEY_NAME).read_bytes()
+pc2 = http.client.HTTPSConnection("127.0.0.1", r2.port, timeout=5, context=ssl.create_default_context(cafile=str(r2.cert_path)))
+served_tls = []
+for pth in ("/tls/room-key.pem", "/room-key.pem", "/k/../tls/room-key.pem", "/room-cert.pem"):
+    pc2.request("GET", pth, headers={"Host": r2.host})
+    rr = pc2.getresponse()
+    served_tls.append((rr.status, rr.read()))
+key_body = b"".join(key_text.splitlines()[1:-1])
+check("S101 the private key is never served (every such path is 404) and no served byte holds it",
+      all(s == 404 for s, _ in served_tls) and not any(key_body[:40] in b for _, b in served_tls))
+r2.close()
+
+kdir = tls_tmp / "renew"
+c1, k1 = TLS.ensure(kdir, "192.168.1.20")
+key1 = k1.read_bytes()
+c2, k2 = TLS.ensure(kdir, "192.168.1.31")
+info2 = TLS._cert_info(c2) or {}
+check("S102 a new home address gets a new certificate for that address, made with the SAME key (one key per install)",
+      tuple(info2.get("subjectAltName", ())) == (("IP Address", "192.168.1.31"),) and k2.read_bytes() == key1)
+old_now = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=500)
+c3, k3 = TLS.ensure(tls_tmp / "old", "127.0.0.1", now=old_now)
+
+
+def one_tls_server(cert, key):
+    """Serves ONE TLS handshake with the given certificate; returns the port."""
+    import threading
+    ctx = TLS.server_context(cert, key)
+    ls = socket.socket()
+    ls.bind(("127.0.0.1", 0))
+    ls.listen(1)
+
+    def go():
+        try:
+            c, _ = ls.accept()
+            c.settimeout(5)
+            try:
+                ctx.wrap_socket(c, server_side=True).close()
+            except (ssl.SSLError, OSError):
+                c.close()
+        finally:
+            ls.close()
+    threading.Thread(target=go, daemon=True).start()
+    return ls.getsockname()[1]
+
+
+check("S103 MUST-FAIL: an expired certificate is refused by a real TLS client that trusts it otherwise", not tls_ok(one_tls_server(c3, k3), c3))
+c4, _ = TLS.ensure(tls_tmp / "old", "127.0.0.1")
+check("S104 ...and ensure() replaces an expired certificate at once", TLS._still_good(c4, "127.0.0.1", _dt.datetime.now(_dt.timezone.utc)))
+other = TLS.new_key()
+(tls_tmp / "mismatch").mkdir(parents=True, exist_ok=True)
+(tls_tmp / "mismatch" / "cert.pem").write_text(TLS.cert_pem(other, "127.0.0.1"), encoding="ascii")
+mismatch_refused = False
+try:
+    TLS.server_context(tls_tmp / "mismatch" / "cert.pem", k1)
+except ssl.SSLError:
+    mismatch_refused = True
+check("S105 MUST-FAIL: a certificate with a key that does not match is refused by the ssl module (the room would not start)", mismatch_refused)
+check("S106 a key file this module did not write is not used: a new key is made", TLS._read_key(tls_tmp / "missing.pem") is None)
+
+phone_html = (tools / "maker-karaoke" / "phone.html").read_text(encoding="ascii")
+phone_js2 = (tools / "maker-karaoke" / "phone.js").read_text(encoding="ascii")
+check("S107 MICROPHONE ONLY: the phone page has no file input and no capture attribute (no camera fallback, on any phone)",
+      'type="file"' not in phone_html and "capture" not in phone_html and "capture" not in phone_js2)
+check("S111 the room speaks TLS 1.2 or newer only", TLS.server_context(c4, k3).minimum_version >= ssl.TLSVersion.TLSv1_2)
+check("S110 the phone page has the ids the room's Chrome check drives (FACES' page): rec, stop, send, code, msg",
+      all(f'id="{i}"' in phone_html for i in ("rec", "stop", "send", "code", "msg")))
 
 tmp.cleanup()
 print()

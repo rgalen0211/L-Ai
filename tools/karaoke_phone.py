@@ -1,8 +1,9 @@
 """Karaoke: the phone as the microphone (BETA, Ryan-only first; WORKER worker-karaoke-solo-1204). Standard library only.
 
-RECORD, THEN SEND. A phone's browser gives a live microphone only on https or localhost, and this room is plain http on the home Wi-Fi, so the phone page does not ask
-for the microphone: it has a file input that opens the phone's own recorder (or lets the person pick a recording, for example from Voice Memos). The finished recording
-is sent to this computer on Send. There is no live meter.
+MICROPHONE ONLY, OVER HTTPS (Ryan 12-06 09:3x). A phone's browser gives a live microphone only on https or localhost, so the room serves HTTPS on the home
+Wi-Fi with this computer's OWN certificate (karaoke_tls.py: a per-install key made here, never sent anywhere). The phone shows 'not private' once; the pages explain
+it. The phone page records AUDIO ONLY (getUserMedia + MediaRecorder) and sends it on Send. There is no camera fallback: if the phone cannot record audio, the page
+says so in words. There is no live meter.
 
 THE ROOM. One small web server on this computer's home Wi-Fi address (a private address only: 10.x, 172.16-31.x, 192.168.x), on a port the system picks, for at most
 ROOM_TTL_S. It answers ONLY: GET /k (the page), /phone.js, /phone.css, and POST /k/take (one recording, with the room's code: new for each room, 5 wrong tries close it). Everything else is 404. The Host header must
@@ -22,10 +23,13 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import threading
 import time
 from pathlib import Path
+
+import karaoke_tls as TLS      # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PAGE_DIR = HERE / "maker-karaoke"
@@ -161,8 +165,9 @@ def new_code() -> str:
 class Room:
     """One phone room. start() returns at once; the server runs on its own thread until close() or ROOM_TTL_S."""
 
-    def __init__(self, work_dir, ip: str | None = None, allow_loopback: bool = False, ttl_s: float = ROOM_TTL_S, clock=time.monotonic):
+    def __init__(self, work_dir, ip: str | None = None, allow_loopback: bool = False, ttl_s: float = ROOM_TTL_S, clock=time.monotonic, tls_dir=None):
         self.work = Path(work_dir)
+        self.tls_dir = Path(tls_dir) if tls_dir else self.work / "tls"      # the per-install key and the certificate for this address (karaoke_tls.ensure)
         self._ip_given, self._allow_loopback, self._ttl, self._clock = ip, allow_loopback, ttl_s, clock
         self.code = new_code()
         self.state = "new"                 # new -> waiting -> received ... -> closed
@@ -270,11 +275,33 @@ class Room:
                         break
                     left -= len(chunk)
 
-        self._srv = http.server.ThreadingHTTPServer((ip, 0), H)
+        cert, key = TLS.ensure(self.tls_dir, ip)
+        ctx = TLS.server_context(cert, key)
+
+        class TLSServer(http.server.ThreadingHTTPServer):
+            def finish_request(self, request, client_address):
+                request.settimeout(15)                                 # a phone that stalls in the handshake never holds a thread
+                try:
+                    tls = ctx.wrap_socket(request, server_side=True)    # the handshake runs on this connection's own thread
+                except (ssl.SSLError, OSError):                        # first visit: the phone refuses our certificate until the person accepts it
+                    return
+                try:
+                    self.RequestHandlerClass(tls, client_address, self)
+                finally:
+                    try:
+                        tls.close()
+                    except OSError:
+                        pass
+
+            def handle_error(self, request, client_address):          # nothing about the phone is logged
+                pass
+
+        self._srv = TLSServer((ip, 0), H)
+        self.cert_path = cert
         self._srv.daemon_threads = True
         self.ip, self.port = ip, self._srv.server_address[1]
         self.host = f"{ip}:{self.port}"
-        self.address = f"http://{self.host}/k"
+        self.address = f"https://{self.host}/k"
         self._opened = self._clock()
         self.state = "waiting"
         threading.Thread(target=self._srv.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
