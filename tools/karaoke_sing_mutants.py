@@ -33,7 +33,7 @@ M = [
     ("F15 Sing answers with the switch off", MK, '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER',
      '    import karaoke_sing  # noqa: PLC0415\n    if karaoke_sing.handles(path):\n        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)\n'
      '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER'),
-    ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [show_line(ln) for ln in self._lrc_lines],', '"lines": [],'),
+    ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [show_line(ln) for ln in self._shown_lines()],', '"lines": [],'),
     ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
     ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
     ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
@@ -77,6 +77,15 @@ M = [
      '  <p id="msg" role="alert"></p>\n', '  <p><input id="take" type="file" accept="audio/*" capture="user"></p>\n  <p id="msg" role="alert"></p>\n'),
     ('F46 the room allows old TLS versions', 'tools/karaoke_tls.py',
      '    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n', '    ctx.minimum_version = ssl.TLSVersion.TLSv1\n'),
+    ("F60 the microphone door has no size cap", SI, "    if n <= 0 or n > P.MAX_TAKE_BYTES:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})", "    if n <= 0:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})"),
+    ("F61 the microphone recording's content is not checked", SI, "ext = P.sniff(head) if left == 0 else None", "ext = (P.sniff(head) or \".wav\") if left == 0 else None"),
+    ("F62 the microphone recording's type is not checked", SI, " or (base not in P.TAKE_TYPES and base not in P.LOOSE_TYPES)", ""),
+    ("F63 Done keeps the microphone recording", SI, "        self._drop_mic()\n        v = self.view()\n        v[\"msg\"] = W_DONE\n", "        v = self.view()\n        v[\"msg\"] = W_DONE\n"),
+    ("F64 choosing a file keeps the microphone recording", SI, "                    self._take_file = str(got)\n                self._drop_mic()\n", "                    self._take_file = str(got)\n"),
+    ("F65 the app closing keeps the microphone recording", SI, "        if mic:\n            Path(mic).unlink(missing_ok=True)\n", ""),
+    ("F66 the microphone door answers with the switch off", MK, "def post_take(n: int, ctype: str, stream, send_json, close) -> None:\n    \"\"\"The Sing page's own microphone recording (a raw body, not JSON): karaoke_sing.post_take, behind the same switch.\"\"\"\n    if not on():", "def post_take(n: int, ctype: str, stream, send_json, close) -> None:\n    \"\"\"The Sing page's own microphone recording (a raw body, not JSON): karaoke_sing.post_take, behind the same switch.\"\"\"\n    if False:"),
+    ("F67 an earlier microphone recording is left behind", SI, "            if str(old) != self._mic_file:\n                old.unlink(missing_ok=True)\n", "            pass\n"),
+    ("F68 the page shows the microphone recording's file name", SI, "(W_MIC_NAME if (self._mic_file and self._take_file == self._mic_file) else os.path.basename(self._take_file))", "os.path.basename(self._take_file)"),
 ]
 
 
