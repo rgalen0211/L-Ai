@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.gettempdir()) / 'upload-preview-shots'
 CSV = 'State,Year,Homicides,Population\nAlabama,2019,30,200000\nAlabama,2020,45,200000\nAlaska,2019,0,50000\nAlaska,2020,4,0\n'
 POP = 'select[aria-label="Population, for rates (optional)"]'
+# RYAN'S TEST SHAPE (13:00 walk item 4): state, county, fips, year, homicides, population. Invented counties and numbers; the fips are made up (99xxx).
+RYAN_CSV = ('state,county,fips,year,homicides,population\n'
+            'Examplia,Alder County,99001,2019,14,150000\nExamplia,Birch County,99003,2019,3,73000\nExamplia,Cedar County,99005,2019,0,9000\n')
 
 
 def serve():
@@ -128,6 +131,58 @@ def main():
                     check(True, 'with the box ticked and population unticked as a value, the confirm goes through')
                     check(not errors, f'no page errors {errors[:3]}')
                     ctx.close()
+                # Ryan's file shape, desktop: fips as the place, counties, the state column; the reader guesses every number column (fips, homicides, population) as a value,
+                # so the person unticks fips and population there; then the rate column reads per 100,000 and the confirm goes through.
+                print("-- desktop, Ryan's file shape")
+                rf = tmp / 'ryan-shape-invented.csv'
+                rf.write_text(RYAN_CSV, encoding='utf-8')
+                ctx = b.new_context(viewport={'width': 1280, 'height': 900})
+                ctx.route('**/assets/ryagram-config.js*', (lambda body: (lambda route: route.fulfill(status=200, content_type='text/javascript', body=body)))(flipped))
+                p = ctx.new_page()
+                errors = []
+                p.on('pageerror', lambda e: errors.append(str(e)))
+                p.on('dialog', lambda d: d.accept())
+                p.goto(f'{base}/app/?mock', wait_until='load')
+                p.wait_for_selector('#np-title', timeout=20000)
+                p.fill('#np-title', 'Ryan shape')
+                p.click('button:text-is("Create")')
+                p.wait_for_selector('h1:has-text("Version 1")', timeout=20000)
+                p.wait_for_selector('.uploads-panel', state='attached', timeout=15000)
+                p.get_by_role('tab', name=re.compile('Advanced')).click(); p.locator('.uploads-panel').scroll_into_view_if_needed()
+                p.set_input_files('#upload-file', str(rf))
+                if not p.is_checked('#upload-rights'):
+                    p.check('#upload-rights')
+                p.get_by_role('button', name='Upload').click()
+                p.wait_for_selector('.mapping-form', timeout=20000)
+                form = p.locator('.mapping-form')
+                form.locator('select[aria-label="The place column"]').select_option('2')
+                form.locator('select[aria-label="The period column"]').select_option('3')
+                form.locator('input[type=radio][value="us_counties"]').check()
+                form.locator('select[aria-label="Column with the state"]').select_option('0')
+                guessed = [r.inner_text().split(' (')[0] for r in form.locator('.value-row').all() if r.locator('input[type=checkbox]').is_checked()]
+                print(f'  note the reader ticked as values: {guessed}')
+                for col in ('fips', 'population', 'county'):
+                    box = form.locator('.value-row', has_text=re.compile('^' + col)).locator('input[type=checkbox]')
+                    if box.count() and box.first.is_checked():
+                        box.first.uncheck()
+                hom = form.locator('.value-row', has_text=re.compile('^homicides')).locator('input[type=checkbox]')
+                if not hom.is_checked():
+                    hom.check()
+                form.locator(POP).select_option(label='population')
+                heads = form.locator('.upload-preview th').all_inner_texts()
+                check(heads == ['Place', 'Year', 'homicides per 100,000 people'], f'Ryan shape: the rate column {heads}')
+                cells = [[c.inner_text() for c in r.locator('td').all()] for r in form.locator('.upload-preview tbody tr').all()]
+                check(cells == [['99001', '2019', '9.3'], ['99003', '2019', '4.1'], ['99005', '2019', '0']], f'Ryan shape: fips, year and the rate per 100,000 {cells}')
+                if p.locator('#prov-publisher').count():
+                    p.fill('#prov-publisher', 'Me'); p.locator('select[aria-label="What lets you use it"]').select_option('own_data')
+                    p.fill('#prov-unit', 'people'); p.check('#prov-attest')
+                p.check('#trust-ack')
+                form.locator('.upload-preview-box').scroll_into_view_if_needed(); p.screenshot(path=str(OUT / 'desktop-3-ryan-shape.png'))
+                p.get_by_role('button', name='These are right').click()
+                p.wait_for_selector('.upload-card button:has-text("Use in this film")', timeout=15000)
+                check(True, 'Ryan shape: the confirm goes through')
+                check(not errors, f'Ryan shape: no page errors {errors[:3]}')
+                ctx.close()
             finally:
                 b.close()
     finally:
