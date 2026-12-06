@@ -40,14 +40,17 @@ LINES = {
     ),
 }
 OPEN = {
-    "great": ("Game night, round one: a great take!", "Here comes the verdict, and it is a good one!", "The judges lean forward: this take was strong!"),
-    "fine": ("Game night, round one: a decent take.", "The verdict is in, and it is a respectable one.", "The judges nod: a fair take with room to grow."),
-    "rough": ("Game night, round one: a brave take.", "The verdict is in, and it is an adventure.", "The judges raise an eyebrow: a take with character."),
+    "great": ("Game night: a great take!", "Here comes the verdict, and it is a good one!", "The judges lean forward: this take was strong!"),
+    "fine": ("Game night: a decent take.", "The verdict is in, and it is a respectable one.", "The judges nod: a fair take with room to grow."),
+    "rough": ("Game night: a brave take.", "The verdict is in, and it is an adventure.", "The judges raise an eyebrow: a take with character."),
+    # nothing could be heard: that is the microphone or the room, never the singer, so the words are neutral and never a verdict
+    "unheard": ("We could not hear that take. Check the microphone and go again!", "No verdict: the microphone heard nothing to judge.", "The judges heard nothing, so there is nothing to say. Check the microphone!"),
 }
 CLOSE = {
     "great": ("Encore, encore!", "Same again, I dare you!", "Hang that one on the wall!"),
     "fine": ("One more round and it could be a star.", "Try it again: the next take could be the one.", "So close. Go again?"),
     "rough": ("Everyone gets a second take. Go again!", "The tune is waiting. Try it again!", "That is what takes are for. One more round?"),
+    "unheard": ("Check the phone's microphone, then go again!", "Sort out the microphone and take it from the top!", "A fresh take, once the microphone is sorted!"),
 }
 # anything in a line that is about a PERSON rather than the take; the test fails the build if any line holds one (whole words, any case)
 BANNED = (
@@ -76,7 +79,7 @@ def line_band(meta: dict) -> str:
 def take_band(metas) -> str:
     heard = [line_band(m) for m in metas if m.get("heard")]
     if not heard:
-        return "rough"
+        return "unheard"
     great, rough = heard.count("great") / len(heard), heard.count("rough") / len(heard)
     return "great" if great >= 0.6 else ("rough" if rough >= 0.4 else "fine")
 
