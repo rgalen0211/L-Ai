@@ -87,14 +87,18 @@
     async function signedInEmail() {
       try { const s = window.ryagramApp && window.ryagramApp.client ? (await window.ryagramApp.client.auth.getSession()).data.session : null; return s && s.user && typeof s.user.email === 'string' ? s.user.email.slice(0, 200) : ''; } catch { return ''; }
     }
-    async function accountStrip() {
-      const email = await signedInEmail();
-      if (!email) return null;
+    function switchButton() {
       const out = h('button', { class: 'button secondary', type: 'button', 'data-key': 'consent-switch' }, 'Not you? Switch account');
       out.addEventListener('click', async () => {
         out.disabled = true;
         try { await window.ryagramApp.client.auth.signOut(); } catch { out.disabled = false; }                 // the address is left as it is; the sign-in screen comes back to this same request
       });
+      return out;
+    }
+    async function accountStrip() {
+      const email = await signedInEmail();
+      if (!email) return null;
+      const out = switchButton();
       return h('section', { class: 'consent-account', 'data-key': 'consent-account' },
         h('p', {}, 'You are signed in as ', h('strong', { 'data-key': 'consent-email' }, email), '. Approving connects THIS Ryagram account.'),
         h('p', { class: 'form-note' }, 'Administrator accounts cannot be connected to an AI. If this is not the account you meant, switch.'), out);
@@ -235,13 +239,15 @@
     // (CONNECT 12-06: Ryan, signed in as his administrator account, was told "not open to your account yet" on ryagram.com; the sentence below was always meant to be shown and the gate answered first.)
     async function inviteOnlyView(requestId) {
       let line = INVITE_ONLY, note = null;
+      const email = await signedInEmail();                                                                  // WHICH account was refused, in words, with the way out (the same button as the consent page: sign out, same request address)
       if (requestId) {
         try {
           const c = await data.connectConsentCheck(requestId);
           if (c && typeof c.reason === 'string' && ADMIN_REASON.test(c.reason)) { line = c.reason; note = 'Sign in with a regular account to connect an AI.'; }
         } catch { /* the plain line stays */ }
       }
-      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('h1', { tabindex: '-1' }, 'Connect an AI'), h('p', { class: 'form-intro', role: 'status' }, line), note ? h('p', { class: 'form-note' }, note) : null].filter(Boolean);
+      return [h('a', { href: '#/', class: 'back' }, '← All projects'), h('h1', { tabindex: '-1' }, 'Connect an AI'), h('p', { class: 'form-intro', role: 'status' }, line), note ? h('p', { class: 'form-note' }, note) : null,
+        email ? h('section', { class: 'consent-account', 'data-key': 'consent-account' }, h('p', {}, 'You are signed in as ', h('strong', { 'data-key': 'consent-email' }, email), '.'), switchButton()) : null].filter(Boolean);
     }
 
     return { consentView, connectedSection, inviteOnlyView };

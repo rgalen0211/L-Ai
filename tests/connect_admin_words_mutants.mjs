@@ -18,7 +18,9 @@ const mutants = [
   ['the view decides for the person', AC, "const c = await data.connectConsentCheck(requestId);", "const c = await data.connectConsentCheck(requestId); await data.connectConsentDecide(requestId, true, ['read']);"],
   ['the administrator line still tells them to write to us', AC, "line = c.reason; note = 'Sign in with a regular account to connect an AI.';", "line = c.reason + ' To ask for it, write to hello@ryagram.com.'; note = 'Sign in with a regular account to connect an AI.';"],
   ['the what-to-do line is dropped', AC, "note = 'Sign in with a regular account to connect an AI.';", "note = null;"],
-  ['the view offers a button', AC, "note ? h('p', { class: 'form-note' }, note) : null]", "note ? h('p', { class: 'form-note' }, note) : null, h('button', {}, 'Connect anyway')]"],
+  ['the view offers a button', AC, "switchButton()) : null].filter(Boolean);", "switchButton()) : null, h('button', {}, 'Connect anyway')].filter(Boolean);"],
+  ['the refused view no longer says which account is signed in', AC, "email ? h('section', { class: 'consent-account', 'data-key': 'consent-account' }, h('p', {}, 'You are signed in as '", "false ? h('section', { class: 'consent-account', 'data-key': 'consent-account' }, h('p', {}, 'You are signed in as '"],
+  ['the switch button no longer signs out', AC, "try { await window.ryagramApp.client.auth.signOut(); } catch { out.disabled = false; }", "try { } catch { out.disabled = false; }"],
   ['the route no longer hands the request id on', AL, "await connectUi().inviteOnlyView(window.ryagramConnect.requestFromHash(hash));", "await connectUi().inviteOnlyView();"],
   ['the server no longer has the administrator sentence', MG, "why := 'Administrator accounts cannot be connected to an AI assistant.';", "why := 'Admin accounts cannot be connected.';"],
 ];
