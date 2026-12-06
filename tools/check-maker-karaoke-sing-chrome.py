@@ -37,7 +37,7 @@ import maker_karaoke as KM  # noqa: E402
 
 FAILED = []
 SR = 16000
-LRC = "[00:02.00]paper lantern morning\n[00:04.00]copper kettle humming\n[00:06.00]window full of gulls\n[00:08.00]and the tide came walking\n"
+LRC = "[00:02.00]<00:02.00>paper <00:02.60>lantern <00:03.20>morning\n[00:04.00]copper kettle humming\n[00:06.00]window full of gulls\n[00:08.00]and the tide came walking\n"
 WORDS = ["paper lantern morning", "copper kettle humming", "window full of gulls", "and the tide came walking"]
 
 
@@ -117,6 +117,8 @@ try:
         pc.wait_for_function("() => document.getElementById('s-title').textContent.length > 0", timeout=10000)
         check("Karaoke" in pc.inner_text("#s-title") and "Spotify" in pc.inner_text("#s-spotify"), "the Sing page loads with its title and the Spotify words")
         check(pc.locator("#b-start").is_disabled() and pc.locator("#b-score").is_disabled(), "Start and Score wait until a timing file is chosen")
+        house = pc.evaluate("() => ({accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), radius: getComputedStyle(document.getElementById('b-start')).borderTopLeftRadius})")
+        check(house['accent'] == '#ff8a3d' and house['radius'].startswith('999'), "the Sing page is in the maker's house style (its sheet loaded): " + str(house))   # walk 12-05 item 5
         pc.click("#b-lrc")
         pc.wait_for_function("() => document.getElementById('n-lrc').textContent.indexOf('invented.lrc') >= 0", timeout=8000)
         check(pc.locator("#b-start").is_enabled(), "after the timing file, Start can be pressed")
@@ -152,6 +154,13 @@ try:
         pc.wait_for_function("() => document.getElementById('words').children.length > 0", timeout=8000)
         shown = pc.inner_text("#words")
         check(all(w in shown for w in WORDS), "Start shows the chosen file's words on the computer")
+        # the colour wipe (walk 12-05 item 3): line 1 is word-tagged, so it has one span per word and the first word fills before the last
+        pc.wait_for_function("() => { const li = document.getElementById('words').children[0]; return li && li.className === 'now' && parseFloat(li.children[0].style.getPropertyValue('--p') || '0') > 0; }", timeout=20000)
+        wipe = pc.evaluate("() => { const ol = document.getElementById('words'); const s = ol.children[0].children; const cs = getComputedStyle(s[0]); "
+                           "return {n: s.length, n2: ol.children[1].children.length, p: Array.from(s).map(x => parseFloat(x.style.getPropertyValue('--p') || '0')), "
+                           "bg: cs.backgroundImage, clip: cs.webkitBackgroundClip || cs.backgroundClip}; }")
+        check(wipe['n'] == 3 and wipe['n2'] == 1 and wipe['p'][0] > wipe['p'][2] and 'gradient' in wipe['bg'] and wipe['clip'] == 'text',
+              "the colour wipe runs word by word on a word-tagged line (one piece on an untagged one): " + str(wipe)[:160])
         if pc.locator("#b-stop").is_visible():
             pc.click("#b-stop")
         pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)

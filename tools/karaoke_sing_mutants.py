@@ -33,7 +33,7 @@ M = [
     ("F15 Sing answers with the switch off", MK, '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER',
      '    import karaoke_sing  # noqa: PLC0415\n    if karaoke_sing.handles(path):\n        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)\n'
      '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER'),
-    ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [{"t": ln["t"], "text": ln["text"]} for ln in self._lrc_lines],', '"lines": [],'),
+    ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [show_line(ln) for ln in self._lrc_lines],', '"lines": [],'),
     ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
     ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
     ("F19 a body that is not sound is kept when it claims a sound type (GAMES 15:36)", PH, "        ext = sniff(head)\n", "        ext = sniff(head) or \".wav\"\n"),
@@ -52,6 +52,19 @@ M = [
      'qr_image(address) if address and self.state != "closed" else None', 'qr_image(address) if address else None'),
     ("F28 the phone sends spaces typed with the code", "tools/maker-karaoke/phone.js",
      "$('code').value.replace(/\\s+/g, '').toUpperCase()", "$('code').value.toUpperCase()"),
+    ("F29 the first Karaoke page is left in the old plain style (walk 12-05 item 5)", "tools/maker-karaoke/karaoke.css",
+     '@import url("/maker.css");', ""),
+    ("F30 the Score button is a plain unstyled button again", "tools/maker-karaoke/karaoke.html",
+     'id="kar-go" class="button primary"', 'id="kar-go"'),
+    ("F31 word tags are ignored: every line wipes as one piece (walk 12-05 item 3)", SI,
+     '        out.append({"t": t, "text": ln["text"], "end": end, "words": words or None})', '        out.append({"t": t, "text": ln["text"], "end": end, "words": None})'),
+    ("F32 a gap marker does not end the line before it", SI, "        ends += [g for g in gaps if g > t]\n", ""),
+    ("F33 word tags out of order are trusted", SI, "if ts != sorted(ts) or ts[0] < t - 0.01", "if ts[0] < t - 0.01"),
+    ("F34 the page never paints the wipe", "tools/maker-karaoke/sing.js", "      paint(cur, now);\n", ""),
+    ("F35 a recording tune is also offered as a guide", SI, "                if low.endswith(MK.TEXT_EXTS):          # a melody", "                if True:          # a melody"),
+    ("F36 removing the tune leaves its guide behind", SI, "                self._target = None\n                self._guide = None\n", "                self._target = None\n"),
+    ("F37 the guide plays without the box ticked", "tools/maker-karaoke/sing.js", "if (!V.guide || !$('guide').checked) return;", "if (!V.guide) return;"),
+    ("F38 Stop leaves the guide playing", "tools/maker-karaoke/sing.js", "  function stopWords() {\n    stopGuide();\n", "  function stopWords() {\n"),
 ]
 
 

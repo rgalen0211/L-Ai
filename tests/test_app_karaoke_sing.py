@@ -323,6 +323,7 @@ check("S47 Score with nothing chosen says to choose the timing file", sent[-1] =
 KM.post("/api/karaoke/sing/choose", {"which": "lrc"}, j)
 v = sent[-1][1]
 check("S48 the computer's page gets the words of the CHOSEN timing file (and only that one)", sent[-1][0] == 200 and [ln["text"] for ln in v["lines"]] == [ln["text"] for ln in LINES])
+check("S90 the page's lines carry the wipe times: each has an end after its start (the next line's start here), and a words list or none", all(ln["end"] > ln["t"] and "words" in ln for ln in v["lines"]) and [ln["end"] for ln in v["lines"][:-1]] == [ln["t"] for ln in v["lines"][1:]], v["lines"])
 KM.post("/api/karaoke/sing/score", {}, j)
 check("S49 Score with no recording says how to get one", sent[-1] == (400, {"error": S.W_NEED_TAKE}), sent[-1])
 KM.post("/api/karaoke/sing/phone", {"open": True}, j)
@@ -423,6 +424,56 @@ sing_html = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
 phone_js = (tools / "maker-karaoke" / "phone.js").read_text(encoding="ascii")
 check("S80 the computer says the phone must be on this home Wi-Fi, not mobile data, and has the QR place",
       "not on mobile data" in sing_html and 'id="p-qr"' in sing_html)
+kar_html = (tools / "maker-karaoke" / "karaoke.html").read_text(encoding="ascii")
+house = '@import url("/maker.css");'
+kar_css = (tools / "maker-karaoke" / "karaoke.css").read_text(encoding="ascii")
+sing_css0 = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
+check("S82 both Karaoke pages take the maker's house style first (walk 12-05 item 5), and every button there is a styled one",
+      all(c.startswith(house) and c.count("@import") == 1 and 'rel="stylesheet" href="' + n + '.css"' in h for c, h, n in ((kar_css, kar_html, "karaoke"), (sing_css0, sing_html, "sing")))
+      and all(('class="button ' in b or 'class="link"' in b) for b in re.findall(r"<button[^>]*>", kar_html + sing_html))
+      and 'id="kar-sing" class="button primary"' in kar_html)
+
+# ---- the colour wipe (walk 12-05 item 3): word tags give each word its start; otherwise the line wipes over its own time. Invented words only.
+WIPE_LRC = ("[ti:invented]\n[00:02.00]<00:02.00>Lanterns <00:02.80>drift <00:03.60>over <00:04.40>water <00:05.20>\n"
+            "[00:06.00]Copper bells at morning\n[00:09.00]<00:09.00>Paper <00:08.50>boats\n[00:12.00]Last line here\n[00:14.50]\n")
+wl = S.lrc_display(WIPE_LRC, K.parse_lrc(WIPE_LRC))
+check("S83 word tags give each word its start time, the closing tag ends the line, and the words join back to the line",
+      [w["t"] for w in (wl[0]["words"] or [])] == [2.0, 2.8, 3.6, 4.4] and wl[0]["end"] == 5.2 and "".join(w["w"] for w in wl[0]["words"]) == wl[0]["text"] == "Lanterns drift over water", wl[0])
+check("S84 a line with no word tags wipes smoothly from its start to the next line's start (no words list)", wl[1]["words"] is None and wl[1]["t"] == 6.0 and wl[1]["end"] == 9.0, wl[1])
+check("S85 MUST-FAIL: word tags out of order are not trusted: that line falls back to the smooth line wipe", wl[2]["words"] is None and wl[2]["end"] == 12.0, wl[2])
+check("S86 a gap marker (a time with no words) ends the last line there, not later", wl[3]["end"] == 14.5 and wl[3]["words"] is None, wl[3])
+wl2 = S.lrc_display("[00:01.00]Only line\n", K.parse_lrc("[00:01.00]Only line\n"))
+check("S87 a last line with nothing after it wipes over LAST_LINE_S", wl2[0]["end"] == 1.0 + S.LAST_LINE_S, wl2)
+check("S88 the score still reads the words without the tags (the wipe is display only)", [ln["text"] for ln in K.parse_lrc(WIPE_LRC)] == [ln["text"] for ln in wl])
+sing_js = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
+sing_css = (tools / "maker-karaoke" / "sing.css").read_text(encoding="ascii")
+check("S89 the page wipes each word (or the whole line) by its own time on every frame, through --p and the .wipe style",
+      "paint(cur, now);" in sing_js and "s.style.setProperty('--p'" in sing_js and "(now - pt.t) / span" in sing_js and ".words li.now .wipe" in sing_css and "var(--p" in sing_css)
+
+# ---- the guide tune (walk 12-05 item 4): a melody text tune may be played quietly on the computer; off by default; never part of the score
+import inspect  # noqa: E402
+gmel = tdir / "invented-guide.txt"
+gmel.write_text("start,end,note\n1.0,1.5,60\n1.5,2.0,64\n2.0,3.0,67\n", encoding="ascii")
+gwav = tdir / "invented-guide.wav"
+gwav.write_bytes(gmel.read_bytes())          # note-like content under a sound name: only the NAME may decide (so F35 is seen)
+gpick = {"lrc": str(lrcf), "target": str(gmel), "take": None}
+gsvc = S.SingService(work_dir=tdir / "wg", picker=lambda w: gpick[w], room_factory=lambda work: None)
+gv = gsvc.choose("target")
+check("S91 a melody text tune gives the page its notes for the guide, with the guide words, and a quiet volume", gv["guide"] == [[1.0, 1.5, 60.0], [1.5, 2.0, 64.0], [2.0, 3.0, 67.0]]
+      and gv["guide_words"] == S.W_GUIDE and "not part of the score" in S.W_GUIDE and 0 < gv["guide_gain"] <= 0.1, gv.get("guide"))
+gpick["target"] = str(gwav)
+check("S92 MUST-FAIL: a recording as the tune gives NO guide (only a melody text is played)", gsvc.choose("target")["guide"] is None)
+gpick["target"] = str(gmel)
+gsvc.choose("target")
+check("S93 MUST-FAIL: removing the tune removes the guide", gsvc.clear("target")["guide"] is None)
+check("S94 the score never sees the guide: Score's code has no guide in it",
+      all("guide" not in inspect.getsource(f) for f in (S.score_take, S.words, S.SingService.score)))
+sing_js = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii").replace("\r\n", "\n")
+sing_html = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+check("S95 the guide is OFF unless ticked: the box starts unticked and hidden, and the page plays it only when it is ticked",
+      'id="guide-row" hidden' in sing_html and '<input type="checkbox" id="guide">' in sing_html and "checked" not in sing_html
+      and "if (!V.guide || !$('guide').checked) return;" in sing_js and "playGuide(audio, go);" in sing_js)
+check("S96 Stop stops the guide too", "function stopWords() {\n    stopGuide();" in sing_js)
 check("S81 the phone drops spaces typed with the code before it checks or sends it", "replace(/\\s+/g, '')" in phone_js and "'X-Ryagram-Code': code()" in phone_js)
 
 # ================================================================================================== the rules in the files

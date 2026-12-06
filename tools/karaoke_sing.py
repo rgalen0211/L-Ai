@@ -51,6 +51,9 @@ W_GO_FOUND = "The count-in was heard, so the timing is lined up with your song's
 W_NEED_FFMPEG = "This recording is not a wav file, and this computer has no ffmpeg to read it. Save it as a wav file and choose it again."
 W_NO_SOUND_TRACK = ("Your recording has no sound in it: it is a video recorded without the microphone. On a phone, let the browser use the "
                     "microphone in the phone's settings, then record again. Or record with the phone's voice recorder and choose that file.")
+W_GUIDE = ("Play the tune quietly as a guide, on this computer only. It is not part of the score. If the phone hears it, your pitch can look closer "
+           "than it was, so keep it quiet or wear headphones on the computer.")
+GUIDE_GAIN = 0.05            # the guide notes' loudness on the computer (the count beeps are 0.5)
 W_COACH_BETA = "Tips come from your own recording only. The limits are rough and have not been checked on real singing yet."
 
 
@@ -182,6 +185,80 @@ def words(lines, lags, heard, tune_res, co, go_found: bool, nudge_s: float) -> d
     return out
 
 
+# ---- the colour wipe on the computer's words (karaoke walk 12-05 item 3). Display only: the score reads the file through K.parse_lrc, which drops word tags.
+LAST_LINE_S = 5.0            # a last line with no end stamp wipes over this long
+WORD_TAG = K._WORDSTAMP
+
+
+def _secs(stamp: str) -> float:
+    mm, rest = stamp.strip("[]<>").split(":", 1)
+    return int(mm) * 60 + float(rest.replace(":", "."))
+
+
+def lrc_display(text: str, lines: list) -> list:
+    """The parsed lines (K.parse_lrc) with, for the page's colour wipe, an end time and, when the file has word tags such as <00:12.50>, each word's start.
+    end = the next line's start, a gap marker (a stamp with no words), or a closing word tag, whichever comes first; a last line with none gets LAST_LINE_S.
+    words = [{t, w}] only when the tags are in order inside the line; otherwise None and the page wipes the whole line smoothly over its duration."""
+    tagged, gaps = {}, []
+    for raw in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        s = raw.strip().lstrip(chr(0xFEFF))
+        stamps, pos = [], 0
+        while True:
+            m = K._STAMP.match(s, pos)
+            if not m:
+                break
+            stamps.append(_secs(m.group(0)))
+            pos = m.end()
+        if not stamps:
+            continue
+        rest = s[pos:]
+        if not WORD_TAG.sub("", rest).strip():
+            gaps.extend(stamps)
+            continue
+        cuts = list(WORD_TAG.finditer(rest))
+        if not cuts:
+            continue
+        for t0 in stamps:
+            words, close = [], None
+            head = rest[:cuts[0].start()]
+            if head.strip():
+                words.append({"t": t0, "w": head})
+            for i, m in enumerate(cuts):
+                seg = rest[m.end(): cuts[i + 1].start() if i + 1 < len(cuts) else len(rest)]
+                t = _secs(m.group(0))
+                if seg.strip():
+                    words.append({"t": t, "w": seg})
+                elif words and i + 1 == len(cuts):
+                    close = t
+                elif words:
+                    words[-1]["w"] += seg
+            tagged[t0] = (words, close)
+    out = []
+    for i, ln in enumerate(lines):
+        t = float(ln["t"])
+        ends = [lines[i + 1]["t"]] if i + 1 < len(lines) else []
+        ends += [g for g in gaps if g > t]
+        words, close = tagged.get(t, (None, None))
+        if close is not None and close > t:
+            ends.append(close)
+        end = float(min(ends)) if ends else t + LAST_LINE_S
+        if words:
+            ts = [w["t"] for w in words]
+            joined = "".join(w["w"] for w in words).strip()
+            if ts != sorted(ts) or ts[0] < t - 0.01 or ts[-1] >= end or joined != ln["text"]:
+                words = None                      # tags out of order or outside the line: fall back to the smooth line wipe
+            else:
+                words = [{"t": float(w["t"]), "w": w["w"]} for w in words]
+                words[0]["w"] = words[0]["w"].lstrip()
+                words[-1]["w"] = words[-1]["w"].rstrip()
+        out.append({"t": t, "text": ln["text"], "end": end, "words": words or None})
+    return out
+
+
+def show_line(ln: dict) -> dict:
+    return {"t": ln["t"], "text": ln["text"], "end": ln.get("end", ln["t"] + LAST_LINE_S), "words": ln.get("words")}
+
+
 class SingService:
     """The chosen files (paths stay here), the phone room, and one score at a time. The words of the timing file go to the computer's page only."""
 
@@ -195,6 +272,7 @@ class SingService:
         self._lrc = None
         self._lrc_lines = []
         self._target = None
+        self._guide = None
         self._take_file = None
         self._room = None
         self._busy = False
@@ -218,8 +296,9 @@ class SingService:
         return {"title": W_TITLE, "intro": W_INTRO, "spotify": W_SPOTIFY, "rights": MK.W_RIGHTS, "beta": W_COACH_BETA, "busy": self._busy,
                 "names": {"lrc": os.path.basename(self._lrc) if self._lrc else None, "target": os.path.basename(self._target) if self._target else None,
                           "take": os.path.basename(self._take_file) if self._take_file else None},
-                "none_chosen": MK.W_NONE_CHOSEN, "lines": [{"t": ln["t"], "text": ln["text"]} for ln in self._lrc_lines],
+                "none_chosen": MK.W_NONE_CHOSEN, "lines": [show_line(ln) for ln in self._lrc_lines],
                 "count": {"count_hz": C.COUNT_HZ, "go_hz": C.GO_HZ, "beep_s": C.BEEP_S, "beeps": C.COUNT_BEEPS},
+                "guide": self._guide, "guide_words": W_GUIDE, "guide_gain": GUIDE_GAIN,
                 "phone": room, "has_take": bool(self._take_file or (self._room is not None and self._room.take_path))}
 
     def choose(self, which: str) -> dict:
@@ -233,7 +312,8 @@ class SingService:
                 raise MK.Refused(MK.w_wrong_type(which))
             if which == "lrc":
                 try:
-                    lines = K.parse_lrc(MK.read_text(str(got), "lrc"))
+                    lrc_text = MK.read_text(str(got), "lrc")
+                    lines = lrc_display(lrc_text, K.parse_lrc(lrc_text))
                 except K.KarError as e:
                     raise MK.Refused(e.words) from None
                 if not lines:
@@ -241,8 +321,14 @@ class SingService:
                 with self._lock:
                     self._lrc, self._lrc_lines = str(got), lines
             elif which == "target":
+                guide = None
+                if low.endswith(MK.TEXT_EXTS):          # a melody text can be played as a guide; a recording is not (walk item 4)
+                    try:
+                        guide = [[float(a), float(b), float(m)] for a, b, m in K.parse_melody(MK.read_text(str(got), "target"))]
+                    except (K.KarError, MK.Refused):
+                        guide = None             # Score still says what is wrong with the file, as before
                 with self._lock:
-                    self._target = str(got)
+                    self._target, self._guide = str(got), guide
             else:
                 with self._lock:
                     self._take_file = str(got)
@@ -254,6 +340,7 @@ class SingService:
         with self._lock:
             if which == "target":
                 self._target = None
+                self._guide = None
             else:
                 self._take_file = None
         return self.view()

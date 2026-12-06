@@ -3,7 +3,7 @@
   const T = new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }());
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* works without it */ }
   const $ = id => document.getElementById(id);
-  let V = null, poll = null, run = null, audio = null;
+  let V = null, poll = null, run = null, audio = null, guideNotes = [];
   async function api(path, body) {
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Maker-Token': T, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
@@ -26,6 +26,7 @@
       if (ph.qr && $('p-qr').getAttribute('src') !== ph.qr) $('p-qr').setAttribute('src', ph.qr);
       $('p-state').textContent = ph.state === 'received' ? ('A recording arrived from the phone (about ' + ph.received_mb + ' MB). Press Score.') : 'Waiting for the phone to send a recording.';
     }
+    $('guide-row').hidden = !v.guide; $('guide-words').textContent = v.guide_words; if (!v.guide) $('guide').checked = false;
     $('b-start').disabled = !v.lines.length;
     $('b-score').disabled = !(v.names.lrc && v.has_take) || v.busy;
     $('b-done').hidden = !v.has_take;
@@ -39,7 +40,23 @@
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.5, at + 0.01); g.gain.setValueAtTime(0.5, at + len - 0.02); g.gain.linearRampToValueAtTime(0, at + len);
     o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + len + 0.02);
   }
+  function stopGuide() { guideNotes.forEach(o => { try { o.stop(); } catch (e) { /* already stopped */ } }); guideNotes = []; }
+  // the guide (walk item 4): the tune's notes, quietly, on this computer only, from Go; off unless the person ticks it; the score never sees it
+  function playGuide(ctx, go) {
+    stopGuide();
+    if (!V.guide || !$('guide').checked) return;
+    const vol = V.guide_gain;
+    V.guide.forEach(n => {
+      const at = go + n[0], len = n[1] - n[0];
+      if (len <= 0.02) return;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (n[2] - 69) / 12);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.02); g.gain.setValueAtTime(vol, at + len - 0.03); g.gain.linearRampToValueAtTime(0, at + len);
+      o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + len + 0.02); guideNotes.push(o);
+    });
+  }
   function stopWords() {
+    stopGuide();
     if (run) { cancelAnimationFrame(run); run = null; }
     $('b-stop').hidden = true; $('b-start').hidden = false; $('stage').hidden = true;
   }
@@ -50,7 +67,24 @@
     const t0 = audio.currentTime + 0.3, go = t0 + c.beeps;
     for (let b = 0; b < c.beeps; b++) beep(audio, t0 + b, c.count_hz, c.beep_s);
     beep(audio, go, c.go_hz, c.beep_s);
-    const ol = $('words'); ol.replaceChildren(...lines.map(l => { const li = document.createElement('li'); li.textContent = l.text; return li; }));
+    playGuide(audio, go);
+    // the colour wipe (karaoke walk 12-05 item 3): one span per timed word when the file has <mm:ss.xx> word tags, else one span wiped smoothly over the line's time
+    const parts = lines.map(l => {
+      const ws = l.words && l.words.length ? l.words : [{ t: l.t, w: l.text }];
+      return ws.map((w, i) => ({ t: w.t, end: i + 1 < ws.length ? ws[i + 1].t : l.end, w: w.w }));
+    });
+    const ol = $('words'); ol.replaceChildren(...parts.map(ps => {
+      const li = document.createElement('li');
+      ps.forEach(pt => { const s = document.createElement('span'); s.className = 'wipe'; s.textContent = pt.w; li.append(s); });
+      return li;
+    }));
+    const paint = (k, now) => {
+      if (k < 0 || !ol.children[k]) return;
+      Array.from(ol.children[k].children).forEach((s, i) => {
+        const pt = parts[k][i], span = Math.max(0.05, pt.end - pt.t);
+        s.style.setProperty('--p', (Math.min(1, Math.max(0, (now - pt.t) / span)) * 100).toFixed(1) + '%');
+      });
+    };
     $('stage').hidden = false; $('b-start').hidden = true; $('b-stop').hidden = false;
     let cur = -1;
     const tick = () => {
@@ -62,6 +96,7 @@
         Array.from(ol.children).forEach((li, i) => { li.className = i === k ? 'now' : (i === k + 1 ? 'next' : (i < k ? 'done' : '')); });
         if (k >= 0 && ol.children[k]) ol.children[k].scrollIntoView({ block: 'center', behavior: 'smooth' });
       }
+      paint(cur, now);
       const last = lines.length ? lines[lines.length - 1].t + 8 : 0;
       if (now > last) { stopWords(); return; }
       run = requestAnimationFrame(tick);
