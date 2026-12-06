@@ -12,7 +12,7 @@ const FP = 'assets/app-feedback-page.js', LIB = 'assets/app-library.js', HTML = 
 
 const MUTANTS = [
   ['a label that is not the server\'s', FP, "data_films: 'Data films'", "data_films: 'Data movies'", 'THE PARTS'],
-  ['an extra part the server does not know', FP, "zoom_map: 'The zoom map' };", "zoom_map: 'The zoom map', karaoke: 'Karaoke' };", 'THE PARTS'],
+  ['an extra part the server does not know', FP, "community: 'Community' };", "community: 'Community', bowling: 'Bowling' };", 'THE PARTS'],
   ['parts shown while the switch is off', FP, 'const parts = () => (on() ? window.ryagramBetaFeedback.PARTS', 'const parts = () => (true ? window.ryagramBetaFeedback.PARTS', 'THE SWITCH'],
   ['the account link shown while off', FP, '    if (!on()) return null;\n    return h(\'section\'', '    return h(\'section\'', 'THE SWITCH'],
   ['the route not behind the switch', LIB, 'window.ryagramFeedbackPage && window.ryagramFeedbackPage.on() && hash === window.ryagramFeedbackPage.HASH', 'window.ryagramFeedbackPage && hash === window.ryagramFeedbackPage.HASH', 'THE SWITCH'],
@@ -20,7 +20,7 @@ const MUTANTS = [
   ['a typed part not on the list mounts', FP, "const part = parts().includes(pick.value) ? pick.value : '';", 'const part = pick.value;', 'THE PAGE'],
   ['the old control kept beside the new', FP, 'holder.replaceChildren(control ||', 'holder.append(control ||', 'THE PAGE'],
   ['a subject sent with general feedback', FP, "F.mount({ part, subject_kind: 'none', subject_id: null })", "F.mount({ part, subject_kind: 'project', subject_id: 'page' })", 'SENDING'],
-  ['the page loads after the library', HTML, '<script src="/assets/app-feedback-page.js?v=20261206fb1"></script>\n', '', 'LOADING'],
+  ['the page loads after the library', HTML, '<script src="/assets/app-feedback-page.js?v=20261206kc1"></script>\n', '', 'LOADING'],
   ['an exclamation mark in the words', FP, "heading: 'Beta feedback',", "heading: 'Beta feedback!',", 'WORDS'],
 ];
 

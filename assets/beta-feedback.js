@@ -8,7 +8,7 @@
   const BS = String.fromCharCode(92);
   const LIMITS = { note: 300, perDay: 30 };
   const CHOICES = ['worked', 'wrong_result', 'broke', 'too_slow'];
-  const PARTS = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map'];      // zoom_map: BUILDER 081b734b (GEO 11-29)
+  const PARTS = ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map', 'karaoke', 'community'];      // zoom_map: BUILDER 081b734b (GEO 11-29); karaoke, community: BUILDER b690ab9a (GAMES 12-06)
   const KINDS = ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view'];      // the two map subjects of BUILDER's table 081b734b, each built by its page, never typed
 
   // FOR RYAN'S YES: the words on the control.

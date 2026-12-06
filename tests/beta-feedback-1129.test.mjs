@@ -53,7 +53,7 @@ test('SWITCH: the page makes no network call of its own; the only door is data.a
 test('CHOICES: exactly worked, wrong_result, broke, too_slow, nothing else; the parts and subject kinds are BUILDER closed lists', () => {
   const B = load(cfg(true));
   assert.deepEqual([...B.CHOICES], ['worked', 'wrong_result', 'broke', 'too_slow']);
-  assert.deepEqual([...B.PARTS], ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map']);      // zoom_map: BUILDER 081b734b
+  assert.deepEqual([...B.PARTS], ['compilations', 'compilations_app', 'games', 'geo_intelligence', 'editor', 'amv_maker', 'calibrate', 'data_films', 'zoom_map', 'karaoke', 'community']);      // zoom_map: BUILDER 081b734b
   assert.deepEqual([...B.KINDS], ['none', 'compilation_run', 'project', 'game_room', 'geo_spot', 'map_view']);      // BUILDER 081b734b
   // the two map subjects keep the server's own shapes: anything else draws no control (GEO 11-30, CC1 step E)
   assert.deepEqual(JSON.parse(JSON.stringify(B.checkSubject({ part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024' }))), { part: 'zoom_map', subject_kind: 'map_view', subject_id: '39-39113-2024' });
@@ -180,7 +180,7 @@ test('VERSIONS: the changed scripts carry the new ?v= and the record keeps the o
   assert.match(idx, /\/assets\/app-data\.js\?v=20261204sh1/);
   for (const f of ['app-compilations.js']) assert.match(idx, new RegExp(`/assets/${f}\\?v=20261203rs1`));
   assert.match(idx, /\/assets\/app-library\.js\?v=20261206fb1/);      // GEO 11-30 step E on D: app-library.js carries D's editor route and the zoom map's      // moved in Site Beta D: the one live region for the request rows, and the editor's feedback control
-  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261201e1/);
+  assert.match(idx, /\/assets\/beta-feedback\.js\?v=20261206kc1/);
   assert.match(idx, /\/assets\/beta-feedback\.css\?v=20261129a/);
   assert.ok(idx.indexOf('beta-feedback.js') < idx.indexOf('app-compilations.js'));
   const rec = JSON.parse(read('tests/asset-versions.json'));

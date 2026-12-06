@@ -3,11 +3,12 @@
 // so every choice, the 300-character note, the page's refusals and the call (BUILDER's my_beta_feedback_add) are the control's own, unchanged.
 // Behind the same switch as the control ('betaFeedback', OFF; on in mock mode): while it is off, the route is not taken and the account page shows no link.
 // The parts are the control's PARTS; their names are the server's own labels (supabase/migrations/20261129000100_beta_feedback.sql, ryagram_private.beta_parts),
-// and tests/feedback-page.test.mjs checks the two lists agree. A part the server does not know (karaoke, for one) is not offered: adding it is a migration, BUILDER's.
+// and tests/feedback-page.test.mjs checks the two lists agree. A part the server does not know is not offered: adding one is a migration, BUILDER's (karaoke and community: BUILDER b690ab9a).
 // FOR RYAN'S YES: every public word is in WORDS below.
 (() => {
   const LABELS = { compilations: 'Compilations', compilations_app: 'The desktop app', games: 'Games', geo_intelligence: 'Geographic Intelligence',
-    editor: 'The live editor', amv_maker: 'The AMV maker', calibrate: 'Help tune Ryagram', data_films: 'Data films', zoom_map: 'The zoom map' };
+    editor: 'The live editor', amv_maker: 'The AMV maker', calibrate: 'Help tune Ryagram', data_films: 'Data films', zoom_map: 'The zoom map',
+    karaoke: 'Karaoke', community: 'Community' };      // BUILDER b690ab9a (20261206000200): lands together with it, never ahead
   const WORDS = {
     heading: 'Beta feedback',
     intro: 'Tell us how Ryagram is going. Pick the part, then say how it went. One note at a time; you can send another after.',

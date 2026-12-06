@@ -79,7 +79,7 @@ test('THE PAGE: one closed question; choosing a part mounts the control for that
   pick.value = 'games'; pick.on.change();
   assert.equal(holder.all(e => e.attrs.class === 'bfb').length, 1, 'one control at a time');
   assert.equal(holder.all(e => e.attrs.class === 'bfb')[0].attrs['data-bfb-part'], 'games');
-  for (const bad of ['', 'karaoke', 'constructor', 'GAMES']) {
+  for (const bad of ['', 'bowling', 'constructor', 'GAMES']) {
     pick.value = bad; pick.on.change();
     assert.equal(holder.all(e => e.attrs.class === 'bfb').length, 0, `"${bad}" mounts nothing`);
     assert.match(holder.text(), /Choose a part above/);
@@ -89,12 +89,12 @@ test('THE PAGE: one closed question; choosing a part mounts the control for that
 test('THE PAGE OWN GUARD: with a control that knows a part the server does not name, that part is neither offered nor mounted, even when typed', () => {
   const w = { ryagramMock: true };
   const mounted = [];
-  w.ryagramBetaFeedback = { PARTS: ['games', 'karaoke'], enabled: () => true, mount: o => { mounted.push(o.part); return h('section', { class: 'bfb', 'data-bfb-part': o.part }); } };
+  w.ryagramBetaFeedback = { PARTS: ['games', 'bowling'], enabled: () => true, mount: o => { mounted.push(o.part); return h('section', { class: 'bfb', 'data-bfb-part': o.part }); } };
   vm.runInNewContext(read('assets/app-feedback-page.js'), { window: w });
   assert.deepEqual(plain(w.ryagramFeedbackPage.parts()), ['games'], 'a part with no server label is left out, not shown by its id');
   const out = w.ryagramFeedbackPage.view({ h });
   const pick = allOf(out, e => e.tag === 'select')[0];
-  pick.value = 'karaoke'; pick.on.change();
+  pick.value = 'bowling'; pick.on.change();
   pick.value = 'games'; pick.on.change();
   assert.deepEqual(mounted, ['games']);
 });
@@ -121,7 +121,7 @@ test('LOADING: the control loads before this page, and this page before the libr
   const html = read('app/index.html');
   const at = s => html.indexOf(s);
   assert.ok(at('/assets/beta-feedback.js?v=') > 0 && at('/assets/beta-feedback.js?v=') < at('/assets/app-feedback-page.js?v=') && at('/assets/app-feedback-page.js?v=') < at('/assets/app-library.js?v='));
-  assert.match(html, /\/assets\/beta-feedback\.js\?v=20261201e1/, 'the control keeps its stamp: not one byte of it changed');
+  assert.match(html, /\/assets\/beta-feedback\.js\?v=20261206kc1/, "the control's stamp moves with its two new parts (karaoke, community)");
 });
 
 test('WORDS: plain ASCII apart from the arrow; no "you are", no exclamation marks; no credits promised', () => {
