@@ -400,7 +400,7 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     if job and job["proc"].poll() is None:
         raise Problem("Something is already running here. Cancel it or wait for it to finish.")
     rr = STATE.get("runner")
-    if rr is not None and rr.busy():
+    if (rr is not None and rr.busy()) or (STATE.get("songrunner") is not None and STATE["songrunner"].busy()):
         raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
     room = clip_room_problem()                      # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
@@ -1053,7 +1053,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-song", "request-song-pick", "request-song-rights", "request-song-plan", "request-song-build", "request-song-cancel", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1397,6 +1397,7 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
 .runreq:not(.open) .calibrate-card{display:none}
 .runreq p.note:empty{display:none}
+.songreq .song-line{font-size:1.1em;margin:var(--s2) 0}.songreq .song-says{margin:var(--s2) 0}
 #airq-list .runreq{margin-top:0}#airq-list .runreq ul{padding-left:20px}#airq-list .runreq li{margin:var(--s2) 0}
 .runreq .button{min-width:44px}.runreq .actions{margin:var(--s3) 0}
 .progress-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
@@ -1588,7 +1589,7 @@ JS = r"""(function () {
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
     const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
     if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
-      const what = (x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
+      const what = (x.song === true || x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
       const summary = what + (x.title ? ' (project: ' + x.title + ')' : '');      // A2: one line; the AI's note and everything else are behind Details
       const rkey = x.project_id || summary;
       const kids = [];
@@ -1606,6 +1607,7 @@ JS = r"""(function () {
         })));
       }
       const remember = on => { if (on) reqOpen.add(rkey); else reqOpen.delete(rkey); };
+      if (x.song === true && x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, songBlock({ ...x, ui: {} }));      // a SONG request: the song card
       if (x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, runBlock({ ...x, ui: { summary, extra: kids, open: () => reqOpen.has(rkey), remember } }));
       // a request with no folders to choose: the same one line, with its Details
       let open = reqOpen.has(rkey);
@@ -1616,6 +1618,52 @@ JS = r"""(function () {
     })); }
     $('airq-msg').textContent = (r && r.message) || '';
     if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
+  }
+  // A SONG request (FACES 12-06): its own card, never the compilation card. The line the AI asked for is shown only as quoted text (the server quotes it); the person chooses the real folders and their OWN song;
+  // "See the plan" makes a plan and no film; "Build" is the person's own press on THAT plan. Nothing here is sent anywhere.
+  function songBlock(x) {
+    const box = el('div', { class: 'runreq songreq open', 'data-song-card': 'yes' });
+    const msg = el('p', { class: 'note', role: 'status' });
+    const top = el('div', {});
+    box.replaceChildren(top);
+    let timer = null, drawn = false;
+    const q = p => p + '?project=' + encodeURIComponent(x.project_id);
+    async function act(path, extra) { msg.textContent = ''; try { return await api(path, { project_id: x.project_id, ...(extra || {}) }); } catch (e) { msg.textContent = e.message; return null; } }
+    async function draw() {
+      clearTimeout(timer);
+      if (drawn && !box.isConnected) return;
+      drawn = true;
+      let v; try { v = await api(q('/api/request-song')); } catch (e) { msg.textContent = e.message; timer = setTimeout(draw, 4000); return; }
+      if (!v || v.song !== true) { top.replaceChildren(el('p', { class: 'note' }, msg.textContent || '')); return; }
+      const rows = v.folders.map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
+        el('button', { type: 'button', class: 'button secondary small', disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; const a = await act('/api/request-folder', { name: f.name }); if (a && a.chosen) msg.textContent = a.message || ''; draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
+      const songBtn = el('button', { type: 'button', class: 'button secondary small', id: 'song-pick-' + x.project_id, disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; await act('/api/request-song-pick'); draw(); } }, v.song_chosen ? 'Choose another song' : 'Choose your song');
+      const tick = el('input', { type: 'checkbox', id: 'song-rights-' + x.project_id, checked: v.rights, disabled: !v.song_chosen || v.busy, onchange: async ev => { if (!ev.isTrusted) return; await act('/api/request-song-rights', { ok: ev.currentTarget.checked }); draw(); } });
+      const plan = el('button', { type: 'button', class: 'button ' + (v.can_build ? 'secondary' : 'primary'), disabled: !v.can_plan, onclick: async ev => { if (!ev.isTrusted) return; plan.disabled = true; await act('/api/request-song-plan'); draw(); } }, 'See the plan');
+      const build = el('button', { type: 'button', class: 'button ' + (v.can_build ? 'primary' : 'secondary'), disabled: !v.can_build, onclick: async ev => { if (!ev.isTrusted) return; build.disabled = true; await act('/api/request-song-build'); draw(); } }, 'Build');
+      const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !v.busy, onclick: async ev => { if (!ev.isTrusted) return; await act('/api/request-song-cancel'); draw(); } }, 'Cancel');
+      const planBits = [];
+      if (v.says) planBits.push(el('p', { class: 'song-says' }, v.says));
+      if (typeof v.seconds === 'number') planBits.push(el('p', { class: 'note song-seconds' }, 'About ' + v.seconds + ' seconds.'));
+      if ((v.gaps || []).length) planBits.push(el('p', { class: 'note song-gaps' }, 'Words left out of the song: ' + v.gaps.join(', ') + '.'));
+      for (const n of (v.notes || [])) planBits.push(el('p', { class: 'note song-note' }, n));
+      const stateWord = { needs: 'Needs your choices', ready: 'Ready for a plan', planning: 'Planning', planned: 'Ready to build', cannot: 'Cannot be sung', stale: 'Plan out of date', building: 'Building', built: 'Done', refused: 'Stopped', bug: 'Stopped', failed: 'Stopped', cancelled: 'Stopped' }[v.state] || '';
+      const film = v.film ? el('p', { class: 'note song-film' }, 'File: ', el('span', { class: 'film-name' }, v.film)) : null;
+      top.replaceChildren(
+        el('div', { class: 'req-row' }, el('span', { class: 'req-sum' }, 'A song film'), el('span', { class: 'req-state' }, stateWord)),
+        el('p', { class: 'note' }, 'Your AI asked for a song film. It wants this line sung:'),
+        el('p', { class: 'song-line' }, v.line),
+        el('p', { class: 'note' }, v.yours_words),
+        el('ul', {}, ...rows),
+        el('p', {}, el('span', { class: 'song-name' }, v.song_chosen ? 'Your song: ' + v.song_name + ' ' : 'No song chosen yet. '), songBtn),
+        el('label', { class: 'logswitch', for: 'song-rights-' + x.project_id }, tick, ' I have the right to use this song.'),
+        el('div', { class: 'actions' }, plan, build, cancel),
+        ...planBits, el('p', { class: 'note song-words', role: 'status' }, v.words), ...[film].filter(Boolean), msg,
+        el('p', { class: 'note' }, v.local_words), el('p', { class: 'note' }, v.only_after));
+      if (v.busy) timer = setTimeout(draw, 2000);
+    }
+    draw();
+    return box;
   }
   // PROGRESS while Plan and Build run: a moving ring, what it is doing now, how far. This computer's page only: the file name is shown here and is never reported.
   // The block is built once and updated in place, so the ring keeps turning between the page's questions.
@@ -2498,6 +2546,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/ai-requests":
             if self._auth():
                 self._json(200, ai_requests_status())
+        elif path == "/api/request-song":
+            if self._auth():
+                try:
+                    self._json(200, request_song_status((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
         elif path == "/api/request-run":
             if self._auth():
                 try:
@@ -2817,6 +2871,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_plan(body))
             elif path == "/api/request-build":
                 self._json(200, request_build(body))
+            elif path in ("/api/request-song-pick", "/api/request-song-rights", "/api/request-song-plan", "/api/request-song-build", "/api/request-song-cancel"):
+                self._json(200, request_song_post(path[len("/api/request-song-"):], body))
             elif path == "/api/request-hole-pass":
                 self._json(200, request_hole_pass(body))
             elif path == "/api/local-request-save":
@@ -3470,6 +3526,66 @@ def _run_project(body: dict) -> str:
     return pid
 
 
+def _song_runner():
+    r = STATE.get("songrunner")
+    if r is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return r
+
+
+def _song_call(fn, *a):
+    """The song request half (ryagram_song_requests): its plain refusals are shown as Problems."""
+    _tools_on_path()
+    import ryagram_song_requests as _srq  # noqa: PLC0415
+    try:
+        return fn(*a)
+    except _srq.SongRefused as e:
+        raise Problem(str(e)) from None
+
+
+def request_song_status(project_id: str) -> dict:
+    """What the song card shows for one saved song request: the quoted line, the folders and song chosen here (names only, never a path), where the plan stands. Asking starts nothing."""
+    if not isinstance(project_id, str) or not re.match(r"^[0-9a-f-]{36}$", project_id, re.IGNORECASE):
+        raise Problem("Bad request.")
+    return _song_runner().view(project_id)
+
+
+def _song_may_start() -> None:
+    """The same door as the other runs: nothing else running here, and room for it beside a site film on the graphics card."""
+    job = STATE.get("job")
+    if job and job["proc"].poll() is None:
+        raise Problem("Something is already running here. Cancel it or wait for it to finish.")
+    rr = STATE.get("runner")
+    if rr is not None and rr.busy():
+        raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
+    room = clip_room_problem()
+    if room:
+        raise Problem(room)
+
+
+def request_song_post(action: str, body: dict) -> dict:
+    """The person's presses on the song card. pick: the file dialog for THEIR song; rights: their tick; plan: See the plan (no film); build: Build, for the plan they were shown; cancel."""
+    r, pid = _song_runner(), _run_project(body)
+    if action == "pick":
+        return _song_call(r.choose_song, pid)
+    if action == "rights":
+        if set(body) != {"project_id", "ok"} or not isinstance(body["ok"], bool):
+            raise Problem("Bad request.")
+        return _song_call(r.set_rights, pid, body["ok"])
+    if action == "cancel":
+        return r.cancel()
+    _song_may_start()
+    if action == "plan":
+        model = body.get("model") or default_model()
+        problem = _request_model_problem(model)
+        if problem:
+            raise Problem(problem)
+        return _song_call(r.plan, pid, model)
+    if action == "build":
+        return _song_call(r.build, pid)
+    raise Problem("Bad request.")
+
+
 def request_run_status(project_id: str) -> dict:
     """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
     r = _runner()
@@ -3516,7 +3632,7 @@ def _request_may_start(r) -> None:
     job = STATE.get("job")
     if job and job["proc"].poll() is None:
         raise Problem("Something is already running here. Cancel it or wait for it to finish.")
-    if r.busy():
+    if r.busy() or (STATE.get("songrunner") is not None and STATE["songrunner"].busy()):
         raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
     room = clip_room_problem()
     if room:
@@ -3702,6 +3818,7 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["airq"] = None
     STATE["local"] = None
     STATE["runner"] = None
+    STATE["songrunner"] = None
     STATE["calib"] = None
     STATE["feedback"] = None
     STATE["feedback_games"] = None
@@ -3716,6 +3833,9 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
         STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
                                             kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME,
                                             settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME), local=STATE["local"])
+        _tools_on_path()
+        import ryagram_song_requests as _srq  # noqa: PLC0415
+        STATE["songrunner"] = _srq.SongRunner(STATE["airq"], STATE["runner"].folders, engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"], kill=lambda p: _plat().kill_tree(p))      # FACES 12-06: a SONG request, planned and built here; nothing about it is sent
         STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
         STATE["feedback_games"] = _feedback_mod().Feedback(STATE["signin"], part="games")      # FACES 11-29 (v15): the Game night card's own form; part games is fixed HERE, the page never names one; its open press and 5 s gap are its own
         _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send

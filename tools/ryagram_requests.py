@@ -97,6 +97,8 @@ def _clean(row) -> dict | None:
            "updated_at": _text(row.get("updated_at"), 40), "project_id": pid, "folders": names, "sha256": sha}
     if checklist:
         out["checklist"] = checklist
+    if req.get("song") is True or req.get("mode") == "song":
+        out["song"] = True              # FACES 12-06: a SONG request gets the song card (ryagram_song_requests), never the compilation card
     return out
 
 
