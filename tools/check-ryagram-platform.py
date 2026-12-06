@@ -207,8 +207,10 @@ with zipfile.ZipFile(zp, "w") as z:
     ml.add_to_zip(z, src / "b.py", Path("app") / "tools" / "b.py")
 with zipfile.ZipFile(zp) as z:
     modes = {i.filename: i.external_attr >> 16 & 0o777 for i in z.infolist()}
+    made_on = {i.create_system for i in z.infolist()}
     ok_read = z.read("app/Open Ryagram.command") == b"#!/bin/bash" + NL.encode()
 check(modes == {"app/Open Ryagram.command": 0o755, "app/tools/b.py": 0o644} and ok_read, f"a zip written here carries the bits and the exact bytes ({modes})")
+check(made_on == {3}, f"MUST-FAIL: every entry says it was made on Unix (3), or a Mac ignores the bits and the app needs chmod, as mac-build-1204 did ({made_on})")
 plain_zip = BASE / "plain.zip"
 with zipfile.ZipFile(plain_zip, "w") as z:
     z.write(src / "a.command", "app/Open Ryagram.command")
