@@ -304,13 +304,13 @@ st, body, _ = sreq(b'{"s":"joined"}')
 v = room.view()["phone_live"]
 check("S127 a known state is kept with no level and no reason, and age_s is fresh; the answer carries nothing but ok", st == 200 and body == b'{"ok": true}' and v is not None
       and (v["s"], v["lvl"], v["why"]) == ("joined", None, None) and 0 <= v["age_s"] < 2, (st, body, v))
-check("S128 every state the phone page sends is accepted", all(sreq(('{"s":"%s"}' % x).encode())[0] == 200 and live_now()["s"] == x for x in P.STATUS_STATES))
+check("S128 every state the phone page sends is accepted", all(sreq(('{"s":"%s"}' % x).encode())[0] == 200 and (live_now() or {}).get("s") == x for x in P.STATUS_STATES))
 st, _, _ = sreq(b'{"s":"recording","lvl":0.42}')
 check("S129 the voice level is kept as a number 0..1", st == 200 and live_now() == {"s": "recording", "lvl": 0.42, "why": None})
 st, _, _ = sreq(b'{"s":"blocked","why":"denied"}')
 check("S130 the reason is kept, and the level from an earlier report is not carried over", st == 200 and live_now() == {"s": "blocked", "lvl": None, "why": "denied"})
 time.sleep(0.6)
-check("S130b age_s counts the seconds since the last report", room.view()["phone_live"]["age_s"] >= 0.5)
+check("S130b age_s counts the seconds since the last report", (room.view()["phone_live"] or {}).get("age_s", 0) >= 0.5)
 kept = live_now()
 bads = [b'{"s":"dancing"}', b'{"s":"recording","lvl":1.5}', b'{"s":"recording","lvl":-0.1}', b'{"s":"recording","lvl":true}', b'{"s":"recording","lvl":NaN}',
         b'{"s":"recording","lvl":"0.5"}', b'{"s":"blocked","why":"other"}', b'{"s":"joined","extra":1}', b'{"lvl":0.5}', b'["joined"]', b'not json', b'{"s":["joined"]}',
