@@ -240,7 +240,7 @@ test('wiring: the route, the front door, the builder hook, the script before the
   const html = fs.readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   assert.match(lib, /builderOn\(\) && describeOn\(\) && \(m = window\.ryagramDescribe\.parse\(hash\)\)/);
   assert.match(lib, /describeOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: window\.ryagramDescribe\.HASH \}, 'Describe your film'\)/);
-  assert.match(bld, /const from = !sample && opts\.from && opts\.from\.start \? opts\.from : null;/);
+  assert.match(bld, /let from = !sample && opts\.from && opts\.from\.start \? opts\.from : null;/);
   assert.match(bld, /if \(from\) \{ try \{ await applyStart\(from\.start\); s\.step = STEPS\.length - 1;/);
   assert.ok(html.indexOf('/assets/app-describe.js?v=') > 0 && html.indexOf('/assets/app-describe.js?v=') < html.indexOf('/assets/app-library.js?v='));
 });
@@ -263,4 +263,95 @@ test('a failed catalog read never puts the server message on the page', async ()
   let shown = null;
   const viaPage = await D.create({ h, data: bad, errorLine: () => h('p', { class: 'app-error' }), showError: (el, err) => { shown = err; el.replaceChildren('plain words'); } }).resultsView(D.parse('#/describe/results?q=housing'));
   assert.ok(shown && textOf(viaPage).includes('plain words') && !textOf(viaPage).includes('relation'));
+});
+
+// ---------------------------------------------------------------- the ONE start screen (Ryan 12-06 13:00)
+function loadWithStore(initial) {
+  const mem = new Map(Object.entries(initial || {}));
+  const w = { localStorage: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } };
+  vm.runInNewContext(src, { window: w, URLSearchParams, location: { hash: '' }, setTimeout });
+  return { D: w.ryagramDescribe, card: w.ryagramTutorialCard, mem };
+}
+const typeInto = (el, value) => { el.value = value; el.on.input(); };
+El.prototype.addEventListener = function (n, f) { (this.on ||= {})[n] = f; };
+
+test('start screen, nothing typed: every dataset, none the main button, each with what it does not cover', () => {
+  const { D } = loadWithStore();
+  const scr = D.startScreen({ h, catalog: CATALOG, onUse: async () => {}, initial: { place: 'county' } });
+  const cards = allOf(scr.el, e => e.attrs['data-ds']);
+  assert.deepEqual(cards.map(c => c.attrs['data-ds']), CATALOG.map(d => d.id));
+  assert.ok(allOf(scr.el, e => e.attrs['data-use']).every(b => b.attrs.class === 'button secondary'));
+  assert.ok(cards[0].text().includes('This data is by state, not by county.'));
+  assert.ok(!cards[1].text().includes('not by county'));
+});
+
+test('start screen: typing filters live; a no-match says the plain no and labels the closest; AI only when invited', () => {
+  const { D } = loadWithStore();
+  const scr = D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
+  const text = allOf(scr.el, e => e.attrs.id === 'dsc-text')[0];
+  typeInto(text, 'homes built');
+  assert.deepEqual(allOf(scr.el, e => e.attrs['data-ds']).map(c => c.attrs['data-ds']), ['bps_county_permits']);
+  assert.equal(allOf(scr.el, e => e.attrs['data-use'])[0].attrs.class, 'button primary');
+  typeInto(text, RYAN);
+  assert.equal(allOf(scr.el, e => e.attrs.class === 'describe-none')[0].text(), "Ryagram doesn't have this data yet.");
+  assert.ok(allOf(scr.el, e => e.attrs['data-ds']).every(c => c.text().includes('It is not the same thing.')));
+  assert.equal(allOf(scr.el, e => e.attrs.href === '#/start').length, 0);
+  const inv = D.startScreen({ h, catalog: CATALOG, onUse: async () => {}, aiInvited: true, initial: { text: RYAN } });
+  assert.equal(allOf(inv.el, e => e.attrs.href === '#/start')[0].text(), 'Ask your AI to find this data');
+});
+
+test('start screen: Use this data hands the dataset and the ask to the builder', async () => {
+  const { D } = loadWithStore();
+  const got = [];
+  const scr = D.startScreen({ h, catalog: CATALOG, onUse: async (d, a) => { got.push([d.id, a.text, a.from]); }, initial: { text: 'housing', from: '2000' } });
+  await allOf(scr.el, e => e.attrs['data-use'] === 'bps_county_permits')[0].on.click();
+  assert.deepEqual(got, [['bps_county_permits', 'housing', '2000']]);
+});
+
+test('start screen: Use my own data is a clear button when there is somewhere to go, and says so when there is not', () => {
+  const { D } = loadWithStore();
+  const off = D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
+  const o = allOf(off.el, e => e.attrs['data-own-data'])[0];
+  assert.equal(o.attrs['data-own-data'], 'off');
+  assert.ok(o.text().includes('Use my own data') && o.text().includes('Not open yet on this site.'));
+  const on = D.startScreen({ h, catalog: CATALOG, onUse: async () => {}, ownDataHref: '#/own' });
+  const b = allOf(on.el, e => e.attrs['data-own-data'] === '')[0];
+  assert.equal(b.attrs.href, '#/own');
+  assert.ok(b.text().includes('choose a file: CSV or Excel'));
+});
+
+test('the welcome card: shown to a new person, gone after Not now or a finished tutorial, then only the small Tutorial link', () => {
+  const fresh = loadWithStore();
+  const s1 = fresh.D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
+  const card = allOf(s1.el, e => 'data-welcome' in e.attrs)[0];
+  const link = allOf(s1.el, e => 'data-tutorial-link' in e.attrs)[0];
+  assert.ok(card && !card.hidden && link.hidden);
+  assert.equal(allOf(card, e => 'data-welcome-start' in e.attrs)[0].attrs.href, '#/build/sample');
+  allOf(card, e => 'data-welcome-dismiss' in e.attrs)[0].attrs.onclick();
+  assert.ok(card.hidden && !link.hidden);
+  assert.equal(fresh.mem.get('ryagram.tutorialCard'), 'dismissed');
+  for (const v of ['dismissed', 'done']) {
+    const back = loadWithStore({ 'ryagram.tutorialCard': v });
+    const s = back.D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
+    assert.equal(allOf(s.el, e => 'data-welcome' in e.attrs).length, 0, v);
+    assert.equal(allOf(s.el, e => 'data-tutorial-link' in e.attrs)[0].hidden, false, v);
+  }
+  const odd = loadWithStore({ 'ryagram.tutorialCard': 'banana' });
+  assert.equal(odd.card.state(), '', 'an unknown value counts as not seen');
+  odd.card.set('banana');
+  assert.equal(odd.mem.get('ryagram.tutorialCard'), 'banana', 'only done or dismissed are ever written');
+  const broken = { localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } } };
+  vm.runInNewContext(src, { window: broken, URLSearchParams, location: { hash: '' }, setTimeout });
+  assert.equal(broken.ryagramTutorialCard.state(), '');
+  assert.doesNotThrow(() => broken.ryagramTutorialCard.set('done'));
+});
+
+test('builder wiring: the start screen replaces the first step when on; ready-made films only from the tutorial; the sample finishes the tutorial', () => {
+  const bld = fs.readFileSync(new URL('../assets/app-builder.js', import.meta.url), 'utf8');
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  assert.match(bld, /const describeStart = !sample && !opts\.ready && !from && describeOn\(\);/);
+  assert.match(bld, /function stepDataset\(\) \{\r?\n\s+if \(describeStart\) return describeStep\(\);/);
+  assert.match(bld, /if \(sample && window\.ryagramTutorialCard\) window\.ryagramTutorialCard\.set\('done'\);/);
+  assert.match(bld, /describeOn\(\) \? \[' · ', h\('a', \{ href: '#\/build\/ready', 'data-ready-link': '' \}, 'Ready-made films'\)\] : null/);
+  assert.match(lib, /builderOn\(\) && describeOn\(\) && hash === '#\/build\/ready'\) view = await builderUi\(\)\.builderView\(onStop, \{ ready: true \}\)/);
 });

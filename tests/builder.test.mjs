@@ -188,7 +188,7 @@ test('TUTORIAL: the page is labelled a tutorial for learning and testing, and ev
   assert.ok(Object.values(B.TIPS).every(t => /^Tip: /.test(t) && t.length < 200));
   const src = read('assets/app-builder.js');
   assert.match(src, /'This tutorial is for learning and testing\./);
-  assert.match(src, /h\('p', \{ class: 'form-note builder-tip' \}, TIPS\[stepName\(\)\]\)/, 'the tip of the current step is drawn on every step');
+  assert.match(src, /h\('p', \{ class: 'form-note builder-tip' \}, describeStart && stepName\(\) === 'dataset' \? TIPS\.dataset\.split\('\. '\)\[0\] \+ '\.' : TIPS\[stepName\(\)\]\)/, 'the tip of the current step is drawn on every step (GAMES 12-06: on the one start screen, only its first sentence: there are no ready-made starts there)');
   assert.match(src, /h\('a', \{ href: '#\/build\/sample' \}, 'Try a sample first'\)/);
 });
 

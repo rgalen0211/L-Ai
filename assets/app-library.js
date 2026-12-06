@@ -192,7 +192,9 @@
         else if (liveEditorOn() && (m = hash.match(/^#\/editor\/(data|compilation)(?:\/([0-9a-fA-F-]{36}))?$/))) view = editorUi().editorView(m[1], onStop, m[2] || null);
         else if (!liveEditorOn() && /^#\/editor\/(data|compilation)(?:\/[0-9a-fA-F-]{36})?$/.test(hash)) view = editorOffView();
         else if (departmentsOn() && window.ryagramDepartments.idFromHash(hash)) view = await deptUi().pageView(window.ryagramDepartments.idFromHash(hash));
-        else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null);
+        else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, { ...((window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null) || {}),
+          aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false });      // the start screen offers Ask your AI on a no-match only to an invited account
+        else if (builderOn() && describeOn() && hash === '#/build/ready') view = await builderUi().builderView(onStop, { ready: true });   // the ready-made films, from the tutorial only (Ryan 12-06 13:00)
         else if (intakeOn() && window.ryagramIntake && hash === '#/new') view = intakeUi().intakeView(onStop);
         else if (wizardOn() && hash === '#/tester-start') view = await wizardUi().wizardView(onStop);
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map

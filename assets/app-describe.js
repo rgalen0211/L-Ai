@@ -239,5 +239,86 @@
     return { formView, resultsView, useOpts };
   }
 
-  window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create };
+  // ------------------------------------------------------------------ the ONE start screen (Ryan 12-06 13:00)
+  // The builder's first step when the switch is on: "Describe your film" with the catalog results under it, live as the person types
+  // (every dataset when the box is empty), "Use my own data" beside it, and for a new person a welcome card for the tutorial.
+  // It replaces BOTH old screens ("Ready-made films" and "Choose a dataset"); the ready-made films live in the tutorial only.
+  // The welcome card: shown until the tutorial is finished or "Not now" is pressed, then only a small "Tutorial" link. Kept in the browser's
+  // own storage for now (an account flag later: BUILDER's call); a storage that cannot be read counts as "not seen", never as an error.
+  const CARD_KEY = 'ryagram.tutorialCard';
+  const store = () => { try { return window.localStorage || null; } catch { return null; } };
+  const cardState = () => { const s = store(); try { const v = s && s.getItem(CARD_KEY); return v === 'done' || v === 'dismissed' ? v : ''; } catch { return ''; } };
+  const setCard = v => { const s = store(); try { if (s && (v === 'done' || v === 'dismissed')) s.setItem(CARD_KEY, v); } catch { /* nothing kept: the card shows again next time */ } };
+  const TUTORIAL_HREF = '#/build/sample';
+
+  // ctx: { h, catalog, onUse(dataset, ask) -> Promise, ownDataHref (null: the button says it is not open), aiInvited: bool, initial: ask }
+  function startScreen(ctx) {
+    const { h } = ctx;
+    const list = Array.isArray(ctx.catalog) ? ctx.catalog : [];
+    const a = { text: '', place: 'country', state: '', from: '', to: '', ...(ctx.initial || {}) };
+    const results = h('div', { class: 'describe-results', 'aria-live': 'polite' });
+    const small = h('a', { class: 'describe-tutorial-link', href: TUTORIAL_HREF, 'data-tutorial-link': '' }, 'Tutorial');
+    const card = cardState() ? null : h('aside', { class: 'describe-welcome', 'data-welcome': '' },
+      h('p', {}, h('strong', {}, 'New here?'), ' Take the 2-minute tutorial.'),
+      h('div', { class: 'actions-row' }, h('a', { class: 'button secondary', href: TUTORIAL_HREF, 'data-welcome-start': '' }, 'Start the tutorial'),
+        h('button', { class: 'button quiet', type: 'button', 'data-welcome-dismiss': '', onclick: () => { setCard('dismissed'); card.hidden = true; small.hidden = false; } }, 'Not now')));
+    small.hidden = !!card;
+
+    const text = h('input', { id: 'dsc-text', type: 'search', autocomplete: 'off', maxlength: '300', placeholder: 'e.g. new homes built in my county since 2000', 'aria-label': 'What is your film about?', value: a.text });
+    const state = h('select', { id: 'dsc-state', 'aria-label': 'Which state', onchange: () => { a.state = state.value; draw(); } }, h('option', { value: '' }, 'Which state?'), STATES.map(s => h('option', { value: s, ...(s === a.state ? { selected: true } : {}) }, s)));
+    state.hidden = a.place === 'country';
+    const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(k === 'city' ? { disabled: true } : {}), onchange: () => { a.place = k; state.hidden = k === 'country'; if (k === 'country') a.state = ''; draw(); } }));
+    const from = h('input', { id: 'dsc-from', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'From year', value: a.from });
+    const to = h('input', { id: 'dsc-to', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'To year', value: a.to });
+    text.addEventListener('input', () => { a.text = String(text.value || '').slice(0, 300); draw(); });
+    from.addEventListener('input', () => { a.from = okYear(from.value); draw(); });
+    to.addEventListener('input', () => { a.to = okYear(to.value); draw(); });
+    const own = ctx.ownDataHref
+      ? h('a', { class: 'button secondary describe-own', href: ctx.ownDataHref, 'data-own-data': '' }, 'Use my own data', h('span', { class: 'meta' }, 'choose a file: CSV or Excel'))
+      : h('span', { class: 'describe-own is-off', 'data-own-data': 'off' }, h('strong', {}, 'Use my own data'), h('span', { class: 'meta' }, 'Not open yet on this site.'));
+
+    const useBtn = (d, main) => { const b = h('button', { type: 'button', class: `button ${main ? 'primary' : 'secondary'}`, 'data-use': d.id }, 'Use this data');
+      b.addEventListener('click', async () => { b.disabled = true; try { await ctx.onUse(d, { ...a }); } finally { b.disabled = false; } }); return b; };
+    const cardFor = (d, extra, main) => h('div', { class: 'builder-card describe-match', 'data-ds': d.id },
+      h('strong', {}, d.title), h('span', { class: 'meta' }, [d.geography, coverage(d)].filter(Boolean).join(' · ')),
+      h('span', { class: 'meta' }, `Source: ${d.publisher} · Licence: ${d.licence_short}`), extra, useBtn(d, main));
+    const gaps = notes => notes.length ? h('ul', { class: 'describe-gaps' }, notes.map(n => h('li', {}, n))) : null;
+
+    function draw() {
+      if (!a.text.trim()) {      // nothing typed: every dataset, each with what it does not cover for the place and years picked; none is the main button
+        results.replaceChildren(h('h2', {}, 'Data that fits'), h('div', { class: 'builder-list describe-list' }, list.map(d => {
+          const p = placeFit(d, a.place), y = yearFit(d, a.from, a.to);
+          return cardFor(d, gaps([...p.notes, ...y.notes]), false);
+        })));
+        return;
+      }
+      const r = match(list, a);
+      const notes = askNotes(asks(a.text), null);
+      const askTable = notes.length ? h('table', { class: 'describe-asks' }, h('thead', {}, h('tr', {}, h('th', {}, 'You asked'), h('th', {}, 'What we would offer'))),
+        h('tbody', {}, notes.map(n => h('tr', {}, h('td', {}, n.ask), h('td', {}, n.answer))))) : null;
+      if (r.matches.length) {
+        results.replaceChildren(h('h2', {}, 'Data that fits'), h('div', { class: 'builder-list describe-list' }, r.matches.map(m => cardFor(m.dataset,
+          [h('span', { class: 'describe-why' }, 'Matched on: ', h('i', {}, m.matched.join(', ')), '.'), gaps(m.notCovered)], m.fits))), askTable);
+        return;
+      }
+      results.replaceChildren(h('p', { class: 'describe-none', role: 'status' }, "Ryagram doesn't have this data yet."), askTable,
+        h('h2', {}, 'Closest we have'), r.closest.length ? h('div', { class: 'builder-list describe-list' }, r.closest.map(c => cardFor(c.dataset, h('span', { class: 'describe-why' }, c.note), false)))
+          : h('p', { class: 'form-note' }, 'Nothing that fits your place and years.'),
+        ctx.aiInvited ? h('p', { class: 'form-note' }, h('a', { class: 'button primary describe-ai', href: '#/start' }, 'Ask your AI to find this data')) : null);
+    }
+    draw();
+    const el = h('div', { class: 'describe-start' }, card,
+      h('div', { class: 'describe-head' }, ctx.heading === false ? null : h('h2', { tabindex: '-1' }, 'Describe your film'), small),
+      h('div', { class: 'describe-top' },
+        h('div', { class: 'describe-fields' }, text,
+          h('fieldset', { class: 'describe-where' }, h('legend', {}, 'Where?'), PLACES.map(([k, label], i) => h('label', { class: `describe-place${k === 'city' ? ' is-off' : ''}` }, inputs[i], ' ', label)), state),
+          h('fieldset', { class: 'describe-when' }, h('legend', {}, 'When?'), h('span', {}, 'From '), from, h('span', {}, ' to '), to)),
+        h('div', { class: 'describe-side' }, own)),
+      results);
+    return { el, ask: a, redraw: draw };
+  }
+
+  window.ryagramTutorialCard = { state: cardState, set: setCard, KEY: CARD_KEY, HREF: TUTORIAL_HREF };
+
+  window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create, startScreen, CARD_KEY, TUTORIAL_HREF };
 })();

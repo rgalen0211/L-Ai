@@ -43,6 +43,7 @@
     review: 'Tip: this is Ryagram’s own check of exactly what you chose. A problem that belongs to an earlier step has a “Fix it” button that takes you there.'
   };
   const HEADING = 'Tutorial: make a film step by step';
+  const describeOn = () => !!(window.ryagramDescribe && window.ryagramDescribe.enabled());      // the ONE start screen's switch (app-describe.js; describeFilm)
   const SAMPLE_NOTE = 'This is the sample: it walks every step on bundled sample data and makes nothing. No project, no story and no picture are made.';
   const SAMPLE_ONLY = 'The sample can only check its own ready-made choices. Use “Start the sample again” to put them back, or choose a dataset yourself.';
 
@@ -153,7 +154,11 @@
       let compiled = null;                           // { story, report } from ENGINE's compileFilm, for the review
 
       // opts.from: from "Describe your film" (#/describe, app-describe.js, GAMES 12-06): { start, note, back } fills every step from one start and opens on the Review; Back still walks the steps.
-      const from = !sample && opts.from && opts.from.start ? opts.from : null;
+      let from = !sample && opts.from && opts.from.start ? opts.from : null;
+      // The ONE start screen (Ryan 12-06 13:00; app-describe.js startScreen): when the describeFilm switch is on, the first step is "Describe your film" with the
+      // catalog results under it, instead of the two old screens. opts.ready (#/build/ready, reached from the tutorial) keeps the old ready-made screen.
+      const describeStart = !sample && !opts.ready && !from && describeOn();
+      let startScr = null;
       if (from) { try { await applyStart(from.start); s.step = STEPS.length - 1; } catch (err) { return [h('a', { href: from.back || '#/describe', class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, HEADING), h('p', { class: 'app-error', role: 'alert' }, err.message)]; } }
 
       const stepName = () => STEPS[s.step][0];
@@ -192,7 +197,16 @@
         try { await applyStart(r); go(6); } catch (err) { button.disabled = false; showError(error, err); }
       }
 
+      function describeStep() {
+        startScr = startScr || window.ryagramDescribe.startScreen({ h, catalog, heading: false, ownDataHref: opts.ownDataHref || null, aiInvited: !!opts.aiInvited, initial: opts.ask || null,
+          onUse: async (d, a) => {
+            error.hidden = true;
+            try { const f = window.ryagramDescribe.startFor(d, a); await applyStart(f.start); from = { ...f, back: null }; go(STEPS.length - 1); } catch (err) { showError(error, err); }
+          } });
+        return [startScr.el];
+      }
       function stepDataset() {
+        if (describeStart) return describeStep();
         const filter = h('input', { id: 'bd-filter', type: 'search', autocomplete: 'off', placeholder: 'Search by topic or name', 'aria-label': 'Search datasets', value: preset.q || '' });
         const list = h('div', { class: 'builder-list', role: 'radiogroup', 'aria-label': 'Datasets' });
         function drawList() {
@@ -333,6 +347,7 @@
           }
         }
         // The sample makes nothing: in place of the Make button, the way back to its own choices and the way to real data.
+        if (sample && window.ryagramTutorialCard) window.ryagramTutorialCard.set('done');      // reaching the sample's last step finishes the tutorial: the welcome card stops showing
         const again = sample ? h('button', { class: 'button secondary', type: 'button', onclick: async () => { await sampleChoices(); compiled = null; s.problems = {}; go(0); } }, 'Start the sample again') : null;
         let madeId = null;                                                  // the project a refused Make already created (BUILDER 11-23)
         if (sample) make.hidden = true;
@@ -370,17 +385,18 @@
         check();
         return [h('h2', { tabindex: '-1' }, 'Review'), from && from.note ? h('p', { class: 'form-note builder-from-note', 'data-from-note': '' }, from.note) : null, out, sourceBox(),
           h('details', { class: 'builder-advanced' }, h('summary', {}, 'Advanced: the story'), h('p', { class: 'form-note' }, 'This is the exact story that will be saved. You can edit it; Ryagram’s checks still run on every render.'), story, storyNote),
-          sample ? h('p', { class: 'form-note builder-sample-note' }, SAMPLE_NOTE, ' ', h('a', { href: '#/build' }, 'Try it with a dataset you choose')) : null,
+          sample ? h('p', { class: 'form-note builder-sample-note' }, SAMPLE_NOTE, ' ', h('a', { href: '#/build' }, 'Try it with a dataset you choose'),
+            describeOn() ? [' · ', h('a', { href: '#/build/ready', 'data-ready-link': '' }, 'Ready-made films')] : null) : null,      // the ready-made films live in the tutorial only once the start screen is on
           h('div', { class: 'actions-row builder-nav' }, h('button', { class: 'button secondary', type: 'button', onclick: () => go(5) }, 'Back'), sample ? again : make)];
       }
 
       function draw() {
         const body = { dataset: stepDataset, measure: stepMeasure, years: stepYears, type: stepType, look: stepLook, title: stepTitle, review: stepReview }[stepName()]();
-        root.replaceChildren(progress(), h('p', { class: 'form-note builder-tip' }, TIPS[stepName()]), ...body.flat().filter(x => x != null && x !== false), error);
+        root.replaceChildren(progress(), h('p', { class: 'form-note builder-tip' }, describeStart && stepName() === 'dataset' ? TIPS.dataset.split('. ')[0] + '.' : TIPS[stepName()]), ...body.flat().filter(x => x != null && x !== false), error);
       }
       draw();
-      return [h('a', { href: sample ? '#/build' : from ? (from.back || '#/describe') : '#/', class: 'back' }, sample ? '← The tutorial' : from ? '← Back to data' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : HEADING),
-        h('p', { class: 'form-intro' }, sample ? SAMPLE_NOTE : 'This tutorial is for learning and testing. Choose the data, the years and the kind of film. You see where the data comes from before anything is made, and the first picture is free.'), root];
+      return [h('a', { href: sample ? '#/build' : from ? (from.back || '#/describe') : '#/', class: 'back' }, sample ? '← The tutorial' : from ? '← Back to data' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : describeStart ? 'Describe your film' : HEADING),
+        describeStart ? null : h('p', { class: 'form-intro' }, sample ? SAMPLE_NOTE : 'This tutorial is for learning and testing. Choose the data, the years and the kind of film. You see where the data comes from before anything is made, and the first picture is free.'), root];
     }
 
     return { builderView };
