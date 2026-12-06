@@ -20,7 +20,11 @@ def check(cond, what):
 
 
 check(not re.search(r'type\s*=\s*"?file', ph, re.I) and "capture" not in ph.lower() and "capture" not in js.lower() and "accept=" not in ph, "the phone page has no file chooser and no camera capture")
-check("getUserMedia({ audio: true })" in js and "video:" not in js and "facingMode" not in js, "the page asks the phone for audio only")
+check("getUserMedia({ audio: {" in js and "video:" not in js and "facingMode" not in js, "the page asks the phone for audio only")
+check("noiseSuppression: false" in js and "autoGainControl: false" in js and "echoCancellation: false" in js, "the raw sound is asked for, so the count-in beeps are not thinned")
+check("navigator.wakeLock.request('screen')" in js and "lock.release()" in js and "Keep this screen on" in ph, "the screen is kept awake while recording, released after, and the page says to keep it on")
+check(js.index("$('rec').disabled = true;") < js.index("await navigator.mediaDevices.getUserMedia") and "if ($('rec').disabled) return;" in js, "a second tap while the phone is asking does not open a second microphone")
+check("t.onended" in js and "W_EARLY" in js and "stopping = true" in js, "a microphone cut off before Stop says the recording stopped early")
 check("getVideoTracks().length" in js and js.index("getVideoTracks().length") < js.index("new MediaRecorder"), "if a video track still arrives, it is stopped before anything is recorded")
 check("new MediaRecorder(stream)" in js and "rec.start()" in js and "rec.stop()" in js and 'id="rec"' in ph and 'id="stop"' in ph, "Start recording and Stop buttons drive a MediaRecorder")
 check('id="level"' in ph and "getByteTimeDomainData" in js and "createMediaStreamSource(stream).connect(an)" in js and "destination" not in js, "a level bar shows the voice and is not played back through the phone")

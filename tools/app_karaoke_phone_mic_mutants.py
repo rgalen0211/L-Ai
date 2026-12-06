@@ -16,7 +16,7 @@ M = "tools/maker-karaoke/"
 FILES = [M + n for n in ("phone.html", "phone.js", "phone.css", "sing.html", "sing.js")]
 FAULTS = {
     "M01 the camera file chooser comes back": (M + "phone.html", '<button type="button" id="rec">', '<input type="file" accept="audio/*" capture="user"><button type="button" id="rec">', "the phone page has no file chooser"),
-    "M02 the page asks for video too": (M + "phone.js", "getUserMedia({ audio: true })", "getUserMedia({ audio: true, video: true })", "the page asks the phone for audio only"),
+    "M02 the page asks for video too": (M + "phone.js", "getUserMedia({ audio: {", "getUserMedia({ video: true, audio: {", "the page asks the phone for audio only"),
     "M03 the video-track check is gone": (M + "phone.js", "if (stream.getVideoTracks().length) {", "if (false) {", "if a video track still arrives"),
     "M04 the recorder is not started": (M + "phone.js", "rec.start();", "", "Start recording and Stop buttons"),
     "M05 the voice is played back through the phone": (M + "phone.js", "connect(an);", "connect(an); an.connect(ctx.destination);", "a level bar shows the voice"),
@@ -28,6 +28,10 @@ FAULTS = {
     "M11 the steps still say Record": (M + "sing.html", "Press Start recording on the phone first.", "Press Record on the phone first.", "the phone steps on the computer match"),
     "M12 the file-chooser style trick returns": (M + "phone.css", "meter#level {", "input#take { position: absolute; }\nmeter#level {", "the stylesheet no longer carries"),
     "M13 an inline style is used": (M + "phone.html", '<meter id="level"', '<meter style="width:5rem" id="level"', "nothing needs inline styles"),
+    "M14 noise suppression is left on": (M + "phone.js", "noiseSuppression: false", "noiseSuppression: true", "the raw sound is asked for"),
+    "M15 the screen is not kept awake": (M + "phone.js", "navigator.wakeLock.request('screen')", "Promise.resolve({})", "the screen is kept awake"),
+    "M16 a second tap is allowed again": (M + "phone.js", "if ($('rec').disabled) return;", "", "a second tap while the phone is asking"),
+    "M17 an early cut-off is silent": (M + "phone.js", "t.onended = ", "t.onxended = ", "a microphone cut off before Stop"),
 }
 
 

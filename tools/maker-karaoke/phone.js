@@ -1,10 +1,11 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  let blob = null, stream = null, rec = null, chunks = [], actx = null, raf = 0;
+  let blob = null, stream = null, rec = null, chunks = [], actx = null, raf = 0, lock = null, stopping = false;
   const code = () => $('code').value.replace(/\s+/g, '').toUpperCase();      // a space typed or pasted with the code is dropped (karaoke walk 12-05)
   const W_NO_MIC = 'This phone page cannot use the microphone here. Open the address from the computer again, and if the phone says the page is not private, follow the steps shown on the computer.';
   const W_DENIED = 'The microphone is not allowed. In the phone\'s settings, let this browser use the microphone, then reload this page and press Start recording again.';
+  const W_EARLY = 'The recording stopped early: the phone cut off the microphone. Keep this screen on until you press Stop, then record again.';
   const W_VIDEO = 'The phone offered a camera as well as the microphone. Nothing was recorded: Karaoke never uses the camera.';
   function ready() { $('send').disabled = !(blob && code().length === 6); }
   function level() {
@@ -16,6 +17,7 @@
     raf = requestAnimationFrame(level);
   }
   function cleanup() {
+    if (lock) { try { lock.release(); } catch (e) { /* already released */ } lock = null; }
     cancelAnimationFrame(raf); raf = 0;
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     if (actx) { try { actx.ctx.close(); } catch (e) { /* closing is best effort */ } actx = null; }
@@ -27,15 +29,19 @@
   $('code').addEventListener('input', ready);
   $('rec').addEventListener('click', async ev => {
     if (!ev.isTrusted) return;
+    if ($('rec').disabled) return;      // a second tap while the phone is still asking must not open a second microphone
+    $('rec').disabled = true;
     $('msg').textContent = ''; blob = null; $('chosen').textContent = ''; ready();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });      // audio only: the camera is never asked for
+      // audio only: the camera is never asked for. The raw sound is asked for: noise suppression and auto gain can thin the count-in beeps that Score listens for.
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
+      $('rec').disabled = false;
       $('msg').textContent = (e && e.name === 'NotAllowedError') ? W_DENIED : W_NO_MIC; return;
     }
-    if (stream.getVideoTracks().length) { cleanup(); $('msg').textContent = W_VIDEO; return; }
+    if (stream.getVideoTracks().length) { cleanup(); $('rec').disabled = false; $('msg').textContent = W_VIDEO; return; }
     chunks = [];
-    try { rec = new MediaRecorder(stream); } catch (e) { cleanup(); $('msg').textContent = W_NO_MIC; return; }
+    try { rec = new MediaRecorder(stream); } catch (e) { cleanup(); $('rec').disabled = false; $('msg').textContent = W_NO_MIC; return; }
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       const type = (rec.mimeType || 'audio/mp4').split(';')[0];
@@ -43,7 +49,9 @@
       blob = chunks.length ? new Blob(chunks, { type }) : null;
       $('chosen').textContent = blob ? 'Recording ready: about ' + Math.max(1, Math.round(blob.size / 100000) / 10) + ' MB.' : '';
       if (!blob) $('msg').textContent = 'Nothing was recorded. Press Start recording and try again.';
-      $('rec').hidden = false; $('stop').hidden = true; ready();
+      if (blob && !stopping) $('msg').textContent = W_EARLY;      // the microphone was cut off before Stop was pressed (screen locked, a call, another app)
+      stopping = false;
+      $('rec').disabled = false; $('rec').hidden = false; $('stop').hidden = true; ready();
     };
     try {
       const C = window.AudioContext || window.webkitAudioContext;
@@ -51,10 +59,13 @@
       ctx.createMediaStreamSource(stream).connect(an);      // an analyser only: it is not connected to the speaker, so the phone does not play your voice back
       actx = { ctx, an }; $('level-row').hidden = false; level();
     } catch (e) { actx = null; }      // no level bar is not a reason to stop recording
+    stopping = false;
+    stream.getAudioTracks().forEach(t => { t.onended = () => { if (rec && rec.state !== 'inactive') rec.stop(); }; });
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { lock = l; }, () => { /* the screen may still lock: the page says to keep it on */ }); } catch (e) { /* same */ }
     rec.start();
     $('rec').hidden = true; $('stop').hidden = false;
   });
-  $('stop').addEventListener('click', ev => { if (ev.isTrusted && rec && rec.state !== 'inactive') rec.stop(); });
+  $('stop').addEventListener('click', ev => { if (ev.isTrusted && rec && rec.state !== 'inactive') { stopping = true; rec.stop(); } });
   $('send').addEventListener('click', async ev => {
     if (!ev.isTrusted || !blob) return;
     const b = ev.currentTarget; b.disabled = true; $('msg').textContent = 'Sending...';
