@@ -734,6 +734,15 @@ i_post = dm.index("    def do_POST(self):")
 i_auth, i_take, i_json = dm.index("if not self._auth():", i_post), dm.index('"/api/karaoke/sing/take"', i_post), dm.index("json.loads(self.rfile.read(n)", i_post)
 check("S152 in the maker, the microphone door is behind the app's own key and comes before the JSON reader (a raw body is never parsed as JSON)", i_post < i_auth < i_take < i_json)
 S._SERVICE["s"] = _keep
+sjs = (tools / "maker-karaoke" / "sing.js").read_text(encoding="ascii")
+shtml = (tools / "maker-karaoke" / "sing.html").read_text(encoding="ascii")
+check("S153 MUST-FAIL: the Sing page asks this computer's microphone for audio only, with echo cancelling, noise suppression and auto gain OFF (the count-in must be heard)",
+      "const MIC_ASK = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false };" in sjs and "getUserMedia(MIC_ASK)" in sjs
+      and sjs.count("getUserMedia(") == 1 and "MIC_ASK.video" not in sjs)
+check("S154 MUST-FAIL: the recorder starts BEFORE the count-in is scheduled, and Stop (or the words ending) stops it",
+      0 <= sjs.find("mic = rec; rec.start(1000);") < sjs.find("    start();                                   // the count-in") and "    if (mic && mic.state !== 'inactive') mic.stop();\n" in sjs.replace(chr(13), ""))
+check("S155 the links say what they do: 'Score a recording you already made' and 'Use this computer's microphone'; the recording goes only to the app's own door",
+      "Score a recording you already made" in shtml and "Use this computer's microphone" in shtml and "fetch('/api/karaoke/sing/take'" in sjs and sjs.count("fetch(") == 2)
 
 tmp.cleanup()
 print()

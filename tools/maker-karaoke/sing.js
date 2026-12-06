@@ -3,7 +3,34 @@
   const T = new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }());
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* works without it */ }
   const $ = id => document.getElementById(id);
-  let V = null, poll = null, run = null, audio = null, guideNotes = [];
+  let V = null, poll = null, run = null, audio = null, guideNotes = [], mic = null;
+  const W_MIC_DENIED = 'This computer\'s microphone is blocked for this page. Allow the microphone in the browser (the icon at the left of the address bar), then press Start again.';
+  const W_MIC_NONE = 'This computer has no microphone this page can use. Plug one in, or use your phone, or score a recording you already made.';
+  const W_MIC_ON = 'Recording on this computer. Press Stop the words when you are done.';
+  const W_MIC_SENDING = 'Saving the recording...';
+  const W_MIC_SENT = 'Recorded. Press Score.';
+  // this computer's microphone (karaoke walk notes 12-06): audio only, and the browser's echo cancelling OFF so the count-in is heard in the take
+  const MIC_ASK = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false };
+  async function sendMic(blob) {
+    say(W_MIC_SENDING);
+    try {
+      const r = await fetch('/api/karaoke/sing/take', { method: 'POST', headers: { 'X-Maker-Token': T, 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+      let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
+      if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+      paint(j); say(W_MIC_SENT);
+    } catch (e) { say(e.message); }
+  }
+  async function micStart() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { say(W_MIC_NONE); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia(MIC_ASK); } catch (e) { say(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? W_MIC_DENIED : W_MIC_NONE); return; }
+    if (!stream.getAudioTracks().length || stream.getVideoTracks().length) { stream.getTracks().forEach(t => t.stop()); say(W_MIC_NONE); return; }
+    const chunks = [], rec = new MediaRecorder(stream);
+    rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); mic = null; sendMic(new Blob(chunks, { type: rec.mimeType || 'audio/webm' })); };
+    mic = rec; rec.start(1000); say(W_MIC_ON);
+    start();                                   // the count-in is scheduled after the recorder has started, so it is inside the take
+  }
   async function api(path, body) {
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Maker-Token': T, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
@@ -62,6 +89,7 @@
   }
   function stopWords() {
     stopGuide();
+    if (mic && mic.state !== 'inactive') mic.stop();
     if (run) { cancelAnimationFrame(run); run = null; }
     $('b-stop').hidden = true; $('b-start').hidden = false; $('stage').hidden = true;
   }
@@ -137,7 +165,7 @@
   wire('x-part', b => { $('part-from').value = ''; $('part-to').value = ''; act(b, '/api/karaoke/sing/part', { from: '', to: '' }); });
   wire('b-phone', b => act(b, '/api/karaoke/sing/phone', { open: true }));
   wire('b-phone-off', b => act(b, '/api/karaoke/sing/phone', { open: false }));
-  wire('b-start', () => start());
+  wire('b-start', () => ($('use-mic').checked ? micStart() : start()));
   wire('b-stop', () => stopWords());
   wire('b-score', () => { $('nudge').value = '0'; $('nudge-v').textContent = 'on time'; score(0); });
   wire('b-rescore', () => score(parseFloat($('nudge').value) || 0));

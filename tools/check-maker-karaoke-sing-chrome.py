@@ -233,6 +233,39 @@ try:
         pc.click("#b-done")
         pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
         check(loudf.is_file(), "Done after a take chosen on this computer leaves that file untouched (it is the person's own)")
+        # this computer's microphone (Ryan 12-06 11:14 item 1): Chrome's fake microphone plays the stand-in take; Start records with the count-in inside
+        check("Score a recording you already made" in pc.inner_text("#b-take") and pc.locator("#use-mic").count() == 1,
+              "No phone? says what it does ('Score a recording you already made') and offers 'Use this computer's microphone'")
+        if pc.locator("#b-phone-off").is_visible():                      # with the phone room open, Start waits for a phone
+            pc.click("#b-phone-off")
+            pc.wait_for_function("() => !document.getElementById('b-phone').hidden", timeout=8000)
+        pc.evaluate("() => { window.__pcgum = []; const md = navigator.mediaDevices; const g = md.getUserMedia.bind(md); "
+                    "md.getUserMedia = c => { window.__pcgum.push(JSON.parse(JSON.stringify(c))); return g(c); }; }")
+        pc.check("#use-mic")
+        pc.click("#b-start")
+        pc.wait_for_function("() => /Recording on this computer/.test(document.getElementById('msg').textContent)", timeout=8000)
+        pc.wait_for_timeout(15000)                                       # the stand-in take is 14 s
+        if pc.locator("#b-stop").is_visible():
+            pc.click("#b-stop")
+        pc.wait_for_function("() => { const t = document.getElementById('msg').textContent; return t.length > 0 && !/^(Recording|Saving)/.test(t); }", timeout=20000)
+        mmsg = pc.inner_text("#msg")
+        micf = sorted((tmp / "karaoke-work").glob("karaoke-mic-*"))
+        check("Recorded" in mmsg and len(micf) == 1 and "Recorded on this computer" in pc.inner_text("#n-take") and "karaoke-mic" not in pc.inner_text("body"),
+              "Stop sends the computer's recording; the page says it was recorded here (no file name): " + mmsg[:80] + " | " + str([f.name[:16] for f in micf]))
+        gum2 = pc.evaluate("() => window.__pcgum")
+        check(gum2 == [{"audio": {"echoCancellation": False, "noiseSuppression": False, "autoGainControl": False}, "video": False}],
+              "MUST-FAIL: the computer's microphone is asked for audio only, with echo cancelling, noise suppression and auto gain OFF: " + str(gum2)[:160])
+        pc.wait_for_function("() => !document.getElementById('b-score').disabled", timeout=8000)
+        pc.evaluate("() => { document.getElementById('msg').textContent = ''; }")
+        pc.click("#b-score")
+        pc.wait_for_function("() => (!document.getElementById('result').hidden && document.getElementById('result').textContent.length > 0)"
+                             " || document.getElementById('msg').textContent.length > 0", timeout=60000)
+        mres = pc.inner_text("#result") if pc.locator("#result").is_visible() else ""
+        check(any(w in mres for w in WORDS) and re.search(r"Line \d+|on time|late|early", mres), "the computer's recording is scored with its lines: " + (mres or pc.inner_text("#msg"))[:120].replace("\n", " | "))
+        pc.click("#b-done")
+        pc.wait_for_function("() => document.getElementById('b-done').hidden", timeout=8000)
+        check(micf and not micf[0].exists() and not list((tmp / "karaoke-work").glob("karaoke-mic-*")), "Done deletes the computer's recording")
+        pc.uncheck("#use-mic")
         # the guide tune (walk 12-05 item 4): hidden until a melody TEXT is the tune; unticked by default; its notes play only when ticked
         check(pc.locator("#guide-row").is_hidden(), "with no tune chosen, the guide box is not shown")
         melf = tmp / "invented-guide.txt"
