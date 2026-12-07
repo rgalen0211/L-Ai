@@ -186,6 +186,36 @@ test('WHERE has The world (3D globe), greyed with coming soon, first beside Whol
   }
 });
 
+test('years written in the description count when the year boxes are empty (mockup 2: since 2000 reads 2000 to 2024)', async () => {
+  const D = load();
+  const ty = t => ({ ...D.textYears(t) });
+  assert.deepEqual(ty('new homes built in my county since 2000'), { from: '2000', to: '' });
+  assert.deepEqual(ty('unemployment 1990 to 2010'), { from: '1990', to: '2010' });
+  assert.deepEqual(ty('jobs 1998-2005 by state'), { from: '1998', to: '2005' });
+  assert.deepEqual(ty('between 1995 and 2001'), { from: '1995', to: '2001' });
+  assert.deepEqual(ty('obesity up to 2015'), { from: '', to: '2015' });
+  assert.deepEqual(ty('from 2005 until 2010'), { from: '2005', to: '2010' });
+  assert.deepEqual(ty('2010 to 1990'), { from: '', to: '' }, 'a backwards range is not guessed');
+  assert.deepEqual(ty('since 2010 until 2001'), { from: '', to: '' }, 'a contradiction is not guessed');
+  assert.deepEqual(ty('since 2010, the data up to 2001'), { from: '2010', to: '' }, 'an end before the start is dropped');
+  assert.deepEqual(ty('1 dot = 2000 homes, 3000 people'), { from: '', to: '' }, 'numbers that are not years after a year word are left alone');
+  assert.deepEqual(ty('since 1500'), { from: '', to: '' }, 'outside 1600 to 2100');
+  assert.deepEqual(ty(RYAN), { from: '', to: '' });
+  const a = { text: 'new homes built in my county since 2000', place: 'county', state: 'Texas', from: '', to: '' };
+  assert.deepEqual({ ...D.withTextYears({ ...a, from: '2010' }) }.from, '2010', 'a box the person filled wins');
+  const s = D.startFor(CATALOG.find(d => d.id === 'bps_county_permits'), a);
+  assert.equal(s.start.start, '2000', 'the film starts where the sentence says');
+  const r = D.match(CATALOG, a);
+  const hit = r.matches.find(m => m.dataset.id === 'bps_county_permits');
+  assert.ok(hit, 'the housing data still matches');
+  const page = await D.create({ h, data: fakeData() }).resultsView(D.parse(D.href('results', a)));
+  assert.ok(textOf(page).includes('2000 to the last year'), 'the You asked for line says the years it read');
+
+  const scr = loadWithStore().D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
+  typeInto(allOf(scr.el, e => e.attrs.id === 'dsc-text')[0], 'new homes built 2030 to 2040');
+  assert.ok(textOf(scr.el).includes('This data ends in'), 'on the start screen the cards say when the written years are past the data');
+});
+
 test('the form: the three questions, the city greyed, the tutorial a small link, no AI button unless invited', async () => {
   const D = load();
   const out = D.create({ h, data: fakeData() }).formView(D.parse('#/describe?q=homes&place=state&state=Ohio&from=2001'));

@@ -48,7 +48,7 @@ const MUTANTS = [
   ['own-data marker kept in the address', L, "        try { history.replaceState(null, '', location.hash.replace(/&from=own(?=&|$)/, '')); } catch { /* the address keeps the marker; the page is the same */ }\n", "", 'the own-data landing'],
   ['own-data lead for everyone', L, "if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {", "if (uploads) {", 'the own-data landing'],
   ['router refuses the marker', L, "(?:\\\\?section=[a-z0-9_-]+(?:&from=own)?)?$`", "(?:\\\\?section=[a-z0-9_-]+)?$`", 'the own-data landing'],
-  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds3\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds3\"></script>", 'wiring'],
+  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds4\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds4\"></script>", 'wiring'],
   ['start: a dataset is the main button with nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, gaps([...p.notes, ...y.notes]), true);", 'start screen, nothing typed'],
   ['start: no gaps when nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, null, false);", 'start screen, nothing typed'],
   ['start: typing does not filter', D, "text.addEventListener('input', () => { a.text = String(text.value || '').slice(0, 300); draw(); });", "text.addEventListener('input', () => {});", 'start screen: typing'],
@@ -71,6 +71,11 @@ const MUTANTS = [
   ['globe can be picked', D, "const OFF_PLACES = ['world', 'city'];", "const OFF_PLACES = ['city'];", 'WHERE has The world'],
   ['globe missing', D, "[['world', 'The world (3D globe), coming soon'], ", "[", 'WHERE has The world'],
   ['globe without coming soon', D, "'The world (3D globe), coming soon'", "'The world (3D globe)'", 'WHERE has The world'],
+  ['text years ignored', D, "  function match(catalog, ask) {\n    ask = withTextYears(ask);\n", "  function match(catalog, ask) {\n", 'years written in the description'],
+  ['text years ignored by the film', D, "  function startFor(d, a) {\n    a = withTextYears(a);\n", "  function startFor(d, a) {\n", 'years written in the description'],
+  ['text years beat the boxes', D, "return { ...a, from: a.from || t.from, to: a.to || t.to };", "return { ...a, from: t.from || a.from, to: t.to || a.to };", 'years written in the description'],
+  ['backwards range taken', D, "if (m) return +m[1] <= +m[2] ? ", "if (m) return true ? ", 'years written in the description'],
+  ['end before start kept', D, "if (m && (!out.from || +m[1] >= +out.from)) out.to", "if (m) out.to", 'years written in the description'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],
 ];
 

@@ -70,6 +70,7 @@
   //  closest: when nothing matches, up to 3 datasets that fit the place and years, labelled as NOT the same thing.
   // A match that does not fit the place or years is still shown, with the reason, never hidden and never swapped.
   function match(catalog, ask) {
+    ask = withTextYears(ask);
     ask = ask || {};
     const terms = topicTerms(ask.text);
     const list = Array.isArray(catalog) ? catalog : [];
@@ -128,6 +129,18 @@
     'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia',
     'Washington', 'West Virginia', 'Wisconsin', 'Wyoming'];
   const okYear = v => (/^\d{4}$/.test(String(v || '')) && +v >= 1600 && +v <= 2100) ? String(v) : '';
+  // Years written in the description count when the year boxes are empty (mockup 2: "since 2000" reads as 2000 to the data's last year).
+  // A range first ("1990 to 2010", "1990-2010", "between 1990 and 2010"), then "since/from/after 2000", then "until/through/to/before 2015". A box the person filled always wins.
+  function textYears(text) {
+    const t = String(text || '').toLowerCase(), Y = '(1[6-9]\\d\\d|20\\d\\d|2100)';
+    let m = new RegExp(`(?:between\\s+)?\\b${Y}\\s*(?:-|to|and|through|until)\\s*${Y}\\b`).exec(t);
+    if (m) return +m[1] <= +m[2] ? { from: okYear(m[1]), to: okYear(m[2]) } : { from: '', to: '' };      // a backwards range is not guessed
+    const out = { from: '', to: '' };
+    m = new RegExp(`\\b(?:since|from|after|starting(?: in)?)\\s+${Y}\\b`).exec(t); if (m) out.from = okYear(m[1]);
+    m = new RegExp(`\\b(?:until|till|through|to|before|up to)\\s+${Y}\\b`).exec(t); if (m && (!out.from || +m[1] >= +out.from)) out.to = okYear(m[1]);
+    return out;
+  }
+  const withTextYears = a => { if (!a || (a.from && a.to)) return a; const t = textYears(a.text); return { ...a, from: a.from || t.from, to: a.to || t.to }; };
   function parse(hash) {
     const m = /^#\/describe(?:\/(results|use))?(?:\?(.*))?$/.exec(String(hash || ''));
     if (!m) return null;
@@ -150,12 +163,13 @@
     return `${HASH}${page === 'form' ? '' : `/${page}`}${s ? `?${s}` : ''}`;
   }
   const placeWords = a => a.place === 'state' ? (a.state || 'One state') : a.place === 'county' ? `Counties in ${a.state || 'a state'}` : 'Whole country';
-  const yearWords = a => a.from || a.to ? `${a.from || 'the first year'} to ${a.to || 'the last year'}` : 'every year';
+  const yearWords = a0 => { const a = withTextYears(a0); return a.from || a.to ? `${a.from || 'the first year'} to ${a.to || 'the last year'}` : 'every year'; };
   const coverage = d => { const y = yearFit(d); return y.from ? `${y.from} to ${y.to || 'now'}` : ''; };
 
   // What the builder is handed for "Use this data": the dataset, the person's years kept inside the data's own (each clip said in the note), and
   // the dataset's title. The builder then opens on its Review (the same hook the ready-made starts use) and every step is one Back away.
   function startFor(d, a) {
+    a = withTextYears(a);
     const y = yearFit(d, a.from, a.to);
     const start = a.from && y.from && +a.from < y.from ? String(y.from) : (a.from && (!y.to || +a.from <= y.to) ? a.from : '');
     const end = a.to && y.to && +a.to > y.to ? String(y.to) : (a.to && (!y.from || +a.to >= y.from) ? a.to : '');
@@ -290,7 +304,7 @@
     function draw() {
       if (!a.text.trim()) {      // nothing typed: every dataset, each with what it does not cover for the place and years picked; none is the main button
         results.replaceChildren(h('h2', {}, 'Data that fits'), h('div', { class: 'builder-list describe-list' }, list.map(d => {
-          const p = placeFit(d, a.place), y = yearFit(d, a.from, a.to);
+          const ay = withTextYears(a), p = placeFit(d, a.place), y = yearFit(d, ay.from, ay.to);
           return cardFor(d, gaps([...p.notes, ...y.notes]), false);
         })));
         return;
@@ -323,5 +337,5 @@
 
   window.ryagramTutorialCard = { state: cardState, set: setCard, KEY: CARD_KEY, key: cardKey, HREF: TUTORIAL_HREF };
 
-  window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create, startScreen, CARD_KEY, TUTORIAL_HREF };
+  window.ryagramDescribe = { enabled, match, asks, textYears, withTextYears, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create, startScreen, CARD_KEY, TUTORIAL_HREF };
 })();
