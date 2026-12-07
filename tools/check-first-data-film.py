@@ -152,7 +152,7 @@ def main():
                             p.wait_for_function("document.body.innerText.includes('Your data is now this film')", timeout=15000)
                             check(True, 'Use in this film: the data is the film’s data')
                             p.get_by_role('tab', name=re.compile('Make it')).click()
-                            p.wait_for_timeout(300)
+                            p.wait_for_timeout(1500)          # let the slide finish: a click mid-slide scrolls the hidden viewport sideways (a test artifact, not what a tap does)
                             sheet = p.locator('button:has-text("Make contact sheet")')
                             check(sheet.count() >= 1 and sheet.first.is_enabled(), 'Make contact sheet is there and on')
                             sheet.first.click()
@@ -161,7 +161,9 @@ def main():
                         strip = p.inner_text('.next-strip')
                         check('free' in strip and 'credits' in strip and 'Buy credits' in strip, f'the free first picture, and how the full film is paid ({strip[:120]})')
                         check('$' not in strip, 'and no money on the page')
+                        p.evaluate("window.scrollTo(0, document.querySelector('.next-strip').getBoundingClientRect().top + scrollY - 160)"); p.wait_for_timeout(900)          # page scroll only (scrollIntoView would also slide the section carousel sideways)
                         screen('the first picture')
+                        check(not p.evaluate("[...document.querySelectorAll('.flip-viewport')].some(e => e.scrollLeft)"), 'the sections sit straight (no half-shifted panel)')
                         check(not errors, f'no page errors {errors[:3]}')
                         ctx.close()
             finally:
