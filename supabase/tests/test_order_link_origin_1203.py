@@ -3,10 +3,11 @@
 Run from the repo root with TEMP/TMP on D: (the storage rule):
     pgvenv/Scripts/python -m unittest supabase/tests/test_order_link_origin_1203.py -v
 
-What this proves (Ryan's 09:3x order of 12-03, domain-move STEP 0, proposals/DOMAIN-MOVE-PLAN-1127.md section 2C): with the default the delivery link is EXACTLY what it was
-(https://uselai.com/app/#/delivery/<id>); one update of the settings row moves it to another origin and back; the column refuses anything that is not a bare https origin; the new
+What this proves (Ryan's 09:3x order of 12-03, domain-move STEP 0, proposals/DOMAIN-MOVE-PLAN-1127.md section 2C; 12-06 under Ryan's 21:24 uselai.com shutdown: the default
+is https://ryagram.com, so applying the migration alone moves the link): with the default the delivery link is https://ryagram.com/app/#/delivery/<id> and no text names uselai.com;
+one update of the settings row moves it to another origin and back; the column refuses anything that is not a bare https origin (https://uselai.com still passes until the lapse); the new
 order_status is the old one with ONE expression changed and nothing else (security definer, stable, empty search path, grants, owner); the rollback refuses while the origin is
-flipped, then puts the old text back exactly and drops the column; the live check is all true after, false (never an error) before, and notices each wrong part.
+not the default, then puts the old text back exactly and drops the column; the live check is all true after, false (never an error) before, and notices each wrong part.
 """
 import re
 import sys
@@ -25,9 +26,13 @@ RB = core.ROOT / "rollbacks" / "20261203000200_order_link_origin_rollback.sql"
 CHECK = core.ROOT / "live-steps" / "96_order_link_origin_check.sql"
 OLD_FILE = core.ROOT / "migrations" / "20261017000600_pipe1_orders.sql"
 OLD_EXPR = "'link', 'https://uselai.com/app/#/delivery/' || d.id) end);"
-NEW_EXPR = "'link', coalesce((select st.site_origin from public.ops_settings st where st.id), 'https://uselai.com') || '/app/#/delivery/' || d.id) end);"
+NEW_EXPR = "'link', coalesce((select st.site_origin from public.ops_settings st where st.id), 'https://ryagram.com') || '/app/#/delivery/' || d.id) end);"
+DEFAULT = "https://ryagram.com"
 OTHER = orders.OTHER
 FN = "ryagram_private.order_status(uuid, uuid)"
+COL = "ops_settings has the column site_origin, text, not null, default https://ryagram.com"
+ROW = "the settings row says https://ryagram.com (delivery links go there; uselai.com is being shut down)"
+FNROW = "order_status builds the link from site_origin, falls back to https://ryagram.com, and no longer names uselai.com"
 
 
 def setUpModule():
@@ -85,12 +90,16 @@ class OrderLinkOrigin(unittest.TestCase):
         return m.group(1)
 
     # ---------------------------------------------------------------- the link
-    def test_with_the_default_the_link_is_exactly_what_it_was(self):
+    def test_with_the_default_the_link_goes_to_ryagram_com(self):
         oid = self.delivered()
         st = self.status(oid)
         did = self.admin("select id from render_deliveries where order_id = %s", oid)
-        self.assertEqual(st["delivery"]["link"], f"https://uselai.com/app/#/delivery/{did}")
-        self.assertEqual(self.sql("select site_origin from public.ops_settings where id").fetchone()[0], "https://uselai.com")
+        self.assertEqual(st["delivery"]["link"], f"https://ryagram.com/app/#/delivery/{did}", "applying the migration alone moves the link (uselai.com is shut down)")
+        self.assertEqual(self.sql("select site_origin from public.ops_settings where id").fetchone()[0], DEFAULT)
+        self.assertEqual(self.sql("select column_default from information_schema.columns where table_schema = 'public' and table_name = 'ops_settings' and column_name = 'site_origin'").fetchone()[0],
+                         "'https://ryagram.com'::text")
+        self.assertNotIn("uselai", self.fdef(), "the function names uselai.com nowhere, not even as the fallback")
+        self.assertNotIn("uselai", "\n".join(ln.split("--")[0] for ln in MIG.read_text(encoding="utf-8").splitlines()), "the migration's code names uselai.com nowhere")
         self.assertEqual(set(st), {"id", "state", "want", "source", "error_code", "created_at", "ended_at", "project_id", "version_id", "stages", "delivery"}, "the same keys as before")
         self.assertEqual(set(st["delivery"]), {"id", "label", "expires_at", "deleted", "link"})
 
@@ -101,8 +110,8 @@ class OrderLinkOrigin(unittest.TestCase):
         self.assertEqual(self.status(oid)["delivery"]["link"], f"https://ryagram.example/app/#/delivery/{did}")
         self.sql("update public.ops_settings set site_origin = 'https://www.ryagram.example' where id")
         self.assertEqual(self.status(oid)["delivery"]["link"], f"https://www.ryagram.example/app/#/delivery/{did}")
-        self.sql("update public.ops_settings set site_origin = 'https://uselai.com' where id")
-        self.assertEqual(self.status(oid)["delivery"]["link"], f"https://uselai.com/app/#/delivery/{did}")
+        self.sql("update public.ops_settings set site_origin = 'https://ryagram.com' where id")
+        self.assertEqual(self.status(oid)["delivery"]["link"], f"https://ryagram.com/app/#/delivery/{did}")
 
     def test_an_order_with_no_delivery_still_says_null_and_someone_elses_order_is_still_not_found(self):
         self.grant(orders.GRANT, who=OTHER)
@@ -120,9 +129,9 @@ class OrderLinkOrigin(unittest.TestCase):
                 self.sql("update public.ops_settings set site_origin = %s where id", bad)
         with self.assertRaises(psycopg.errors.NotNullViolation):
             self.sql("update public.ops_settings set site_origin = null where id")
-        for good in ("https://ryagram.com", "https://www.ryagram.co", "https://ryagram-app.example.org", "https://uselai.com"):
+        for good in ("https://uselai.com", "https://www.ryagram.co", "https://ryagram-app.example.org", "https://ryagram.com"):   # uselai.com: still a valid shape until the lapse (no step writes it)
             self.sql("update public.ops_settings set site_origin = %s where id", good)
-        self.assertEqual(self.sql("select site_origin from public.ops_settings where id").fetchone()[0], "https://uselai.com")
+            self.assertEqual(self.sql("select site_origin from public.ops_settings where id").fetchone()[0], good)
 
     # ---------------------------------------------------------------- the function is the old one with one expression changed
     def test_the_new_function_is_the_old_text_with_one_expression_changed(self):
@@ -145,22 +154,25 @@ class OrderLinkOrigin(unittest.TestCase):
         self.assertEqual(self.fmeta(), meta, "the same security, volatility, search path, grants and owner")
         self.assertFalse(self.has_column())
         self.assertEqual(self.sql("select to_jsonb(s) from public.ops_settings s where s.id").fetchone()[0], others, "every other setting is untouched")
-        self.assertEqual(self.status(oid)["delivery"]["link"], f"https://uselai.com/app/#/delivery/{did}", "after the undo the link is the same")
+        self.assertEqual(self.status(oid)["delivery"]["link"], f"https://uselai.com/app/#/delivery/{did}", "after the undo the link is the old text's (uselai.com: only until the lapse)")
         self.sql(RB.read_text(encoding="utf-8"))                                                # a second undo: harmless
         self.sql(MIG.read_text(encoding="utf-8"))                                               # and forward again
         self.assertEqual(self.fdef(), new_def)
         self.assertEqual(self.fmeta(), meta)
         self.assertTrue(all(ok for _, ok in self.check()))
 
-    def test_the_rollback_refuses_while_the_origin_is_flipped(self):
-        self.sql("update public.ops_settings set site_origin = 'https://ryagram.example' where id")
-        with self.assertRaises(psycopg.Error) as e:
-            self.sql(RB.read_text(encoding="utf-8"))
-        self.assertIn("set it back first", str(e.exception))
-        self.db.c.execute("rollback")                                                           # the undo's own begin left the session in a failed block: end it (as_ would first say reset role, which a failed block refuses)
-        self.assertTrue(self.has_column(), "nothing was undone")
-        self.assertIn("st.site_origin", self.fdef())
-        self.sql("update public.ops_settings set site_origin = 'https://uselai.com' where id")
+    def test_the_rollback_refuses_while_the_origin_is_not_the_default(self):
+        for moved in ("https://ryagram.example", "https://uselai.com"):
+            with self.subTest(moved):
+                self.sql("update public.ops_settings set site_origin = %s where id", moved)
+                with self.assertRaises(psycopg.Error) as e:
+                    self.sql(RB.read_text(encoding="utf-8"))
+                self.assertIn("site_origin is not https://ryagram.com: set it back first", str(e.exception))
+                self.db.c.execute("rollback")                                                   # the undo's own begin left the session in a failed block: end it (as_ would first say reset role, which a failed block refuses)
+                self.assertTrue(self.has_column(), "nothing was undone")
+                self.assertIn("st.site_origin", self.fdef())
+                self.assertEqual(self.sql("select site_origin from public.ops_settings where id").fetchone()[0], moved)
+        self.sql("update public.ops_settings set site_origin = 'https://ryagram.com' where id")
         self.sql(RB.read_text(encoding="utf-8"))
         self.assertFalse(self.has_column())
 
@@ -184,20 +196,23 @@ class OrderLinkOrigin(unittest.TestCase):
         self.assertTrue(all(ok for _, ok in rows), rows)
         self.sql(RB.read_text(encoding="utf-8"))
         rows = dict(self.check())
-        self.assertFalse(rows["ops_settings has the column site_origin, text, not null, default https://uselai.com"])
-        self.assertFalse(rows["the settings row says https://uselai.com today (the flip is a later step, Ryan's)"])
-        self.assertFalse(rows["order_status builds the link from site_origin and no longer writes the old origin in"])
+        self.assertFalse(rows[COL])
+        self.assertFalse(rows[ROW])
+        self.assertFalse(rows[FNROW])
         self.assertFalse(rows["the settings refuse a value that is not a bare https origin (the check constraint is there)"])
         self.assertTrue(rows["no API role can call order_status directly (only through render_order_status)"])
         self.assertTrue(rows["the ops_settings table is still closed to every API role"])
 
-    def test_the_live_check_notices_a_flipped_row_a_wrong_default_and_a_grant(self):
-        self.sql("update public.ops_settings set site_origin = 'https://ryagram.example' where id")
-        self.assertFalse(dict(self.check())["the settings row says https://uselai.com today (the flip is a later step, Ryan's)"])
-        self.sql("update public.ops_settings set site_origin = 'https://uselai.com' where id")
-        self.sql("alter table public.ops_settings alter column site_origin set default 'https://ryagram.example'")
-        self.assertFalse(dict(self.check())["ops_settings has the column site_origin, text, not null, default https://uselai.com"])
-        self.sql("alter table public.ops_settings alter column site_origin set default 'https://uselai.com'")
+    def test_the_live_check_notices_a_row_or_default_on_uselai_and_a_grant(self):
+        for wrong in ("https://uselai.com", "https://ryagram.example"):
+            self.sql("update public.ops_settings set site_origin = %s where id", wrong)
+            self.assertFalse(dict(self.check())[ROW], wrong)
+        self.sql("update public.ops_settings set site_origin = 'https://ryagram.com' where id")
+        for wrong in ("https://uselai.com", "https://ryagram.example"):
+            self.sql(f"alter table public.ops_settings alter column site_origin set default '{wrong}'")
+            self.assertFalse(dict(self.check())[COL], wrong)
+        self.sql("alter table public.ops_settings alter column site_origin set default 'https://ryagram.com'")
+        self.assertTrue(all(ok for _, ok in self.check()))
         self.sql(f"grant execute on function {FN} to authenticated")
         self.assertFalse(dict(self.check())["no API role can call order_status directly (only through render_order_status)"])
         self.sql(f"revoke execute on function {FN} from authenticated")
@@ -213,7 +228,16 @@ class OrderLinkOrigin(unittest.TestCase):
         self.assertIn(OLD_EXPR, fn)
         self.sql(fn.replace("begin\n", "begin\n  -- st.site_origin (named, but the link below still writes the old origin in)\n", 1).replace("begin\r\n", "begin\r\n  -- st.site_origin (named, but the link below still writes the old origin in)\r\n", 1))
         self.assertIn("st.site_origin", self.fdef())
-        self.assertFalse(dict(self.check())["order_status builds the link from site_origin and no longer writes the old origin in"])
+        self.assertFalse(dict(self.check())[FNROW])
+
+    def test_the_live_check_notices_the_fallback_still_on_uselai(self):
+        mig = MIG.read_text(encoding="utf-8")
+        start = mig.index("create or replace function")
+        fn = mig[start:mig.index("end $$;", start) + len("end $$;")]
+        self.assertEqual(fn.count("where st.id), 'https://ryagram.com')"), 1)
+        self.sql(fn.replace("where st.id), 'https://ryagram.com')", "where st.id), 'https://uselai.com')"))
+        self.assertIn("'https://uselai.com')", self.fdef())
+        self.assertFalse(dict(self.check())[FNROW])
 
     def test_the_settings_and_the_function_stay_closed_to_every_api_role(self):
         for role in ("anon", "authenticated", "service_role", "connect_runner"):

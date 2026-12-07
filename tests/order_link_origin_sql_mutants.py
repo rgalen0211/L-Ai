@@ -18,12 +18,14 @@ W.TEST = "supabase/tests/test_order_link_origin_1203.py"
 W.SCRATCH = W.ROOT / ".mut_origin"
 W.RUN_TMP = W.base.BASE_TEMP / f"origin-mut-{os.getpid()}"
 
-NEW_LINK = "'link', coalesce((select st.site_origin from public.ops_settings st where st.id), 'https://uselai.com') || '/app/#/delivery/' || d.id) end);"
+NEW_LINK = "'link', coalesce((select st.site_origin from public.ops_settings st where st.id), 'https://ryagram.com') || '/app/#/delivery/' || d.id) end);"
 OLD_LINK = "'link', 'https://uselai.com/app/#/delivery/' || d.id) end);"
 CHECK_RE = "check (site_origin ~ '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$');"
-GUARD = "     and exists (select 1 from public.ops_settings s where s.id and to_jsonb(s) ->> 'site_origin' is distinct from 'https://uselai.com') then"
+GUARD = "     and exists (select 1 from public.ops_settings s where s.id and to_jsonb(s) ->> 'site_origin' is distinct from 'https://ryagram.com') then"
 W.MUTANTS[:] = [
-    ("the default is not today's origin", [(M, "site_origin text not null default 'https://uselai.com'", "site_origin text not null default 'https://ryagram.example'")]),
+    ("the default is not https://ryagram.com", [(M, "site_origin text not null default 'https://ryagram.com'", "site_origin text not null default 'https://ryagram.example'")]),
+    ("the default is back on uselai.com (12-06: the shut-down site)", [(M, "site_origin text not null default 'https://ryagram.com'", "site_origin text not null default 'https://uselai.com'")]),
+    ("the fallback is still uselai.com", [(M, "where st.id), 'https://ryagram.com') || '/app/#/delivery/'", "where st.id), 'https://uselai.com') || '/app/#/delivery/'")]),
     ("the link keeps the old origin written in (the setting is ignored)", [(M, NEW_LINK, OLD_LINK)]),
     ("the link drops the /app/ path", [(M, "|| '/app/#/delivery/' || d.id) end);", "|| '/#/delivery/' || d.id) end);")]),
     ("the link loses the hash and so the page route", [(M, "|| '/app/#/delivery/' || d.id) end);", "|| '/app/delivery/' || d.id) end);")]),
@@ -40,13 +42,16 @@ W.MUTANTS[:] = [
     ("the migration grants the function to the site's role", [(M, "select ryagram_private.gate_apply();", "grant execute on function ryagram_private.order_status(uuid, uuid) to authenticated;\nselect ryagram_private.gate_apply();")]),
     ("the migration opens the settings to the site's role", [(M, "select ryagram_private.gate_apply();", "grant select on public.ops_settings to authenticated;\nselect ryagram_private.gate_apply();")]),
     ("the gate line is not last", [(M, "select ryagram_private.gate_apply();", "select 1;")]),
-    ("the rollback does not refuse while the origin is flipped", [(R, GUARD, "     and false then")]),
+    ("the rollback does not refuse while the origin is not the default", [(R, GUARD, "     and false then")]),
+    ("the rollback's guard still expects uselai.com", [(R, GUARD, GUARD.replace("https://ryagram.com", "https://uselai.com"))]),
     ("the rollback leaves the column", [(R, "alter table public.ops_settings drop column if exists site_origin;", "select 1;")]),
     ("the rollback keeps the new function text", [(R, OLD_LINK, NEW_LINK.replace("st.site_origin", "'https://uselai.com'::text").replace("from public.ops_settings st where st.id", ""))]),
     ("the rollback's old text has a different origin", [(R, OLD_LINK, "'link', 'https://www.uselai.com/app/#/delivery/' || d.id) end);")]),
     ("the rollback drops the whole settings row's other column too", [(R, "alter table public.ops_settings drop column if exists site_origin;", "alter table public.ops_settings drop column if exists site_origin;\nalter table public.ops_settings drop column if exists welcome_credits;")]),
-    ("the live check does not look at the default", [(C, " and c.column_default = '''https://uselai.com''::text'", "")]),
-    ("the live check does not look at the row's value", [(C, "to_jsonb(s) ->> 'site_origin' = 'https://uselai.com'", "true")]),
+    ("the live check does not look at the default", [(C, " and c.column_default = '''https://ryagram.com''::text'", "")]),
+    ("the live check does not look at the row's value", [(C, "to_jsonb(s) ->> 'site_origin' = 'https://ryagram.com'", "true")]),
+    ("the live check also takes uselai.com in the row", [(C, "to_jsonb(s) ->> 'site_origin' = 'https://ryagram.com'", "to_jsonb(s) ->> 'site_origin' in ('https://ryagram.com', 'https://uselai.com')")]),
+    ("the live check does not look at the fallback", [(C, "\n                        and position('''https://ryagram.com'') || ''/app/#/delivery/''' in pg_get_functiondef(p.oid)) > 0 and position('uselai' in pg_get_functiondef(p.oid)) = 0", "")]),
     ("the live check does not look at grants on the function", [(C, " and has_function_privilege(r.role, p.oid, 'execute'))", " and false)")]),
     ("the live check does not look for the old origin written in", [(C, " and position('''https://uselai.com/app/#/delivery/''' in pg_get_functiondef(p.oid)) = 0", "")]),
     ("the live check passes when the column is missing", [(C, "and c.column_name = 'site_origin'), false) as ok", "and c.column_name = 'site_origin'), true) as ok")]),
