@@ -114,8 +114,8 @@ window.ryagramConfig = Object.freeze({
   // LAUNCH 12-03 (compilations flip restacked, WEB): compilations is now true = OPEN FOR EVERYONE, in the same step the server opens the department for everyone (otherwise others get the generic working page). Undo: 'account' (only named accounts).
   compilations: true,
   // The one-tap Beta feedback control "Tell us what broke / rate this result" (WEB 11-29, assets/beta-feedback.js; docs/beta-feedback-words-1129.md): four closed choices and an optional note under each Compilations build.
-  // OFF (false) until BUILDER's migration 20261129000100_beta_feedback.sql is applied and Ryan says yes to the words. Then set it to 'account' (featureOn() reads the person's own list) for his own account first. Off = nothing drawn, no call.
-  betaFeedback: false,
+  // ON for everyone (true) in Ryan's yes step, branch web-beta-feedback-on-1206 (undo: false). It was OFF (false) until BUILDER's migration 20261129000100_beta_feedback.sql is applied and Ryan says yes to the words. Then set it to 'account' (featureOn() reads the person's own list) for his own account first. Off = nothing drawn, no call.
+  betaFeedback: true,
   // "Share your film" for DATA films (Ryan's order 12-02; words FOR RYAN'S YES in docs/share-your-film-words-1202.md): Copy link, Download the video and a ready caption, on the app's Public page panel, in a Share row in My films
   // and on the public film page. 'account' = ON only for an account whose own switch list names shareFilm (the app). The PUBLIC film page has no account, so there the block shows ONLY when this is exactly true (or in local mock mode).
   // Compilations never get it. Undo: false.
