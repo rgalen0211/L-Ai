@@ -18,6 +18,29 @@ import sys
 import tempfile
 from pathlib import Path
 
+# ---- no real dialog, even in-process: a planted fault may put tkinter askdirectory straight into a picker, so tkinter is replaced BEFORE anything imports it (FACES 12-07, CC1's find)
+import types  # noqa: E402
+
+os.environ["RYAGRAM_NO_DIALOGS"] = "1"
+_tk0 = types.ModuleType("tkinter")
+_fd0 = types.ModuleType("tkinter.filedialog")
+
+
+TK_HITS0 = []
+
+
+def _no_tk_dialog0(*a, **k):
+    TK_HITS0.append(1)          # nothing is drawn: it answers "cancelled" and the check at the end of the test FAILS
+    return ""
+
+
+_fd0.askdirectory = _fd0.askopenfilename = _fd0.askopenfilenames = _fd0.asksaveasfilename = _no_tk_dialog0
+_tk0.filedialog = _fd0
+_tk0.Tk = _no_tk_dialog0
+sys.modules["tkinter"] = _tk0
+sys.modules["tkinter.filedialog"] = _fd0
+# ---- end guard
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
@@ -330,6 +353,8 @@ check('self._json(200, pick_folder_answer())' in dmt, "the /api/pick-folder rout
 check(re.search(r"if \(r\.folder\) \{[^\n]*\} else if \(r\.message\) \{ folderNotes\[s\.id\] = r\.message;", dmt) is not None, "the maker page shows the message where it shows the other folder messages")
 check("ryagram_folder_pick.py" in mab.RUNTIME_TOOLS, "make_app_bundle.RUNTIME_TOOLS lists ryagram_folder_pick.py")
 check("ryagram_folder_pick.py" in mab.shipped("", False)[0] and "ryagram_folder_pick.py" in mab.shipped("--song", False)[0], "the bundle always carries ryagram_folder_pick.py")
+
+check(not TK_HITS0, "no other tools/ program makes a folder dialog: no picker reached tkinter in this test (it would have opened a window)")
 
 print()
 print("RESULT: " + ("PASS" if ok else "FAIL"))
