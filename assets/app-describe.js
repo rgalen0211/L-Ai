@@ -120,7 +120,8 @@
   // #/describe (the form, maybe filled in), #/describe/results?..., #/describe/use?...&ds=<id>. Everything in the address is checked
   // against a closed list or a shape: the text is cut to 300 characters and only ever shown as text.
   const HASH = '#/describe';
-  const PLACES = [['country', 'Whole country'], ['state', 'One state'], ['county', 'Counties in a state'], ['city', 'A city (not yet)']];
+  const PLACES = [['world', 'The world (3D globe), coming soon'], ['country', 'Whole country'], ['state', 'One state'], ['county', 'Counties in a state'], ['city', 'A city (not yet)']];      // the globe: Ryan 12-06 20:27, greyed until ENGINE's globe can make a data film
+  const OFF_PLACES = ['world', 'city'];      // shown, never chosen (not from a click, not from the address)
   const STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'District of Columbia', 'Florida', 'Georgia',
     'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota',
     'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota',
@@ -131,7 +132,7 @@
     const m = /^#\/describe(?:\/(results|use))?(?:\?(.*))?$/.exec(String(hash || ''));
     if (!m) return null;
     const q = new URLSearchParams(m[2] || '');
-    const place = PLACES.some(([k]) => k === q.get('place') && k !== 'city') ? q.get('place') : 'country';
+    const place = PLACES.some(([k]) => k === q.get('place') && !OFF_PLACES.includes(k)) ? q.get('place') : 'country';
     const state = place !== 'country' && STATES.includes(q.get('state')) ? q.get('state') : '';
     const ds = /^[a-z0-9_]{1,64}$/.test(q.get('ds') || '') ? q.get('ds') : '';
     const page = m[1] === 'use' ? (ds ? 'use' : 'form') : (m[1] || 'form');
@@ -174,8 +175,8 @@
       a = a || parse(HASH);
       const text = h('textarea', { id: 'dsc-text', rows: '3', maxlength: '300', placeholder: 'e.g. new homes built in my county since 2000', 'aria-describedby': 'dsc-text-h' });
       text.value = a.text || '';
-      const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(k === 'city' ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }));
-      const radios = PLACES.map(([k, label], i) => h('label', { class: `describe-place${k === 'city' ? ' is-off' : ''}` }, inputs[i], ' ', label));
+      const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(OFF_PLACES.includes(k) ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }));
+      const radios = PLACES.map(([k, label], i) => h('label', { class: `describe-place${OFF_PLACES.includes(k) ? ' is-off' : ''}` }, inputs[i], ' ', label));
       const state = h('select', { id: 'dsc-state', 'aria-label': 'Which state' }, h('option', { value: '' }, 'Which state?'), STATES.map(s => h('option', { value: s, ...(s === a.state ? { selected: true } : {}) }, s)));
       state.hidden = a.place === 'country';
       const from = h('input', { id: 'dsc-from', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'From year', value: a.from || '' });
@@ -269,7 +270,7 @@
     const text = h('input', { id: 'dsc-text', type: 'search', autocomplete: 'off', maxlength: '300', placeholder: 'e.g. new homes built in my county since 2000', 'aria-label': 'What is your film about?', value: a.text });
     const state = h('select', { id: 'dsc-state', 'aria-label': 'Which state', onchange: () => { a.state = state.value; draw(); } }, h('option', { value: '' }, 'Which state?'), STATES.map(s => h('option', { value: s, ...(s === a.state ? { selected: true } : {}) }, s)));
     state.hidden = a.place === 'country';
-    const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(k === 'city' ? { disabled: true } : {}), onchange: () => { a.place = k; state.hidden = k === 'country'; if (k === 'country') a.state = ''; draw(); } }));
+    const inputs = PLACES.map(([k]) => h('input', { type: 'radio', name: 'dsc-place', value: k, ...(k === a.place ? { checked: true } : {}), ...(OFF_PLACES.includes(k) ? { disabled: true } : {}), onchange: () => { a.place = k; state.hidden = k === 'country'; if (k === 'country') a.state = ''; draw(); } }));
     const from = h('input', { id: 'dsc-from', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'From year', value: a.from });
     const to = h('input', { id: 'dsc-to', type: 'number', min: '1600', max: '2100', inputmode: 'numeric', 'aria-label': 'To year', value: a.to });
     text.addEventListener('input', () => { a.text = String(text.value || '').slice(0, 300); draw(); });
@@ -313,7 +314,7 @@
       h('div', { class: 'describe-head' }, ctx.heading === false ? null : h('h2', { tabindex: '-1' }, 'Describe your film'), small),
       h('div', { class: 'describe-top' },
         h('div', { class: 'describe-fields' }, text,
-          h('fieldset', { class: 'describe-where' }, h('legend', {}, 'Where?'), PLACES.map(([k, label], i) => h('label', { class: `describe-place${k === 'city' ? ' is-off' : ''}` }, inputs[i], ' ', label)), state),
+          h('fieldset', { class: 'describe-where' }, h('legend', {}, 'Where?'), PLACES.map(([k, label], i) => h('label', { class: `describe-place${OFF_PLACES.includes(k) ? ' is-off' : ''}` }, inputs[i], ' ', label)), state),
           h('fieldset', { class: 'describe-when' }, h('legend', {}, 'When?'), h('span', {}, 'From '), from, h('span', {}, ' to '), to)),
         h('div', { class: 'describe-side' }, own)),
       results);

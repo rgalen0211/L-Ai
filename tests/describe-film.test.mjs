@@ -171,6 +171,21 @@ test('Use this data: the years are kept inside the data and every clip is said; 
   assert.equal(plainYears.note, 'From your description: "homes".');
 });
 
+test('WHERE has The world (3D globe), greyed with coming soon, first beside Whole country, never chosen (Ryan 12-06 20:27)', () => {
+  const D = load();
+  assert.deepEqual([...D.PLACES[0]], ['world', 'The world (3D globe), coming soon']);
+  assert.equal(D.PLACES[1][0], 'country');
+  assert.equal(D.parse('#/describe/results?place=world').place, 'country', 'the globe is not built: never accepted from the address');
+  for (const out of [D.create({ h, data: fakeData() }).formView(D.parse('#/describe')), loadWithStore().D.startScreen({ h, catalog: CATALOG, onUse: async () => {} }).el]) {
+    assert.ok(textOf(out).includes('The world (3D globe), coming soon'));
+    const globe = allOf(out, e => e.tag === 'input' && e.attrs.value === 'world')[0];
+    assert.equal(globe.disabled, true, 'greyed: it cannot be picked');
+    assert.equal(globe.checked, false);
+    assert.ok(allOf(out, e => e.tag === 'label' && String(e.attrs.class).includes('is-off')).length === 2, 'the globe and the city are the two greyed places');
+    assert.equal(allOf(out, e => e.tag === 'input' && e.attrs.value === 'country')[0].checked, true, 'Whole country stays the default');
+  }
+});
+
 test('the form: the three questions, the city greyed, the tutorial a small link, no AI button unless invited', async () => {
   const D = load();
   const out = D.create({ h, data: fakeData() }).formView(D.parse('#/describe?q=homes&place=state&state=Ohio&from=2001'));

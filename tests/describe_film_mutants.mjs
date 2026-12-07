@@ -25,12 +25,12 @@ const MUTANTS = [
   ['numbers count as topic words', D, " && !/^\\d+$/.test(w)", "", "Ryan's test case"],  // '1 dot = 20' would match 'per 1,000' in a title
   ['state data passes a county pick', D, "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place))", "if (LEVELS.indexOf(lv) < LEVELS.indexOf(place) - 1)", 'a match that does not fit the place'],
   ['county read as state', D, "if (/county|counties/.test(g)) return 'county';\n", "", 'place levels'],
-  ['city accepted from the address', D, "k === q.get('place') && k !== 'city'", "k === q.get('place')", 'the address'],
+  ['city accepted from the address', D, "k === q.get('place') && !OFF_PLACES.includes(k)", "k === q.get('place') && k !== 'world'", 'the address'],
   ['bad dataset id reaches the builder', D, "/^[a-z0-9_]{1,64}$/.test(q.get('ds') || '')", "!!q.get('ds')", 'the address'],
   ['text not cut to 300', D, "String(q.get('q') || '').slice(0, 300)", "String(q.get('q') || '')", 'the address'],
   ['years not kept inside the data', D, "const start = a.from && y.from && +a.from < y.from ? String(y.from) :", "const start =", 'Use this data: the years'],
   ['state pick not said on the Review', D, "const where = a.place !== 'country' ?", "const where = false ?", 'Use this data: the years'],
-  ['city not greyed', D, "...(k === 'city' ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }", "onchange: () => { state.hidden = k === 'country'; } }", 'the form'],
+  ['city not greyed', D, "...(OFF_PLACES.includes(k) ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }", "...(k === 'world' ? { disabled: true } : {}), onchange: () => { state.hidden = k === 'country'; } }", 'the form'],
   ['AI button for everyone', D, "aiInvited().then(ok => { if (ok) ai", "aiInvited().then(ok => { if (true) ai", 'the form'],
   ['tutorial still the front door', D, "h('a', { href: '#/build', class: 'describe-learn' }, 'Learn how (tutorial)')", "h('a', { href: '#/build', class: 'describe-learn' }, 'Start the tutorial')", 'the form'],
   ['not-covered list dropped from cards', D, "m.notCovered.length ? h('ul'", "false ? h('ul'", 'the results: why'],
@@ -48,7 +48,7 @@ const MUTANTS = [
   ['own-data marker kept in the address', L, "        try { history.replaceState(null, '', location.hash.replace(/&from=own(?=&|$)/, '')); } catch { /* the address keeps the marker; the page is the same */ }\n", "", 'the own-data landing'],
   ['own-data lead for everyone', L, "if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {", "if (uploads) {", 'the own-data landing'],
   ['router refuses the marker', L, "(?:\\\\?section=[a-z0-9_-]+(?:&from=own)?)?$`", "(?:\\\\?section=[a-z0-9_-]+)?$`", 'the own-data landing'],
-  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds2\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds2\"></script>", 'wiring'],
+  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds3\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds3\"></script>", 'wiring'],
   ['start: a dataset is the main button with nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, gaps([...p.notes, ...y.notes]), true);", 'start screen, nothing typed'],
   ['start: no gaps when nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, null, false);", 'start screen, nothing typed'],
   ['start: typing does not filter', D, "text.addEventListener('input', () => { a.text = String(text.value || '').slice(0, 300); draw(); });", "text.addEventListener('input', () => {});", 'start screen: typing'],
@@ -68,6 +68,9 @@ const MUTANTS = [
   ['builder: start screen ignores the switch', B, "const describeStart = !sample && !opts.ready && !from && describeOn();", "const describeStart = !sample && !opts.ready && !from;", 'builder wiring'],
   ['builder: tutorial never finished', B, "        if (sample && window.ryagramTutorialCard) window.ryagramTutorialCard.set('done');", "", 'builder wiring'],
   ['library: ready-made films without the route', L, "        else if (builderOn() && describeOn() && hash === '#/build/ready') view = await builderUi().builderView(onStop, { ready: true });", "        else if (false) view = null;", 'builder wiring'],
+  ['globe can be picked', D, "const OFF_PLACES = ['world', 'city'];", "const OFF_PLACES = ['city'];", 'WHERE has The world'],
+  ['globe missing', D, "[['world', 'The world (3D globe), coming soon'], ", "[", 'WHERE has The world'],
+  ['globe without coming soon', D, "'The world (3D globe), coming soon'", "'The world (3D globe)'", 'WHERE has The world'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],
 ];
 
