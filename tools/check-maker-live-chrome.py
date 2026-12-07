@@ -120,7 +120,7 @@ try:
             check(not real, "no console errors (a refused frame for a clip the maker does not know yet is the page's own fallback)" + (f": {real[:2]}" if real else ""))
             # the main page's card
             mp = ctx.new_page()
-            mp.goto(f"{base}/?t={tok}", wait_until="load")
+            mp.goto(f"{base}/?t={tok}#compilations", wait_until="load")
             mp.wait_for_selector("#live-card", timeout=10000)
             check(mp.is_visible("#live-card") and mp.locator("#live-ai").is_disabled(), "the main page has the card; 'Let my AI see my track list' stays off until the mirror is on")
             mp.check("#live-mirror")

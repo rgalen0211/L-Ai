@@ -80,7 +80,7 @@ try:
         pg.on("request", lambda r: outside.append(r.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
         posts = []
         pg.on("request", lambda r: posts.append((r.url, r.post_data)) if "/api/ai-checklist" in r.url else None)
-        pg.goto(url, wait_until="load")
+        pg.goto(url + "#compilations", wait_until="load")
         pg.wait_for_function("() => !document.getElementById('airq').hidden && document.querySelectorAll('#airq-list .ckl li').length === 2", timeout=20000)
         check("Details" in pg.inner_text("#airq-list .req-row") and not pg.locator("#airq-list .ckl").first.is_visible(), "the request is one line, and its checklist is behind Details")
         show_details(pg)

@@ -109,11 +109,18 @@ def main():
             page.on('pageerror', lambda e: errors.append(str(e)))
 
             def load(base):
-                page.goto(f'{base}/?t=tok', wait_until='load'); page.evaluate("document.getElementById('manual').open = true")
+                page.goto('about:blank')      # a new load, not a change of the hash
+                page.goto(f'{base}/?t=tok#settings', wait_until='load'); page.evaluate("document.getElementById('manual').open = true")
                 page.wait_for_selector('#recipe option', state='attached', timeout=10000)
                 page.wait_for_timeout(300)
 
+            def view(h):
+                page.evaluate("h => { location.hash = '#' + h; }", h)
+                page.wait_for_function("h => !document.getElementById('view-' + h).hidden", arg=h)
+
             def plan_message():
+                page.evaluate("location.hash = '#compilations'")      # FACES 12-06: Plan lives in Compilations; the account card in Settings
+                page.wait_for_function("() => !document.getElementById('view-compilations').hidden")
                 if page.locator('.slot li').count() == 0:
                     page.get_by_role('button', name='Choose a file for Your footage').click()
                     page.wait_for_selector('.slot li')
@@ -121,7 +128,10 @@ def main():
                 page.click('#plan')
                 page.wait_for_function("() => document.querySelector('#job-out').innerText.includes('Ready to build') || document.querySelector('#plan-out .problems')", timeout=30000)
                 page.wait_for_timeout(300)
-                return page.inner_text('#plan-out') + ' ' + page.inner_text('#job-out')
+                out = page.inner_text('#plan-out') + ' ' + page.inner_text('#job-out')
+                page.evaluate("location.hash = '#settings'")
+                page.wait_for_function("() => !document.getElementById('view-settings').hidden")
+                return out
 
 
             def a11y(where, base):
@@ -131,7 +141,7 @@ def main():
                     opts = dict(viewport={'width': 1280, 'height': 900}) if size == 'desktop' else dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
                     ctx = b.new_context(color_scheme=scheme, **opts)
                     pg = ctx.new_page()
-                    pg.goto(f'{base}/?t=tok', wait_until='load'); pg.evaluate("document.getElementById('manual').open = true")
+                    pg.goto(f'{base}/?t=tok#settings', wait_until='load'); pg.evaluate("document.getElementById('manual').open = true; document.getElementById('view-compilations').hidden = false; document.querySelector('#view-compilations > h1').hidden = true")      # FACES 12-06: scan Settings AND Compilations together, the population the one-page scan had
                     pg.wait_for_selector('#signin-body > *', timeout=10000)
                     pg.wait_for_timeout(300)
                     r = pg.evaluate(aa.SCAN)
@@ -227,10 +237,10 @@ def main():
             check('Last checked 8 days ago.' in page.inner_text('#signin-checked'), 'the paused card counts the days: Last checked 8 days ago')
             msg = plan_message()
             check('Ready to build' in msg, 'MUST-FAIL: with the node paused Plan STILL works: a clip film is never blocked by the account')
-            page.click('#build')
+            view('compilations'); page.click('#build')
             page.wait_for_selector('#job-out:has-text("Your film:")', timeout=40000)
             check(True, 'and Build makes the film')
-            page.click('#signin-check')
+            view('settings'); page.click('#signin-check')
             page.wait_for_function("() => !document.getElementById('signin-note')", timeout=10000)
             check(True, 'Check my account renews it: the paused note is gone')
             txt2 = plan_message()
@@ -238,17 +248,17 @@ def main():
 
             print('\nD. removing')
             site.revoke_all()
-            page.click('#signin-check')
+            view('settings'); page.click('#signin-check')
             page.wait_for_selector('#signin-start', timeout=10000)
             check('removed from your account' in page.inner_text('#signin-msg'), 'removed on the website: Check my account signs it out and says why')
             check(store.items == {}, 'and the token is gone from the store')
-            page.click('#signin-start')
+            view('settings'); page.click('#signin-start')
             page.wait_for_selector('#signin-code', timeout=10000)
             site.approve(page.inner_text('#signin-code'), 'sam@example.test')
             clock.add(30)
             page.wait_for_selector('#signin-who', timeout=20000)
             tok2 = store.read(next(iter(store.items)))
-            page.click('#signin-remove')
+            view('settings'); page.click('#signin-remove')
             page.wait_for_selector('#signin-start', timeout=10000)
             check(store.items == {} and not (tmp / 'work' / si.CACHE_NAME).exists() and site.tokens[fake._h(tok2)]['revoked'], 'Remove from this computer: gone here and revoked on the site')
             check('Removed from this computer' in page.inner_text('#signin-msg'), 'and the page says so')

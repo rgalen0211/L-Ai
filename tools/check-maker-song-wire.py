@@ -465,9 +465,9 @@ def main():
                 p.on('pageerror', lambda e: errs.append(str(e)))
                 p.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
                 p.goto(f'{base}/?t=testtoken', wait_until='load')
-                p.locator('#mode-btn-song').click()
+                p.get_by_role('link', name='Make a song').click()      # FACES 12-06: the song entry on Home is the Make a song tile; it opens the song mode of the Compilations view
                 p.wait_for_selector('#song-lyrics', timeout=15000)
-                check('mode=song' in p.url and p.locator('#song-beta').is_visible() and p.locator('#mode-comp-a').is_hidden(), 'the mode strip opens the song board inside the main page (the compilation cards step aside, the Beta line shows)')
+                check('mode=song' in p.url and p.locator('#song-beta').is_visible() and p.locator('#mode-comp-a').is_hidden(), 'the Make a song tile opens the song board inside the main page (the compilation cards step aside, the Beta line shows)')
                 p.get_by_role('button', name='Plan my song').click()
                 check('words' in p.locator('#song-msg').inner_text().lower() or 'Paste' in p.locator('#song-msg').inner_text(), 'pressing Build with nothing says what is missing, in the page\u2019s own words')
                 p.fill('#song-lyrics', 'walk and talk together\none more line to sing')

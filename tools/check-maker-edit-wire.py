@@ -325,7 +325,7 @@ def main():
                 p = ctx.new_page()
                 p.on('pageerror', lambda e: errs.append(str(e)))
                 p.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-                p.goto(f'{base}/?t=testtoken', wait_until='load')
+                p.goto(f'{base}/?t=testtoken#compilations', wait_until='load')
                 p.get_by_role('link', name='Edit your film (after Plan)').click()
                 p.wait_for_selector('html[data-ready="1"]', timeout=20000)
                 check('/edit' in p.url and p.locator('ol.strip li').count() == len(plan['clips']), f'the main page\u2019s link opens the edit page on the rough cut ({p.locator("ol.strip li").count()} clips in the strip)')

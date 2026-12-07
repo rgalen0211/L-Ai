@@ -121,7 +121,7 @@ try:
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.on("request", lambda r: outside.append(r.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
-        pg.goto(f"http://127.0.0.1:{port}/?t=tok", wait_until="load")
+        pg.goto(f"http://127.0.0.1:{port}/?t=tok#compilations", wait_until="load")
         pg.wait_for_selector("#dl-list li", timeout=15000)
         check(pg.locator("#dl-list li").count() == 3 and "www.census.gov" in pg.inner_text("#dl-list") and "the county table for your map" in pg.inner_text("#dl-list"), "the card lists the plans with the host written out and the AI's reason")
         check(not net.seen, "nothing was downloaded and no website was contacted before the person pressed anything")

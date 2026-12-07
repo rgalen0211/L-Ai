@@ -361,7 +361,7 @@ try:
             pg = b.new_context(viewport={"width": 1100, "height": 1900}).new_page()
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.on("request", lambda r_: outside.append(r_.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r_.url) else None)
-            pg.goto(base + "/?t=tok", wait_until="load")
+            pg.goto(base + "/?t=tok#compilations", wait_until="load")
             pg.wait_for_function("() => !document.getElementById('airq').hidden && document.querySelector('#airq-list li')", timeout=60000)
             pg.wait_for_timeout(2500)
             card = pg.locator("#airq-list [data-song-card]")

@@ -71,7 +71,7 @@ try:
         pg.on("request", lambda r: outside.append(r.url) if not re.match(r"^(http://127\.0\.0\.1:\d+/|data:|blob:)", r.url) else None)
         saves = []
         pg.on("request", lambda r: saves.append(r.post_data) if "/api/local-request-save" in r.url else None)
-        pg.goto(url, wait_until="load")
+        pg.goto(url + "#compilations", wait_until="load")
         pg.wait_for_function("() => !document.getElementById('newreq').hidden && !document.getElementById('airq').hidden", timeout=60000)
         text = pg.inner_text("#newreq")
         check("New compilation" in text and "Made and kept on this computer. Nothing is sent." in text and "Words to look for" in text and "Folder names, one on each line" in text, "the box is there, with its words, next to the AI's request")

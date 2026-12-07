@@ -187,7 +187,7 @@ try:
                 check(False, "waited for the page to show: " + expr[:90])
                 return False
 
-        pg.goto(url, wait_until="load")
+        pg.goto(url + "#compilations", wait_until="load")
         waitf("() => !document.getElementById('airq').hidden && document.querySelectorAll('#airq-list > li').length >= 3", timeout=60000)
         waitf("() => !document.getElementById('newreq').hidden", timeout=60000)
         AI = '#airq-list > li:has-text("' + PHRASE + '")'
@@ -436,7 +436,7 @@ try:
         pg2 = b.new_context(viewport={"width": 1100, "height": 1800}).new_page()
         pg2.route("**/api/ai-requests", route_list)
         pg2.route("**/api/request-run?*", route_run)
-        pg2.goto(url, wait_until="load")
+        pg2.goto(url + "#compilations", wait_until="load")
         pg2.wait_for_function("() => document.querySelector('#airq-list .phase-says')", timeout=30000)
         s2 = pg2.inner_text("#airq-list .phase-says")
         check(s2 == "Planning: Ryagram is listening to your videos to find every “" + mocks["phrase"] + "”. Nothing is made yet. You'll see the moments it found, then press Build.", f"a phrase with markup in it is shown as quoted text ({s2[:70]!r})")

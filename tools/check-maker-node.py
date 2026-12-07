@@ -125,7 +125,7 @@ def main():
                     opts = dict(viewport={'width': 1280, 'height': 900}) if size == 'desktop' else dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
                     ctx = b.new_context(color_scheme=scheme, **opts)
                     pg = ctx.new_page()
-                    pg.goto(f'{base}/?t=tok', wait_until='load')
+                    pg.goto(f'{base}/?t=tok#settings', wait_until='load')
                     pg.wait_for_selector('#node:not([hidden])', timeout=10000)
                     pg.wait_for_timeout(300)
                     r = pg.evaluate(aa.SCAN)
@@ -144,7 +144,7 @@ def main():
 
             print('A. hidden until a flagged account is signed in')
             maker, base = start('a', render)
-            page.goto(f'{base}/?t=tok', wait_until='load')
+            page.goto(f'{base}/?t=tok#settings', wait_until='load')
             page.wait_for_selector('#recipe option', state='attached', timeout=10000)
             check(page.locator('#node').is_hidden(), 'signed out: no node card')
             sign_in(page, ALICE)
@@ -176,7 +176,7 @@ def main():
 
             print('\nD. no renderer in this copy')
             maker, base = start('d', None)
-            page.goto(f'{base}/?t=tok', wait_until='load')
+            page.goto(f'{base}/?t=tok#settings', wait_until='load')
             page.wait_for_selector('#recipe option', state='attached', timeout=10000)
             sign_in(page, ALICE)
             page.wait_for_selector('#node:not([hidden])', timeout=10000)
@@ -193,7 +193,7 @@ def main():
 
             print('\nE. an account that is not flagged never sees the card')
             maker, base = start('e', render)
-            page.goto(f'{base}/?t=tok', wait_until='load')
+            page.goto(f'{base}/?t=tok#settings', wait_until='load')
             page.wait_for_selector('#recipe option', state='attached', timeout=10000)
             sign_in(page, BOB)
             page.wait_for_timeout(1500)
