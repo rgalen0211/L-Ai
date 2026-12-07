@@ -27,8 +27,8 @@ function load(win) { vm.runInNewContext(read('assets/beta-feedback.js'), { windo
 const cfg = v => ({ ryagramConfig: { betaFeedback: v }, ryagramSwitches: { featureOn: n => (n === 'betaFeedback' ? v === true : false) } });
 const compWin = {}; vm.runInNewContext(read('assets/app-compilations.js'), { window: compWin });
 
-test('SWITCH: betaFeedback is OFF in the config, and the control draws nothing and calls nothing while it is off', async () => {
-  assert.match(read('assets/ryagram-config.js'), /^\s*betaFeedback: false,/m);
+test('SWITCH: betaFeedback is ON in the config on the Beta-feedback branch (false is the undo), and the control draws nothing and calls nothing while it is off', async () => {
+  assert.match(read('assets/ryagram-config.js'), /^\s*betaFeedback: true,/m);
   const calls = [];
   const B = load({ ...cfg(false) });
   assert.equal(B.enabled(), false);
