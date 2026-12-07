@@ -23,6 +23,7 @@ M = [
     (SH, "Settings blocks are jumbo again", ".app-settings>.logbox{margin:0;padding:var(--s3) var(--s4);", ".app-settings>.logbox{margin:0;padding:var(--s8) var(--s4);", ("under 220",)),
     (DM, "the Karaoke link is missing inside Game night", '"<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "")', '"<!--KAR-->", ""', ("Karaoke link",)),
     (DM, "Space does nothing on a tile", "e.key === ' ' && e.target", "e.key === 'Space-never' && e.target", ("Space opens",)),
+    (SH, "Home loses its log line", "return log_note_line() + f'<p", "return f'<p", ("log line", "log is kept")),
     (SH, "the website link opens with no noopener", 'target="_blank" rel="noopener noreferrer"', 'target="_blank"', ("noopener",)),
     (DM, "the tab title does not follow the view", "    document.title = VIEW_TITLES[v] + ' \\u00b7 Ryagram';\n", "", ("tab title follows",)),
     (DM, "the Karaoke link shows with the feature off", '"<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "")', '"<!--KAR-->", (KAR_LINK if True else "")', ("no Karaoke link without",)),

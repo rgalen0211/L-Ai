@@ -210,6 +210,17 @@ try:
         pg.go_back()
         wait(pg, "() => !document.getElementById('view-home').hidden")
 
+        # ---- the log line on Home (a first-time person sees it before the first step)
+        lnote = pg.locator("#home-log-note")
+        ltext = lnote.inner_text() if lnote.count() == 1 else ""
+        check("keeps a short log on this computer" in ltext and "Nothing is sent anywhere" in ltext, f"Home says in one plain line that a short log is kept on this computer and that nothing is sent ({ltext!r})")
+        if lnote.count() == 1:
+            pg.locator("#home-log-link").click()
+            wait(pg, "() => location.hash === '#settings' && !document.getElementById('view-settings').hidden")
+            check(visible_views(pg) == ["view-settings"], "the log line's link opens Settings")
+            pg.go_back()
+            wait(pg, "() => !document.getElementById('view-home').hidden")
+
         # ---- D: the website link
         link = pg.locator("#data-films-link")
         if not link.count():

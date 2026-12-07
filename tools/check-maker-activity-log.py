@@ -313,7 +313,8 @@ def main():
         js = get(f'{s7.base}/maker.js')[1].decode('utf-8')
         check('keeps a short activity log on this computer' in page and 'id="log-on"' in page and 'Nothing is sent anywhere' in page and 'file names' in page and 'Keep this log' in page,
               'the first screen says, in plain words, that it keeps a log on this PC, what is in it, that nothing is sent, and how to turn it off')
-        check(page.index('A note about a small log') < page.index('1. Recipe'), 'the notice comes BEFORE the first step')
+        check(page.index('keeps a short log on this computer') < page.index('1. Recipe') and 'id="home-log-link" href="#settings"' in page, 'the notice comes BEFORE the first step: one plain line on Home says a log is kept and links to Settings, where the full note and the switch are')
+        check('A note about a small log' in page and 'id="log-on"' in page, 'the full note and the switch are still in Settings')
         check("api('/api/log'" in js and "api('/api/log', { on: box.checked })" in js, 'the page script shows the real path and sends the switch')
         w = {'1 old text gone': 'pass the door checks' not in js and 'Your files are ready to use.' in js,
              '2 (r9: replaced by the plain-words speech list, see check-maker-models.py)': 'Use the same one the finder used' not in page and 'Pick the same one you used before' not in page and 'id="model-hint"' in page,

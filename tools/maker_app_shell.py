@@ -104,8 +104,16 @@ def tiles(song_on: bool, kar_on: bool) -> str:
     return "".join(t)
 
 
+LOG_NOTE = "Ryagram keeps a short log on this computer unless you turn it off. Nothing is sent anywhere."
+
+
+def log_note_line() -> str:
+    """One plain line on Home so a first-time person sees, before the first step, that a small log is kept here and where to turn it off."""
+    return f'<p class="app-slim" id="home-log-note">{LOG_NOTE} <a id="home-log-link" href="#settings">See Settings.</a></p>'
+
+
 def data_films_link() -> str:
-    return f'<p class="app-slim"><a id="data-films-link" href="{WEBSITE}" target="_blank" rel="noopener noreferrer">Data films: make them on ryagram.com</a></p>'
+    return log_note_line() + f'<p class="app-slim"><a id="data-films-link" href="{WEBSITE}" target="_blank" rel="noopener noreferrer">Data films: make them on ryagram.com</a></p>'
 
 
 def title_for(view: str) -> str:
