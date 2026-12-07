@@ -99,7 +99,7 @@ test('ORDER OF WHAT THE PERSON SEES: the source and licence box is shown from th
   assert.match(src, /h3', \{\}, 'Source and licence'/);
   assert.match(src, /summary', \{\}, 'Read the full licence'/);
   assert.match(src, /sourceHolder\.replaceChildren\(sourceBox\(\)\)/);                                          // right after a dataset is chosen
-  assert.match(src.slice(src.indexOf('function stepReview')), /return \[h\('h2', \{ tabindex: '-1' \}, 'Review'\), out, sourceBox\(\)/);   // and on the review, above the Make button
+  assert.match(src.slice(src.indexOf('function stepReview')), /return \[h\('h2', \{ tabindex: '-1' \}, 'Review'\), from && from\.note \? h\('p', \{ class: 'form-note builder-from-note', 'data-from-note': '' \}, from\.note\) : null, out, sourceBox\(\)/);   // and on the review, above the Make button (GAMES 12-06: the Describe-your-film note, when there is one, sits above it)
   assert.match(src, /Advanced: the story/);                                                                     // the raw story is behind Advanced
 });
 
@@ -107,7 +107,7 @@ test('WIRING AND FLAG: #/build and its link exist only behind guidedBuilder (now
   const lib = read('assets/app-library.js');
   assert.match(lib, /const builderOn = \(\) => window\.ryagramConfig\?\.guidedBuilder === true \|\| !!window\.ryagramMock;/);
   assert.ok(lib.includes('builderOn() && /^#\\/build(\\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, '), 'the address may now carry the intake closed type and search word');
-  assert.match(lib, /builderOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: '#\/build' \}/);       // the Start a new film card (WEB 11-20)
+  assert.match(lib, /builderOn\(\) \? \(describeOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: '#\/build' \}, 'Describe your film'\) : h\('a', \{ class: 'button primary', id: 'first-film', href: '#\/build' \}/);       // the Start a new film card (WEB 11-20); "Describe your film" first when its switch is on (GAMES 12-06)
   const cfg = read('assets/ryagram-config.js');
   assert.match(cfg, /guidedBuilder: true,/);
   assert.match(cfg, /catalog: false,/);
@@ -188,7 +188,7 @@ test('TUTORIAL: the page is labelled a tutorial for learning and testing, and ev
   assert.ok(Object.values(B.TIPS).every(t => /^Tip: /.test(t) && t.length < 200));
   const src = read('assets/app-builder.js');
   assert.match(src, /'This tutorial is for learning and testing\./);
-  assert.match(src, /h\('p', \{ class: 'form-note builder-tip' \}, TIPS\[stepName\(\)\]\)/, 'the tip of the current step is drawn on every step');
+  assert.match(src, /h\('p', \{ class: 'form-note builder-tip' \}, describeStart && stepName\(\) === 'dataset' \? TIPS\.dataset\.split\('\. '\)\[0\] \+ '\.' : TIPS\[stepName\(\)\]\)/, 'the tip of the current step is drawn on every step (GAMES 12-06: on the one start screen, only its first sentence: there are no ready-made starts there)');
   assert.match(src, /h\('a', \{ href: '#\/build\/sample' \}, 'Try a sample first'\)/);
 });
 

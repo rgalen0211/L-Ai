@@ -29,7 +29,7 @@ const guards = src => {
   const mapping = src.slice(src.indexOf('function mappingForm(ds)'), src.indexOf('// What a good file looks like'));
   const problems = [];
   if (!/const trustBox = h\('fieldset', \{ class: 'trust-box' \}/.test(mapping)) problems.push('no trust box is built');
-  if (!/values, provBox, trustBox,/.test(mapping)) problems.push('the trust box is not on the confirm screen (or only sits behind another switch)');
+  if (!/values, (?:pv \? pv\.el : null, )?provBox, trustBox,/.test(mapping)) problems.push('the trust box is not on the confirm screen (or only sits behind another switch)');
   if (/byodGuideOn\(\) \? .*trustBox|trustBox = byodGuideOn/.test(mapping)) problems.push('the trust box depends on byodGuide');
   const ask = mapping.indexOf('U.trustProblem(trust.acked)'), save = mapping.indexOf('data.confirmMapping');
   if (ask < 0 || save < 0 || ask > save) problems.push('the choice is not asked BEFORE the mapping is confirmed');
@@ -43,13 +43,13 @@ test('GUARD: the confirm screen always has the box, asks before saving, and ever
 });
 
 test('MUST-FAIL: a page with the label hidden, skipped, tied to another switch or asked after saving is caught', () => {
-  const noBox = lib.replace('values, provBox, trustBox,', 'values, provBox,');
+  const noBox = lib.replace('provBox, trustBox,', 'provBox,');
   assert.ok(guards(noBox).length > 0, 'box removed from the screen');
   const noChip = lib.replace("h('span', { class: 'trust-chip' }, U.TRUST_LABEL), ' ', ", '');
   assert.ok(guards(noChip).length > 0, 'chip removed from the card');
   const noAsk = lib.replace("          const tp = U.trustProblem(trust.acked);\n          if (tp) return showError(note, new Error(tp));\n", '');
   assert.ok(guards(noAsk).length > 0, 'the choice is never asked');
-  const switched = lib.replace('values, provBox, trustBox,', 'values, provBox, byodGuideOn() ? trustBox : null,');
+  const switched = lib.replace('provBox, trustBox,', 'provBox, byodGuideOn() ? trustBox : null,');
   assert.ok(guards(switched).length > 0, 'the box tied to the byodGuide switch');
   const hiddenLabel = lib.replace("h('strong', { id: 'trust-label' }, U.TRUST_LABEL)", "h('strong', { id: 'trust-label', hidden: true }, U.TRUST_LABEL)");
   assert.match(hiddenLabel, /hidden: true/);           // (a hidden attribute is not in the guard's reach; the real-Chrome check reads the visible text instead: tools/check-trust.py)
@@ -67,7 +67,7 @@ test('WIRING: the stamps moved so a returning visitor gets the new scripts; noth
   const html = read('app/index.html');
   assert.match(html, /app-uploads\.js\?v=20261026b/);
   assert.match(html, /app-data\.js\?v=20261204sh1/);                    // (data and library moved again with the sign-in landing fix, 2026-10-26 17:3x)
-  assert.match(html, /app-library\.js\?v=20261206tr1/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
+  assert.match(html, /app-library\.js\?v=20261206do3/);        // main's 20261030a + the tutorial sample route (NEXT-BUILDER 38), merged
   assert.match(html, /app\.css\?v=20261204sh1/);
   assert.match(read('film/index.html'), /film\.js\?v=20261204sh1/);
   assert.match(read('assets/ryagram-config.js'), /uploads: false,/);
@@ -105,7 +105,8 @@ test('SERVER CONTRACT (CC1 13:19): the page sends the tick as p_trust_ack; anyth
   await data.confirmMapping('d1', { place_index: 0 }, 'true');
   assert.deepEqual(calls.map(c => c.args.p_trust_ack), [true, false, false, false]);
   assert.ok(calls.every(c => c.name === 'confirm_dataset_mapping' && 'p_trust_ack' in c.args));
-  assert.match(lib, /await data\.confirmMapping\(ds\.id, U\.clean\(mapping\), trust\.acked === true\);/);
+  assert.match(lib, /await data\.confirmMapping\(ds\.id, sent\(\), trust\.acked === true\);/);
+  assert.match(lib, /function sent\(\) \{ return pv \? window\.ryagramUploadPreview\.withRate\(U\.clean\(mapping\), mapping\) : U\.clean\(mapping\); \}/, 'the mapping sent is still U.clean (plus the two rate keys behind describeFilm)');
   // the mock mirrors the migration: refused without a real true, accepted with it
   const fake = createFakeClient({}, {});
   const bad = await fake.rpc('confirm_dataset_mapping', { p_dataset: 'nope', p_mapping: {}, p_trust_ack: false });

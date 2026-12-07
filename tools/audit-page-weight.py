@@ -26,7 +26,7 @@ TEXT = ('text/', 'javascript', 'json', 'svg', 'xml')
 # (name, url, the selector that means "ready")
 APP = [('library', '/app/?mock#/', '#np-title'), ('project', '/app/?mock#/p/00000000-0000-4000-8000-000000000001', 'h1'), ('version', '/app/?mock#/v/00000000-0000-4000-8000-000000000004', 'h2:has-text("Render")'),
        ('account', '/app/?mock#/account', '#acct-password'), ('credits', '/app/?mock#/credits', 'h1:has-text("Credits")'), ('request a film', '/app/?mock#/request', '#rq-question'),
-       ('help', '/app/?mock#/help', 'h1'), ('guided builder', '/app/?mock#/build', 'h2:has-text("Which data?")'), ('your look', '/app/?mock#/looks', 'h1:has-text("Your look")'),
+       ('help', '/app/?mock#/help', 'h1'), ('guided builder', '/app/?mock#/build/ready', 'h2:has-text("Which data?")'), ('describe your film', '/app/?mock#/build', 'main h1:has-text("Describe your film")'), ('your look', '/app/?mock#/looks', 'h1:has-text("Your look")'),
        ('consent', '/app/?mock#/connect/consent?request=00000000-0000-4000-8000-0000000000aa', 'h1'), ('admin: ops', '/app/?mock#/admin/ops', 'h1'), ('admin: render approvals', '/app/?mock#/admin/renders', 'h1')]
 PUBLIC = [('home', '/', 'h1'), ('ryagram landing', '/ryagram/', 'h1'), ('help (public)', '/help/', 'h1'), ('terms', '/terms/', 'h1'), ('privacy', '/privacy-policy.html', 'h1'),
           ('AI content', '/ai-content/', 'h1'), ('film page sample', '/film/?mock', 'h1'), ('connect your AI', '/connect-ai/', 'h1')]

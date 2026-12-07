@@ -50,7 +50,7 @@ def make_sheet(p, outcome=None, pause=False):
     p.goto(f'http://127.0.0.1:{PORT}/app/?mock&empty#/', wait_until='load'); p.wait_for_selector('h1:has-text("Your projects")')
     if outcome: p.select_option('#mock-outcome', outcome); p.wait_for_timeout(200)
     if pause: p.click('button:has-text("Pause worker")')
-    p.click('#first-film'); p.click('.builder-start[data-start="housing"]'); p.wait_for_selector('.builder-summary', timeout=15000)
+    p.evaluate("location.hash = '#/build/ready'"); p.click('.builder-start[data-start="housing"]'); p.wait_for_selector('.builder-summary', timeout=15000)
     p.click('button:has-text("Make the film and a free contact sheet")'); p.wait_for_selector('h1:has-text("Version 1")', timeout=20000); p.wait_for_selector('.job-row-queued, .job-row-running, .job-row-complete, .job-row-failed, .job-row-editorial_action_required', timeout=20000)
 
 

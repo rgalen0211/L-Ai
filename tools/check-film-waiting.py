@@ -47,7 +47,7 @@ def main():
                 p.goto(f'{BASE}/app/?{query}#/', wait_until='load')
                 p.wait_for_selector('h1:has-text("Your projects")', timeout=20000)
                 p.click('button:has-text("Pause worker")')
-                p.click('#first-film')
+                p.evaluate("location.hash = '#/build/ready'")          # the ready-made starts (Describe your film is the first screen with describeFilm on)
                 p.click('.builder-start[data-start="housing"]')
                 p.wait_for_selector('.builder-summary', timeout=15000)
                 p.click('button:has-text("Make the film and a free contact sheet")')

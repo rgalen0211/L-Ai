@@ -52,6 +52,8 @@
   // Data choice and account deletion show once SQL 0900 and delete-account are live (accountTools: true), or in mock mode.
   const byodGuideOn = () => (window.ryagramConfig?.uploads === true && window.ryagramConfig?.byodGuide === true) || !!window.ryagramMock;
   const uploadsOn = () => window.ryagramConfig?.uploads === true || !!window.ryagramMock;
+  const OWN_DATA = '#/own-data';      // "Use my own data" from the one start screen (GAMES 12-06, Ryan 13:00): open only where uploads are
+  const OWN_DATA_LEAD = 'Add your spreadsheet here to make a film from your own data.';      // WEB 17:54, PROPOSED words (GAMES paper section 7): the Advanced lead right after "Use my own data"; waits on Ryan's yes
   const accountToolsOn = () => window.ryagramConfig?.accountTools === true || !!window.ryagramMock;
   // The delayed-rendering notice and the help form show once SQL 20261010000100 is applied (opsTools: true), or in mock mode.
   // The guided builder (#/build) shows once the guided-builder function is deployed (guidedBuilder: true), or in mock mode.
@@ -186,18 +188,25 @@
         // The plain library address goes to the door only for an invited account with no AI connected and no 'Not now' in the last 7 days; any failure shows the library.
         else if ((hash === '' || hash === '#/') && startOn() && await startUi().shouldLandOnDoor()) { if (mine === token) location.replace('#/start'); return; }
         else if ((m = hash.match(new RegExp(`^#/p/${UUID}$`)))) view = await projectView(m[1]);
-        else if ((m = hash.match(new RegExp(`^#/v/${UUID}(?:\\?section=[a-z0-9_-]+)?$`)))) view = await versionView(m[1], onStop);
+        else if ((m = hash.match(new RegExp(`^#/v/${UUID}(?:\\?section=[a-z0-9_-]+(?:&from=own)?)?$`)))) view = await versionView(m[1], onStop);      // &from=own: just made from "Use my own data" (read once by the page, then dropped from the address)
         else if ((m = hash.match(/^#\/account(?:\?connect=(claude|chatgpt))?$/))) view = await accountView(m[1] || '');
         else if (startOn() && hash === '#/start') view = await startUi().startView(onStop, libraryView);
         else if (liveEditorOn() && (m = hash.match(/^#\/editor\/(data|compilation)(?:\/([0-9a-fA-F-]{36}))?$/))) view = editorUi().editorView(m[1], onStop, m[2] || null);
         else if (!liveEditorOn() && /^#\/editor\/(data|compilation)(?:\/[0-9a-fA-F-]{36})?$/.test(hash)) view = editorOffView();
         else if (departmentsOn() && window.ryagramDepartments.idFromHash(hash)) view = await deptUi().pageView(window.ryagramDepartments.idFromHash(hash));
-        else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null);
+        else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, { ...((window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null) || {}),
+          aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false,      // the start screen offers Ask your AI on a no-match only to an invited account
+          ownDataHref: describeOn() && uploadsOn() ? OWN_DATA : null });      // uploads off: the button says it is not open yet
+        else if (builderOn() && describeOn() && hash === '#/build/ready') view = await builderUi().builderView(onStop, { ready: true });   // the ready-made films, from the tutorial only (Ryan 12-06 13:00)
+        else if (builderOn() && describeOn() && uploadsOn() && hash === OWN_DATA) view = ownDataView();
         else if (intakeOn() && window.ryagramIntake && hash === '#/new') view = intakeUi().intakeView(onStop);
         else if (wizardOn() && hash === '#/tester-start') view = await wizardUi().wizardView(onStop);
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
         else if (!zoomMapOn() && hash === '#/labs/map') view = zoomMapOffView();
         else if (myFilmsOn() && window.ryagramFilms && window.ryagramFilms.kindFromHash(hash)) view = await filmsUi().filmsView(onStop, window.ryagramFilms.kindFromHash(hash));
+        else if (window.ryagramFeedbackPage && window.ryagramFeedbackPage.on() && hash === window.ryagramFeedbackPage.HASH) { window.ryagramBetaFeedback.init({ h, data }); view = window.ryagramFeedbackPage.view({ h }); }   // the one-page Beta feedback form (GAMES 12-06): off with the control's switch
+        else if (builderOn() && describeOn() && (m = window.ryagramDescribe.parse(hash))) view = m.page === 'use' ? await describeUse(onStop, m)   // "Describe your film" (GAMES 12-06, Ryan's 12:41 redesign): the manual front door for data films
+          : m.page === 'results' ? await describeUi().resultsView(m) : describeUi().formView(m);
         else if (builderOn() && hash === '#/build/sample') view = await builderUi().builderView(onStop, { sample: true });   // the tutorial's sample: makes nothing (NEXT-BUILDER 38)
         else if (looksOn() && hash === '#/looks') view = await looksUi().listView();
         else if (looksOn() && (m = hash.match(/^#\/looks\/new(?:\?preset=([a-z0-9-]+))?$/))) view = await looksUi().editorView('new', m[1] || 'wtds-classic', onStop);
@@ -378,6 +387,15 @@
     const filmsUi = () => filmsCache || (filmsCache = window.ryagramFilms.create({ h, data, J: window.ryagramJobs, busy, showError, errorLine, date, shareOn }));
     let builderCache = null;
     const builderUi = () => builderCache || (builderCache = window.ryagramBuilder.create({ h, data, busy, showError, errorLine, date }));
+    let describeCache = null;
+    const describeOn = () => !!(window.ryagramDescribe && window.ryagramDescribe.enabled());
+    const describeUi = () => describeCache || (describeCache = window.ryagramDescribe.create({ h, data, showError, errorLine, aiInvited: async () => (startOn() ? connectAllowed(data).catch(() => false) : false) }));
+    // "Use this data": the builder, filled from the chosen dataset, open on its Review; a dataset gone from the catalog is said on the results page's own back link.
+    async function describeUse(onStop, m) {
+      let opts;
+      try { opts = await describeUi().useOpts(m); } catch (err) { const error = errorLine(); showError(error, err); return [h('a', { href: window.ryagramDescribe.href('results', m), class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Describe your film'), error]; }   // the page's own plain-words error line, never the raw message
+      return builderUi().builderView(onStop, opts);
+    }
     // "Your look" (assets/app-looks.js): built once, with this page's helpers.
     let looksCache = null;
     const looksUi = () => looksCache || (looksCache = window.ryagramLooks.create({ h, data, busy, showError, errorLine, date }));
@@ -402,6 +420,26 @@
     const connectUi = () => connectCache || (connectCache = window.ryagramConnect.create({ h, data, busy, showError, errorLine, date }));
     let deviceCache = null;
     const deviceUi = () => deviceCache || (deviceCache = window.ryagramDevice.create({ h, data, busy, showError, errorLine, date, whoami: async () => (window.ryagramApp?.client ? (await window.ryagramApp.client.auth.getSession()).data.session?.user?.email || '' : '') }));
+
+    // --- #/own-data  "Use my own data" (GAMES 12-06): name the film, then its page opens on Advanced, where the upload is; the rights tick and the keep choice stay there, as today
+    function ownDataView() {
+      const error = errorLine();
+      const input = h('input', { id: 'od-title', name: 'title', required: true, maxlength: '200', autocomplete: 'off',
+                                 placeholder: 'What’s the story?' });
+      const create = h('button', { class: 'button primary', type: 'submit' }, 'Create');
+      const form = h('form', { class: 'inline-form', onsubmit: async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        error.hidden = true;
+        await busy(create, 'Creating…', async () => {
+          try {
+            const { version } = await data.createProject(input.value);
+            location.hash = `#/v/${version.id}?section=advanced&from=own`;
+          } catch (err) { showError(error, err); }
+        });
+      } }, h('label', { for: 'od-title' }, 'Name your film'), h('div', { class: 'inline-row' }, input, create), error);
+      return [h('a', { href: '#/build', class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, 'Use my own data'), form];
+    }
 
     // --- #/  all projects
     async function libraryView() {
@@ -453,7 +491,7 @@
       const startCard = h('section', { class: 'ds-start', id: 'start-new', 'aria-labelledby': 'start-card-h' }, h('div', { class: 'container' }, h('div', { class: 'card' }, h('div', { class: 'inner' },
         h('div', {}, h('p', { class: 'eyebrow' }, 'Start'), h('h2', { id: 'start-card-h' }, 'Start a new film'),
           h('p', { class: 'meta' }, 'Pick a ready-made film, or name your own. Ryagram draws it from public data, with its sources shown. The first picture is free.'),
-          h('div', { class: 'start-actions' }, builderOn() ? h('a', { class: 'button primary', id: 'first-film', href: '#/build' }, projects.length ? 'Make a film step by step' : 'Try the tutorial: your first film') : null, aiInvited ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null)),
+          h('div', { class: 'start-actions' }, builderOn() ? (describeOn() ? h('a', { class: 'button primary', id: 'first-film', href: '#/build' }, 'Describe your film') : h('a', { class: 'button primary', id: 'first-film', href: '#/build' }, projects.length ? 'Make a film step by step' : 'Try the tutorial: your first film')) : null, aiInvited ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null)),
         h('div', {}, form, startStrip ? [h('div', { class: 'or' }, 'or start from a line'), startStrip] : null)))));
       const quiet = [intakeLink, requestLink, looksLink, help].filter(Boolean);
       const quietItem = x => (x === requestLink ? requestGate(data, h('li', {}, x)) : h('li', {}, x));      // the request link's whole row hides (no empty bullet) while it cannot be used
@@ -992,6 +1030,7 @@
       if (await connectAllowed(data)) sections.push(await connectUi().connectedSection({ open: connectApp }));
       if (desktopOn()) { const windows = await deviceUi().windowsAppSection(); if (windows) sections.push(windows); }                // the Windows download card: testers only
       if (desktopOn()) { const computers = await deviceUi().computersSection(); if (computers) sections.push(computers); }          // null for an account that is not a tester and has no computer
+      if (window.ryagramFeedbackPage) { const fb = window.ryagramFeedbackPage.accountLink(h); if (fb) sections.push(fb); }          // null while the Beta feedback switch is off
       if (!accountToolsOn()) return helpSection ? [...sections, helpSection] : sections;
 
       // The store / don't-keep choice (spec 2B-6), as the default for uploads. Only while uploads are on: with uploads off there is nothing to upload (BUILDER 11-23).
@@ -1316,6 +1355,13 @@
         advancedEl.querySelector('h2').textContent = 'Advanced: the story file';
         advancedEl.querySelector('.form-note').textContent = 'Most films start from a ready-made film. Use this if you want to edit the story file directly.';
       }
+      // Just made from "Use my own data" (GAMES 12-06): the lead says what this tab is for. The marker leaves the address at once, so a flip
+      // (which rewrites ?section=) or a reload never carries it; someone who opens Advanced by themselves keeps today's lead.
+      if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {
+        advancedEl.dataset.fromOwn = '';
+        advancedEl.querySelector('.form-note').textContent = OWN_DATA_LEAD;
+        try { history.replaceState(null, '', location.hash.replace(/&from=own(?=&|$)/, '')); } catch { /* the address keeps the marker; the page is the same */ }
+      }
       advanced = advancedEl;
       let flip = null;
       const makeIt = h('div', { class: 'make-it' }, picker, byodPointer, saved, jobs.el, lookApply, v.state === 'complete' && filmPagesOn() ? sharePanel(v, project) : null);
@@ -1536,19 +1582,24 @@
           if (problem) return showError(note, new Error(problem));
           const tp = U.trustProblem(trust.acked);
           if (tp) return showError(note, new Error(tp));
+          if (pv) { const rp = window.ryagramUploadPreview.rateProblem(mapping, report); if (rp) return showError(note, new Error(rp)); }
           if (provBox) { const pp = U.provenanceProblem(prov); if (pp) return showError(note, new Error(pp)); }
           await busy(confirmBtn, 'Saving\u2026', async () => {
             try {
               if (provBox) await data.setUploadProvenance(ds.id, U.cleanProvenance(prov));
-              await data.confirmMapping(ds.id, U.clean(mapping), trust.acked === true); await refresh();
+              await data.confirmMapping(ds.id, sent(), trust.acked === true); await refresh();
             } catch (err) { showError(note, err); }
           });
         } }, 'These are right');
         const rows = report.rows;
         const per = report.periods;
-        return h('div', { class: 'mapping-form' },
+        // The preview of the first rows as the film will read them (GAMES 12-06, Ryan's 13:00 walk; assets/app-upload-preview.js), redrawn on any change; behind describeFilm.
+        const pv = describeOn() && window.ryagramUploadPreview ? window.ryagramUploadPreview.box({ h, report, mapping }) : null;
+        // The mapping as sent: the database's keys, plus population_index and per only when the preview (so describeFilm) is on and a population column is chosen (WORKER 13:34).
+        function sent() { return pv ? window.ryagramUploadPreview.withRate(U.clean(mapping), mapping) : U.clean(mapping); }
+        return h('div', { class: 'mapping-form', onchange: () => { if (pv) pv.redraw(); }, oninput: () => { if (pv) pv.redraw(); } },
           h('p', { class: 'form-note' }, `We found ${rows.toLocaleString()} rows${per ? `, ${per.first} to ${per.last}` : ''}. Check what each column means. Only you can see these values.`),
-          wideBox, select('The place column', 'place_index'), select('The period column', 'period_index'), geo, county, cadence, values, provBox, trustBox,
+          wideBox, select('The place column', 'place_index'), select('The period column', 'period_index'), geo, county, cadence, values, pv ? pv.el : null, provBox, trustBox,
           h('div', { class: 'actions-row' }, confirmBtn), note);
       }
 

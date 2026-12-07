@@ -4,7 +4,8 @@ a brand-new invited user can find Ryagram, make a meaningful preview, and see ho
   1. The Ryagram page (/ryagram/): the sign-in way in is on the first screen of text ("Already have one? Sign in").
   2. Sign in (/app/): the real sign-in page loads, names its fields, offers the invite code form's entry in mock mode (the live switch is inviteSignup).
   3. Signed in with no projects (mock): ONE big "Make your first film" on the first screen; no other path needed.
-  4. The builder opens on ready-made starts; one tap on Housing lands on the Review with everything filled; "Make the film and a free contact sheet".
+  4. With the describeFilm switch on (always in mock) it opens "Describe your film" (GAMES 12-06); the ready-made starts are at #/build/ready (linked
+     from the tutorial): three starts; one tap on Housing lands on the Review with everything filled; "Make the film and a free contact sheet".
   5. The version page shows the film and, when the free first picture arrives, a plain strip: it was free; the full film uses N credits; you have M; how to buy.
 At every screen: no sideways scroll, every control named, every button and field 44 px or more, no page error. Not part of the node suite (needs Chrome).
 
@@ -110,6 +111,11 @@ def main():
             p.click('#first-film')
 
             print('4. the builder')
+            if p.evaluate('!!(window.ryagramDescribe && window.ryagramDescribe.enabled())'):          # describeFilm on (always in mock): the first screen is Describe your film
+                p.wait_for_selector('main h1:visible:has-text("Describe your film")', timeout=15000)
+                check(p.locator('#dsc-text').count() == 1, '"Make your first film" opens Describe your film, with the box to type it')
+                screen(p, '4-describe', 'describe your film')
+                p.goto(f'{BASE}/app/?mock&empty#/build/ready', wait_until='load')                       # the ready-made films, as the tutorial's last step links them
             p.wait_for_selector('h2:has-text("Start from a ready-made film")', timeout=15000)
             check(p.locator('.builder-start').count() == 3, 'three ready-made starts')
             screen(p, '4-starts', 'builder start')

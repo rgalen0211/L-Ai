@@ -43,6 +43,7 @@
     review: 'Tip: this is Ryagram’s own check of exactly what you chose. A problem that belongs to an earlier step has a “Fix it” button that takes you there.'
   };
   const HEADING = 'Tutorial: make a film step by step';
+  const describeOn = () => !!(window.ryagramDescribe && window.ryagramDescribe.enabled());      // the ONE start screen's switch (app-describe.js; describeFilm)
   const SAMPLE_NOTE = 'This is the sample: it walks every step on bundled sample data and makes nothing. No project, no story and no picture are made.';
   const SAMPLE_ONLY = 'The sample can only check its own ready-made choices. Use “Start the sample again” to put them back, or choose a dataset yourself.';
 
@@ -125,6 +126,40 @@
     return list.filter(d => words.every(w => `${d.title} ${d.topic} ${d.publisher} ${d.geography}`.toLowerCase().includes(w)));
   };
 
+  // Adjust the film (mockup 4, Ryan's yes 12-06 20:27): only the controls this kind of film supports, each writing a setting the engine already has
+  // (ENGINE-DATAFILM-MECHANICS-1206 section 1): Pace = the render clip's hold_seconds (seconds per period), shown only for yearly data; Top N = settings.top_n, bar races only.
+  // It reads and rewrites the story in the Advanced box, so a hand edit there is kept; a story that is not valid JSON is left alone. "1 dot = N" waits for the first
+  // dot-map film (the builder's maps are filled maps). The film length is the years times the pace, as on the mockup.
+  const PACE = { min: 0.25, max: 5, step: 0.25 }, TOP = { min: 3, max: 20 };
+  const yearsIn = r => { const a = String(r && r.window && r.window.start || ''), b = String(r && r.window && r.window.end || ''); return /^\d{4}$/.test(a) && /^\d{4}$/.test(b) && +b >= +a ? +b - +a + 1 : 0; };
+  const mainClip = st => (st && st.sequence && Array.isArray(st.sequence.clips) ? st.sequence.clips : []).find(c => c && c.kind === 'render') || null;
+  const clampTo = (v, lo, hi, step) => { const n = Number(v); if (!Number.isFinite(n)) return null; const c = Math.min(hi, Math.max(lo, n)); return step ? Math.round(c / step) * step : Math.round(c); };
+  function adjustBlock(h, report, getStory, setStory) {
+    const first = mainClip(getStory());
+    if (!first) return null;
+    const bars = first.view === 'bars', years = yearsIn(report);
+    const change = edit => { const st = getStory(), c = mainClip(st); if (!c) return; edit(c); setStory(st); };
+    const rows = [], notOffered = [];
+    if (years) {
+      const pace = h('input', { id: 'bd-pace', type: 'number', min: String(PACE.min), max: String(PACE.max), step: String(PACE.step), inputmode: 'decimal', 'aria-label': 'Pace, seconds per year',
+        value: String(Number(first.hold_seconds) > 0 ? first.hold_seconds : (bars ? 3 : 1)) });
+      const length = h('span', { class: 'meta', 'data-film-length': '' });
+      const say = v => { length.textContent = `→ film about ${Math.max(1, Math.round(years * v))} seconds`; };
+      say(Number(pace.value));
+      pace.addEventListener('change', () => { const v = clampTo(pace.value, PACE.min, PACE.max, PACE.step); if (v === null) return; pace.value = String(v); change(c => { c.hold_seconds = v; }); say(v); });
+      rows.push(h('p', { class: 'builder-adjust-row' }, h('label', { for: 'bd-pace' }, h('strong', {}, 'Pace')), ' ', pace, ' seconds per year ', length));
+    }
+    if (bars) {
+      const top = h('input', { id: 'bd-top', type: 'number', min: String(TOP.min), max: String(TOP.max), step: '1', inputmode: 'numeric', 'aria-label': 'Top N',
+        value: String(first.settings && Number(first.settings.top_n) > 0 ? first.settings.top_n : 10) });
+      top.addEventListener('change', () => { const v = clampTo(top.value, TOP.min, TOP.max, 0); if (v === null) return; top.value = String(v); change(c => { c.settings = { ...(c.settings || {}), top_n: v }; }); });
+      rows.push(h('p', { class: 'builder-adjust-row' }, h('label', { for: 'bd-top' }, h('strong', {}, 'Top N')), ' ', top));
+    } else notOffered.push('Top N (only for bar races)');
+    notOffered.push('seconds per dot (not built yet)');
+    return h('section', { class: 'builder-adjust', 'data-adjust': '' }, h('p', { class: 'form-note' }, 'Only the controls this kind of film supports are shown.'), rows,
+      h('p', { class: 'form-note', 'data-not-offered': '' }, `Not offered for this film: ${notOffered.join(' and ')}.`));
+  }
+
   // ---------------------------------------------------------------- the screens
   function create(ctx) {
     const { h, data, busy, showError, errorLine } = ctx;
@@ -152,6 +187,14 @@
       const root = h('div', { class: 'builder' });
       let compiled = null;                           // { story, report } from ENGINE's compileFilm, for the review
 
+      // opts.from: from "Describe your film" (#/describe, app-describe.js, GAMES 12-06): { start, note, back } fills every step from one start and opens on the Review; Back still walks the steps.
+      let from = !sample && opts.from && opts.from.start ? opts.from : null;
+      // The ONE start screen (Ryan 12-06 13:00; app-describe.js startScreen): when the describeFilm switch is on, the first step is "Describe your film" with the
+      // catalog results under it, instead of the two old screens. opts.ready (#/build/ready, reached from the tutorial) keeps the old ready-made screen.
+      const describeStart = !sample && !opts.ready && !from && describeOn();
+      let startScr = null;
+      if (from) { try { await applyStart(from.start); s.step = STEPS.length - 1; } catch (err) { return [h('a', { href: from.back || '#/describe', class: 'back' }, '← Back to data'), h('h1', { tabindex: '-1' }, HEADING), h('p', { class: 'app-error', role: 'alert' }, err.message)]; } }
+
       const stepName = () => STEPS[s.step][0];
       function progress() {
         return h('ol', { class: 'builder-steps', 'aria-label': 'Steps' }, STEPS.map(([id, label], i) => h('li', { class: i === s.step ? 'is-current' : i < s.step ? 'is-done' : '', ...(i === s.step ? { 'aria-current': 'step' } : {}) }, label)));
@@ -177,18 +220,27 @@
       }
 
       // One click to the Review: describe the dataset, set everything the start knows, and jump. A film type the dataset does not offer falls back to its first.
+      async function applyStart(r) {
+        const d = (await src.builderDescribe(r.dataset)).dataset;
+        s.dataset = r.dataset; s.d = d; compiled = null; s.measure = '';
+        s.type = d.film_types.includes(r.film_type) ? r.film_type : d.film_types[0];
+        s.start = r.start; s.end = r.end; s.title = r.title; s.titleEdited = true; s.subtitle = '';
+      }
       async function useStart(r, button) {
         error.hidden = true; button.disabled = true;
-        try {
-          const d = (await src.builderDescribe(r.dataset)).dataset;
-          s.dataset = r.dataset; s.d = d; compiled = null; s.measure = '';
-          s.type = d.film_types.includes(r.film_type) ? r.film_type : d.film_types[0];
-          s.start = r.start; s.end = r.end; s.title = r.title; s.titleEdited = true; s.subtitle = '';
-          go(6);
-        } catch (err) { button.disabled = false; showError(error, err); }
+        try { await applyStart(r); go(6); } catch (err) { button.disabled = false; showError(error, err); }
       }
 
+      function describeStep() {
+        startScr = startScr || window.ryagramDescribe.startScreen({ h, catalog, heading: false, ownDataHref: opts.ownDataHref || null, aiInvited: !!opts.aiInvited, initial: opts.ask || null,
+          onUse: async (d, a) => {
+            error.hidden = true;
+            try { const f = window.ryagramDescribe.startFor(d, a); await applyStart(f.start); from = { ...f, back: null }; go(STEPS.length - 1); } catch (err) { showError(error, err); }
+          } });
+        return [startScr.el];
+      }
       function stepDataset() {
+        if (describeStart) return describeStep();
         const filter = h('input', { id: 'bd-filter', type: 'search', autocomplete: 'off', placeholder: 'Search by topic or name', 'aria-label': 'Search datasets', value: preset.q || '' });
         const list = h('div', { class: 'builder-list', role: 'radiogroup', 'aria-label': 'Datasets' });
         function drawList() {
@@ -302,14 +354,15 @@
           try {
             compiled = await src.builderCompile(requestFrom(s));
             s.problems = {};
+            story.value = JSON.stringify(compiled.story, null, 2);      // first: the adjust block reads it
             const r = compiled.report;
             out.replaceChildren(
               h('dl', { class: 'builder-summary' }, [['Data', r.dataset.title], ['Measure', r.measure ? `${r.measure.label}${r.measure.unit ? ` (${r.measure.unit})` : ''}` : 'the film’s own choice'], ['Years', `${r.window.start} to ${r.window.end}`],
                 ['Film type', typeWords(r.film_type)[0]], ['Look', r.look.applied ? (s.lookName || 'your look') : 'the film’s own'], ['Title', s.title.trim()]].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+              sample ? '' : adjustBlock(h, r, () => { try { return JSON.parse(story.value); } catch { return null; } }, st => { story.value = JSON.stringify(st, null, 2); }) || '',
               ...r.warnings.map(w => h('p', { class: 'form-note builder-warning' }, w)),
               r.method_notes.length ? h('details', {}, h('summary', {}, 'Method notes from the source'), h('ul', {}, r.method_notes.map(n => h('li', {}, n)))) : '',
               sample ? '' : h('p', { class: 'form-note' }, FILE_NOTE));
-            story.value = JSON.stringify(compiled.story, null, 2);
             make.disabled = false;
           } catch (err) {
             compiled = null;
@@ -329,6 +382,7 @@
           }
         }
         // The sample makes nothing: in place of the Make button, the way back to its own choices and the way to real data.
+        if (sample && window.ryagramTutorialCard) window.ryagramTutorialCard.set('done');      // reaching the sample's last step finishes the tutorial: the welcome card stops showing
         const again = sample ? h('button', { class: 'button secondary', type: 'button', onclick: async () => { await sampleChoices(); compiled = null; s.problems = {}; go(0); } }, 'Start the sample again') : null;
         let madeId = null;                                                  // the project a refused Make already created (BUILDER 11-23)
         if (sample) make.hidden = true;
@@ -364,23 +418,24 @@
           if (madeId) make.hidden = true;
         });
         check();
-        return [h('h2', { tabindex: '-1' }, 'Review'), out, sourceBox(),
+        return [h('h2', { tabindex: '-1' }, 'Review'), from && from.note ? h('p', { class: 'form-note builder-from-note', 'data-from-note': '' }, from.note) : null, out, sourceBox(),
           h('details', { class: 'builder-advanced' }, h('summary', {}, 'Advanced: the story'), h('p', { class: 'form-note' }, 'This is the exact story that will be saved. You can edit it; Ryagram’s checks still run on every render.'), story, storyNote),
-          sample ? h('p', { class: 'form-note builder-sample-note' }, SAMPLE_NOTE, ' ', h('a', { href: '#/build' }, 'Try it with a dataset you choose')) : null,
+          sample ? h('p', { class: 'form-note builder-sample-note' }, SAMPLE_NOTE, ' ', h('a', { href: '#/build' }, 'Try it with a dataset you choose'),
+            describeOn() ? [' · ', h('a', { href: '#/build/ready', 'data-ready-link': '' }, 'Ready-made films')] : null) : null,      // the ready-made films live in the tutorial only once the start screen is on
           h('div', { class: 'actions-row builder-nav' }, h('button', { class: 'button secondary', type: 'button', onclick: () => go(5) }, 'Back'), sample ? again : make)];
       }
 
       function draw() {
         const body = { dataset: stepDataset, measure: stepMeasure, years: stepYears, type: stepType, look: stepLook, title: stepTitle, review: stepReview }[stepName()]();
-        root.replaceChildren(progress(), h('p', { class: 'form-note builder-tip' }, TIPS[stepName()]), ...body.flat().filter(x => x != null && x !== false), error);
+        root.replaceChildren(progress(), h('p', { class: 'form-note builder-tip' }, describeStart && stepName() === 'dataset' ? TIPS.dataset.split('. ')[0] + '.' : TIPS[stepName()]), ...body.flat().filter(x => x != null && x !== false), error);
       }
       draw();
-      return [h('a', { href: sample ? '#/build' : '#/', class: 'back' }, sample ? '← The tutorial' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : HEADING),
-        h('p', { class: 'form-intro' }, sample ? SAMPLE_NOTE : 'This tutorial is for learning and testing. Choose the data, the years and the kind of film. You see where the data comes from before anything is made, and the first picture is free.'), root];
+      return [h('a', { href: sample ? '#/build' : from ? (from.back || '#/describe') : '#/', class: 'back' }, sample ? '← The tutorial' : from ? '← Back to data' : '← All projects'), h('h1', { tabindex: '-1' }, sample ? `${HEADING}: the sample` : describeStart ? 'Describe your film' : HEADING),
+        describeStart ? null : h('p', { class: 'form-intro' }, sample ? SAMPLE_NOTE : 'This tutorial is for learning and testing. Choose the data, the years and the kind of film. You see where the data comes from before anything is made, and the first picture is free.'), root];
     }
 
     return { builderView };
   }
 
-  window.ryagramBuilder = { webLink, create, STEPS, TIPS, HEADING, SAMPLE_NOTE, sampleData, sampleChanges, listWords, fixStep, plainError, READY_MADE, readyMade, TYPE_WORDS, typeWords, periodWord, sourceLine, stepOf, groupErrors, requestFrom, yearsShape, suggestTitle, filterDatasets };
+  window.ryagramBuilder = { webLink, create, adjustBlock, yearsIn, STEPS, TIPS, HEADING, SAMPLE_NOTE, sampleData, sampleChanges, listWords, fixStep, plainError, READY_MADE, readyMade, TYPE_WORDS, typeWords, periodWord, sourceLine, stepOf, groupErrors, requestFrom, yearsShape, suggestTitle, filterDatasets };
 })();

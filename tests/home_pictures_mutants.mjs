@@ -20,7 +20,7 @@ const mutants = [
   ["the light read selects more columns than a card needs", DT, "select('id, kind, storage_path, created_at')", "select('id, kind, storage_path, created_at, job_id')"],
   ["the project list forgets the version id", DT, "client.from('versions').select('id, project_id, number, state')\n            .in('project_id'", "client.from('versions').select('project_id, number, state')\n            .in('project_id'"],
   ["Ask your AI shows for every account on the flag alone", LB, "aiInvited ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null", "startOn() ? h('a', { class: 'button secondary', href: '#/start' }, 'Ask your AI') : null"],
-  ["a failed invited check throws instead of drawing nothing", LB, 'await connectAllowed(data).catch(() => false)', 'await connectAllowed(data)'],
+  ["a failed invited check throws instead of drawing nothing", LB, 'const aiInvited = startOn() ? await connectAllowed(data).catch(() => false) : false;', 'const aiInvited = startOn() ? await connectAllowed(data) : false;'],      // the Start strip's own line (GAMES' start screen added two more copies above it; CC2 12-07)
   ["a film with no version still asks", SP, "if (version && data && typeof data.artifactsFor", "if (data && typeof data.artifactsFor"],
 ];
 
