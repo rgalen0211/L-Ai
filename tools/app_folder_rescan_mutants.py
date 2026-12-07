@@ -40,7 +40,7 @@ m("R04", DM, ('    refreshed = request_refreshed(pid)\n    ans = _run_call(r.pla
 m("R05", DM, ('    refreshed = request_refreshed(pid)\n    ans = _run_call(r.build, pid)\n', '    refreshed = []\n    ans = _run_call(r.build, pid)\n'), "AI card Build: a 6th file")
 m("R06", DM, ('        refreshed = request_refreshed(pid)\n        ans = _song_call(r.plan, pid, model)\n', '        refreshed = []\n        ans = _song_call(r.plan, pid, model)\n'), "song card Plan: a 6th file")
 m("R07", DM, ('        refreshed = request_refreshed(pid)\n        ans = _song_call(r.build, pid)\n', '        refreshed = []\n        ans = _song_call(r.build, pid)\n'), "song card Build: a 6th file")
-m("R08", MS, ('return {"plan": view, "refreshed": notes} if notes else {"plan": view}', 'return {"plan": view}'), SIX)                         # the answer drops the refreshed fact
+m("R08", MS, ('out = {"plan": view, "refreshed": notes} if notes else {"plan": view}', 'out = {"plan": view}'), SIX)                         # the answer drops the refreshed fact
 # the words
 m("W01", FPM, ('    if new and not gone:\n', '    if new and not gone:\n        return ""\n'), SIX)                                                          # the new-file sentence dropped
 m("W02", FPM, ('    if gone and not new:\n', '    if gone and not new:\n        return ""\n'), "song page Build: a video that is gone says it is gone and 4 are used")      # the gone-file sentence dropped
