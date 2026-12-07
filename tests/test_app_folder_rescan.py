@@ -301,7 +301,7 @@ check(J.get("folderOf") == 6 and "loose.mp4" in (J.get("videos") or []) and "oth
 check(J.get("none") == 0 and J.get("same") is True, "song page script: no refreshed answer changes nothing")
 check(J.get("bad") == 0 and J.get("badSame") is True, "song page script: a refreshed answer it cannot read (unknown folder, no list, bad counts, a full path) changes nothing")
 sj = (TOOLS / "maker-song" / "song.js").read_text(encoding="utf-8")
-check("M.applyRefreshed(S, r.refreshed)" in sj and re.search(r"say\(\(noted\.length \? noted\.join\(' '\) \+ ' ' : ''\) \+ 'Your song is built", sj) is not None, "song page script: Build applies the refreshed folders and says their sentences")
+check("M.applyRefreshed(S, r.refreshed)" in sj and re.search(r"say\(\(noted\.length \? noted\.join\(' '\) \+ ' ' : ''\) \+ PLANNED_SAY", sj) is not None, "song page script: Build applies the refreshed folders and says their sentences")
 
 # ================================================================================================= B. the compilation maker's folder slots
 print("B. the compilation maker's folder slots: Plan's check and Plan/Build re-read every chosen folder")

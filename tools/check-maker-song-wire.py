@@ -426,7 +426,7 @@ def main():
         ms.S()['binds'] = keep[:1]
         st, r = jpost(base, '/api/song/render', {'plan': plan}, tok)
         ms.S()['binds'] = keep
-        check(st == 400 and 'plan changed since you looked at it' in r['error'] and 'Press Build again' in r['error'] and '--' not in r['error'], 'the engine\u2019s own refusal of a changed plan reaches the person in plain words')
+        check(st == 400 and 'plan changed since you looked at it' in r['error'] and 'Press Plan again' in r['error'] and '--' not in r['error'], 'the engine\u2019s own refusal of a changed plan reaches the person in plain words')
         print('B. the page, in real Chrome')
         try:
             from playwright.sync_api import sync_playwright
@@ -456,7 +456,7 @@ def main():
                 p.get_by_role('link', name='Sing a line to your music').click()
                 p.wait_for_selector('#lyrics', timeout=15000)
                 check('/song' in p.url, 'the main page\u2019s link opens the song page')
-                p.get_by_role('button', name='Build my song').click()
+                p.get_by_role('button', name='Plan my song').click()
                 check('words' in p.locator('#msg').inner_text().lower() or 'Paste' in p.locator('#msg').inner_text(), 'pressing Build with nothing says what is missing, in the page\u2019s own words')
                 p.fill('#lyrics', 'walk and talk together\none more line to sing')
                 picks['audio'] = str(track)
@@ -464,7 +464,7 @@ def main():
                 p.wait_for_selector('text=talk.mp4')
                 p.get_by_role('button', name='Choose your music').click()
                 p.wait_for_selector('text=my-song.wav')
-                p.get_by_role('button', name='Build my song').click()
+                p.get_by_role('button', name='Plan my song').click()
                 p.wait_for_selector('#s-board:not([hidden])', timeout=60000)
                 check(p.locator('button.chip').count() == 9, 'the board shows the 9 words, built by the maker from the stand-in engine')
                 p.locator('[data-key="hear-line-1"]').click()
@@ -482,12 +482,17 @@ def main():
                 check(p.evaluate('window.ryagramSong.saveText()') == saved and p.locator('button.chip').count() == 9, 'closed and reopened: the same song, the same bytes')
                 check(not re.search(r'[A-Za-z]:[\\/]', saved) and str(media) not in saved, 'the saved plan holds no path')
                 p.screenshot(path=str(OUT / 'song-wire-1-board.png'), full_page=True)
-                p.get_by_role('button', name='Build again').click()
+                p.get_by_role('button', name='Plan again').click()
                 until(p, "document.getElementById('build').disabled", 5000)
                 until(p, "!document.getElementById('build').disabled", 60000)                   # the board is already showing the saved song: wait for the new build itself
-                p.get_by_role('button', name='Make the film').click()
+                p.locator('#render').click()
                 until(p, "document.getElementById('live').textContent.includes('Your film is ready')", 60000)
                 check(p.locator('#render').is_enabled() and len(list((tmp / 'films').glob('song-*.mp4'))) >= 2, 'Make the film: the maker answers in plain words when the film is done, and the button is back')
+                until(p, "!!document.getElementById('film') && document.getElementById('film').src.startsWith('blob:')", 15000)
+                fsrc = p.evaluate("document.getElementById('film').src")
+                fpath = p.locator('#film-path').inner_text()
+                newest = sorted((tmp / 'films').glob('song-*.mp4'))[-1]
+                check('testtoken' not in fsrc and p.locator('#open-folder').count() == 1 and str(newest) in fpath and p.locator('#progress').count() == 0, 'the film is under the plan in a player (a blob: address, no token), its path is printed, Open the folder is offered, the progress card is gone')
                 p.screenshot(path=str(OUT / 'song-wire-2-film.png'), full_page=True)
                 ctx.close()
             finally:

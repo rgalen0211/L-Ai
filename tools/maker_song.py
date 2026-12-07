@@ -102,9 +102,9 @@ def plain(text: str, kind: str) -> str:
     if low.startswith("no words could be heard in the vocal") or low.startswith("almost none of your words"):
         return t.split("\n")[0][:300]
     if "plan changed" in low or "changed since you looked" in low:
-        return "The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film."
+        return "The plan changed since you looked at it (different files, words or settings). Press Plan again, look at it, then press Make my film."
     if "only from a plan you have looked at" in low:
-        return "Build your song and look at it first, then make the film."
+        return "Plan your song and look at it first, then press Make my film."
     if "rubberband" in low:
         return "This computer cannot do this yet."
     if "could not be read" in low:
@@ -373,7 +373,7 @@ def _door_problems() -> list[str]:
     if model in dm.offered_models() and mroot and model not in dm.models_present(mroot):
         out.append(dm.missing_model_sentence(model))
     if dm.faster_whisper_missing():
-        out.append('The speech add-on is not installed on this PC. Type this in a PowerShell window, then press Build again:  python -m pip install faster-whisper "av<19"')
+        out.append('The speech add-on is not installed on this PC. Type this in a PowerShell window, then press Plan again:  python -m pip install faster-whisper "av<19"')
     return out
 
 
@@ -497,7 +497,7 @@ def build(req: dict) -> dict:
     lines, vids, track, guide = _check_request(req, notes)
     want_id = req.get("plan_id")
     if want_id is not None and not (isinstance(want_id, str) and re.fullmatch(r"[0-9a-f]{16}", want_id)):
-        raise Problem("The plan on the screen is not valid. Press Build again.")
+        raise Problem("The plan on the screen is not valid. Press Plan again.")
     forge = _forge(req)
     cap = _speed_cap(req)
     problems = _door_problems()
@@ -525,7 +525,7 @@ def build(req: dict) -> dict:
         if not view:
             raise Problem("This copy of Ryagram cannot make song films yet.")
         if want_id is not None and ans.get("plan_id") != want_id:
-            raise Problem("The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film.")
+            raise Problem("The plan changed since you looked at it (different files, words or settings). Press Plan again, look at it, then press Make my film.")
         S().update(plan=ans, key=key, work=work, recipe=rf, binds=[(p, "footage-1") for p in vids], built_music=track, built_guide=guide, forge=forge)
         out = {"plan": view, "refreshed": notes} if notes else {"plan": view}
         heard = WC.heard_notes(ans)                      # FACES 12-07: videos the engine says it already heard; an optional field, none = nothing shown
@@ -553,7 +553,7 @@ def _rows_of(ans: dict, n: int) -> list[dict]:
 
 # What the person is told when a preview cannot play: one plain sentence each, never a path. (For the owner's yes.)
 PREVIEW_CANNOT_WORDS = "This video cannot be played for a preview here; Make the film uses the real audio."
-PREVIEW_NO_PLAN_WORDS = "Build the plan first, then press Hear again."
+PREVIEW_NO_PLAN_WORDS = "Plan the song first, then press Hear again."
 PREVIEW_NO_CLIP_WORDS = "No clip says this word, so there is nothing to hear."
 PREVIEW_NO_LINE_WORDS = "No word of this line has a clip, so there is nothing to hear."
 PREVIEW_MOVED_WORDS = "A video for this preview is no longer where it was. Choose your videos again."
@@ -652,16 +652,16 @@ def render(body: dict) -> dict:
     ans = S().get("plan")
     plan = validate_plan(body.get("plan"))
     if not ans:
-        raise Problem("Build your song and look at it first, then make the film.")
+        raise Problem("Plan your song and look at it first, then press Make my film.")
     if any(w.get("quiet") and w["status"] != "gap" for ln in plan["lines"] for w in ln["words"]):
-        raise Problem("Only a gap can be left quiet. Press Build again.")
+        raise Problem("Only a gap can be left quiet. Press Plan again.")
     if plan.get("plan_id") is not None and plan["plan_id"] != ans["plan_id"]:
-        raise Problem("The plan on the screen is not the one that was built here. Press Build again, look at it, then make the film.")
+        raise Problem("The plan on the screen is not the one that was built here. Press Plan again, look at it, then press Make my film.")
     if not _same_plan(plan, ans["view"]):
-        raise Problem("The plan on the screen is not the one that was built here. Press Build again, look at it, then make the film.")
+        raise Problem("The plan on the screen is not the one that was built here. Press Plan again, look at it, then press Make my film.")
     for p, _slot in S()["binds"]:
         if not p.exists():
-            raise Problem(f"{p.name} is no longer where it was. Choose your videos again and press Build.")
+            raise Problem(f"{p.name} is no longer where it was. Choose your videos again and press Plan again.")
     _claim()
     try:
         out_dir = _dm.STATE["out"]
@@ -680,10 +680,26 @@ def render(body: dict) -> dict:
             rcpt = json.loads(rp.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             rcpt = {}
-        _dm.STATE["last_film"] = str(out)
-        return {"message": film_ready_message(out.name, out_dir.name, rcpt), "film": out.name}
+        _dm.STATE["last_film"] = str(out)                           # the maker's own Open the folder shows this one
+        S()["film"] = out                                           # and the page's own player gets this one (film_file)
+        return {"message": film_ready_message(out.name, out_dir.name, rcpt), "film": out.name, "path": str(out)}
     finally:
         _release()
+
+
+FILM_GONE_WORDS = "That film is not there any more."
+FILM_PLAY_MAX = 700_000_000                                   # bytes: a bigger film is not read into the page; it is still opened from its folder
+
+
+def film_file() -> Path | None:
+    """The film this page just made, and only that one: a real .mp4 that is still inside the maker's films folder (resolved, so a link that leads out is out)."""
+    f = S().get("film")
+    try:
+        if f is not None and f.is_file() and f.suffix.lower() == ".mp4" and f.resolve().is_relative_to(Path(_dm.STATE["out"]).resolve()):
+            return f
+    except (OSError, ValueError, RuntimeError, KeyError):
+        pass
+    return None
 
 
 def film_ready_message(film_name: str, folder_name: str, rcpt: dict) -> str:
@@ -730,6 +746,12 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
             send_json(404, {"error": "That sound is not there any more."})
         else:
             send(200, f.read_bytes(), "audio/wav", SONG_CSP)
+    elif path == "/api/song/film":
+        f = film_file()
+        if f is None or f.stat().st_size > FILM_PLAY_MAX:
+            send_json(404, {"error": FILM_GONE_WORDS})
+        else:
+            send(200, f.read_bytes(), "video/mp4", SONG_CSP)
     else:
         send_json(404, {"error": "Not found."})
     return True
