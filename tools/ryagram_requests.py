@@ -22,6 +22,8 @@ import time
 import unicodedata
 from pathlib import Path
 
+import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
+
 import maker_checklist as _mc          # the guided-footage checklist (NEXT-CONNECT 161): the item key and the folder-name rule live there
 import ryagram_local_requests as _lr    # CONNECT 12-03 (walk 5 A6): requests written in the app; their ids, and the rule that nothing about them is reported
 import ryagram_padding as _pad         # CONNECT 12-03 (Ryan's walk 4 finding 3): the overall clip padding chosen on the Check-each-match step
@@ -742,7 +744,7 @@ class RequestSettings:
                     self.path.parent.mkdir(parents=True, exist_ok=True)
                     tmp = self.path.with_name(self.path.name + ".tmp")
                     tmp.write_text(json.dumps({"schema": self.SCHEMA, "hole_pass": self._hole}, indent=1), encoding="utf-8")
-                    os.replace(tmp, self.path)
+                    HELD.replace(tmp, self.path)
                 except OSError:
                     pass                                # kept for this session; the next start reads the old file
 
@@ -1587,7 +1589,7 @@ class RequestRunner:
                 self.work_dir.mkdir(parents=True, exist_ok=True)
                 tmp = self.work_dir / (FILMS_NAME + ".tmp")
                 tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
-                os.replace(tmp, self.work_dir / FILMS_NAME)
+                HELD.replace(tmp, self.work_dir / FILMS_NAME)
             except OSError:
                 pass                                    # the film is still shown by this session's own run; only a later start would not know it
 

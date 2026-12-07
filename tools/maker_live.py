@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
+
 SCHEMA = "ryagram.live-draft/0"
 MIN_LEN = 0.3
 MAX_TEXT = 200
@@ -557,7 +559,7 @@ class LiveDraft:
     def _save(self):
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(self.data, separators=(",", ":"), sort_keys=True), encoding="utf-8")
-        os.replace(tmp, self.path)
+        HELD.replace(tmp, self.path)
 
     def _mode(self, mode):
         if mode not in ("data", "compilation"):

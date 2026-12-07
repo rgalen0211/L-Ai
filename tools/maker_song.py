@@ -28,6 +28,8 @@ import sys
 import threading
 import time
 from pathlib import Path
+
+import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
@@ -49,7 +51,8 @@ KEEP_AUDIO = 40
 NONE_SAID = "None of your words are in your videos. Choose other videos or change the words."
 _PATHISH = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(])/(?:[\w.-]+/)+[\w.-]+)")
 _EXT = r"(?:mp4|mkv|mov|avi|webm|m4v|mp3|wav|m4a|flac|ogg|aac|opus|json|txt)"
-_WINPATH = re.compile(r"[A-Za-z]:[\\/].*?\." + _EXT + r"\b|[A-Za-z]:[\\/]\S*|\\\\\S+", re.I)          # a drive path up to its file extension, else up to a space; or a share
+_QUOTED = re.compile(r"(['\"])(?:[A-Za-z]:[\\/]|\\\\|/)[^'\"\r\n]*\1")     # WORKER 12-06: a quoted path is ONE file, spaces and all ("a file filesa file" before)
+_WINPATH = re.compile(r"[A-Za-z]:[\\/][^'\"\r\n]*?\." + _EXT + r"\b(?:\.[\w-]+)*|[A-Za-z]:[\\/][^\s'\"]*|\\\\[^\s'\"]+", re.I)   # a drive path up to its extension (and a temp suffix after it), else up to a space or quote; or a share
 _POSPATH = re.compile(r"(?:(?<=^)|(?<=[\s\"'(]))/(?:[\w .-]+/)+[\w.-]+")
 _dm = None                                                       # the desktop_maker module that serves this (set by attach)
 
@@ -77,6 +80,8 @@ def on() -> bool:
 def plain(text: str, kind: str) -> str:
     """The sentence for the person from what the engine said (rc 2 and the others). Never a path, a slot id or a command-line flag."""
     t = (text or "").strip()
+    if HELD.held_words(t):                                 # WORKER 12-06: a file Windows held (often antivirus), from this engine or an older one: plain words, no error text
+        return HELD.HELD_WORDS
     t = re.sub(r"^(refused|cannot build|blocked|error):\s*", "", t, flags=re.I)
     low = t.lower()
     if "has no file" in low:
@@ -105,7 +110,7 @@ def plain(text: str, kind: str) -> str:
         return "The film could not be made. Nothing was kept."
     if kind == "network":
         return "Blocked: the build tried to use the network, which it must not. Nothing was kept."
-    t = _POSPATH.sub("a file", _WINPATH.sub("a file", t))
+    t = _POSPATH.sub("a file", _WINPATH.sub("a file", _QUOTED.sub(lambda m: m.group(1) + "a file" + m.group(1), t)))
     t = re.sub(r"--[a-z-]+(?:[ =]\S+)?", "", t)
     t = " ".join(t.split())
     return (t[:240] or "Something unexpected went wrong. Nothing was kept as a film.")
@@ -310,9 +315,13 @@ def save(body: dict) -> dict:
     plan = validate_plan(body.get("plan"))
     f = song_json()
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".json.tmp")
+    tmp = f.with_name(f.name + f".{os.getpid()}.{threading.get_ident()}.tmp")      # WORKER 12-06: a temp file of its own, so two saves at once never share one
     tmp.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, f)
+    try:
+        HELD.replace(tmp, f)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
     return {"saved": True}
 
 

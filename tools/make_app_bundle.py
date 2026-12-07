@@ -52,6 +52,7 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_padding.py",)       # CONNECT 12-03: r
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_gamenight.py",)   # GAMES 11-29 (GEO 16:34): desktop_maker imports it INSIDE a function (the Game night card), so it must travel
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # NEXT-CONNECT 171: the app writes its own site-film settings at first start
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_held.py",)          # WORKER 12-06: maker_song, maker_edit, maker_live and ryagram_requests import it (saved files wait while Windows holds them)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_song_requests.py",)          # FACES 12-06: the song request card; desktop_maker imports it INSIDE functions, so without it the packaged app fails on a saved song request
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
 KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_tls.py", "karaoke_sing.py", "karaoke_tone.py")   # karaoke_tls: the HTTPS room; karaoke_tone: Kind / Roast and hype (WORKER 12-06)

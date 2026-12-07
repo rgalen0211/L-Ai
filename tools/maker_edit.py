@@ -27,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import parse_qs
+import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 
 import maker_song as MS
 
@@ -328,9 +329,13 @@ def save(body: dict) -> dict:
     lst = check_list(body.get("edit"))
     f = edit_path()
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".json.tmp")
+    tmp = f.with_name(f.name + f".{os.getpid()}.{threading.get_ident()}.tmp")      # WORKER 12-06: a temp file of its own, so two saves at once never share one
     tmp.write_text(json.dumps(lst, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, f)
+    try:
+        HELD.replace(tmp, f)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
     return {"saved": True}
 
 
