@@ -30,6 +30,7 @@ import time
 from pathlib import Path
 
 import ryagram_folder_pick as FP                 # FACES 12-07: the one folder dialog
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 from urllib.parse import parse_qs, urlparse
 
@@ -458,7 +459,7 @@ def _run(args: list[str], what: str) -> tuple[int, str, str]:
     room = _dm.clip_room_problem()                  # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
         raise Problem(room)
-    env = dict(os.environ, PYTHONPATH=str(_dm.STATE["engine"]), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+    env = WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
     proc = subprocess.Popen([sys.executable, "-m", "ryagram.local"] + args, cwd=str(_dm.STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_dm._plat().popen_group_kwargs())
     S()["proc"] = proc
     try:
@@ -521,7 +522,11 @@ def build(req: dict) -> dict:
         if want_id is not None and ans.get("plan_id") != want_id:
             raise Problem("The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film.")
         S().update(plan=ans, key=key, work=work, recipe=rf, binds=[(p, "footage-1") for p in vids], built_music=track, built_guide=guide, forge=forge)
-        return {"plan": view, "refreshed": notes} if notes else {"plan": view}
+        out = {"plan": view, "refreshed": notes} if notes else {"plan": view}
+        heard = WC.heard_notes(ans)                      # FACES 12-07: videos the engine says it already heard; an optional field, none = nothing shown
+        if heard:
+            out["heard"] = heard
+        return out
     finally:
         _release()
 

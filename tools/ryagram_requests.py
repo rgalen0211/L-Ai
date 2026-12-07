@@ -23,6 +23,7 @@ import unicodedata
 from pathlib import Path
 
 import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 
 import maker_checklist as _mc          # the guided-footage checklist (NEXT-CONNECT 161): the item key and the folder-name rule live there
 import ryagram_local_requests as _lr    # CONNECT 12-03 (walk 5 A6): requests written in the app; their ids, and the rule that nothing about them is reported
@@ -1435,7 +1436,7 @@ class RequestRunner:
 
     # --- the process and its reports
     def _start(self, job, cmd):
-        env = dict(os.environ, PYTHONPATH=str(self.engine_dir), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+        env = WC.child_env(self.engine_dir, self.work_dir)      # FACES 12-07: the one saved-words folder for every engine run
         job["proc"] = self.popen(cmd, cwd=str(self.engine_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         for stream in (job["proc"].stdout, job["proc"].stderr):
             if stream is not None:

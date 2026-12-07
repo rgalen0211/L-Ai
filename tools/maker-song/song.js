@@ -143,7 +143,7 @@
     try {
       const r = await host.build(Object.assign({ lines, videos: S.videos.map(v => ({ file_name: v.file_name })), folders: S.folders.map(f => ({ name: f.name })), track: S.track, guide: S.guide, forge: S.forge }, S.forge === false && S.withoutId ? { plan_id: S.withoutId } : {}, M.speedCapField(S.speedCap)));
       const noted = M.applyRefreshed(S, r.refreshed);                // a chosen folder that changed since it was chosen: its new count and sentence are shown with the folder
-      S.plan = M.normalize(r.plan); S.sel = null; S.dirty = true; say((noted.length ? noted.join(' ') + ' ' : '') + 'Your song is built. Look at each line, then press Make the film.');
+      S.plan = M.normalize(r.plan); S.heardVideos = Array.isArray(r.heard) ? r.heard.filter(x => x && typeof x.name === 'string' && typeof x.note === 'string') : []; S.sel = null; S.dirty = true; say((noted.length ? noted.join(' ') + ' ' : '') + 'Your song is built. Look at each line, then press Make the film.');
     } catch (e) { err(e instanceof M.SongError ? e.message : (e.message || 'The build did not finish.')); }
     S.building = false; draw();
   }
@@ -156,6 +156,7 @@
     const sum = M.summarize(S.plan);
     put(box, h('h2', {}, '4. Your song, word by word'),
       h('ul', { class: 'sum', id: 'sum', 'aria-label': 'What the build found' }, sum.say.map(t => h('li', {}, t))),
+      (S.heardVideos || []).length ? h('ul', { class: 'note', id: 'heard-videos', 'aria-label': 'Videos already heard' }, S.heardVideos.map(x => h('li', {}, x.name + ': ' + x.note))) : null,
       sum.built ? h('div', { class: 'row' }, h('button', { type: 'button', id: 'no-forge', 'data-key': 'no-forge', onclick: () => { S.forge = false; S.withoutId = S.plan.without_forged_plan_id || null; build(); } }, 'Make it without the words built from sounds'),
         h('span', { class: 'note' }, 'The film is then made with those beats quiet.')) : null,
       h('p', { class: 'note' }, 'Each box is a word on its beat. Press one to see who says it, where it comes from, and the other takes you can swap in. The preview and the film can differ a little: the render is the real thing.'));

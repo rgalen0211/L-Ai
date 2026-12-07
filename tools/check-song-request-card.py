@@ -298,7 +298,7 @@ try:
     print("H. nothing about the song goes anywhere")
     src = (HERE / "ryagram_song_requests.py").read_text(encoding="utf-8")
     imports = set(re.findall(r"^(?:import|from) (\w+)", src, flags=re.M))
-    check(imports <= {"__future__", "hashlib", "json", "os", "re", "subprocess", "sys", "threading", "pathlib", "maker_song"}, "the module imports no network library")
+    check(imports <= {"__future__", "hashlib", "json", "os", "re", "subprocess", "sys", "threading", "pathlib", "maker_song", "ryagram_words_cache"}, "the module imports no network library")
     check(not re.search(r"\.api\(|urlopen|socket|requests\.|http\.client|signin|upload", src), "it names no site call, uploader or sign-in")
     check(src.count("build_command(") == 2 and src.count("def build(") == 1 and src.count("--approve-plan=") == 1, "the build command is made in one place and used in one place")
     body = src[src.index("    def build("):src.index("    def cancel(")]

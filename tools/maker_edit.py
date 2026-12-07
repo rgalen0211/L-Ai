@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs
 import ryagram_folder_pick as FP                 # FACES 12-07: the one folder dialog
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 
 import maker_song as MS
@@ -374,7 +375,7 @@ def _args_for(lst: dict, out: Path, work: Path, proxy: bool) -> list:
 
 
 def _run_engine(args: list) -> tuple:
-    env = dict(os.environ, PYTHONPATH=str(_dm.STATE["engine"]), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+    env = WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
     p = subprocess.run([sys.executable, "-m", "ryagram.local"] + args, cwd=str(_dm.STATE["engine"]), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return p.returncode, p.stdout, p.stderr
 

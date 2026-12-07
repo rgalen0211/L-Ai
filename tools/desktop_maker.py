@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the program folder is not on the path yet
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ryagram_folder_pick as FP  # noqa: E402                 # FACES 12-07: the one folder dialog (inside the folder with the Folder box empty takes the open folder)
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 
 HERE = Path(__file__).resolve().parent
 MODELS = ("tiny", "base", "small")
@@ -435,7 +436,7 @@ def _start_job_locked(kind: str, body: dict) -> dict:
         cmd += ["--bind", a]
     if kind == "build":
         out_dir.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYTHONPATH=str(STATE["engine"]), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+    env = WC.child_env(STATE["engine"], STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
     proc = subprocess.Popen(cmd, cwd=str(STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_plat().popen_group_kwargs())
     job = {"proc": proc, "kind": kind, "out": out, "lines": [], "stdout": [], "started": time.time(), "cancelled": False, "id": stamp, "key": _plan_key(body), "args": list(pc["args"]),
            "of": pc["bind_count"], "done": 0, "current": "", "expect_s": listen_expect_s(pc["listen_seconds"], pc["model"])}
@@ -1705,6 +1706,7 @@ JS = r"""(function () {
       if (typeof v.seconds === 'number') planBits.push(el('p', { class: 'note song-seconds' }, 'About ' + v.seconds + ' seconds.'));
       if ((v.gaps || []).length) planBits.push(el('p', { class: 'note song-gaps' }, 'Words left out of the song: ' + v.gaps.join(', ') + '.'));
       for (const n of (v.notes || [])) planBits.push(el('p', { class: 'note song-note' }, n));
+      if (Array.isArray(v.heard) && v.heard.length) planBits.push(el('ul', { class: 'note song-heard' }, v.heard.map(n => el('li', {}, String(n) + ': ' + String(v.heard_note || '')))));
       const stateWord = { needs: 'Needs your choices', ready: 'Ready for a plan', planning: 'Planning', planned: 'Ready to build', cannot: 'Cannot be sung', stale: 'Plan out of date', building: 'Building', built: 'Done', refused: 'Stopped', bug: 'Stopped', failed: 'Stopped', cancelled: 'Stopped' }[v.state] || '';
       const film = v.film ? el('p', { class: 'note song-film' }, 'File: ', el('span', { class: 'film-name' }, v.film)) : null;
       top.replaceChildren(

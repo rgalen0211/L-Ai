@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 
 import maker_song as _ms                     # the song maker's own sound-file rule and sentence (AUDIO_EXTS, the file dialog)
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 
 PLAN_SCHEMA = "ryagram.request-song-plan/0"
 _ID = re.compile(r"^[0-9a-f]{8,64}$")        # the engine's own rule for a plan id
@@ -94,7 +95,8 @@ def clean_plan(obj) -> dict | None:
     return {"can_build": obj.get("can_build") is True and isinstance(pid, str) and bool(_ID.match(pid)), "plan_id": pid if isinstance(pid, str) and _ID.match(pid) else None,
             "says": _plain(obj.get("says"), 600), "gaps": [g for g in gaps if g], "seconds": round(float(secs), 1) if isinstance(secs, (int, float)) and not isinstance(secs, bool) and 0 <= secs < 86400 else None,
             "clips": obj.get("clips") if isinstance(obj.get("clips"), int) and not isinstance(obj.get("clips"), bool) and 0 <= obj["clips"] < 100000 else None,
-            "notes": [_plain(n, 300) for n in (obj.get("notes") if isinstance(obj.get("notes"), list) else [])[:6] if isinstance(n, str)]}
+            "notes": [_plain(n, 300) for n in (obj.get("notes") if isinstance(obj.get("notes"), list) else [])[:6] if isinstance(n, str)],
+            "heard": [h["name"] for h in WC.heard_notes(obj)]}      # FACES 12-07: names of videos already heard (an optional field of the engine's plan)
 
 
 def last_words(text: str) -> str:
@@ -172,10 +174,10 @@ class SongRunner:
                 state = "ready"
             busy = self.busy()
             out = {"song": True, "line": quoted(req.get("phrase")), "folders": folders, "song_name": song.name if song else "", "song_chosen": song is not None, "rights": st["rights"], "state": state, "busy": busy,
-                   "can_plan": ready and not busy, "can_build": bool(plan and plan["can_build"] and not stale and not busy), "words": "", "says": "", "gaps": [], "seconds": None, "notes": [], "film": "",
+                   "can_plan": ready and not busy, "can_build": bool(plan and plan["can_build"] and not stale and not busy), "words": "", "says": "", "gaps": [], "seconds": None, "notes": [], "heard": [], "heard_note": WC.HEARD_NOTE, "film": "",
                    "local_words": W_LOCAL, "only_after": W_ONLY_AFTER, "yours_words": W_YOURS}
             if state in ("planned", "cannot", "stale") and plan:
-                out.update(says=plan["says"], gaps=plan["gaps"], seconds=plan["seconds"], notes=plan["notes"])
+                out.update(says=plan["says"], gaps=plan["gaps"], seconds=plan["seconds"], notes=plan["notes"], heard=list(plan.get("heard") or []))
             if state == "stale":
                 out["words"] = W_STALE
             elif state == "cannot":
@@ -319,7 +321,7 @@ class SongRunner:
 
     # --- the process
     def _start(self, job, cmd):
-        env = dict(os.environ, PYTHONPATH=str(self.engine_dir), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+        env = WC.child_env(self.engine_dir, self.work_dir)      # FACES 12-07: the one saved-words folder for every engine run
         job["proc"] = self.popen(cmd, cwd=str(self.engine_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         readers = []
         for stream, into in ((job["proc"].stdout, job["stdout"]), (job["proc"].stderr, job["stderr"])):
