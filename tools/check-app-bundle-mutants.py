@@ -52,6 +52,9 @@ def make_copy(name):
         shutil.copy2(p, d / p.name)
     if (HERE / "model-licences").is_dir():
         shutil.copytree(HERE / "model-licences", d / "model-licences")
+    # make_app_installer.py reads the logo and its pin from <its own folder>/../brand, i.e. BASE/brand: copy it once, else an unbroken copy fails (found by WORKER 12-06 22:15)
+    if (HERE.parent / "brand").is_dir() and not (BASE / "brand").exists():
+        shutil.copytree(HERE.parent / "brand", BASE / "brand")
     return d
 
 
