@@ -62,7 +62,7 @@ m("S07", RQ, ('off = (not self.settings.hole_pass) and self._can_flag("draft-req
 m("S08", RQ, ('off = (not self.settings.hole_pass) and self._can_flag("draft-request", HOLE_FLAG)', 'off = self.settings.hole_pass and self._can_flag("draft-request", HOLE_FLAG)'), "H6 an engine that lists it, switched ON")
 m("S09", RQ, ('HOLE_FLAG = "--no-hole-pass"                    #', 'HOLE_FLAG = "--no-hole-passes"                  #'), "H9 the real engine's own help for draft-request lists --no-hole-pass")
 # ---- the settings file
-m("F01", RQ, ('                    os.replace(tmp, self.path)', '                    pass'), "H7 switching it off writes one small file")
+m("F01", RQ, ('                    HELD.replace(tmp, self.path)', '                    pass'), "H7 switching it off writes one small file")
 m("F02", RQ, ('        self._hole = True\n        try:\n            data = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.is_file() else {}\n            if isinstance(data, dict) and data.get("schema") == self.SCHEMA', '        self._hole = False\n        try:\n            data = json.loads(self.path.read_text(encoding="utf-8")) if self.path and self.path.is_file() else {}\n            if isinstance(data, dict) and data.get("schema") == self.SCHEMA'), "H7 with no settings file the second listen is on")
 m("F03", RQ, ('        except Exception:  # noqa: BLE001\n            self._hole = True\n\n    @property', '        except Exception:  # noqa: BLE001\n            self._hole = False\n\n    @property'), "H7 a settings file that is damaged")
 m("F04", RQ, ('data.get("hole_pass") is False', 'not data.get("hole_pass")'), "H7 a settings file that is with a zero")

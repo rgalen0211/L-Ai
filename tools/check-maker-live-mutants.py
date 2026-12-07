@@ -61,7 +61,7 @@ def fresh(name):
     f = BASE / name
     shutil.rmtree(f, ignore_errors=True)
     (f / "tools").mkdir(parents=True)
-    for n in (DRAFT, SYNC, "check-maker-live-draft.py", "check-maker-live-sync.py"):
+    for n in (DRAFT, SYNC, "ryagram_held.py", "check-maker-live-draft.py", "check-maker-live-sync.py"):   # maker_live imports ryagram_held (WORKER 08bac4fd): without it the copy cannot import
         shutil.copy(HERE / n, f / "tools" / n)
     shutil.copytree(ROOT / "tests", f / "tests", ignore=shutil.ignore_patterns("node_modules"), dirs_exist_ok=True)
     return f
