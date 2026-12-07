@@ -138,7 +138,10 @@ class SongOpen(comp.Compilations):
         crlf = self.text().replace("\n", "\r\n")
         self.d().execute(crlf)
         self.assertIn("\r", self.admin("select pg_get_functiondef('ryagram_private.compilation_request_problem(jsonb)'::regprocedure)"))
-        self.run_file(MIG)
+        try:
+            self.run_file(MIG)
+        except psycopg.Error as e:                                                   # a named failure, so a fault here is CAUGHT, not an error
+            self.fail(f"the file refused a checker stored with Windows line ends: {e.diag.message_primary}")
         self.assertIsNone(self.problem(dict(REQ, song=True)))
 
     # ------------------------------------------------------------------ the live steps, the file
