@@ -191,6 +191,7 @@
     if (w.status !== 'gap' && !w.quiet) {
       put(facts, h('dt', {}, 'Comes from'), h('dd', {}, `${w.file_name}, ${w.src_s.toFixed(1)} s to ${w.src_e.toFixed(1)} s`),
         h('dt', {}, 'Length'), h('dd', {}, w.stretch === 1 ? 'Used at its own length' : `Stretched or squeezed ${w.stretch.toFixed(1)} times to fit the beat`),
+        ...(w.held_s ? [h('dt', {}, 'Held'), h('dd', {}, w.held_note || `The last picture is held ${w.held_s.toFixed(1)} s to fill the rest of the note`)] : []),
         h('dt', {}, 'On the beat'), h('dd', {}, w.offset_ms === null ? (w.offset_joined ? 'Runs on from the word before, so it was not measured: its sound starts before its own beat' : 'Not measured yet: the render reports how close each word lands') : Math.abs(w.offset_ms) <= M.OFF_BEAT_MS ? `Lands on the beat (${Math.abs(w.offset_ms)} ms ${w.offset_ms > 0 ? 'after' : 'before'})` : `Lands ${Math.abs(w.offset_ms)} ms ${w.offset_ms > 0 ? 'after' : 'before'} the beat`));
     }
     put(d, facts);
