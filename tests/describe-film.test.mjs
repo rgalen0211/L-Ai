@@ -194,6 +194,9 @@ test('years written in the description count when the year boxes are empty (mock
   assert.deepEqual(ty('jobs 1998-2005 by state'), { from: '1998', to: '2005' });
   assert.deepEqual(ty('between 1995 and 2001'), { from: '1995', to: '2001' });
   assert.deepEqual(ty('obesity up to 2015'), { from: '', to: '2015' });
+  assert.deepEqual(ty('homes built after 2000'), { from: '2001', to: '' }, 'after is strict (CC2 21:0x)');
+  assert.deepEqual(ty('jobs before 2015'), { from: '', to: '2014' }, 'before is strict');
+  assert.deepEqual(ty('after 2010, the data before 2011'), { from: '2011', to: '' }, 'an end before the start is dropped, after the strict step');
   assert.deepEqual(ty('from 2005 until 2010'), { from: '2005', to: '2010' });
   assert.deepEqual(ty('2010 to 1990'), { from: '', to: '' }, 'a backwards range is not guessed');
   assert.deepEqual(ty('since 2010 until 2001'), { from: '', to: '' }, 'a contradiction is not guessed');

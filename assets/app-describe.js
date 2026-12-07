@@ -136,8 +136,9 @@
     let m = new RegExp(`(?:between\\s+)?\\b${Y}\\s*(?:-|to|and|through|until)\\s*${Y}\\b`).exec(t);
     if (m) return +m[1] <= +m[2] ? { from: okYear(m[1]), to: okYear(m[2]) } : { from: '', to: '' };      // a backwards range is not guessed
     const out = { from: '', to: '' };
-    m = new RegExp(`\\b(?:since|from|after|starting(?: in)?)\\s+${Y}\\b`).exec(t); if (m) out.from = okYear(m[1]);
-    m = new RegExp(`\\b(?:until|till|through|to|before|up to)\\s+${Y}\\b`).exec(t); if (m && (!out.from || +m[1] >= +out.from)) out.to = okYear(m[1]);
+    m = new RegExp(`\\b(since|from|after|starting(?: in)?)\\s+${Y}\\b`).exec(t); if (m) out.from = okYear(m[1] === 'after' ? +m[2] + 1 : m[2]);      // "after 2000" is 2001 on (CC2 21:0x)
+    m = new RegExp(`\\b(until|till|through|to|before|up to)\\s+${Y}\\b`).exec(t);
+    if (m) { const to = okYear(m[1] === 'before' ? +m[2] - 1 : m[2]); if (to && (!out.from || +to >= +out.from)) out.to = to; }      // "before 2015" is up to 2014
     return out;
   }
   const withTextYears = a => { if (!a || (a.from && a.to)) return a; const t = textYears(a.text); return { ...a, from: a.from || t.from, to: a.to || t.to }; };
