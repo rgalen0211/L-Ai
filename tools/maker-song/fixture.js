@@ -43,6 +43,7 @@
 
   window.ryagramSongFixtureHost = {
     name: 'fixture',
+    practiceSound: true,                                                          // the practice build has no real sound: the page may play labelled tones
     practiceLyrics: PRACTICE,
     async pickTrack() { return { track: { file_name: 'my-song.mp3', seconds: 40 } }; },
     async pickVideos() { return { videos: [{ file_name: 'first-video.mp4' }, { file_name: 'second-video.mp4' }, { file_name: 'third-video.mp4' }] }; },

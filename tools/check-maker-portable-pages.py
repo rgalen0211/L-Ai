@@ -97,12 +97,12 @@ try:
     if url:
         base, tok = url
         main = get(base, f"/?t={tok}", tok)
-        check(main[0] == 200 and 'id="edit-link"' in main[1] and 'id="song-link"' in main[1], "the main page offers both links")
+        check(main[0] == 200 and 'id="edit-link"' in main[1] and 'id="mode-btn-song"' in main[1], "the main page offers the edit link and the song choice of its mode strip (FACES 12-07: the song page is a mode of the main page)")
         check('id="live-link"' in main[1] and 'id="live-card"' in main[1] and 'id="live-project"' in main[1], "the main page offers the live editor link and the card with the film's project and the two switches")
         e = get(base, f"/edit?t={tok}", tok)
         check(e[0] == 200 and "<html" in e[1].lower(), f"the edit page opens (status {e[0]})")
         s = get(base, f"/song?t={tok}", tok)
-        check(s[0] == 200 and "<html" in s[1].lower(), f"the song page opens (status {s[0]})")
+        check(s[0] == 200 and 'id="mode-song"' in s[1] and 'src="/song.js"' in s[1], f"the old /song address lands on the main page with its song board slot (status {s[0]})")
         lv = get(base, f"/live?t={tok}", tok)
         check(lv[0] == 200 and "<html" in lv[1].lower(), f"the live editor page opens (status {lv[0]})")
         lp = get(base, f"/api/live/sync", tok)
@@ -129,8 +129,8 @@ for drop, page in (("maker_song.py", "song"), ("maker_edit.py", "edit"), ("maker
     try:
         opened = False
         if url:
-            st, body = get(url[0], f"/{page}?t={url[1]}", url[1])
-            opened = st == 200 and "<html" in body.lower()
+            st, body = get(url[0], f"/{'song.js' if page == 'song' else page}?t={url[1]}", url[1])      # the song page is a mode of the main page now: it opens when its board script is served
+            opened = st == 200 and ("<html" in body.lower() or (page == "song" and "ryagramSongMount" in body))
         check(not opened, f"without {drop} the {page} page does not open (the check can tell)")
     finally:
         stop(p)

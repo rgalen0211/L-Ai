@@ -5,6 +5,22 @@ and the real card in Chrome (playwright), the way check-maker-newreq-chrome.py d
     py -I -B tools/check-song-request-card.py <a Ryagram folder that has ryagram/local (a kit folder or a checkout)> <scratch base folder on D:>
 
 Every rule has a case that FAILS if the rule is removed (tools/check-song-request-card-mutants.py plants each fault on a scratch copy)."""
+# ---- no real dialog, ever: a check that reaches a picker it did not stub FAILS here instead of opening a window on the desktop (FACES 12-07)
+import os as _os0
+import subprocess as _sp0
+_os0.environ["RYAGRAM_NO_DIALOGS"] = "1"
+_real_run0 = _sp0.run
+
+
+def _no_dialog_run0(cmd, *a, **k):
+    text = " ".join(map(str, cmd)) if isinstance(cmd, (list, tuple)) else str(cmd)
+    if "filedialog" in text or "askdirectory" in text or ("ryagram_folder_pick" in text and "--com" in text):
+        raise AssertionError("a check tried to open a real file or folder dialog: stub every picker it can reach")
+    return _real_run0(cmd, *a, **k)
+
+
+_sp0.run = _no_dialog_run0
+# ---- end guard
 import importlib.util
 import json
 import re
@@ -282,7 +298,7 @@ try:
     print("H. nothing about the song goes anywhere")
     src = (HERE / "ryagram_song_requests.py").read_text(encoding="utf-8")
     imports = set(re.findall(r"^(?:import|from) (\w+)", src, flags=re.M))
-    check(imports <= {"__future__", "hashlib", "json", "os", "re", "subprocess", "sys", "threading", "pathlib", "maker_song"}, "the module imports no network library")
+    check(imports <= {"__future__", "hashlib", "json", "os", "re", "subprocess", "sys", "threading", "pathlib", "maker_song", "ryagram_words_cache"}, "the module imports no network library")
     check(not re.search(r"\.api\(|urlopen|socket|requests\.|http\.client|signin|upload", src), "it names no site call, uploader or sign-in")
     check(src.count("build_command(") == 2 and src.count("def build(") == 1 and src.count("--approve-plan=") == 1, "the build command is made in one place and used in one place")
     body = src[src.index("    def build("):src.index("    def cancel(")]

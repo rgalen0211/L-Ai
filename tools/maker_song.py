@@ -2,7 +2,7 @@
 
 Off unless the maker is started with --song. The routes (all behind the maker's token, 127.0.0.1 only, nothing leaves this computer):
 
-    GET  /song, /song.js, /song-model.js, /song.css      the page WEB built, served with its own content policy
+    GET  /song.js, /song-model.js, /song.css             the song board, mounted inside the compilation page (FACES 12-07: the old /song page is retired; desktop_maker answers /song with a redirect to song mode)
     GET  /api/song                                       the saved song plan (song.json in the films folder) or null
     POST /api/song                                       save the page's plan (validated again here; names only, never a path)
     POST /api/song/videos | /track | /guide              the operating system's file dialog; only NAMES go back to the page
@@ -29,12 +29,14 @@ import threading
 import time
 from pathlib import Path
 
+import ryagram_folder_pick as FP                 # FACES 12-07: the one folder dialog
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 PAGE_DIR = HERE / "maker-song"
-ASSETS = {"/song": ("song.html", "text/html; charset=utf-8"), "/song.js": ("song.js", "text/javascript; charset=utf-8"), "/song-model.js": ("song-model.js", "text/javascript; charset=utf-8"),
+ASSETS = {"/song.js": ("song.js", "text/javascript; charset=utf-8"), "/song-model.js": ("song-model.js", "text/javascript; charset=utf-8"),
           "/song.css": ("song.css", "text/css; charset=utf-8")}
 SONG_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
             "frame-ancestors 'none'")
@@ -47,6 +49,7 @@ MAX_LINES = 64
 MAX_WORDS_LINE = 40
 MAX_PLAN_BYTES = 400_000
 STATUSES = ("whole", "syllables", "phonemes", "gap")
+HELD_MAX_S = 600                                           # the most a held note's last picture may be held (ENGINE 12-07)
 KEEP_AUDIO = 40
 NONE_SAID = "None of your words are in your videos. Choose other videos or change the words."
 _PATHISH = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(])/(?:[\w.-]+/)+[\w.-]+)")
@@ -99,9 +102,9 @@ def plain(text: str, kind: str) -> str:
     if low.startswith("no words could be heard in the vocal") or low.startswith("almost none of your words"):
         return t.split("\n")[0][:300]
     if "plan changed" in low or "changed since you looked" in low:
-        return "The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film."
+        return "The plan changed since you looked at it (different files, words or settings). Press Plan again, look at it, then press Make my film."
     if "only from a plan you have looked at" in low:
-        return "Build your song and look at it first, then make the film."
+        return "Plan your song and look at it first, then press Make my film."
     if "rubberband" in low:
         return "This computer cannot do this yet."
     if "could not be read" in low:
@@ -158,20 +161,17 @@ def safe_rel(name) -> bool:
 
 
 def pick_folder_dialog() -> str | None:
-    """The operating system's own dialog for ONE folder (own process: tkinter must own its thread). The check replaces only this function."""
-    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
-            "res = filedialog.askdirectory(title='Choose a folder of videos', mustexist=True)\nimport json; print(json.dumps(res or ''))")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
-    try:
-        return json.loads(r.stdout.strip().splitlines()[-1]) or None
-    except Exception:  # noqa: BLE001
-        return None
+    """The operating system's own dialog for ONE folder of videos (tools/ryagram_folder_pick.py makes it; with the Folder box empty it takes the folder that is open). None for a cancel; FP.NothingChosen when nothing usable came back. The check replaces only this function."""
+    return FP.pick_folder("Choose a folder of videos")
 
 
 def pick_folder() -> dict:
     """ONE folder of the person's videos. The engine's own rules say which videos in it are used (any depth, a fixed order, at most its cap), so what the page lists is what the film uses. The
     answer holds the folder's NAME and FOLDER-RELATIVE video names, never a path."""
-    got = pick_folder_dialog()
+    try:
+        got = pick_folder_dialog()
+    except FP.NothingChosen as e:
+        raise Problem(str(e)) from None
     if not got:
         return {}
     folder = Path(got)
@@ -189,6 +189,7 @@ def pick_folder() -> dict:
         raise Problem(f"A different folder is already called {folder.name}. Rename one of them, then choose it again.")
     _dm.remember_dirs([folder / "x"])
     S()["folders"][folder.name] = folder
+    S().setdefault("seen", {})[folder.name] = FP.folder_state(folder, binds, info)      # what it held when chosen: Plan and Build say what changed since
     out = []
     for b in binds:
         rel = folder.name + "/" + b.path.relative_to(folder.resolve()).as_posix()
@@ -286,8 +287,12 @@ def validate_plan(plan) -> dict:
                 continue
             if w.get("speaker_id") not in ids or not safe_name(w.get("file_name")):
                 raise Problem(f"The word “{w['w']}” must name its voice and its video by name only.")
-            if not (_num(w.get("src_s")) and _num(w.get("src_e")) and w["src_e"] > w["src_s"] >= 0 and _num(w.get("stretch")) and 0 < w["stretch"] <= 20):
+            if not (_num(w.get("src_s")) and _num(w.get("src_e")) and w["src_e"] > w["src_s"] >= 0 and _num(w.get("stretch")) and 0 < w["stretch"]):
                 raise Problem(f"The word “{w['w']}” has a source time or a stretch that is not valid.")
+            # WORKER 12-07 (a slow-song walk; ENGINE engine-heldnote-1207): a long note on a short clip is slowed to the limit and its last
+            # picture held for held_s seconds (0 to 600). The stretch has no top here: the page has already shown an older engine's long one as held.
+            if w.get("held_s") is not None and not (_num(w["held_s"]) and 0 <= w["held_s"] <= HELD_MAX_S):
+                raise Problem(f"The word “{w['w']}” holds its last picture for a time that is not valid.")
             if w["status"] != "whole":
                 pcs = w.get("pieces")
                 if not isinstance(pcs, list) or len(pcs) < 2:
@@ -368,11 +373,38 @@ def _door_problems() -> list[str]:
     if model in dm.offered_models() and mroot and model not in dm.models_present(mroot):
         out.append(dm.missing_model_sentence(model))
     if dm.faster_whisper_missing():
-        out.append('The speech add-on is not installed on this PC. Type this in a PowerShell window, then press Build again:  python -m pip install faster-whisper "av<19"')
+        out.append('The speech add-on is not installed on this PC. Type this in a PowerShell window, then press Plan again:  python -m pip install faster-whisper "av<19"')
     return out
 
 
-def _check_request(req: dict):
+def _rescan(fname: str, folder: Path):
+    """FACES 12-07 (Ryan's n1g3 walk: a 6th file was added and the page still said 5): a chosen folder is read AGAIN with the engine's own expand_folder (the call the picker makes) every time Plan or Build starts,
+    so what is used is what is there now. None when it holds what it held when it was chosen; else {name, found, used, note, videos} for the page. A folder that is empty now is refused in the engine's words."""
+    E = _dm.STATE["E"]
+    if not hasattr(E, "expand_folder"):
+        return None
+    try:
+        binds, info = E.expand_folder("footage-1", folder)
+    except E.Refused as e:
+        raise Problem(plain(str(e), "other")) from None
+    now = FP.folder_state(folder, binds, info)
+    root, names = folder.resolve(), []
+    for b in binds:
+        rel = fname + "/" + b.path.relative_to(root).as_posix()
+        S()["videos"][rel] = b.path
+        S().setdefault("bare", {}).setdefault(b.path.name, b.path)
+        names.append({"file_name": rel})
+    note = FP.rescan_note(fname, S().setdefault("seen", {}).get(fname), now)
+    return {"name": fname, "found": now["found"], "used": now["used"], "note": note, "videos": names} if note else None
+
+
+def _in_live_folder(name: str) -> bool:
+    """A folder-relative video name whose folder is chosen here and still a folder (a whole folder that is gone keeps the old refusal)."""
+    f = S()["folders"].get(name.split("/", 1)[0]) if "/" in name else None
+    return f is not None and f.is_dir()
+
+
+def _check_request(req: dict, notes: list | None = None):
     """(lines, [video paths], track path, guide path or None) from the page's build request; a Problem names what is wrong in the person's words."""
     lines = req.get("lines")
     if not isinstance(lines, list) or not lines or not all(isinstance(x, str) for x in lines):
@@ -392,7 +424,7 @@ def _check_request(req: dict):
             raise Problem("The list of videos is not valid. Choose them again.")
         seen.add(name)
         p = S()["videos"].get(name)
-        if p is None or not p.is_file():
+        if p is None or (not p.is_file() and not _in_live_folder(name)):      # a video of a chosen folder that is still there but is gone itself is said by the rescan below, not refused
             raise Problem(f"{name} is no longer where it was. Choose your videos again.")
         if "/" in name:
             in_folder.add(name.split("/", 1)[0])
@@ -411,6 +443,9 @@ def _check_request(req: dict):
         folder = S()["folders"].get(fname)
         if folder is None or not folder.is_dir():
             raise Problem("A video is listed from a folder that is not chosen here. Choose the folder again.")
+        changed = _rescan(fname, folder)
+        if changed and notes is not None:
+            notes.append(changed)
         paths.append(folder)                                # the engine reads the whole folder, in its own fixed order, up to its cap
     tr = req.get("track")
     track = S().get("track")
@@ -429,7 +464,7 @@ def _run(args: list[str], what: str) -> tuple[int, str, str]:
     room = _dm.clip_room_problem()                  # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
         raise Problem(room)
-    env = dict(os.environ, PYTHONPATH=str(_dm.STATE["engine"]), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+    env = WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
     proc = subprocess.Popen([sys.executable, "-m", "ryagram.local"] + args, cwd=str(_dm.STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_dm._plat().popen_group_kwargs())
     S()["proc"] = proc
     try:
@@ -458,10 +493,11 @@ def _forge(req: dict | None = None) -> bool:
 
 
 def build(req: dict) -> dict:
-    lines, vids, track, guide = _check_request(req)
+    notes: list = []
+    lines, vids, track, guide = _check_request(req, notes)
     want_id = req.get("plan_id")
     if want_id is not None and not (isinstance(want_id, str) and re.fullmatch(r"[0-9a-f]{16}", want_id)):
-        raise Problem("The plan on the screen is not valid. Press Build again.")
+        raise Problem("The plan on the screen is not valid. Press Plan again.")
     forge = _forge(req)
     cap = _speed_cap(req)
     problems = _door_problems()
@@ -489,9 +525,13 @@ def build(req: dict) -> dict:
         if not view:
             raise Problem("This copy of Ryagram cannot make song films yet.")
         if want_id is not None and ans.get("plan_id") != want_id:
-            raise Problem("The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film.")
+            raise Problem("The plan changed since you looked at it (different files, words or settings). Press Plan again, look at it, then press Make my film.")
         S().update(plan=ans, key=key, work=work, recipe=rf, binds=[(p, "footage-1") for p in vids], built_music=track, built_guide=guide, forge=forge)
-        return {"plan": view}
+        out = {"plan": view, "refreshed": notes} if notes else {"plan": view}
+        heard = WC.heard_notes(ans)                      # FACES 12-07: videos the engine says it already heard; an optional field, none = nothing shown
+        if heard:
+            out["heard"] = heard
+        return out
     finally:
         _release()
 
@@ -511,11 +551,34 @@ def _rows_of(ans: dict, n: int) -> list[dict]:
     return [r for r in ans["rows"] if r["line"] == n]
 
 
+# What the person is told when a preview cannot play: one plain sentence each, never a path. (For the owner's yes.)
+PREVIEW_CANNOT_WORDS = "This video cannot be played for a preview here; Make the film uses the real audio."
+PREVIEW_NO_PLAN_WORDS = "Plan the song first, then press Hear again."
+PREVIEW_NO_CLIP_WORDS = "No clip says this word, so there is nothing to hear."
+PREVIEW_NO_LINE_WORDS = "No word of this line has a clip, so there is nothing to hear."
+PREVIEW_MOVED_WORDS = "A video for this preview is no longer where it was. Choose your videos again."
+PREVIEW_OTHER_TAKES_WORDS = "Other takes cannot be heard here yet."
+
+
+def _why(sentence: str) -> dict:
+    return {"why": sentence}
+
+
+def _clip_path(clip) -> Path | None:
+    p = S()["videos"].get(clip) or S().get("bare", {}).get(clip)      # a video found through a folder is kept under its folder-relative name AND its own file name (the engine names a clip by the file name)
+    return p if p is not None and p.is_file() else None
+
+
 def hear(req: dict) -> dict | None:
-    ans = S().get("plan")
+    """{"url": ...} for a sound; {"why": one plain sentence} when it cannot be made; None only for a request that is not valid at all."""
     kind, n, i = req.get("kind"), req.get("n"), req.get("i")
-    if not ans or kind not in ("word", "line") or not isinstance(n, int) or n < 1:
+    if kind not in ("word", "line", "alt") or not isinstance(n, int) or isinstance(n, bool) or n < 1:
         return None
+    ans = S().get("plan")
+    if not ans:
+        return _why(PREVIEW_NO_PLAN_WORDS)
+    if kind == "alt":
+        return _why(PREVIEW_OTHER_TAKES_WORDS)
     rows = _rows_of(ans, n)
     if not rows:
         return None
@@ -524,33 +587,33 @@ def hear(req: dict) -> dict | None:
     out = hdir / (secrets.token_hex(6) + ".wav")
     ff = _ffmpeg()
     if kind == "word":
-        if not isinstance(i, int) or not 0 <= i < len(rows):
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(rows):
             return None
         r = rows[i]
         if r["state"] != "placed":
-            return None
+            return _why(PREVIEW_NO_CLIP_WORDS)
         if r.get("preview") and ans.get("preview_dir"):
             src = Path(ans["preview_dir"]) / Path(r["preview"]).name
             if src.is_file():
                 import shutil
                 shutil.copyfile(src, out)
                 return {"url": "/api/song/audio?id=" + _remember_audio(out)}
-        path = S()["videos"].get(r["clip"]) or S().get("bare", {}).get(r["clip"])
-        if path is None or not path.is_file():
-            return None
+        path = _clip_path(r["clip"])
+        if path is None:
+            return _why(PREVIEW_MOVED_WORDS)
         a, b = max(0, r["src_start_ms"] - 20) / 1000.0, (r["src_end_ms"] + 20) / 1000.0
         cmd = [ff, "-v", "error", "-nostdin", "-y", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(path), "-vn", "-ac", "2", "-ar", "44100", str(out)]
     else:
         placed = [r for r in rows if r["state"] == "placed"]
         if not placed:
-            return None
+            return _why(PREVIEW_NO_LINE_WORDS)
         t0 = rows[0]["sung_start_ms"]
         cmd = [ff, "-v", "error", "-nostdin", "-y"]
         chains, labels = [], []
         for k, r in enumerate(placed):
-            path = S()["videos"].get(r["clip"]) or S().get("bare", {}).get(r["clip"])
-            if path is None or not path.is_file():
-                return None
+            path = _clip_path(r["clip"])
+            if path is None:
+                return _why(PREVIEW_MOVED_WORDS)
             a, b = max(0, r["src_start_ms"] - 20) / 1000.0, (r["src_end_ms"] + 20) / 1000.0
             cmd += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(path)]
             delay = max(0, r["sung_start_ms"] - t0)
@@ -558,10 +621,14 @@ def hear(req: dict) -> dict | None:
             labels.append(f"[a{k}]")
         graph = ";".join(chains) + ";" + "".join(labels) + f"amix=inputs={len(placed)}:normalize=0:dropout_transition=0,alimiter=limit=0.95[o]"
         cmd += ["-filter_complex", graph, "-map", "[o]", "-ac", "2", "-ar", "44100", str(out)]
-    p = subprocess.run(cmd, capture_output=True, timeout=300)
-    if p.returncode or not out.is_file() or out.stat().st_size < 100:
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=300)
+        bad = bool(p.returncode)
+    except (subprocess.TimeoutExpired, OSError):
+        bad = True                                                  # not logged: the activity log takes only its fixed fields, and ffmpeg's own text holds a file name
+    if bad or not out.is_file() or out.stat().st_size < 100:
         out.unlink(missing_ok=True)
-        return None
+        return _why(PREVIEW_CANNOT_WORDS)
     return {"url": "/api/song/audio?id=" + _remember_audio(out)}
 
 
@@ -585,16 +652,16 @@ def render(body: dict) -> dict:
     ans = S().get("plan")
     plan = validate_plan(body.get("plan"))
     if not ans:
-        raise Problem("Build your song and look at it first, then make the film.")
+        raise Problem("Plan your song and look at it first, then press Make my film.")
     if any(w.get("quiet") and w["status"] != "gap" for ln in plan["lines"] for w in ln["words"]):
-        raise Problem("Only a gap can be left quiet. Press Build again.")
+        raise Problem("Only a gap can be left quiet. Press Plan again.")
     if plan.get("plan_id") is not None and plan["plan_id"] != ans["plan_id"]:
-        raise Problem("The plan on the screen is not the one that was built here. Press Build again, look at it, then make the film.")
+        raise Problem("The plan on the screen is not the one that was built here. Press Plan again, look at it, then press Make my film.")
     if not _same_plan(plan, ans["view"]):
-        raise Problem("The plan on the screen is not the one that was built here. Press Build again, look at it, then make the film.")
+        raise Problem("The plan on the screen is not the one that was built here. Press Plan again, look at it, then press Make my film.")
     for p, _slot in S()["binds"]:
         if not p.exists():
-            raise Problem(f"{p.name} is no longer where it was. Choose your videos again and press Build.")
+            raise Problem(f"{p.name} is no longer where it was. Choose your videos again and press Plan again.")
     _claim()
     try:
         out_dir = _dm.STATE["out"]
@@ -613,10 +680,40 @@ def render(body: dict) -> dict:
             rcpt = json.loads(rp.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             rcpt = {}
-        _dm.STATE["last_film"] = str(out)
-        return {"message": film_ready_message(out.name, out_dir.name, rcpt), "film": out.name}
+        _dm.STATE["last_film"] = str(out)                           # the maker's own Open the folder shows this one
+        S()["film"] = out                                           # and the page's own player gets this one (film_file)
+        return {"message": film_ready_message(out.name, out_dir.name, rcpt), "film": out.name, "path": str(out)}
     finally:
         _release()
+
+
+FILM_GONE_WORDS = "That film is not there any more."
+FILM_PLAY_MAX = 700_000_000                                   # bytes: a bigger film is not read into the page; it is still opened from its folder
+
+
+FILM_CHUNK = 1 << 20                                          # bytes per read when the film is copied to the page: the whole film is never held in memory at once
+
+
+def copy_chunks(fh, write, size: int, chunk: int = FILM_CHUNK) -> None:
+    """Copy exactly `size` bytes from the open file to `write`, one chunk at a time."""
+    left = size
+    while left > 0:
+        buf = fh.read(min(chunk, left))
+        if not buf:
+            break
+        write(buf)
+        left -= len(buf)
+
+
+def film_file() -> Path | None:
+    """The film this page just made, and only that one: a real .mp4 that is still inside the maker's films folder (resolved, so a link that leads out is out)."""
+    f = S().get("film")
+    try:
+        if f is not None and f.is_file() and f.suffix.lower() == ".mp4" and f.resolve().is_relative_to(Path(_dm.STATE["out"]).resolve()):
+            return f
+    except (OSError, ValueError, RuntimeError, KeyError):
+        pass
+    return None
 
 
 def film_ready_message(film_name: str, folder_name: str, rcpt: dict) -> str:
@@ -637,7 +734,7 @@ def film_ready_message(film_name: str, folder_name: str, rcpt: dict) -> str:
 
 
 # ----------------------------------------------------------------------------------------------------- routes
-def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
+def get(path: str, query: str, send, send_json, auth, host_ok, send_file=None) -> bool:
     """True when this module answered. `send(code, body, ctype, csp=None)`, `send_json(code, obj)`, `auth(query_ok=)` -> bool (it has already sent the refusal when False)."""
     if not (path in ASSETS or path.startswith("/api/song")):
         return False
@@ -645,9 +742,7 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         send_json(404, {"error": "Not found."})
         return True
     if path in ASSETS:
-        if path == "/song" and not auth(query_ok=True):
-            return True
-        if path != "/song" and not host_ok():
+        if not host_ok():
             send_json(403, {"error": "no"})
             return True
         name, ctype = ASSETS[path]
@@ -663,6 +758,18 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
             send_json(404, {"error": "That sound is not there any more."})
         else:
             send(200, f.read_bytes(), "audio/wav", SONG_CSP)
+    elif path == "/api/song/film":
+        f = film_file()
+        if f is None or f.stat().st_size > FILM_PLAY_MAX:
+            send_json(404, {"error": FILM_GONE_WORDS})
+        else:
+            if send_file is not None:
+                send_file(200, f, "video/mp4", SONG_CSP)
+            else:
+                parts = []
+                with open(f, "rb") as fh:
+                    copy_chunks(fh, parts.append, f.stat().st_size)
+                send(200, b"".join(parts), "video/mp4", SONG_CSP)
     else:
         send_json(404, {"error": "Not found."})
     return True

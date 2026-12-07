@@ -5,6 +5,22 @@
 Starts the maker's own server in this process (the signed-in state, the folder dialog and the websites replaced by stand-ins), opens the page in Chrome and plays a first-timer: the card shows the plan with its
 host written large, nothing downloads until Download is pressed, an unchecked website needs 'Use it anyway', the file lands in the chosen folder with a receipt, a plan that tries to escape is refused and shown
 as refused. Nothing is requested from outside the maker's own address."""
+# ---- no real dialog, ever: a check that reaches a picker it did not stub FAILS here instead of opening a window on the desktop (FACES 12-07)
+import os as _os0
+import subprocess as _sp0
+_os0.environ["RYAGRAM_NO_DIALOGS"] = "1"
+_real_run0 = _sp0.run
+
+
+def _no_dialog_run0(cmd, *a, **k):
+    text = " ".join(map(str, cmd)) if isinstance(cmd, (list, tuple)) else str(cmd)
+    if "filedialog" in text or "askdirectory" in text or ("ryagram_folder_pick" in text and "--com" in text):
+        raise AssertionError("a check tried to open a real file or folder dialog: stub every picker it can reach")
+    return _real_run0(cmd, *a, **k)
+
+
+_sp0.run = _no_dialog_run0
+# ---- end guard
 import json
 import re
 import shutil

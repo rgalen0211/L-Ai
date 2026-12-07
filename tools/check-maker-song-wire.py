@@ -5,6 +5,22 @@ those two functions. Part A is the routes without a browser (token, names only, 
 
     python tools/check-maker-song-wire.py <path to a Ryagram checkout that has the song modules> <outdir>
 """
+# ---- no real dialog, ever: a check that reaches a picker it did not stub FAILS here instead of opening a window on the desktop (FACES 12-07)
+import os as _os0
+import subprocess as _sp0
+_os0.environ["RYAGRAM_NO_DIALOGS"] = "1"
+_real_run0 = _sp0.run
+
+
+def _no_dialog_run0(cmd, *a, **k):
+    text = " ".join(map(str, cmd)) if isinstance(cmd, (list, tuple)) else str(cmd)
+    if "filedialog" in text or "askdirectory" in text or ("ryagram_folder_pick" in text and "--com" in text):
+        raise AssertionError("a check tried to open a real file or folder dialog: stub every picker it can reach")
+    return _real_run0(cmd, *a, **k)
+
+
+_sp0.run = _no_dialog_run0
+# ---- end guard
 import importlib.util
 import json
 import os
@@ -106,6 +122,17 @@ def http(method, url, headers=None, body=None):
         return e.code, dict(e.headers), e.read()
 
 
+def raw_get(base, path, headers=None):
+    """one GET that does NOT follow a redirect (FACES 12-07: /song is now a redirect): (status, headers, body)"""
+    import http.client
+    c = http.client.HTTPConnection(base.split('//')[1], timeout=30)
+    c.request('GET', path, headers=headers or {})
+    r = c.getresponse()
+    out = (r.status, dict(r.getheaders()), r.read())
+    c.close()
+    return out
+
+
 def jpost(base, path, body, tok):
     st, h, b = http('POST', base + path, tok, body)
     try:
@@ -187,16 +214,17 @@ def main():
 
         print('A. the routes')
         check(http('GET', f'{base}/song?t=testtoken')[0] == 404 and jpost(base, '/api/song/build', {}, tok)[0] == 404, 'started without --song, the song page and every song route do not exist (404)')
-        check(b'id="song-link"' not in http('GET', f'{base}/?t=testtoken')[2], 'without --song the main page has no link to the song page')
+        check(b'id="mode-btn-song"' not in http('GET', f'{base}/?t=testtoken')[2] and b'id="modes"' not in http('GET', f'{base}/?t=testtoken')[2], 'without --song the main page has no mode strip and no song choice (FACES 12-07: the song page is a mode of the main page)')
         ms.attach(dm)
         check(ms.on() is False, 'attached but not switched on: the song module says it is off')
         dm.STATE['song_on'] = True
         st, h, body = http('GET', f'{base}/?t=testtoken')
-        check(b'id="song-link"' in body and b'/song?t=' in dm.JS.encode(), 'with --song the main page has a link to the song page (and its script gives the link the token)')
-        check(http('GET', f'{base}/song')[0] == 403 and http('GET', f'{base}/song?t=wrong')[0] == 403, 'the song page without the token, or with a wrong one, is refused')
-        st, h, body = http('GET', f'{base}/song?t=testtoken')
         csp = h.get('Content-Security-Policy', '')
-        check(st == 200 and b'id="lyrics"' not in body and b'song.js' in body and "media-src 'self' blob:" in csp and "connect-src 'self'" in csp and "default-src 'none'" in csp, 'the song page is served with WEB\u2019s own content policy (blob: for the sound, only this server)')
+        check(b'id="modes"' in body and b'id="mode-btn-song"' in body and b'id="mode-song"' in body and b'src="/song.js"' in body and b'Sing a line to your music' not in body, 'with --song the main page has the mode strip with the song choice, the song board slot and its script (the old link is gone)')
+        check("media-src 'self' blob:" in csp and "connect-src 'self'" in csp and "default-src 'none'" in csp and "script-src 'self'" in csp, 'the main page (song on) allows blob: for the sound and the film, and still only this server')
+        check(raw_get(base, '/song')[0] == 403 and raw_get(base, '/song?t=wrong')[0] == 403 and 'Location' not in raw_get(base, '/song?t=wrong')[1], 'the old /song address without the token, or with a wrong one, is refused (no redirect, no Location)')
+        st, h, body = raw_get(base, '/song?t=testtoken')
+        check(st == 302 and h.get('Location') == '/?t=testtoken#mode=song' and body == b'', 'the old /song address with the token goes to the main page in song mode')
         check(all(http('GET', f'{base}{p}')[0] == 200 for p in ('/song.js', '/song-model.js', '/song.css')) and http('GET', f'{base}/song.js', {'Host': 'evil.example'})[0] == 403, 'its script, model and style are served; a request naming another host is refused')
         check(http('POST', f'{base}/api/song/build', {}, {})[0] == 403 and http('GET', f'{base}/api/song')[0] == 403, 'every song call needs the token')
 
@@ -312,13 +340,13 @@ def main():
         st, r = jpost(base, '/api/song/hear', {'kind': 'line', 'n': 2}, tok)
         st2, h, body = http('GET', base + r['url'], tok) if r else (0, 0, b'')
         check(st == 200 and st2 == 200 and body[:4] == b'RIFF' and len(body) > 20000, 'Hear this line is its words\u2019 takes placed on their beats')
-        check(jpost(base, '/api/song/hear', {'kind': 'alt', 'n': 1, 'i': 0, 'id': 'x'}, tok) == (200, None) and jpost(base, '/api/song/hear', {'kind': 'word', 'n': 9, 'i': 0}, tok) == (200, None),
-              'another take, or a word that is not there, answers null (the page then plays its practice tone and says so)')
+        check(jpost(base, '/api/song/hear', {'kind': 'alt', 'n': 1, 'i': 0, 'id': 'x'}, tok) == (200, {'why': ms.PREVIEW_OTHER_TAKES_WORDS}) and jpost(base, '/api/song/hear', {'kind': 'word', 'n': 9, 'i': 0}, tok) == (200, None),
+              'another take answers with a plain reason, and a word that is not there answers null (an invalid request; the page says nothing can be played, never a tone)')
 
         st, r = jpost(base, '/api/song/build', {**good, 'lines': ['walk and zzzap together']}, tok)
         gp = r['plan']
         gi = [w['status'] for w in gp['lines'][0]['words']].index('gap')
-        check(jpost(base, '/api/song/hear', {'kind': 'word', 'n': 1, 'i': gi}, tok) == (200, None), 'MUST-FAIL: Hear this word on a gap answers null (nothing is made up to play)')
+        check(jpost(base, '/api/song/hear', {'kind': 'word', 'n': 1, 'i': gi}, tok) == (200, {'why': ms.PREVIEW_NO_CLIP_WORDS}), 'MUST-FAIL: Hear this word on a gap answers with a plain reason (nothing is made up to play)')
         jpost(base, '/api/song/build', good, tok)
         print('   save and open')
         st, r = jpost(base, '/api/song', {'plan': plan}, tok)
@@ -410,7 +438,7 @@ def main():
         ms.S()['binds'] = keep[:1]
         st, r = jpost(base, '/api/song/render', {'plan': plan}, tok)
         ms.S()['binds'] = keep
-        check(st == 400 and 'plan changed since you looked at it' in r['error'] and 'Press Build again' in r['error'] and '--' not in r['error'], 'the engine\u2019s own refusal of a changed plan reaches the person in plain words')
+        check(st == 400 and 'plan changed since you looked at it' in r['error'] and 'Press Plan again' in r['error'] and '--' not in r['error'], 'the engine\u2019s own refusal of a changed plan reaches the person in plain words')
         print('B. the page, in real Chrome')
         try:
             from playwright.sync_api import sync_playwright
@@ -437,41 +465,46 @@ def main():
                 p.on('pageerror', lambda e: errs.append(str(e)))
                 p.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
                 p.goto(f'{base}/?t=testtoken', wait_until='load')
-                p.get_by_role('link', name='Sing a line to your music').click()
-                p.wait_for_selector('#lyrics', timeout=15000)
-                check('/song' in p.url, 'the main page\u2019s link opens the song page')
-                p.get_by_role('button', name='Build my song').click()
-                check('words' in p.locator('#msg').inner_text().lower() or 'Paste' in p.locator('#msg').inner_text(), 'pressing Build with nothing says what is missing, in the page\u2019s own words')
-                p.fill('#lyrics', 'walk and talk together\none more line to sing')
+                p.locator('#mode-btn-song').click()
+                p.wait_for_selector('#song-lyrics', timeout=15000)
+                check('mode=song' in p.url and p.locator('#song-beta').is_visible() and p.locator('#mode-comp-a').is_hidden(), 'the mode strip opens the song board inside the main page (the compilation cards step aside, the Beta line shows)')
+                p.get_by_role('button', name='Plan my song').click()
+                check('words' in p.locator('#song-msg').inner_text().lower() or 'Paste' in p.locator('#song-msg').inner_text(), 'pressing Build with nothing says what is missing, in the page\u2019s own words')
+                p.fill('#song-lyrics', 'walk and talk together\none more line to sing')
                 picks['audio'] = str(track)
                 p.get_by_role('button', name='Choose your videos').click()
                 p.wait_for_selector('text=talk.mp4')
                 p.get_by_role('button', name='Choose your music').click()
                 p.wait_for_selector('text=my-song.wav')
-                p.get_by_role('button', name='Build my song').click()
-                p.wait_for_selector('#s-board:not([hidden])', timeout=60000)
+                p.get_by_role('button', name='Plan my song').click()
+                p.wait_for_selector('#song-s-board:not([hidden])', timeout=60000)
                 check(p.locator('button.chip').count() == 9, 'the board shows the 9 words, built by the maker from the stand-in engine')
                 p.locator('[data-key="hear-line-1"]').click()
-                until(p, "document.getElementById('player').src.startsWith('blob:')", 15000)
-                src = p.evaluate("document.getElementById('player').src")
+                until(p, "document.getElementById('song-player').src.startsWith('blob:')", 15000)
+                src = p.evaluate("document.getElementById('song-player').src")
                 check('testtoken' not in src, 'Hear this line plays the maker\u2019s sound from a blob: address (no token in it)')
                 p.locator('button.chip').first.click()
                 p.get_by_role('button', name='Hear this word').click()
                 p.wait_for_timeout(500)
                 p.get_by_role('button', name='Save my song').click()
-                until(p, "document.getElementById('save').textContent === 'Saved'", 10000)
+                until(p, "document.getElementById('song-save').textContent === 'Saved'", 10000)
                 saved = p.evaluate('window.ryagramSong.saveText()')
                 p.reload(wait_until='load')
-                p.wait_for_selector('html[data-ready="1"]', timeout=15000)
+                p.wait_for_selector('#song-board[data-ready="1"]', timeout=15000)
                 check(p.evaluate('window.ryagramSong.saveText()') == saved and p.locator('button.chip').count() == 9, 'closed and reopened: the same song, the same bytes')
                 check(not re.search(r'[A-Za-z]:[\\/]', saved) and str(media) not in saved, 'the saved plan holds no path')
                 p.screenshot(path=str(OUT / 'song-wire-1-board.png'), full_page=True)
-                p.get_by_role('button', name='Build again').click()
-                until(p, "document.getElementById('build').disabled", 5000)
-                until(p, "!document.getElementById('build').disabled", 60000)                   # the board is already showing the saved song: wait for the new build itself
-                p.get_by_role('button', name='Make the film').click()
-                until(p, "document.getElementById('live').textContent.includes('Your film is ready')", 60000)
-                check(p.locator('#render').is_enabled() and len(list((tmp / 'films').glob('song-*.mp4'))) >= 2, 'Make the film: the maker answers in plain words when the film is done, and the button is back')
+                p.get_by_role('button', name='Plan again').click()
+                until(p, "document.getElementById('song-build').disabled", 5000)
+                until(p, "!document.getElementById('song-build').disabled", 60000)                   # the board is already showing the saved song: wait for the new build itself
+                p.locator('#song-render').click()
+                until(p, "document.getElementById('song-live').textContent.includes('Your film is ready')", 60000)
+                check(p.locator('#song-render').is_enabled() and len(list((tmp / 'films').glob('song-*.mp4'))) >= 2, 'Make the film: the maker answers in plain words when the film is done, and the button is back')
+                until(p, "!!document.getElementById('song-film') && document.getElementById('song-film').src.startsWith('blob:')", 15000)
+                fsrc = p.evaluate("document.getElementById('song-film').src")
+                fpath = p.locator('#song-film-path').inner_text()
+                newest = sorted((tmp / 'films').glob('song-*.mp4'))[-1]
+                check('testtoken' not in fsrc and p.locator('#song-open-folder').count() == 1 and str(newest) in fpath and p.locator('#song-progress').count() == 0, 'the film is under the plan in a player (a blob: address, no token), its path is printed, Open the folder is offered, the progress card is gone')
                 p.screenshot(path=str(OUT / 'song-wire-2-film.png'), full_page=True)
                 ctx.close()
             finally:

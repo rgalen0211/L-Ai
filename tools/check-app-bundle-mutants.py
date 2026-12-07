@@ -3,7 +3,8 @@ matching check (check-app-bundle.py or check-app-installer.py) FROM THAT COPY, a
 
     py -3.12 -B tools/check-app-bundle-mutants.py <a NEW scratch folder on D:>
 
-Run it ALONE in this tree. Nothing is deleted: each copy and each log stays in the scratch folder.
+Run it ALONE in this tree. Each log stays in the scratch folder. FACES 12-07: by default each copy of tools/ and each run folder is REMOVED (only folders this runner made inside the scratch folder)
+right after its result is printed, because every copy is a full tools/ copy and a run once left 2.2 GB on D:; pass --keep-copies as a second argument to keep them for a look.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BASE = Path(sys.argv[1]).resolve()
+KEEP = "--keep-copies" in sys.argv[2:]
 if BASE.exists() and any(BASE.iterdir()):
     sys.exit("Give a NEW scratch folder.")
 BASE.mkdir(parents=True, exist_ok=True)
@@ -22,7 +24,7 @@ BASE.mkdir(parents=True, exist_ok=True)
 B, I = "check-app-bundle.py", "check-app-installer.py"
 MUTANTS = [
     ("the GPU lock tool travels with every build", B, "make_app_bundle.py", "        drop |= set(GPU_LOCK_TOOLS)", "        pass"),
-    ("the song module always travels", B, "make_app_bundle.py", '        drop |= {"maker_song.py"}', "        pass"),
+    ("a build with no page switch drops the song module again", B, "make_app_bundle.py", "    drop = set()\n    # FACES 12-07: maker_song.py ALWAYS travels", '    drop = set() if (song or edit or live) else {"maker_song.py"}\n    # FACES 12-07: maker_song.py ALWAYS travels'),
     ("every page folder always travels", B, "make_app_bundle.py", 'if on)\n    return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages', 'if True)\n    return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages'),
     ("the live editor's modules travel without --live", B, "make_app_bundle.py", '        drop |= {"maker_live.py", "maker_live_sync.py"}', "        pass"),
     ("the rewrite of the house's folder names does nothing", B, "make_app_bundle.py", "new, n = INTERNAL_PATH.subn(INTERNAL_PLACEHOLDER, text)", "new, n = text, 0"),
@@ -58,6 +60,18 @@ def make_copy(name):
     return d
 
 
+def drop(*paths: Path) -> None:
+    """Remove folders THIS runner made, only when they sit inside the scratch folder (never anything else), unless --keep-copies was given."""
+    if KEEP:
+        return
+    for raw in paths:
+        if Path(raw).is_symlink():            # tested BEFORE resolve(), which would already have followed the link
+            continue
+        p = Path(raw).resolve()
+        if p.is_dir() and BASE in p.parents:
+            shutil.rmtree(p, ignore_errors=True)
+
+
 def replace_once(path: Path, old: str, new: str) -> bool:
     raw = path.read_bytes()
     crlf = raw.count(b"\r\n") > raw.count(b"\n") // 2
@@ -82,6 +96,7 @@ def main():
         d = make_copy("base-" + check[:-3])
         rc, fails, _e = run(d, check, "base-" + check[:-3])
         print(f"baseline {check} (unbroken copy): exit {rc}, {len(fails)} failures")
+        drop(d, BASE / ("run-base-" + check[:-3]))
         ok = ok and rc == 0
     if not ok:
         print("An unbroken copy does not pass, so no mutant can be judged. Stopped.")
@@ -91,8 +106,10 @@ def main():
         d = make_copy(f"m{i}")
         if not replace_once(d / fn, old, new):
             print(f"  NOT PLANTED m{i}: {what} (the text to change was not found exactly once in {fn})")
+            drop(d)
             continue
         rc, fails, err = run(d, check, f"m{i}")
+        drop(d, BASE / f"run-m{i}")
         hit = rc != 0
         caught += hit
         print(f"  {'CAUGHT' if hit else 'MISSED'} m{i}: {what}  [{check}; exit {rc}; {len(fails)} checks failed; first: {(fails[0][:100] if fails else err[:100])}]")

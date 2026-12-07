@@ -304,12 +304,12 @@ def s5_plan():
     return f"{len(clips)} clips, from {len({c['file_name'] for c in clips})} different videos (the speech model is a fake with known word times)"
 
 
-@step(6, "song mode is on: the song page opens and takes the same folder")
+@step(6, "song mode is on: the old /song address lands in song mode of the main page, and the board takes the same folder")
 def s6_song():
     base, tok = CTX["base"], CTX["tok"]
     st, _h, body = http("GET", f"{base}/song?t=ridetoken")
-    if st != 200:
-        raise Fail(f"the song page did not open ({st})")
+    if st != 200 or b'id="mode-song"' not in body:          # FACES 12-07: /song is a redirect into the main page's song mode (urllib follows it)
+        raise Fail(f"the song mode did not open ({st})")
     CTX["picks"]["songfolder"] = str(CTX["media"])
     st, r = jpost(base, "/api/song/folder", {}, tok)
     names = [v["file_name"] for v in (r.get("videos") or [])] if isinstance(r, dict) else []

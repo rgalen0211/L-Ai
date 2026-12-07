@@ -3,6 +3,22 @@ only. The operating system's folder dialog cannot be driven by a script, so the 
 
     python tools/check-maker-folder.py <a Ryagram checkout that has engine.expand_folder> <a folder for the screenshots>      (both required)
 """
+# ---- no real dialog, ever: a check that reaches a picker it did not stub FAILS here instead of opening a window on the desktop (FACES 12-07)
+import os as _os0
+import subprocess as _sp0
+_os0.environ["RYAGRAM_NO_DIALOGS"] = "1"
+_real_run0 = _sp0.run
+
+
+def _no_dialog_run0(cmd, *a, **k):
+    text = " ".join(map(str, cmd)) if isinstance(cmd, (list, tuple)) else str(cmd)
+    if "filedialog" in text or "askdirectory" in text or ("ryagram_folder_pick" in text and "--com" in text):
+        raise AssertionError("a check tried to open a real file or folder dialog: stub every picker it can reach")
+    return _real_run0(cmd, *a, **k)
+
+
+_sp0.run = _no_dialog_run0
+# ---- end guard
 import importlib.util
 import json
 import re

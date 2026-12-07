@@ -142,8 +142,9 @@ check((out / "ffmpeg" / "ffmpeg.exe").is_file() and (out / "ffmpeg" / "ffprobe.e
 check((out / "ryagram" / "local" / "engine.py").is_file() and (out / "recipes" / "sam-first.json").is_file() and (out / "ENGINE-MANIFEST.json").is_file(), "the engine, the recipes and the kit's own record of the engine heads are there")
 check(all((out / "tools" / t).is_file() for t in mab.shipped("", False)[0]) and (out / "tools" / "desktop_maker.py").is_file() and (out / "tools" / "ryagram_signin.py").is_file() and (out / "tools" / "verify_bundle.py").is_file(), "the app tools (maker, sign-in, node loop, the self-check) are there")
 check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song", "maker-karaoke", "maker-voicematch"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
-check(not any((out / "tools" / d).exists() for d in mab.RUNTIME_PAGE_DIRS) and not any((out / "tools" / t).exists() for t in ("maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py")),
-      "CONNECT 11-28: a build that switches no page on carries NO edit, live or song page folder, none of their modules, and no GPU lock tool")
+check(not any((out / "tools" / d).exists() for d in mab.RUNTIME_PAGE_DIRS) and not any((out / "tools" / t).exists() for t in ("maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py")),
+      "CONNECT 11-28: a build that switches no page on carries NO edit, live or song page folder, no edit or live module, and no GPU lock tool")
+check((out / "tools" / "maker_song.py").is_file() and (out / "tools" / "ryagram_song_requests.py").is_file(), "FACES 12-07: a build that switches no page on STILL carries maker_song.py (ryagram_song_requests imports it at its top: a saved song request must not fail on a missing module)")
 bat = (out / "Open Ryagram.bat").read_text(encoding="ascii")
 check("%~dp0" in bat and "C:\\" not in bat and "C:/" not in bat and ":\\Users" not in bat, "the start file refers only to its own folder (no drive letter, no user folder)")
 vline = next(l for l in bat.splitlines() if "verify_bundle.py" in l)
@@ -630,6 +631,7 @@ for extra, node, want_tools, want_pages in (
         ("--voice-match", False, set(mab.VOICEMATCH_TOOLS), {"maker-voicematch"})):            # CONNECT 12-04: Voice Match only with its switch
     t_, p_ = mab.shipped(extra, node)
     pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} | set(mab.KARAOKE_TOOLS) | set(mab.VOICEMATCH_TOOLS)
+    want_tools = want_tools | {"maker_song.py"}                    # FACES 12-07: maker_song.py always travels (the song request card imports it)
     check(set(t_) & pagemods == want_tools and set(p_) == want_pages and len(t_) == len(set(t_)) and set(mab.RUNTIME_TOOLS) - pagemods <= set(t_), f"shipped({extra!r}, node={node}): page modules {sorted(want_tools) or 'none'}, page folders {sorted(want_pages) or 'none'}, every other tool always")
 w = world("j1")
 mab.build(args(w, maker_extra="--edit --song --live"))

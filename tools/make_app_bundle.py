@@ -53,6 +53,8 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_gamenight.py",)   # GAMES 11-29 (GEO 1
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("open_phrase_finder.py",)                    # BUILDER 11-22: Open phrase finder.bat runs it (FACES' first-run page)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # NEXT-CONNECT 171: the app writes its own site-film settings at first start
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_held.py",)          # WORKER 12-06: maker_song, maker_edit, maker_live and ryagram_requests import it (saved files wait while Windows holds them)
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_folder_pick.py",)          # FACES 12-07: desktop_maker, maker_song and maker_edit import it (the one folder dialog; with the Folder box empty it takes the open folder)
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_words_cache.py",)          # FACES 12-07: every engine spawn imports it (the one saved-words folder; the already-heard note)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_song_requests.py",)          # FACES 12-06: the song request card; desktop_maker imports it INSIDE functions, so without it the packaged app fails on a saved song request
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
 KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_tls.py", "karaoke_sing.py", "karaoke_tone.py")   # karaoke_tls: the HTTPS room; karaoke_tone: Kind / Roast and hype (WORKER 12-06)
@@ -66,13 +68,13 @@ GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that m
 
 def shipped(maker_extra: str, node: bool) -> tuple:
     """(tools, page folders) a build carries. RUNTIME_TOOLS and RUNTIME_PAGE_DIRS are the most it can ever hold (what every tester build carried). CONNECT 11-28 (RENDERER 13:2x, CC1 13:08): a build whose start file
-    does not switch a page on does not carry that page's folder or its modules (the app imports them only when their switch is on): song = maker_song; edit = maker_edit (which imports maker_song); live = maker_live and
+    does not switch a page on does not carry that page's folder or its modules (the app imports them only when their switch is on): song = the maker-song page folder (the module maker_song.py always travels, see below); edit = maker_edit (which imports maker_song); live = maker_live and
     maker_live_sync (which import the editor). The GPU lock tool travels only with a site-film node."""
     sw = set((maker_extra or "").split())
     song, edit, live = bool(sw & {"--song", "--song-forge"}), "--edit" in sw, "--live" in sw
     drop = set()
-    if not (song or edit or live):
-        drop |= {"maker_song.py"}
+    # FACES 12-07: maker_song.py ALWAYS travels: ryagram_song_requests (the song request card on the compilation page, always shipped) imports it at its top, so a build with no page switch would fail on a saved song request without it.
+    # Only the song PAGE folder (maker-song: the board's script and style) still waits for the switch.
     if not (edit or live):
         drop |= {"maker_edit.py"}
     if not live:

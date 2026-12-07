@@ -27,7 +27,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
+
+if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the program folder is not on the path yet
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ryagram_folder_pick as FP  # noqa: E402                 # FACES 12-07: the one folder dialog (inside the folder with the Folder box empty takes the open folder)
+import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
 
 HERE = Path(__file__).resolve().parent
 MODELS = ("tiny", "base", "small")
@@ -319,6 +324,7 @@ def precheck(body: dict) -> dict:
     args = _bind_args(body.get("binds") or {})
     binds: dict = {}
     groups = []                                         # (folder info, the files it gave, the slot): listed ONCE as a folder, not as hundreds of files
+    refreshed: list = []                                # FACES 12-07: a chosen folder that holds something else now than when it was chosen (read again, here, by the engine)
     for pair in args:
         try:
             got = E.parse_binds([pair])
@@ -326,6 +332,9 @@ def precheck(body: dict) -> dict:
                 binds.setdefault(slot, []).extend(items)
             for info in getattr(got, "folders", []) or []:
                 groups.append((info, list(got.get(info["slot"], []))))
+                ch = folder_refreshed(pair.partition("=")[2], got.get(info["slot"], []), info)
+                if ch:
+                    refreshed.append({"slot": info["slot"], **ch})
         except E.Refused as e:
             problems.append(str(e))
     remember_dirs([b.path for items in binds.values() for b in items])
@@ -362,10 +371,13 @@ def precheck(body: dict) -> dict:
     secs = [f["seconds"] for ln in lines for f in ln["files"]]
     distinct = {f["key"]: f["seconds"] for ln in lines for f in ln["files"]}           # a file (or span) bound to several slots is listened to ONCE: the engine reuses the words it already heard
     total_s = None if (not secs or any(x is None for x in distinct.values())) else sum(distinct.values())
-    return {"ok": not problems, "listen_words": wait_words(total_s, model), "listen_seconds": total_s, "bind_count": sum(f.get("count", 1) for ln in lines for f in ln["files"]),
+    res = {"ok": not problems, "listen_words": wait_words(total_s, model), "listen_seconds": total_s, "bind_count": sum(f.get("count", 1) for ln in lines for f in ln["files"]),
             "folders": [g[0] for g in groups],
             "film_stamped": f"{film}-<date and time>.mp4" if film else None, "problems": problems, "recipe": rec["name"] if rec else None, "find": (rec.get("find") or {}).get("text", "") if rec else "", "slots": lines, "model": model,
             "film": f"{film}.mp4" if film else None, "model_label": model_label(model), "out_dir": str(STATE["out"]), "free_gb": free_gb, "args": args, "network": "none (the build has a guard that stops any network attempt)"}
+    if refreshed:
+        res["refreshed"] = refreshed
+    return res
 
 
 def _work_for(body: dict) -> Path:
@@ -425,7 +437,7 @@ def _start_job_locked(kind: str, body: dict) -> dict:
         cmd += ["--bind", a]
     if kind == "build":
         out_dir.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYTHONPATH=str(STATE["engine"]), PYTHONIOENCODING="utf-8", NO_PROXY="127.0.0.1,localhost")
+    env = WC.child_env(STATE["engine"], STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
     proc = subprocess.Popen(cmd, cwd=str(STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_plat().popen_group_kwargs())
     job = {"proc": proc, "kind": kind, "out": out, "lines": [], "stdout": [], "started": time.time(), "cancelled": False, "id": stamp, "key": _plan_key(body), "args": list(pc["args"]),
            "of": pc["bind_count"], "done": 0, "current": "", "expect_s": listen_expect_s(pc["listen_seconds"], pc["model"])}
@@ -450,7 +462,10 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     ls = pc["listen_seconds"]
     act("job_start", kind=kind, attempt=STATE["attempts"][kind], recipe=recipe_stem(body), model=pc["model"], files=pc["bind_count"],
         video_minutes=-1 if ls is None else int(round(ls / 60)), phrase_chars=len(_phrase(body)), words_changed=bool(_phrase(body)))
-    return {"id": stamp, "kind": kind, "film": out.name}
+    ans = {"id": stamp, "kind": kind, "film": out.name}
+    if pc.get("refreshed"):
+        ans["refreshed"] = pc["refreshed"]
+    return ans
 
 
 def _plan_key(body: dict) -> str:
@@ -836,7 +851,24 @@ V2_HTML = """<section id="v2" aria-labelledby="h-v2"><h2 id="h-v2">4. Pictures t
 """
 
 
-SONG_LINK = '<p><a id="song-link" class="button secondary" href="/song">Sing a line to your music</a></p>'
+# FACES 12-07: the song maker lives INSIDE this page (a mode strip at the top). New sentences, for the owner's yes: every one is a constant here.
+MODE_COMPILATION = "Every time someone says..."          # the existing compilation flow
+MODE_SONG = "Make a song"                                # the song board (tools/maker-song), mounted in this page
+MODE_SONG_BETA_LINE = "Beta: early, expect rough results."
+MODE_STRIP_LABEL = "Choose what to make"
+MODE_BETA_WORD = "Beta"                                  # the tag on the song choice (the same word the other Beta cards carry)
+MODE_STRIP_SIGNED_OUT = True                             # the owner's answer is pending: True = the strip shows to a person who is not signed in (compilation mode then shows the sign-in line or the by-hand recipe as before, song mode works); False = the strip shows only while signed in
+MODE_AMV = None                                          # a later 'Make an AMV' slot: NOT built, NOT shown
+SONG_MODE_HASH = "#mode=song"                            # where the old /song address now lands
+MODES_HTML = (
+    '<div class="modes" id="modes" role="radiogroup" aria-label="' + MODE_STRIP_LABEL + '">'
+    '<button type="button" role="radio" id="mode-btn-compilation" data-mode="compilation" aria-checked="true" class="button primary">' + MODE_COMPILATION + '</button>'
+    '<button type="button" role="radio" id="mode-btn-song" data-mode="song" aria-checked="false" tabindex="-1" class="button secondary">' + MODE_SONG + ' <span class="beta-tag">' + MODE_BETA_WORD + '</span></button></div>')
+SONG_MODE_HTML = (
+    '<section class="song-mode" id="mode-song" aria-labelledby="h-song" hidden><h2 id="h-song">' + MODE_SONG + '</h2>'
+    '<p class="note" id="song-beta">' + MODE_SONG_BETA_LINE + '</p><div id="song-board"></div></section>')
+SONG_HEAD = '<link rel="stylesheet" href="/song.css">'
+SONG_SCRIPTS = '<script src="/song-model.js"></script><script src="/song.js"></script>'
 VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
 KAR_LINK = '<p><a id="kar-link" class="button secondary" href="/karaoke">Karaoke (Beta)</a></p>'      # only with --karaoke (Ryan-only first)
 LIVE_LINK = '<p><a id="live-link" class="button secondary" href="/live">New editor: edit your film live (after Plan)</a></p>'
@@ -948,12 +980,16 @@ def _kar_mod():
 
 def page_html() -> str:
     page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
-    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
+    song = bool(STATE.get("song_on"))
+    page = page.replace("<!--MODES-->", MODES_HTML if song else "").replace("<!--SONGMODE-->", SONG_MODE_HTML if song else "")
+    if song:                                                  # the song board's style and scripts load before the page script, which mounts it
+        page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
+    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
 
 
 def maker_js() -> str:
     """the page script as served: its support line filled in (BUILDER 11-21)"""
-    return JS.replace("__SUPPORT__", support())
+    return JS.replace("__SUPPORT__", support()).replace("__MODE_STRIP_SIGNED_OUT__", "yes" if MODE_STRIP_SIGNED_OUT else "no")
 
 
 def pick_recipe_file() -> str:
@@ -1018,14 +1054,19 @@ def pick_files(multiple: bool) -> list[str]:
 
 
 def pick_folder_path() -> str | None:
-    """The operating system's own dialog for ONE folder of videos (own process: tkinter must own its thread). Returns a path on this computer, or None. The check replaces only this function."""
-    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
-            "res = filedialog.askdirectory(title='Choose a folder of videos', mustexist=True)\nimport json; print(json.dumps(res or ''))")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    """The operating system's own dialog for ONE folder of videos (tools/ryagram_folder_pick.py makes it; with the Folder box empty it takes the folder that is open). A path on this computer, None for a cancel, or FP.NothingChosen
+    (a plain sentence) when nothing usable came back. The check replaces only this function."""
+    return FP.pick_folder("Choose a folder of videos")
+
+
+def pick_folder_answer() -> dict:
+    """What /api/pick-folder answers: the chosen folder's answer, {"folder": None} for a cancel (silent), or {"folder": None, "message": <plain sentence>} when nothing usable was chosen."""
     try:
-        return json.loads(r.stdout.strip().splitlines()[-1]) or None
-    except Exception:  # noqa: BLE001
-        return None
+        got = pick_folder_path()
+    except FP.NothingChosen as e:
+        return {"folder": None, "message": str(e)}
+    act("files_picked", multiple=True, count=0) if got else None
+    return folder_answer(got) if got else {"folder": None}
 
 
 def folder_answer(got: str) -> dict:
@@ -1038,7 +1079,46 @@ def folder_answer(got: str) -> dict:
     except E.Refused as e:
         raise Problem(str(e)) from None
     remember_dirs([Path(got) / "x"])
+    STATE.setdefault("folder_seen", {})[str(Path(got).resolve())] = FP.folder_state(Path(got), _files, info)       # what it held when chosen: Plan and Build say what changed since
     return {"folder": str(Path(got)), "found": info["found"], "used": info["used"], "message": info["message"]}
+
+
+def folder_refreshed(path, binds, info) -> dict | None:
+    """FACES 12-07: a folder was read AGAIN (binds and info are the engine's expand_folder answer). None when it holds what it held when it was chosen here (or was never chosen here), else
+    {"folder": its NAME, "found", "used", "note": the plain sentence}. Names only."""
+    p = Path(path)
+    was = STATE.get("folder_seen", {}).get(str(p.resolve()))
+    if not was:
+        return None
+    now = FP.folder_state(p, binds, info)
+    note = FP.rescan_note(p.name, was, now)
+    return {"folder": p.name, "found": now["found"], "used": now["used"], "note": note} if note else None
+
+
+def request_refreshed(project_id: str) -> list:
+    """Plan and Build on an AI card: every folder chosen for the request is read again with the engine's own expand_folder (what the picker used) and what changed since it was chosen is said, by the request's
+    folder NAME. A folder that is gone or empty adds nothing here: the run keeps its own refusal sentence."""
+    r, E = STATE.get("runner"), STATE.get("E")
+    if r is None or E is None or not hasattr(E, "expand_folder"):
+        return []
+    try:
+        names = [f["name"] for f in r.listing(project_id)["folders"]]
+        have = r.folders.get(project_id)
+    except (KeyError, TypeError, ValueError, OSError):
+        return []
+    out = []
+    for n in names:
+        p = have.get(n)
+        if not p or not Path(p).is_dir():
+            continue
+        try:
+            files, info = E.expand_folder("slot", Path(p))
+        except E.Refused:
+            continue
+        ch = folder_refreshed(p, files, info)
+        if ch:
+            out.append({"name": n, **ch})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- activity log (kit r8)
@@ -1191,6 +1271,8 @@ PAGE = """<!doctype html>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1><img class="brand-mark" src="/ryagram-mark.png" alt="" width="40" height="40"> Ryagram</h1>
+<!--MODES-->
+<div id="mode-comp-a">
 <section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
 <section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
@@ -1202,6 +1284,7 @@ PAGE = """<!doctype html>
 <p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
 <label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
 <p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
+</div>
 <section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for <span class="beta-tag" id="airq-beta">Beta</span></h2>
 <p class="note">These were written down by your connected AI. They are only notes until you press Plan on one: then this computer looks through the folders you choose, and only how far it got (counts, never a file, a folder or a word) is told to Ryagram. Your videos and your film never leave this computer.</p>
 <div id="airq-model" hidden><p class="note" id="airq-model-note"></p>
@@ -1209,6 +1292,7 @@ PAGE = """<!doctype html>
 <progress id="airq-model-bar" max="100" value="0" hidden aria-label="Download progress"></progress>
 <p class="note" id="airq-model-status" role="status"></p></div>
 <ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p><div id="airq-fb"></div></section>
+<div id="mode-comp-b">
 <section class="logbox" id="newreq" aria-labelledby="h-newreq" hidden><h2 id="h-newreq">New compilation</h2><div id="newreq-form"></div>
 <h3 id="newreq-h" hidden>Made on this computer</h3><ul id="newreq-list"></ul></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
@@ -1249,6 +1333,8 @@ PAGE = """<!doctype html>
 <div id="results"></div></section>
 </details>
 <!--V2-->
+</div>
+<!--SONGMODE-->
 </main><script src="/maker.js"></script></body></html>
 """
 
@@ -1413,6 +1499,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .progress-card>.row{order:0}.progress-card>.bar-label-all{order:1}.progress-card>.progress-all{order:2}.progress-card>.bar-label-video{order:3}.progress-card>.progress-video{order:4}.progress-card>.note{order:5}
 .bar-label{display:block;font-size:.85em;margin:var(--s2) 0 0}
 /* ---- FACES v13: the Beta label and Tell us what broke or rate this */
+.modes{display:flex;gap:var(--s3);flex-wrap:wrap;margin:var(--s4) 0}
+.modes .button .beta-tag{margin-left:var(--s2)}
 .beta-tag{display:inline-block;vertical-align:middle;margin-left:var(--s2);padding:1px var(--s2);border:1px solid var(--line-2);border-radius:var(--radius-sm);font-size:.7em;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .feedback-card{margin:var(--s4) 0 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .feedback-card h3{margin:0 0 var(--s2)}
@@ -1450,7 +1538,39 @@ JS = r"""(function () {
   const T = new URLSearchParams(location.search).get('t') || sessionStorage.getItem('maker-token') || '';
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* the page still works without it */ }
   const $ = id => document.getElementById(id);
-  if ($('song-link')) $('song-link').href = '/song?t=' + encodeURIComponent(T);
+  // ---- FACES 12-07: the mode strip. One page, two modes: the compilation flow (everything below the strip, as it was) and the song board (tools/maker-song, mounted once, kept while you switch back and forth).
+  // The strip is there only when the song switch is on. Signed out: the strip still shows (MODE_STRIP_SIGNED_OUT) and compilation mode shows the sign-in line or the by-hand recipe as it always did; song mode needs no sign-in.
+  const STRIP_WHEN_SIGNED_OUT = '__MODE_STRIP_SIGNED_OUT__' === 'yes';
+  let mode = 'compilation', songMounted = false, signedIn = false;
+  const modeBtns = () => [...document.querySelectorAll('#modes [role=radio]')];
+  function setMode(m, fromPerson) {
+    if (m !== 'song' || !$('mode-song')) m = 'compilation';
+    if (m === 'song' && !STRIP_WHEN_SIGNED_OUT && !signedIn) m = 'compilation';
+    mode = m;
+    if ($('mode-comp-a')) { $('mode-comp-a').hidden = m === 'song'; $('mode-comp-b').hidden = m === 'song'; }
+    if ($('mode-song')) $('mode-song').hidden = m !== 'song';
+    for (const b of modeBtns()) { const on = b.dataset.mode === m; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('primary', on); b.classList.toggle('secondary', !on); }
+    if (m === 'song' && !songMounted && window.ryagramSongMount && window.ryagramSongApiHost) {     // the board gets the page's own token and its own way back: the compilation mode
+      songMounted = true;
+      window.ryagramSongMount($('song-board'), window.ryagramSongApiHost({ token: T, back: () => { setMode('compilation', true); return true; } }), { idPrefix: 'song-', heading: false, noBack: true });
+    }
+    if (fromPerson) { try { history.replaceState(null, '', location.pathname + location.search + '#mode=' + m); } catch (e) { /* the mode still changes */ } }
+  }
+  function modeGate(st) {      // called with the sign-in answer: with the switch off, a person who is not signed in sees no strip and stays in compilation mode
+    signedIn = !!st && st.state === 'signed_in';
+    const strip = $('modes');
+    if (!strip) return;
+    const show = STRIP_WHEN_SIGNED_OUT || signedIn;
+    strip.hidden = !show;
+    if (!show && mode === 'song') setMode('compilation', false);
+  }
+  if ($('modes')) {
+    for (const b of modeBtns()) {
+      b.addEventListener('click', () => setMode(b.dataset.mode, true));
+      b.addEventListener('keydown', e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const all = modeBtns(), k = (all.indexOf(b) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length; e.preventDefault(); all[k].focus(); setMode(all[k].dataset.mode, true); });
+    }
+    setMode(/^#mode=song$/.test(location.hash) ? 'song' : 'compilation', false);
+  }
   if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
@@ -1480,6 +1600,7 @@ JS = r"""(function () {
     catch (e) { siMsg(e.message); if (btn) btn.disabled = false; }
   }
   function drawSignin(st) {
+    modeGate(st);
     const box = $('signin'), body = $('signin-body');
     clearTimeout(siTimer);
     if (!st || !st.enabled) { box.hidden = true; return; }
@@ -1629,7 +1750,7 @@ JS = r"""(function () {
     box.replaceChildren(top);
     let timer = null, drawn = false;
     const q = p => p + '?project=' + encodeURIComponent(x.project_id);
-    async function act(path, extra) { msg.textContent = ''; try { return await api(path, { project_id: x.project_id, ...(extra || {}) }); } catch (e) { msg.textContent = e.message; return null; } }
+    async function act(path, extra) { msg.textContent = ''; try { const a = await api(path, { project_id: x.project_id, ...(extra || {}) }); if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; } catch (e) { msg.textContent = e.message; return null; } }      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
     async function draw() {
       clearTimeout(timer);
       if (drawn && !box.isConnected) return;
@@ -1648,6 +1769,7 @@ JS = r"""(function () {
       if (typeof v.seconds === 'number') planBits.push(el('p', { class: 'note song-seconds' }, 'About ' + v.seconds + ' seconds.'));
       if ((v.gaps || []).length) planBits.push(el('p', { class: 'note song-gaps' }, 'Words left out of the song: ' + v.gaps.join(', ') + '.'));
       for (const n of (v.notes || [])) planBits.push(el('p', { class: 'note song-note' }, n));
+      if (Array.isArray(v.heard) && v.heard.length) planBits.push(el('ul', { class: 'note song-heard' }, v.heard.map(n => el('li', {}, String(n) + ': ' + String(v.heard_note || '')))));
       const stateWord = { needs: 'Needs your choices', ready: 'Ready for a plan', planning: 'Planning', planned: 'Ready to build', cannot: 'Cannot be sung', stale: 'Plan out of date', building: 'Building', built: 'Done', refused: 'Stopped', bug: 'Stopped', failed: 'Stopped', cancelled: 'Stopped' }[v.state] || '';
       const film = v.film ? el('p', { class: 'note song-film' }, 'File: ', el('span', { class: 'film-name' }, v.film)) : null;
       top.replaceChildren(
@@ -1941,6 +2063,7 @@ JS = r"""(function () {
       drawn = true;
       let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
+      const refreshSaid = a => { if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; };      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
@@ -1954,10 +2077,10 @@ JS = r"""(function () {
           msg.textContent = '';
         }
         pv.show(null, 'Looking through your videos on this computer...');
-        try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; }
+        try { await api('/api/request-plan', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; }
         draw();
       } }, 'Plan');
-      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
+      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
       const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
       const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';
       const said = mine ? (run.site_words || run.app_words || '') : '';      // the site's refusal of an update, as one of our own fixed sentences
@@ -2158,6 +2281,7 @@ JS = r"""(function () {
   let recipes = [], current = null, binds = {}, folderNotes = {}, planned = false, poll = null, lastState = '', lastWait = '', builtWords = '', eff = null, skippedNow = [], autoTried = false;
   const say = text => { $('job-status').textContent = ''; setTimeout(() => { $('job-status').textContent = text; }, 50); };      // the quiet status line a screen reader announces once
   const why = text => { $('why').textContent = text; };
+  const refreshNotes = list => { const got = {}; for (const f of (Array.isArray(list) ? list : [])) if (f && typeof f.slot === 'string' && typeof f.note === 'string' && f.note) got[f.slot] = (got[f.slot] ? got[f.slot] + ' ' : '') + f.note; const ks = Object.keys(got); for (const k of ks) folderNotes[k] = got[k]; if (ks.length) drawSlots(); return ks.length; };      // 12-07: a chosen folder that changed since it was chosen says so under its slot
   const fresh = keep => { if (!keep) { eff = null; skippedNow = []; } planned = false; soundFor = ''; $('sound-out').replaceChildren(); $('build').disabled = true; why('Build turns on after a Plan says the files are ready.'); $('plan-out').replaceChildren(); };
   function drawSlots() {
     const box = $('slots'); box.replaceChildren();
@@ -2175,7 +2299,7 @@ JS = r"""(function () {
         } }, files.length ? 'Add or change' : 'Choose a file\u2026'),
         s.multiple ? el('button', { type: 'button', class: 'button secondary', 'aria-label': `Choose a whole folder of videos for ${s.label}`, onclick: async ev => {
           const btn = ev.currentTarget; btn.disabled = true;
-          try { const r = await api('/api/pick-folder', {}); if (r.folder) { binds[s.id] = (binds[s.id] || []).concat([r.folder]); folderNotes[s.id] = r.message; fresh(); drawSlots(); } }
+          try { const r = await api('/api/pick-folder', {}); if (r.folder) { binds[s.id] = (binds[s.id] || []).concat([r.folder]); folderNotes[s.id] = r.message; fresh(); drawSlots(); } else if (r.message) { folderNotes[s.id] = r.message; drawSlots(); } }
           catch (e) { $('recipe-note').textContent = e.message; } finally { btn.disabled = false; }
         } }, 'Choose a folder\u2026') : null,
         files.length ? el('button', { type: 'button', class: 'button secondary', 'aria-label': `Clear the files for ${s.label}`, onclick: () => { binds[s.id] = []; delete folderNotes[s.id]; fresh(); drawSlots(); ev('slot_cleared'); } }, 'Clear') : null));
@@ -2261,6 +2385,7 @@ JS = r"""(function () {
     try {
       const body = reqBody();
       const c = await api('/api/check', body);
+      refreshNotes(c.refreshed);
       if (!c.ok) { fresh(true); $('plan-out').replaceChildren(el('div', { class: 'panel' }, el('p', { role: 'alert' }, 'Not ready yet:'), el('ul', { class: 'problems' }, c.problems.map(x => el('li', {}, x))))); return; }
       fresh(true); $('job-out').replaceChildren(); lastWait = c.listen_words || '';
       $('plan-out').replaceChildren(summary(c), el('p', { class: 'note' }, 'Now the plan listens to your files and says what it would build. It writes no film. It keeps the words it hears, so Build does not listen again.'));
@@ -2372,7 +2497,7 @@ JS = r"""(function () {
   async function watch() { try { drawJob(await api('/api/job')); } catch (e) { $('job-out').textContent = e.message; } }
   $('build').addEventListener('click', async () => {
     if (!planned || !current) return;
-    try { const rb = reqBody(); builtWords = rb.phrase || current.find; await api('/api/build', rb); poll = setInterval(watch, 1200); watch(); }
+    try { const rb = reqBody(); builtWords = rb.phrase || current.find; const bo = await api('/api/build', rb); refreshNotes(bo.refreshed); poll = setInterval(watch, 1200); watch(); }
     catch (e) { $('job-out').replaceChildren(el('p', { class: 'problems', role: 'alert' }, e.message)); }
   });
   $('cancel').addEventListener('click', async () => { try { drawJob(await api('/api/cancel', {})); } catch (e) { $('job-out').textContent = e.message; } });
@@ -2435,6 +2560,7 @@ JS = r"""(function () {
 """
 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+CSP_SONG_MODE = CSP.replace("media-src 'self'", "media-src 'self' blob:")      # the song board plays the sound of a line and its film from a blob: address: only a page with the song switch on allows it
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2462,6 +2588,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if not self._head:
             self.wfile.write(body)
+
+    def _send_file(self, code: int, f, ctype: str, csp: str | None = None):
+        """One file in chunks with its Content-Length (the song film): the file is never read whole into memory."""
+        with open(f, "rb") as fh:
+            size = os.fstat(fh.fileno()).st_size
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", csp or CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            if not self._head:
+                _song_mod().copy_chunks(fh, self.wfile.write, size)
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -2514,14 +2655,19 @@ class Handler(BaseHTTPRequestHandler):
             if ms is None:
                 self._json(404, {"error": "Not found."})
                 return
-            if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+            if path == "/song":                                  # FACES 12-07: the old song page is retired: the address lands in the song mode of this page (the token, if it came in the address, goes along; a wrong one is refused, with no Location)
+                if self._auth(query_ok=True):
+                    t = (parse_qs(u.query).get("t") or [""])[0]
+                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + SONG_MODE_HASH)])
+                return
+            if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok, self._send_file):
                 return
         if path == "/":
             if self._film_landing(u):
                 return
             if self._auth(query_ok=True):
                 act("page_opened")
-                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
+                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8", CSP_SONG_MODE if STATE.get("song_on") else None)
         elif path == "/api/log":
             if self._auth():
                 a = STATE["activity"]
@@ -2835,9 +2981,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/recipes/import":
                 self._json(200, import_recipe())
             elif path == "/api/pick-folder":
-                got = pick_folder_path()
-                act("files_picked", multiple=True, count=0) if got else None
-                self._json(200, folder_answer(got) if got else {"folder": None})
+                self._json(200, pick_folder_answer())
             elif path == "/api/pick":
                 got = pick_files(bool(body.get("multiple")))
                 remember_dirs(got)
@@ -3581,9 +3725,13 @@ def request_song_post(action: str, body: dict) -> dict:
         problem = _request_model_problem(model)
         if problem:
             raise Problem(problem)
-        return _song_call(r.plan, pid, model)
+        refreshed = request_refreshed(pid)
+        ans = _song_call(r.plan, pid, model)
+        return {**ans, "refreshed": refreshed} if refreshed else ans
     if action == "build":
-        return _song_call(r.build, pid)
+        refreshed = request_refreshed(pid)
+        ans = _song_call(r.build, pid)
+        return {**ans, "refreshed": refreshed} if refreshed else ans
     raise Problem("Bad request.")
 
 
@@ -3619,7 +3767,10 @@ def request_folder_choose(body: dict) -> dict:
     name = body.get("name")
     if name not in [f["name"] for f in r.listing(pid)["folders"]]:
         raise Problem("That folder is not in the request.")
-    got = pick_folder_path()
+    try:
+        got = pick_folder_path()
+    except FP.NothingChosen as e:
+        raise Problem(str(e)) from None
     if not got:
         return {"chosen": False}
     info = folder_answer(got)                                   # the engine's own rule: an unreadable or empty folder is refused in its words
@@ -3659,13 +3810,17 @@ def request_plan(body: dict) -> dict:
     problem = _request_model_problem(model)
     if problem:
         raise Problem(problem)
-    return _run_call(r.plan, pid, model)
+    refreshed = request_refreshed(pid)
+    ans = _run_call(r.plan, pid, model)
+    return {**ans, "refreshed": refreshed} if refreshed else ans
 
 
 def request_build(body: dict) -> dict:
     r, pid = _runner(), _run_project(body)
     _request_may_start(r)
-    return _run_call(r.build, pid)
+    refreshed = request_refreshed(pid)
+    ans = _run_call(r.build, pid)
+    return {**ans, "refreshed": refreshed} if refreshed else ans
 
 
 def ai_checklist_tick(body: dict) -> dict:
@@ -3706,7 +3861,10 @@ def downloads_post(action: str, body: dict) -> dict:
     import maker_fetch  # noqa: PLC0415
     try:
         if action == "folder":
-            got = pick_folder_path()
+            try:
+                got = pick_folder_path()
+            except FP.NothingChosen as e:
+                raise Problem(str(e)) from None
             if got:
                 d.set_folder(Path(got))
                 (STATE["work"] / "data-folder.txt").write_text(str(got), encoding="utf-8")
