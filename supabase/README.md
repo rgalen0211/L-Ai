@@ -1,5 +1,12 @@
 # Supabase (Ryagram)
 
+> **Domain note (BUILDER 2026-12-07, Ryan 12-06 21:24: uselai.com is being shut down and lapses at its renewal).** The uselai.com values in this file are
+> TODAY's live settings and stay right until the step named here is done; each moves to ryagram.com (mail: hello at ryagram.com) on Ryan's own step from
+> proposals/BUILDER-USELAI-BREAKDOWN-AUDIT-1206.md (Ryagram-logs): Site URL, Redirect URLs and the invite/reset template links (step D, only after a week
+> with no sign-ins via uselai.com); the Resend sender noreply on uselai.com (step B, before the mailbox goes); the public film page and consent page
+> addresses (step C, with WEB and CONNECT); the admin seed and the render worker login (accounts table, section 3). Never set up anything NEW on a
+> uselai.com address.
+
 One Supabase project holds the waitlist (Phase 1) and the app (Phase 2A).
 Nothing here runs automatically: each file is pasted into the SQL Editor once.
 
@@ -62,12 +69,12 @@ Ryan: **Authentication → Users → Add user → Create new user**. Enter the e
 and a password, tick **Auto Confirm User**.
 
 The render worker is its own user, made the same way. Use an address that exists
-only as a login, e.g. `worker-ryan-pc@uselai.com`, and a long random password.
+only as a login on a domain that is kept, e.g. `worker-ryan-pc@ryagram.com` (the original 10-03 setup used a uselai.com address: see the domain note at the top), and a long random password.
 Then in the SQL Editor:
 
 ```sql
 insert into public.workers (user_id, name)
-select id, 'ryan-pc' from auth.users where email = 'worker-ryan-pc@uselai.com';
+select id, 'ryan-pc' from auth.users where email = 'worker-ryan-pc@ryagram.com';
 ```
 
 The worker's email and password go only into `D:\RyagramWorker\secrets\worker.env`,
@@ -291,7 +298,7 @@ Ryagram is operated by L'Ai, LLC. Questions: hello@ryagram.com
 
 ## Email sender: Google Workspace (ryan.galen@uselai.com) via Supabase custom SMTP
 
-**SUPERSEDED (Ryan, 2026-10-10): custom SMTP is set up with Resend instead**, sender `noreply@uselai.com`, domain verified (DKIM and SPF). The Google Workspace steps below are kept only as a fallback; do not follow them. The Auth email templates are now editable: ready-to-paste versions are in `supabase/email-templates/` (see "Email templates: who is named").
+**SUPERSEDED (Ryan, 2026-10-10): custom SMTP is set up with Resend instead**, sender `noreply@uselai.com`, domain verified (DKIM and SPF). The Google Workspace steps below are kept only as a record; do not follow them: the uselai.com mailbox is being cancelled (Ryan 12-06 21:24), so this fallback is gone. The Auth email templates are now editable: ready-to-paste versions are in `supabase/email-templates/` (see "Email templates: who is named").
 
 Password-reset and invite emails need this; nothing else changes. Checked against Google's and
 Supabase's docs on 2026-10-03. Gmail's SMTP server takes a Workspace address plus an **app
