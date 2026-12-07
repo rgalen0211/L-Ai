@@ -208,7 +208,7 @@ test('SONG (12-06, Ryan 13:40): song true is a property, is saved as a request (
     assert.equal(r.code, 'args');
   }
   assert.equal(w.users.get(A.userId).requests.size, 0, 'nothing saved by the refused ones');
-  for (const extra of [{ song_file: 'x.mp3' }, { music: 'C:\songs\a.mp3' }, { song_path: '/home/me/a.mp3' }]) {
+  for (const extra of [{ song_file: 'x.mp3' }, { music: 'C:\\songs\\a.mp3' }, { song_path: '/home/me/a.mp3' }]) {
     const r = await call(A, 'set_compilation_request', { ...GOOD(id), song: true, ...extra });
     assert.equal(r.isError, true, JSON.stringify(extra) + ' is refused: the AI cannot name a song');
   }
@@ -221,6 +221,11 @@ test('SONG (12-06, Ryan 13:40): song true is a property, is saved as a request (
   assert.equal(ok.data.song, true);
   assert.equal(w.users.get(A.userId).requests.get(id).request.song, true, 'what is written is a song request');
   assert.equal(w.users.get(A.userId).jobs?.size ?? 0, 0, 'no job and no credit: nothing is built from here');
+  const withExtras = await call(A, 'set_compilation_request', { ...GOOD(id), song: true, texts: [{ text: 'Hi', start_s: 0, length_s: 2, position: 'top', size: 'large' }], clean_cuts: true });
+  assert.equal(withExtras.isError, undefined, withExtras.text);
+  assert.match(withExtras.text, /Pictures, texts and cards are not drawn into song films yet.*do not promise them/, 'the AI is told a song film has no pictures, texts or cards');
+  assert.match(withExtras.text, /Clean cuts are not made yet/);
+  assert.doesNotMatch(ok.text, /not drawn into song films|Clean cuts/, 'a plain song request carries no such warning');
   const plain = await call(A, 'set_compilation_request', GOOD(id));
   assert.equal(plain.isError, undefined, plain.text);
   assert.doesNotMatch(plain.text, /song/i, 'a plain request never mentions a song');

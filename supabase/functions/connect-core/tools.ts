@@ -371,7 +371,10 @@ const setCompilationRequest: ToolDef = {
     if (!saved) return NOT_YOURS("project");
     if (request.song) {
       return ok(`${SONG_SAVED} The request is for a song from ${untrusted("phrase", phrase)}, in ${folders.length} folder${folders.length === 1 ? "" : "s"}. `
-        + "Nothing has been built and no credit was used. The person picks their own song file in the app, sees the plan, and builds the song film themselves; their song and videos never leave their computer. Do not say the song film is made until they have pressed Build. If they do not have the app (it is not open to everyone yet), tell them plainly that compilations are not available to them yet.",
+        + "Nothing has been built and no credit was used. The person picks their own song file in the app, sees the plan, and builds the song film themselves; their song and videos never leave their computer. Do not say the song film is made until they have pressed Build."
+        + (rules.length || texts.length || cards.length ? " Pictures, texts and cards are not drawn into song films yet, so this song will have none of them: do not promise them." : "")
+        + (a.clean_cuts === true ? " Clean cuts are not made yet: the cuts are where the words are." : "")
+        + " If they do not have the app (it is not open to everyone yet), tell them plainly that compilations are not available to them yet.",
         { saved: true, song: true, project_id: String(a.project_id), request_sha256: saved.sha256, folders: folders.length, rules: rules.length, texts: texts.length, cards: cards.length, checklist: checklist.length });
     }
     return ok(`Saved the request for ${untrusted("phrase", phrase)} on this project, for ${folders.length} folder${folders.length === 1 ? "" : "s"}. `

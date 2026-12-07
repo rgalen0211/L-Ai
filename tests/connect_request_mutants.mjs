@@ -42,6 +42,8 @@ const mutants = [
   ['clip_labels: always saved, even when absent', D + 'tools.ts', '...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ', '...({ clip_labels: (a.clip_labels ?? "file") as "file" | "file_and_time" }), '],
   ['clip_labels: not told to the AI in the answer', D + 'tools.ts', '...(request.clip_labels ? { clip_labels: request.clip_labels } : {}), ', ''],
   ['the answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. If the person has', 'The film is being built. If the person has'],
+  ['a song with pictures, texts or cards is not told they are not drawn', D + 'tools.ts', '(rules.length || texts.length || cards.length ? " Pictures, texts', '(false ? " Pictures, texts'],
+  ['a song with clean cuts is not told they are not made', D + 'tools.ts', '(a.clean_cuts === true ? " Clean cuts are not made yet', '(false ? " Clean cuts are not made yet'],
   ['the SONG answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. The person picks', 'The song film is being built. The person picks'],
 ];
 
