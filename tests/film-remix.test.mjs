@@ -67,8 +67,8 @@ test('THE SOURCE FILM IS UNTOUCHED: the sample page opts in, its places file is 
   assert.ok(!/uploaded_rows|owner_email|private_values|video_url|poster_url/.test(code.replace(/\/\/.*$/gm, '')), 'the remix code never touches those fields');
 });
 
-test('THE FLAG IS OFF in the shipped config', () => {
-  assert.match(read('assets/ryagram-config.js'), /seeYourCounty:\s*false/);
+test('THE FLAG IS ON in the shipped config (Ryan\'s yes, G3)', () => {
+  assert.match(read('assets/ryagram-config.js'), /seeYourCounty:\s*true/);
 });
 
 // ------------------------------------------------------------------------------ the funnel steps
