@@ -63,6 +63,10 @@ VOICEMATCH_TOOLS = ("maker_voicematch.py",)
 RUNTIME_TOOLS = RUNTIME_TOOLS + VOICEMATCH_TOOLS   # CONNECT 12-04: Voice Match (Beta, off unless --voice-match); desktop_maker imports it INSIDE a function, so a start-time check never sees it
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-voicematch",)           # CONNECT 12-04: the Voice Match page (html, js, css only)
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-karaoke",)              # WORKER 12-04: the Karaoke, Sing and phone pages (html, js, css only; no song, lyric or melody)
+AMV_TOOLS = ("maker_amv.py",)
+RUNTIME_TOOLS = RUNTIME_TOOLS + AMV_TOOLS       # WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta), off unless --amv; desktop_maker imports it only when the switch is on
+RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-amv",)                  # WORKER 12-06: the AMV page (html, js, css only)
+AMV_ENGINE_FILES = ("ryagram/amv/song.py", "ryagram/amv/cutter.py", "ryagram/local/amv_build.py")   # WORKER 12-06: a kit without these cannot make an AMV (the lean kit of n1g2 had none of them)
 GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that makes site films (--node-auto / --node-job-kit) carries the GPU lock tool; the compilations app never calls it (nothing imports it) and its file names the house's folders
 
 
@@ -87,7 +91,10 @@ def shipped(maker_extra: str, node: bool) -> tuple:
     vm = "--voice-match" in sw                                        # CONNECT 12-04: Voice Match travels only in a build whose start file switches it on
     if not vm:
         drop |= set(VOICEMATCH_TOOLS)
-    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song), ("maker-karaoke", kar), ("maker-voicematch", vm)) if on)
+    amv = "--amv" in sw                                               # WORKER 12-06: Make an AMV travels only in a build whose start file switches it on
+    if not amv:
+        drop |= set(AMV_TOOLS)
+    pages = tuple(d for d, on in (("maker-edit", edit or live), ("maker-live", live), ("maker-song", song), ("maker-karaoke", kar), ("maker-voicematch", vm), ("maker-amv", amv)) if on)
     return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages
 
 
@@ -392,7 +399,7 @@ def leak_scan(root: Path, house: bool = True) -> list:
     return found
 
 
-MAKER_EXTRA_ALLOWED = ("--song", "--song-forge", "--edit", "--live", "--data", "--karaoke")      # the only page switches a build may bake into the start file
+MAKER_EXTRA_ALLOWED = ("--song", "--song-forge", "--edit", "--live", "--data", "--karaoke", "--amv")      # the only page switches a build may bake into the start file (--amv: WORKER 12-06)
 
 
 def check_maker_extra(extra: str) -> str:
@@ -827,6 +834,13 @@ def build(a) -> dict:
     for d in pages_:
         if not (app_repo / "tools" / d).is_dir():
             raise Refused(f"The app repo has no tools/{d} folder (the page the app serves).")
+    if "maker-amv" in pages_:
+        # WORKER 12-06: the start file passes --amv to the app, so an app that does not know the switch would stop at start; and the AMV page needs the AMV engine in the kit
+        if 'add_argument("--amv"' not in (app_repo / "tools" / "desktop_maker.py").read_text(encoding="utf-8", errors="replace"):
+            raise Refused("The app repo's tools/desktop_maker.py has no --amv switch, so a start file with --amv would stop the app at start. Build from an app head that has the AMV page.")
+        gone = [f for f in AMV_ENGINE_FILES if not (kit / f).is_file()]
+        if gone:
+            raise Refused(f"The kit folder {kit} cannot make an AMV, which this app's AMV page needs: it has no {', '.join(gone)}. Add the AMV files to the lean list (make_engine_kit --extra-entry) and cut the kit again.")
     if "ryagram_gamenight.py" in tools_:
         # CONNECT 12-03 (Ryan's walk 4): the app carries the Game night card, so the engine in the kit must be able to run it. Setup i2c shipped a kit cut before the one-video night and with the games
         # folder left out of the lean list, and nothing said so; the card then told a customer to find a branch. The build refuses instead.
