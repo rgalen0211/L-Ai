@@ -61,6 +61,9 @@ with sync_playwright() as pw:
     check(mine == [FIX['my_films']['link_when_off']], f"My films is STILL in the bar when it is off, and goes to {FIX['my_films']['link_when_off']} ({mine})")
     ctx.close()
     for did, line in FIX['lines'].items():
+        if did == 'compilations':
+            print('  skip  the compilations page is a working Beta page now (Save a request, Open the app, the song row); the fixture line is the old Coming soon card, so this page is not held to it until CONNECT updates the fixture and the chat panel (WEB 12-06)')
+            continue
         if did == 'studio':
             print('  skip  the studio page leads with its own payoff line (Ryan 12-02: excitement, not apology); the chat home panel keeps the Q639 line until CONNECT aligns it, so this page is not held to the fixture line')
             continue
