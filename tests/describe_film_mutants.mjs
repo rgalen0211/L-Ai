@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const P = f => path.join(root, f);
-const D = 'assets/app-describe.js', B = 'assets/app-builder.js', L = 'assets/app-library.js', HTML = 'app/index.html';
+const D = 'assets/app-describe.js', B = 'assets/app-builder.js', L = 'assets/app-library.js', HTML = 'app/index.html', AU = 'assets/app-auth.js';
 
 const MUTANTS = [
   ['switch always on', D, "featureOn('describeFilm') === true", "featureOn('describeFilm') !== undefined", 'OFF unless'],
@@ -48,7 +48,7 @@ const MUTANTS = [
   ['own-data marker kept in the address', L, "        try { history.replaceState(null, '', location.hash.replace(/&from=own(?=&|$)/, '')); } catch { /* the address keeps the marker; the page is the same */ }\n", "", 'the own-data landing'],
   ['own-data lead for everyone', L, "if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {", "if (uploads) {", 'the own-data landing'],
   ['router refuses the marker', L, "(?:\\\\?section=[a-z0-9_-]+(?:&from=own)?)?$`", "(?:\\\\?section=[a-z0-9_-]+)?$`", 'the own-data landing'],
-  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds1\"></script>", 'wiring'],
+  ['script after the library', HTML, "<script src=\"/assets/app-describe.js?v=20261206ds2\"></script>\n<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>", "<script src=\"/assets/app-upload-preview.js?v=20261206ds1\"></script>\n<script src=\"/assets/app-library.js?v=20261206do3\"></script>\n<script src=\"/assets/app-describe.js?v=20261206ds2\"></script>", 'wiring'],
   ['start: a dataset is the main button with nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, gaps([...p.notes, ...y.notes]), true);", 'start screen, nothing typed'],
   ['start: no gaps when nothing typed', D, "return cardFor(d, gaps([...p.notes, ...y.notes]), false);", "return cardFor(d, null, false);", 'start screen, nothing typed'],
   ['start: typing does not filter', D, "text.addEventListener('input', () => { a.text = String(text.value || '').slice(0, 300); draw(); });", "text.addEventListener('input', () => {});", 'start screen: typing'],
@@ -56,9 +56,14 @@ const MUTANTS = [
   ['start: AI for everyone on no-match', D, "        ctx.aiInvited && h('p', { class: 'form-note' }, h('a', { class: 'button primary describe-ai', href: '#/start' }", "        true && h('p', { class: 'form-note' }, h('a', { class: 'button primary describe-ai', href: '#/start' }", 'start screen: typing'],
   ['start: Use hands nothing', D, "try { await ctx.onUse(d, { ...a }); }", "try { /* nothing */ }", 'start screen: Use this data'],
   ['start: own-data button with nowhere to go', D, "    const own = ctx.ownDataHref\n", "    const own = true\n", 'start screen: Use my own data'],
-  ['card: shown again after Not now', D, "const cardState = () => { const s = store(); try { const v = s && s.getItem(CARD_KEY); return v === 'done' || v === 'dismissed' ? v : ''; } catch { return ''; } };", "const cardState = () => '';", 'the welcome card'],
+  ['card: shown again after Not now', D, "const cardState = () => { const s = store(), k = cardKey(); try { const v = s && k && s.getItem(k); return v === 'done' || v === 'dismissed' ? v : ''; } catch { return ''; } };", "const cardState = () => '';", 'the welcome card'],
   ['card: Not now not remembered', D, "onclick: () => { setCard('dismissed'); card.hidden = true;", "onclick: () => { card.hidden = true;", 'the welcome card'],
-  ['card: any value written', D, "if (s && (v === 'done' || v === 'dismissed')) s.setItem(CARD_KEY, v);", "if (s) s.setItem(CARD_KEY, v);", 'the welcome card'],
+  ['card: any value written', D, "if (s && k && (v === 'done' || v === 'dismissed')) s.setItem(k, v);", "if (s && k) s.setItem(k, v);", 'the welcome card'],
+  ['card: one key for every account', D, "return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CARD_KEY}:${id}` : ''; };", "return CARD_KEY; };", 'the welcome card is kept PER ACCOUNT'],
+  ['card: any account id taken', D, "return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CARD_KEY}:${id}` : ''; };", "return id ? `${CARD_KEY}:${id}` : ''; };", 'the welcome card is kept PER ACCOUNT'],
+  ['card: kept with nobody signed in', D, "if (s && k && (v === 'done' || v === 'dismissed')) s.setItem(k, v);", "if (s && (v === 'done' || v === 'dismissed')) s.setItem(k || CARD_KEY, v);", 'the welcome card is kept PER ACCOUNT'],
+  ['auth: who is signed in never set', AU, "      window.ryagramApp.userId = session?.user && typeof session.user.id === 'string' ? session.user.id : '';", "", 'app-auth sets who is signed in'],
+  ['auth: the last account kept after sign-out', AU, "session?.user && typeof session.user.id === 'string' ? session.user.id : '';", "session?.user && typeof session.user.id === 'string' ? session.user.id : window.ryagramApp.userId;", 'app-auth sets who is signed in'],
   ['card: broken storage throws', D, "const store = () => { try { return window.localStorage || null; } catch { return null; } };", "const store = () => window.localStorage;", 'the welcome card'],
   ['builder: start screen ignores the switch', B, "const describeStart = !sample && !opts.ready && !from && describeOn();", "const describeStart = !sample && !opts.ready && !from;", 'builder wiring'],
   ['builder: tutorial never finished', B, "        if (sample && window.ryagramTutorialCard) window.ryagramTutorialCard.set('done');", "", 'builder wiring'],

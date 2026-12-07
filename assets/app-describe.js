@@ -244,11 +244,13 @@
   // (every dataset when the box is empty), "Use my own data" beside it, and for a new person a welcome card for the tutorial.
   // It replaces BOTH old screens ("Ready-made films" and "Choose a dataset"); the ready-made films live in the tutorial only.
   // The welcome card: shown until the tutorial is finished or "Not now" is pressed, then only a small "Tutorial" link. Kept in the browser's
-  // own storage for now (an account flag later: BUILDER's call); a storage that cannot be read counts as "not seen", never as an error.
+  // own storage, PER ACCOUNT (ryagram.tutorialCard:<user id>): a second account on the same computer is new here and sees the card; a storage that cannot
+  // be read counts as "not seen", never as an error. Nobody signed in: nothing is read or kept. (Across computers needs a server field: BUILDER's call.)
   const CARD_KEY = 'ryagram.tutorialCard';
+  const cardKey = () => { const id = window.ryagramApp && typeof window.ryagramApp.userId === 'string' ? window.ryagramApp.userId : ''; return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CARD_KEY}:${id}` : ''; };
   const store = () => { try { return window.localStorage || null; } catch { return null; } };
-  const cardState = () => { const s = store(); try { const v = s && s.getItem(CARD_KEY); return v === 'done' || v === 'dismissed' ? v : ''; } catch { return ''; } };
-  const setCard = v => { const s = store(); try { if (s && (v === 'done' || v === 'dismissed')) s.setItem(CARD_KEY, v); } catch { /* nothing kept: the card shows again next time */ } };
+  const cardState = () => { const s = store(), k = cardKey(); try { const v = s && k && s.getItem(k); return v === 'done' || v === 'dismissed' ? v : ''; } catch { return ''; } };
+  const setCard = v => { const s = store(), k = cardKey(); try { if (s && k && (v === 'done' || v === 'dismissed')) s.setItem(k, v); } catch { /* nothing kept: the card shows again next time */ } };
   const TUTORIAL_HREF = '#/build/sample';
 
   // ctx: { h, catalog, onUse(dataset, ask) -> Promise, ownDataHref (null: the button says it is not open), aiInvited: bool, initial: ask }
@@ -318,7 +320,7 @@
     return { el, ask: a, redraw: draw };
   }
 
-  window.ryagramTutorialCard = { state: cardState, set: setCard, KEY: CARD_KEY, HREF: TUTORIAL_HREF };
+  window.ryagramTutorialCard = { state: cardState, set: setCard, KEY: CARD_KEY, key: cardKey, HREF: TUTORIAL_HREF };
 
   window.ryagramDescribe = { enabled, match, asks, askNotes, topicTerms, levelOf, placeFit, yearFit, SYNONYMS, STOP, LEVELS, HASH, PLACES, STATES, parse, href, startFor, create, startScreen, CARD_KEY, TUTORIAL_HREF };
 })();

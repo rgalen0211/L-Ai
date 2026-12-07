@@ -266,9 +266,9 @@ test('a failed catalog read never puts the server message on the page', async ()
 });
 
 // ---------------------------------------------------------------- the ONE start screen (Ryan 12-06 13:00)
-function loadWithStore(initial) {
+function loadWithStore(initial, userId = 'u-1') {      // signed in as u-1 unless said otherwise (app-auth.js sets window.ryagramApp.userId)
   const mem = new Map(Object.entries(initial || {}));
-  const w = { localStorage: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } };
+  const w = { ryagramApp: { userId }, localStorage: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) } };
   vm.runInNewContext(src, { window: w, URLSearchParams, location: { hash: '' }, setTimeout });
   return { D: w.ryagramDescribe, card: w.ryagramTutorialCard, mem };
 }
@@ -355,30 +355,59 @@ test('the welcome card: shown to a new person, gone after Not now or a finished 
   assert.equal(allOf(card, e => 'data-welcome-start' in e.attrs)[0].attrs.href, '#/build/sample');
   allOf(card, e => 'data-welcome-dismiss' in e.attrs)[0].attrs.onclick();
   assert.ok(card.hidden && !link.hidden);
-  assert.equal(fresh.mem.get('ryagram.tutorialCard'), 'dismissed');
+  assert.equal(fresh.mem.get('ryagram.tutorialCard:u-1'), 'dismissed');
   for (const v of ['dismissed', 'done']) {
-    const back = loadWithStore({ 'ryagram.tutorialCard': v });
+    const back = loadWithStore({ 'ryagram.tutorialCard:u-1': v });
     const s = back.D.startScreen({ h, catalog: CATALOG, onUse: async () => {} });
     assert.equal(allOf(s.el, e => 'data-welcome' in e.attrs).length, 0, v);
     assert.equal(allOf(s.el, e => 'data-tutorial-link' in e.attrs)[0].hidden, false, v);
   }
-  const odd = loadWithStore({ 'ryagram.tutorialCard': 'banana' });
+  const odd = loadWithStore({ 'ryagram.tutorialCard:u-1': 'banana' });
   assert.equal(odd.card.state(), '', 'an unknown value counts as not seen');
   const fresh2 = loadWithStore();
   fresh2.card.set('banana');
-  assert.equal(fresh2.mem.has('ryagram.tutorialCard'), false, 'only done or dismissed are ever written');
+  assert.equal(fresh2.mem.size, 0, 'only done or dismissed are ever written');
   fresh2.card.set('done');
-  assert.equal(fresh2.mem.get('ryagram.tutorialCard'), 'done');
-  const broken = { localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } } };
+  assert.equal(fresh2.mem.get('ryagram.tutorialCard:u-1'), 'done');
+  const broken = { ryagramApp: { userId: 'u-1' }, localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } } };
   vm.runInNewContext(src, { window: broken, URLSearchParams, location: { hash: '' }, setTimeout });
   assert.equal(broken.ryagramTutorialCard.state(), '');
   assert.doesNotThrow(() => broken.ryagramTutorialCard.set('done'));
-  const locked = {};      // a browser that refuses storage altogether: reading window.localStorage itself throws
+  const locked = { ryagramApp: { userId: 'u-1' } };      // a browser that refuses storage altogether: reading window.localStorage itself throws
   Object.defineProperty(locked, 'localStorage', { get() { throw new Error('SecurityError'); } });
   vm.runInNewContext(src, { window: locked, URLSearchParams, location: { hash: '' }, setTimeout });
   assert.equal(locked.ryagramTutorialCard.state(), '');
   assert.doesNotThrow(() => locked.ryagramTutorialCard.set('dismissed'));
   assert.doesNotThrow(() => locked.ryagramDescribe.startScreen({ h, catalog: CATALOG, onUse: async () => {} }));
+});
+
+test('the welcome card is kept PER ACCOUNT: a second account on the same computer is new here; nobody signed in keeps nothing', () => {
+  const shows = l => allOf(l.D.startScreen({ h, catalog: CATALOG, onUse: async () => {} }).el, e => 'data-welcome' in e.attrs).length === 1;
+  const a = loadWithStore();
+  a.card.set('dismissed');
+  assert.deepEqual([...a.mem.keys()], ['ryagram.tutorialCard:u-1']);
+  assert.equal(shows(loadWithStore(Object.fromEntries(a.mem))), false, 'the same account: no card');
+  const b = loadWithStore(Object.fromEntries(a.mem), 'u-2');
+  assert.equal(shows(b), true, 'another account on the same computer still sees the card');
+  b.card.set('done');
+  assert.equal(b.mem.get('ryagram.tutorialCard:u-2'), 'done');
+  assert.equal(b.mem.get('ryagram.tutorialCard:u-1'), 'dismissed', 'one account never changes another');
+  assert.equal(shows(loadWithStore({ 'ryagram.tutorialCard': 'done' })), true, 'the old browser-wide key counts for nobody');
+  for (const id of ['', null, 42, 'a b', 'x'.repeat(65), '../u-1']) {      // (no account object at all: below)
+    const n = loadWithStore({ 'ryagram.tutorialCard:': 'done' }, id);
+    assert.equal(n.card.state(), '', String(id));
+    n.card.set('done');
+    assert.equal(n.mem.size, 1, `nothing kept without a plain account id (${String(id).slice(0, 12)})`);
+  }
+  const none = { localStorage: { getItem: () => 'done', setItem: () => { throw new Error('must not write'); } } };      // no ryagramApp at all (signed-out page)
+  vm.runInNewContext(src, { window: none, URLSearchParams, location: { hash: '' }, setTimeout });
+  assert.equal(none.ryagramTutorialCard.state(), '');
+  assert.doesNotThrow(() => none.ryagramTutorialCard.set('done'));
+});
+
+test('app-auth sets who is signed in on every render, and clears it when nobody is', () => {
+  const auth = fs.readFileSync(new URL('../assets/app-auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /function render\(session\) \{\r?\n\s+lastSession = session;\r?\n\s+window\.ryagramApp\.userId = session\?\.user && typeof session\.user\.id === 'string' \? session\.user\.id : '';/);
 });
 
 test('builder wiring: the start screen replaces the first step when on; ready-made films only from the tutorial; the sample finishes the tutorial', () => {

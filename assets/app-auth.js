@@ -220,6 +220,7 @@
 
     function render(session) {
       lastSession = session;
+      window.ryagramApp.userId = session?.user && typeof session.user.id === 'string' ? session.user.id : '';      // who is signed in now ('' when nobody), for per-account choices kept in this browser (the welcome card)
       if (createPanel) createPanel.hidden = true;
       if (pendingLink) showAuthLink();
       else if (expiredMode) showAuthExpired();
