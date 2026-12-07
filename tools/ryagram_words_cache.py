@@ -17,7 +17,7 @@ import re
 
 ENV_NAME = "RYAGRAM_WORDS_CACHE"
 FOLDER_NAME = "saved-words"
-#: The policy (Ryan decides, WORKER 14:35): the saved words are small (about 0.4 MB an hour of talk) and most laptops have only a C: drive, so the app's own saved words may live on C:.
+#: The policy (the owner decides, see RYAN-APPROVALS): the saved words are small (about 0.4 MB an hour of talk) and most laptops have only a C: drive, so the app's own saved words may live on C:.
 #: False puts the old refusal back (never C:, no variable, no sentence). One word to flip.
 ALLOW_C_DRIVE = True
 #: NEW customer-facing sentence (needs Ryan's yes): shown beside a video the engine says it already heard.

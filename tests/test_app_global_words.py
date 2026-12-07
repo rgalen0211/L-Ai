@@ -106,7 +106,7 @@ check(WC.FOLDER_NAME == "saved-words", "the folder is named saved-words")
 f, why = WC.words_folder(Path(r"E:\films\work"))
 check(f is not None and f.endswith("saved-words") and f.startswith("E:"), "a Path object on E: works the same")
 f, why = WC.words_folder(r"C:\Users\x\work")
-check(WC.ALLOW_C_DRIVE is True and f == "C:\\Users\\x\\work\\saved-words" and why == "ok", "work base on C: gives <base>\\saved-words while ALLOW_C_DRIVE is True (Ryan decides)")
+check(WC.ALLOW_C_DRIVE is True and f == "C:\\Users\\x\\work\\saved-words" and why == "ok", "work base on C: gives <base>\\saved-words while ALLOW_C_DRIVE is True (the owner decides)")
 WC.ALLOW_C_DRIVE = False
 f, why = WC.words_folder(r"C:\Users\x\work")
 check(f is None and why == "on-c", "with ALLOW_C_DRIVE False a work base on C: gives None, reason on-c (the old rule)")
