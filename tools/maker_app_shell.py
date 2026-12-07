@@ -1,7 +1,7 @@
-"""The desktop app's SHELL (FACES 12-06; Ryan's notes of Sun 12-06 17:53, WEB's mockup): a top bar on one page, a Home of tiles, and views (Home, Compilations, Game night, My films, Settings) that
+"""The desktop app's SHELL (12-06): a top bar on one page, a Home of tiles, and views (Home, Compilations, Game night, My films, Settings) that
 the address's hash switches (#home #compilations #games #films #settings), so the app needs no new server route and every element of the old page keeps its id. Standard library only.
 
-Nothing here reaches the network. The stylesheet is WEB's app-shell.css (D:/Ryagram-scratch/WEB/app-home-mockup/app-shell.css, 12-06 18:46) plus the compact Settings rules at its end.
+Nothing here reaches the network. The stylesheet is the website's app-shell look (from its app mockup) plus the compact Settings rules at its end.
 The pages are ASCII: the middle dot in a tab title is the entity &middot; here and \\u00b7 in the page script."""
 
 WEBSITE = "https://ryagram.com/"          # the site's public address; the app knows no other (the --site address is the node API, not the website)
@@ -10,7 +10,7 @@ WEBSITE = "https://ryagram.com/"          # the site's public address; the app k
 VIEWS = (("home", "Home", "Home"), ("compilations", "Compilations", "Compilations"), ("games", "Game night", "Game night"), ("films", "My films", "My films"), ("settings", "Settings", "Settings"))
 TITLE_SUFFIX = " &middot; Ryagram"
 
-APP_SHELL_CSS = r"""/* WEB 12-06 MOCKUP (Ryan's n1f walk 13:54): the app's shell. A top bar, a home of tiles, Settings. Uses maker.css's tokens; no inline style, no script, no external file. */
+APP_SHELL_CSS = r"""/* The app's shell. A top bar, a home of tiles, Settings. Uses maker.css's tokens; no inline style, no script, no external file. */
 .app-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s5);min-height:64px;background:rgba(11,12,17,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .app-brand{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);text-decoration:none;font:600 1.6rem/1 var(--serif);letter-spacing:-.01em;margin-right:var(--s3)}
 .app-brand img{display:block;width:32px;height:32px}
@@ -59,7 +59,7 @@ a.app-tile:active{transform:none}
 .app-row p{margin:2px 0 0;color:var(--ink-2);font-size:var(--t-small)}
 .app-row-act{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .app-row .logswitch{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0}
-/* FACES 12-06: Ryan's note 4, Settings is a compact list (small headings, tight padding), and a hidden view or card stays hidden whatever its display rule */
+/* Settings is a compact list (small headings, tight padding), and a hidden view or card stays hidden whatever its display rule */
 [hidden]{display:none!important}
 .app-view>.banner{margin:0 0 var(--s4)}
 .app-view>h1:focus{outline:none}

@@ -1009,7 +1009,7 @@ def _kar_mod():
 
 
 def _shell():
-    """tools/maker_app_shell.py: the top bar, the Home tiles and the shell stylesheet (FACES 12-06)."""
+    """tools/maker_app_shell.py: the top bar, the Home tiles and the shell stylesheet."""
     _tools_on_path()
     import maker_app_shell  # noqa: PLC0415
     return maker_app_shell
@@ -1650,7 +1650,7 @@ JS = r"""(function () {
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
   if ($('live-link')) $('live-link').href = '/live?t=' + encodeURIComponent(T) + '&mode=compilation&project=local';
-  // ---- THE APP SHELL (FACES 12-06): one document, five views, switched by the hash (#home #compilations #games #films #settings); Home is the default; a hidden view is truly hidden
+  // ---- THE APP SHELL: one document, five views, switched by the hash (#home #compilations #games #films #settings); Home is the default; a hidden view is truly hidden
   const VIEW_TITLES = { home: 'Home', compilations: 'Compilations', games: 'Game night', films: 'My films', settings: 'Settings' };
   const viewFromHash = () => {
     const h = location.hash.replace(/^#/, '');
