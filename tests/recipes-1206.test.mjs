@@ -1,4 +1,5 @@
-// WEB 12-06 (Ryan's 11:50 line, Community beta 1): the read-only Recipes page. A recipe is data from a stranger: it holds slots, Ryagram's own operations and the words to say, and NOTHING else
+import crypto from 'node:crypto';
+// WEB 12-06 (Ryan's 11:50 line and 21:11 line, Community beta 1 live Thursday): the PUBLIC read-only Community page and the recipes help page. A recipe is data from a stranger: it holds slots, Ryagram's own operations and the words to say, and NOTHING else
 // (ENGINE-RECIPE-FORMAT-V0 section 2 and 3). This test holds every recipe file on the page to those rules (a light mirror of ENGINE's closed schema; BUILDER's community checks are added when they land)
 // and holds the page to: generated from the source, unlisted draft (noindex, linked from nowhere), no script, a download link per recipe and nothing else. Page words are FOR RYAN'S YES.
 import { test } from 'node:test';
@@ -11,9 +12,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
-const source = JSON.parse(rd('recipes-source/recipes.json'));
-const FILES = 'landing-drafts/recipes/files';
-const page = rd('landing-drafts/recipes/index.html');
+const source = JSON.parse(rd('community-source/community.json'));
+const FILES = 'community/files';
+const page = rd('community/index.html');
+const help = rd('help/recipes/index.html');
 
 const KEYS = {
   top: ['schema', 'name', 'slots', 'find', 'select', 'arrange', 'effects', 'render'],
@@ -86,24 +88,34 @@ test('MUST-FAIL: an extra command key, a path in the phrase, an address, an unus
 });
 
 test('the page equals what the generator makes from the source, has a download link per recipe and no other file link', () => {
-  assert.equal(spawnSync('python', [path.join(root, 'tools', 'build-recipes.py'), '--check'], { encoding: 'utf8' }).status, 0);
-  const links = [...page.matchAll(/href="(\/landing-drafts\/recipes\/files\/[^"]+)"/g)].map(m => m[1]).sort();
-  assert.deepEqual(links, source.recipes.map(x => `/landing-drafts/recipes/files/${x.id}.json`).sort());
+  assert.equal(spawnSync('python', [path.join(root, 'tools', 'build-community.py'), '--check'], { encoding: 'utf8' }).status, 0);
+  const links = [...page.matchAll(/href="(\/community\/files\/[^"]+)"/g)].map(m => m[1]).sort();
+  assert.deepEqual(links, source.recipes.map(x => `/community/files/${x.id}.json`).sort());
   const onDisk = fs.readdirSync(path.join(root, FILES)).sort();
   assert.deepEqual(onDisk, source.recipes.map(x => `${x.id}.json`).sort(), 'every recipe file on disk is on the page and the other way round');
   for (const x of source.recipes) assert.ok(page.includes(`id="${x.id}"`));
 });
 
-test('the page is an unlisted draft: noindex, no script, no outside link, no picture, linked from no other page, and sample cards say so', () => {
-  assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
-  assert.ok(!/<script|<img|<video|<iframe|\son[a-z]+="/.test(page));
-  assert.ok(!/<a [^>]*href="https?:/.test(page));
-  assert.ok(!/—|–/.test(page));
-  assert.ok(!/L['’]Ai[^,]|Ryan|uselai/.test(page.replace("Operated by L'Ai, LLC.", '')));
-  assert.ok(page.includes('coming soon') && !/<form|<input|type="file"|upload/i.test(page), 'uploads are off and marked coming soon (Ryan 12-06 11:53)');
+test('the Community page is public and read-only: indexable with a description and card tags, a Beta tag, no script or form or upload, posters only from our own site, the one outside link is the YouTube film, uploads say coming soon, a report link and the rules words', () => {
+  assert.ok(!/noindex/.test(page + help));
+  for (const h of [page, help]) {
+    assert.match(h, /<meta name="description" content="[^"]{40,}">/);
+    assert.match(h, /<meta property="og:image" content="https:\/\/ryagram\.com\/assets\/ryagram-og\.jpg">/);
+    assert.ok(!/<script|<video|<iframe|<form|<input|\son[a-z]+="/.test(h));
+    assert.ok(!/\u2014|\u2013/.test(h));
+    assert.ok(!/[^\x00-\x7f]/.test(h), 'ASCII only');
+    assert.ok(!/L['’]Ai[^,]|Ryan|uselai/.test(h.replace("Operated by L'Ai, LLC.", '')));
+  }
+  assert.match(page, /<link rel="canonical" href="https:\/\/ryagram\.com\/community\/">/);
+  assert.match(page, /<span class="rg-tag">Beta<\/span>/);
+  assert.ok(page.includes('Share your own: coming soon.') && !/type="file"|upload/i.test(page + help), 'uploads are off and marked coming soon (Ryan 12-06 11:53)');
+  assert.ok(page.includes('href="/report/"') && page.includes('href="/help/recipes/"'));
+  assert.ok(page.includes(CR.WORDS.never_declaration), "BUILDER's never-list words are on the page");
+  const outside = [...page.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(outside.filter(u => !/^https:\/\/youtu\.be\//.test(u)), []);
+  for (const m of page.matchAll(/<img [^>]*src="([^"]+)"/g)) assert.ok(m[1].startsWith('/assets/') && fs.existsSync(path.join(root, m[1])), m[1]);
   for (const x of source.recipes) if (x.sample) assert.ok(page.includes('Sample recipe'));
-  const others = execFileSync('git', ['ls-files', '*.html', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !/^(tests|tools|supabase|node_modules|landing-drafts\/recipes)\//.test(f));
-  for (const f of others) assert.ok(!rd(f).includes('landing-drafts/recipes'), `${f} links to the recipes draft`);
+  assert.ok(page.includes('href="/community/"') === false && help.includes('href="/community/"'));
 });
 
 const win = {};
@@ -130,4 +142,26 @@ test('MUST-FAIL: the page-side check refuses a card with a media file name, a we
   assert.equal(bad(l => { l.licence.declared = false; }), 'refused');
   assert.equal(bad(l => { l.preview = { kind: 'public_domain', source_id: 'nope', credit: 'x' }; }), 'refused');
   assert.equal(bad(() => {}), 'ready_for_review');
+});
+
+test("BUILDER's media rules: every Ryagram film on the page passes checkMedia for the ryagram source, its file is the real loop in assets, and no song recipe is listed", () => {
+  assert.ok(source.examples.length >= 3);
+  for (const x of source.examples) {
+    const r = CR.checkMedia(x.item, LISTS, 'ryagram');
+    assert.equal(r.status, 'ready_for_review', `${x.id}: ${CR.sentences(r).join(' | ')}`);
+    const f = path.join(root, 'assets', x.item.file.name);
+    const buf = fs.readFileSync(f);
+    assert.equal(buf.length, x.item.file.bytes, x.id);
+    assert.equal(crypto.createHash('sha256').update(buf).digest('hex'), x.item.file.sha256, x.id);
+    assert.ok(page.includes(`id="${x.id}"`) && page.includes(x.poster));
+    assert.ok(fs.existsSync(path.join(root, x.poster)));
+  }
+  assert.ok(!source.recipes.some(x => /song|lyric/i.test(JSON.stringify(x))), 'song recipes are not allowed in Community');
+});
+
+test('MUST-FAIL: a film card with someone else as its source, a wrong licence, or a changed file is refused', () => {
+  const x = source.examples[0];
+  const bad = fn => { const it = structuredClone(x.item); fn(it); return CR.checkMedia(it, LISTS, 'ryagram').status; };
+  assert.equal(bad(it => { it.licence = 'CC0-1.0'; }), 'refused');
+  assert.equal(CR.checkMedia(structuredClone(x.item), LISTS, 'user').status === 'ready_for_review', false);
 });

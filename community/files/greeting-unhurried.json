@@ -1,0 +1,45 @@
+{
+  "schema": "ryagram.recipe/0",
+  "name": "A greeting, unhurried",
+  "slots": [
+    {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+    }
+  ],
+  "find": {
+    "op": "words",
+    "text": "good morning",
+    "unit": "words",
+    "slots": [
+      "source-1"
+    ]
+  },
+  "select": {
+    "min_length": 1,
+    "max_length": 4,
+    "min_seconds": 1.0,
+    "max_seconds": 4.0,
+    "speakers": {
+      "include": [],
+      "exclude": []
+    }
+  },
+  "arrange": {
+    "order": "text",
+    "join": "crossfade",
+    "crossfade_ms": 200
+  },
+  "effects": {
+    "padding": {
+      "lead_ms": 200,
+      "trail_ms": 280
+    }
+  },
+  "render": {
+    "preset": "1080p30",
+    "crf": 18
+  }
+}

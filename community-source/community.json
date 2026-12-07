@@ -1,0 +1,227 @@
+{
+  "version": 3,
+  "note": "Recipes hold BUILDER's listing parts (title, summary, licence, preview); examples are Ryagram's own data films, checked with checkMedia(item, lists, 'ryagram'). The page and the tests build the full items. The licence line is the licence id only; its words are Ryan's to choose. Every word on the page is FOR RYAN'S YES.",
+  "recipes": [
+    {
+      "id": "sample-phrase-strung",
+      "sample": true,
+      "needs": "one or more of your own videos where people speak.",
+      "listing": {
+        "title": "A phrase, strung together",
+        "summary": "Finds every time a phrase is said in your own videos and joins the moments with a short crossfade.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
+    },
+    {
+      "id": "sample-phrase-quick-cuts",
+      "sample": true,
+      "needs": "one or two of your own videos where people speak.",
+      "listing": {
+        "title": "A phrase, quick cuts",
+        "summary": "The same idea with hard cuts and shorter moments, in a smaller film.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
+    },
+    {
+      "id": "every-time-hard-cuts",
+      "sample": false,
+      "needs": "one or more of your own videos where people speak.",
+      "listing": {
+        "title": "Every time it is said",
+        "summary": "Finds every time a short phrase is said in your own videos and cuts the moments together, one after another.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
+    },
+    {
+      "id": "greeting-unhurried",
+      "sample": false,
+      "needs": "one or more of your own videos where people speak.",
+      "listing": {
+        "title": "A greeting, unhurried",
+        "summary": "Joins the moments with more room before and after the words, so each one has time to land.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
+    },
+    {
+      "id": "farewell-small-file",
+      "sample": false,
+      "needs": "one or two of your own videos where people speak.",
+      "listing": {
+        "title": "A farewell, small file",
+        "summary": "The same idea made as a smaller film, which is quicker to make and easier to send.",
+        "licence": {
+          "id": "CC0-1.0",
+          "declared": true,
+          "words": "1206a"
+        },
+        "preview": null
+      }
+    }
+  ],
+  "examples": [
+    {
+      "id": "film-interstate",
+      "poster": "/assets/ryagram-hero-interstate.jpg",
+      "poster_alt": "The Interstate Highway System drawn across the United States, road by road, in the year each was built.",
+      "watch": "https://youtu.be/UC4j77KYVQ8",
+      "data": "Data: Brooks and Liscow (2023), CC BY 4.0, transformed by Ryagram.",
+      "item": {
+        "schema": "ryagram.community-media/0",
+        "title": "Rise of the Interstate Highway",
+        "summary": "Roads drawn across the country, one by one, in the year each was built.",
+        "kind": "video",
+        "file": {
+          "name": "ryagram-hero-interstate.mp4",
+          "type": "video/mp4",
+          "bytes": 109681,
+          "sha256": "2c3699b2b9c5d63280dd941210da47b2f5135a3700a58dcb238c72a364732660"
+        },
+        "source": "ryagram_data_film",
+        "licence": "CC-BY-4.0",
+        "credit": "Made by Ryagram",
+        "people": {
+          "real_people": "none",
+          "minors": false,
+          "realistic_other": false,
+          "consent": true
+        },
+        "declaration": {
+          "declared": true,
+          "words": "1206m"
+        },
+        "never": {
+          "declared": true,
+          "words": "1206n"
+        }
+      }
+    },
+    {
+      "id": "film-fast-food",
+      "poster": "/assets/ryagram-loop-obesity.jpg",
+      "poster_alt": "A map and a bar race side by side, from a film about fast food and obesity.",
+      "watch": "https://youtu.be/h32_9Gd8cOg",
+      "data": "Data: CDC BRFSS and U.S. Census Bureau County Business Patterns.",
+      "item": {
+        "schema": "ryagram.community-media/0",
+        "title": "Did Fast Food Grow With Obesity?",
+        "summary": "A map and a bar race side by side, from a film about fast food and obesity.",
+        "kind": "video",
+        "file": {
+          "name": "ryagram-loop-obesity.mp4",
+          "type": "video/mp4",
+          "bytes": 285076,
+          "sha256": "47a1114095d35b91c073d89f585e2eef37d708a86fa3303ce54bd3935a8016ec"
+        },
+        "source": "ryagram_data_film",
+        "licence": "CC-BY-4.0",
+        "credit": "Made by Ryagram",
+        "people": {
+          "real_people": "none",
+          "minors": false,
+          "realistic_other": false,
+          "consent": true
+        },
+        "declaration": {
+          "declared": true,
+          "words": "1206m"
+        },
+        "never": {
+          "declared": true,
+          "words": "1206n"
+        }
+      }
+    },
+    {
+      "id": "film-housing",
+      "poster": "/assets/ryagram-loop-housing.jpg",
+      "poster_alt": "A map of US counties changing colour year by year, from a film about building permits.",
+      "watch": "https://youtu.be/6Vgfp4WzHh4",
+      "data": "Data: U.S. Census Bureau, Building Permits Survey.",
+      "item": {
+        "schema": "ryagram.community-media/0",
+        "title": "America Never Started Building Again",
+        "summary": "A map of counties changing colour year by year, from a film about building permits.",
+        "kind": "video",
+        "file": {
+          "name": "ryagram-loop-housing.mp4",
+          "type": "video/mp4",
+          "bytes": 158030,
+          "sha256": "9097f4f07caa70c37be9c4f98fd88dfbcc27155804189edf24883bea5e01b8e4"
+        },
+        "source": "ryagram_data_film",
+        "licence": "CC-BY-4.0",
+        "credit": "Made by Ryagram",
+        "people": {
+          "real_people": "none",
+          "minors": false,
+          "realistic_other": false,
+          "consent": true
+        },
+        "declaration": {
+          "declared": true,
+          "words": "1206m"
+        },
+        "never": {
+          "declared": true,
+          "words": "1206n"
+        }
+      }
+    },
+    {
+      "id": "film-cities",
+      "poster": "/assets/ryagram-loop-cities.jpg",
+      "poster_alt": "A race of America's ten biggest cities by population at each census, from 1950 to 2020.",
+      "watch": null,
+      "data": "Data: U.S. Census Bureau, decennial censuses.",
+      "item": {
+        "schema": "ryagram.community-media/0",
+        "title": "America's biggest cities, 1950 to 2020",
+        "summary": "A race of the ten biggest cities by population at each census, from 1950 to 2020.",
+        "kind": "video",
+        "file": {
+          "name": "ryagram-loop-cities.mp4",
+          "type": "video/mp4",
+          "bytes": 393563,
+          "sha256": "068bcbdb4978f680ac37c344f6273d284ac5664552d731e05dc52042010ccad9"
+        },
+        "source": "ryagram_data_film",
+        "licence": "CC-BY-4.0",
+        "credit": "Made by Ryagram",
+        "people": {
+          "real_people": "none",
+          "minors": false,
+          "realistic_other": false,
+          "consent": true
+        },
+        "declaration": {
+          "declared": true,
+          "words": "1206m"
+        },
+        "never": {
+          "declared": true,
+          "words": "1206n"
+        }
+      }
+    }
+  ]
+}

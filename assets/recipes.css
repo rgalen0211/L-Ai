@@ -1,5 +1,7 @@
-/* The Recipes page only (landing-drafts/recipes). Cards with room between them, a download button with a phone-sized target. */
+/* The Community page and the recipes help page (community/, help/recipes/). Cards with room between them, a download button with a phone-sized target. */
 body.ryagram-look .recipe-card{margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--line,#3a3a44)}
-body.ryagram-look .recipe-card h2{margin-top:0}
+
 body.ryagram-look .recipe-use{display:inline-flex;align-items:center;min-height:44px}
 body.ryagram-look .recipe-tap{display:inline-block;padding:11px 2px;min-height:44px;box-sizing:border-box}
+body.ryagram-look .recipe-card h3{margin-top:0}
+body.ryagram-look .film-pic{display:block;width:100%;max-width:640px;height:auto;aspect-ratio:16/9;border-radius:6px;margin-bottom:.75rem}
