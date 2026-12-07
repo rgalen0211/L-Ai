@@ -1,0 +1,58 @@
+SEE YOUR COUNTY data (GEO 12-06, Ryan 11:50 line). Real public data, built OFFLINE from the shared cache by Ryagram tools/county_pack.py.
+engine:   Ryagram branch geo-see-your-county-1206 @ 75f7b135 (on main ea289958)
+command:  py -I -B tools/county_pack.py --cache <the shared cache> --out <folder>; index.json copied here as county-population.json, the 51 state files into county-population/
+sources:  BEA CAINC1 line 2 (population, persons, 1969-2024) and Census cb_2024_us_county_20m (+ cb_2021 for Connecticut old counties); both U.S. Government works, public domain
+check:    the same command with --check rebuilds in memory and compares byte for byte
+sha256:
+  5f6b87f1a876a3c2f6cb3e8cf815aa22ec003d63f095cdb3a19419ec10ad1b38 *county-population.json
+  96cc121f7ef6164258e8d7996419b049c838c9fcfb2be08d1b12d18b4d58cd0d *county-population/ak.json
+  8c5c91dead5f2e721b1ce7db8775ca64049968beab9e0aa44966d48a00f5d518 *county-population/al.json
+  4800808451eb27674ddf81aa584ca700a73f83cb9eaf20059b4b1527b609a168 *county-population/ar.json
+  18310d2ad9a8c0a0b93fad3453ab51b1391fd9af93556d3c8b208c454130ab5b *county-population/az.json
+  a75bb181d57d21662c02e18accc1346ea75c0bc0dd504c03d490a06fb16976b3 *county-population/ca.json
+  525dbf46bf224280c1ae68513262a20c9508d72a5223ecf00cf6830baf7fa448 *county-population/co.json
+  6cbf4cc64f133840604774eaab75e69f8f2b97fc3ae1213994cff53189abf2e3 *county-population/ct.json
+  cd733cb55990a49821ebfe88cc69de3767ab0f08044370d6c7ac2e2c7ccdb4d6 *county-population/dc.json
+  87390c132b2ade26a559c91f60aa03f496650047579bdd296b53c8738e44eb67 *county-population/de.json
+  f4e1e0ab19e81f43a5f7eb71b8739731c2e5901ab13adcfa3b63c7164bb595a8 *county-population/fl.json
+  10baf5dfbddc34fa38678b9490ed9446b00c04f5522c24c7c268c0a77e06cd30 *county-population/ga.json
+  9d37c068c985fc43314b51524700386fa43bea7390513cd84bdbb442741c1c2d *county-population/hi.json
+  4625be21c1f3cf24000f0043236d63d0f18c0b66e1c76265e2260ac7726a8512 *county-population/ia.json
+  cc9b4048213fda3f7cacbda01a8a7aee075fc8ac8a7d0123a92c86d5beb295a1 *county-population/id.json
+  1e2142e69708075c4c2a46a93f067b4549398291beee824ff373f3142ad8d9a0 *county-population/il.json
+  ba65c397fc205e2e2c53405adaf0b946c1fed556f94e2b848850ded96572cff9 *county-population/in.json
+  0f248e17383f7d5ab17834746f98dadef1d843fe1a638629ba0f92bfe44e5ae1 *county-population/ks.json
+  43ee1e317265d1fdfedadb80938ee9f00dfdd54c0dbc4978a6ddeaa63f5dc192 *county-population/ky.json
+  0f53489b4bcd30017f4e6c8b4b5b29b00e8c0a1d54585ee3e4655178c4c42d71 *county-population/la.json
+  202d8075a330a84965b65c2506ad697afe5a4710deb9cbaa0935383452576586 *county-population/ma.json
+  bf3cd629e24ef8c66fcd5c520d6f3bdca3521b0637033e1cfcabf174d80ae5bb *county-population/md.json
+  7c4f20d51c65e243dcc9e950d1087dd6d4ace87ecadc5cc298146a8751c6100a *county-population/me.json
+  4f9b09fec8499268b864d19422eec1f29997d5e804c1b333204484a546c7dc1c *county-population/mi.json
+  cb5517a09dec635d28b12575ee80feb6fc57af9840c05f89876b2e1fab073495 *county-population/mn.json
+  a4dc915cdce482834277bfcd30a74a72f2891e8f44210528f7fdade85edb9e90 *county-population/mo.json
+  16f3d1d6786a6d2f131128cfb81487c85313f8a53a8158d0d00db68be7ed582e *county-population/ms.json
+  7420857aa7fb8a8826a52f9b20afd7a0f23188eb9bc21b2e96bf41076f8765f4 *county-population/mt.json
+  d8140e9248125ff6351cddb8bc8a590d5166803a559cf0de3d3b46dae93e779f *county-population/nc.json
+  107bc5871bbd00707e895d4c3ea0d79dc23a230fbcca2d5c30e5e477766088f6 *county-population/nd.json
+  737fbffc628970d0d5f9cd113439aacebabac429b445deba215c36b095d1d4b2 *county-population/ne.json
+  532ab8d20b8a1d825aa6c9be44c22624a68f729d8acd0aba9b0b022595df124b *county-population/nh.json
+  9b08c5ef2bade02923bfa571ada9bcb7273ef281ab70b05b3eac284601fbc5f5 *county-population/nj.json
+  65ae834796fd60508afaa8e30d6f6e9b2989229aad7148bcea313d7ff10ba689 *county-population/nm.json
+  b030b54f0346b9f9db28ac1b33ac0183792c3ace7fafffc6975ebbc18a37fc82 *county-population/nv.json
+  8a87f207ee9be8707878911ac23275e7c2da70238f391393ad0536abec4e0379 *county-population/ny.json
+  05d3e195f051a31b588fa05135f28f708578a5a7ce848cd49b634ed2d09e00d5 *county-population/oh.json
+  6904c3813de193176cdfd37f83326efe4a06abfe37d118be7cd001f64a34da00 *county-population/ok.json
+  b084a51c9c6c3586d5f8bfb4ac8185e3625cf34969a13895415e3c6ab60dfce9 *county-population/or.json
+  783fa6a300021da8bcacc8db9e6361babdf53278f8f9d143f43a1b6ee8e237c4 *county-population/pa.json
+  d8fcd34ae2aa3f575cca653c08ba21bf6d2b6fecde9ad9bb9cf15d901e7e5a40 *county-population/ri.json
+  f07de96f3a97f3a1362b5dfbde0ed82a76aadf05a79e21af6a9aba07196a5875 *county-population/sc.json
+  dabfe3b08a6b5b416dee8628366146842d371cadd147956d72241b588c8b6cad *county-population/sd.json
+  3cb0a11f28160918fa7d98a84da71cf38bfde515fbfde4d9a215e551aecc8eb6 *county-population/tn.json
+  1edd085d8ac1b047c371daa57d4c904e8486cb95a936054cfb6c81398d51a81b *county-population/tx.json
+  cf1b28165708b739e5e45362387a070fd01994e351f70fa6cd5dbcdb2b760367 *county-population/ut.json
+  81e1f53923e36452708cc8ccddcc7fe219590ecadf696c874648892ad7a4dea3 *county-population/va.json
+  2bd5676fbd1de66555e5f0a97d42725d7a8d7d8695a8c9d10729be647cc23b9e *county-population/vt.json
+  42fcc40d307a4282f8ef8818a6fbae65b06fb68ba5c6c80dd389b520cbe76ecb *county-population/wa.json
+  d5492695ac7698974120d2c92e5a0d1cee1c34705dadc3c16078c125a0e2dd35 *county-population/wi.json
+  766e9c1e49592446697400787d2482835bf2afdd0e83fd577920953be3914547 *county-population/wv.json
+  cf7e4ef2a820ba0cfaba8079665cd2e421eb42f6609363d64ee02aab28cf38f8 *county-population/wy.json

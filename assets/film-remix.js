@@ -39,6 +39,86 @@
     ctx.textAlign = 'right'; ctx.fillText(String(data[i]), w - pad, 30);
   }
 
+  // ---- REAL PUBLIC DATA, ONE STATE AT A TIME (GEO 12-06, Ryan's 11:50 line; Ryagram tools/county_pack.py builds the files) -----------------------------------
+  // A places file with per_state: true lists the states only; picking one loads /film/remix/<places>/<xx>.json (the county series AND outlines for that state),
+  // so a phone never loads 3,000 counties. A year the source does not publish is null: drawn as a gap, never 0, never filled. Numbers say their label (Observed)
+  // and the source line is on the page, in text, under the picture.
+  const STATE_FILE = /^[a-z]{2}\.json$/, AREA = /^\d{5}$/;
+  const isCount = v => v === null || (typeof v === 'number' && isFinite(v) && v >= 0);
+
+  function stateUrl(places, file) {
+    return REF.test(places || '') && STATE_FILE.test(file || '') ? `/film/remix/${places}/${file}` : null;
+  }
+
+  // a state file the page will draw from: the named fields, series of the right length, counts or gaps only, every lit member has an outline
+  function packOk(pack, years) {
+    try {
+      if (!pack || !Array.isArray(pack.areas) || !pack.shapes || typeof pack.shapes !== 'object' || !Array.isArray(years)) return false;
+      if (!Array.isArray(pack.state_pop) || pack.state_pop.length !== years.length || !pack.state_pop.every(isCount)) return false;
+      return pack.areas.every(a => AREA.test(a.id || '') && typeof a.name === 'string' && Array.isArray(a.pop) && a.pop.length === years.length && a.pop.every(isCount)
+        && Array.isArray(a.members) && a.members.length > 0 && a.members.every(m => Array.isArray(pack.shapes[m])));
+    } catch { return false; }
+  }
+
+  // the chosen place as the page draws it: a county area, or the whole state ('000')
+  function placeOf(pack, countyFips) {
+    if (countyFips === '000') return { id: `${pack.state}000`, name: pack.name, members: Object.keys(pack.shapes), pop: pack.state_pop, whole: true };
+    return pack.areas.find(a => a.id === `${pack.state}${countyFips}`) || null;
+  }
+
+  const shortName = n => String(n).replace(/,\s*[A-Z]{2}$/, '');
+  const num = v => (v === null || v === undefined ? 'not published' : Math.round(v).toLocaleString('en-US'));
+
+  // the words under the picture: first and last published year, the label, never a number the file does not hold
+  function lineFor(place, years, measure, label) {
+    const pub = place.pop.map((v, i) => [years[i], v]).filter(([, v]) => v !== null);
+    if (!pub.length) return `${place.name}: no published ${measure.label.toLowerCase()} figure.`;
+    const [y0, v0] = pub[0], [y1, v1] = pub[pub.length - 1];
+    const shared = !place.whole && place.members.length > 1 ? ' The source publishes one figure for this whole area, so all of it is lit.' : '';
+    return `${place.name}: ${measure.label.toLowerCase()} ${num(v1)} ${measure.unit} in ${y1}, ${num(v0)} in ${y0} (${label}).${shared}`;
+  }
+
+  // the picture: the state's outlines with the chosen place lit, and its line growing year by year to index i (a null year leaves a gap)
+  function countyFrame(ctx, w, h, pack, place, years, i, measure) {
+    const tall = h > w, f = tall ? 2 : 1;                                       // a phone shows the tall picture at about half size: twice the type
+    ctx.fillStyle = '#14141a'; ctx.fillRect(0, 0, w, h);
+    const mapBox = tall ? [24, 170, w - 48, h * 0.5 - 190] : [24, 64, w * 0.46 - 24, h - 96];
+    const chartBox = tall ? [200, h * 0.5 + 40, w - 230, h * 0.5 - 130] : [w * 0.5 + 110, 72, w * 0.5 - 142, h - 136];
+    const lit = new Set(place.members), fix = pack.usps === 'AK' ? (x => (x > 0 ? x - 360 : x)) : (x => x);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const rings of Object.values(pack.shapes)) for (const r of rings) for (const [x, y] of r) { const X = fix(x); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const k = Math.cos(((y0 + y1) / 2) * Math.PI / 180), s = Math.min(mapBox[2] / Math.max(1e-6, (x1 - x0) * k), mapBox[3] / Math.max(1e-6, y1 - y0));
+    const ox = mapBox[0] + (mapBox[2] - (x1 - x0) * k * s) / 2, oy = mapBox[1] + (mapBox[3] - (y1 - y0) * s) / 2;
+    const P = ([x, y]) => [ox + (fix(x) - x0) * k * s, oy + (y1 - y) * s];
+    for (const pass of [false, true]) for (const [f, rings] of Object.entries(pack.shapes)) {
+      if (lit.has(f) !== pass) continue;
+      ctx.beginPath();
+      for (const r of rings) r.forEach((pt, j) => { const [X, Y] = P(pt); if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+      ctx.fillStyle = pass ? '#f28c28' : '#2e2e38'; ctx.fill(); ctx.strokeStyle = pass ? '#ffd9b0' : '#14141a'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    const vals = place.pop.filter(v => v !== null), max = Math.max(1, ...vals), min = Math.min(...vals, max), lo = Math.max(0, min - (max - min) * 0.1);
+    const [cx, cy, cw, ch] = chartBox, X = j => cx + (j / Math.max(1, years.length - 1)) * cw, Y = v => cy + ch - ((v - lo) / Math.max(1, max - lo)) * ch;
+    ctx.strokeStyle = '#55555f'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, cy + ch); ctx.lineTo(cx + cw, cy + ch); ctx.stroke();
+    ctx.strokeStyle = '#f28c28'; ctx.lineWidth = 3; ctx.beginPath();
+    let pen = false;
+    for (let j = 0; j <= i; j++) { const v = place.pop[j]; if (v === null) { pen = false; continue; } if (pen) ctx.lineTo(X(j), Y(v)); else ctx.moveTo(X(j), Y(v)); pen = true; }
+    ctx.stroke();
+    ctx.fillStyle = '#b8b8c0'; ctx.font = `400 ${18 * f}px system-ui,sans-serif`; ctx.textAlign = 'left';
+    ctx.fillText(String(years[0]), cx, cy + ch + 24 * f); ctx.textAlign = 'right'; ctx.fillText(String(years[years.length - 1]), cx + cw, cy + ch + 24 * f);
+    ctx.textAlign = 'right'; ctx.fillText(num(max), cx - 8, cy + 6 * f); ctx.fillText(num(lo), cx - 8, cy + ch);       // the scale, said: the line does not start at zero
+    const value = `${years[i]}: ${num(place.pop[i])}`;
+    ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'left';
+    ctx.font = `700 ${26 * f}px system-ui,sans-serif`;
+    const room = tall ? w - 48 : w - 72 - ctx.measureText(value).width;                // a long name (Prince William, Manassas + Manassas Park) shrinks to fit, never overlaps
+    let size = 26 * f;
+    while (size > 12 && ctx.measureText(shortName(place.name)).width > room) { size -= 2; ctx.font = `700 ${size}px system-ui,sans-serif`; }
+    ctx.fillText(shortName(place.name), 24, 40 * f);
+    ctx.font = `700 ${26 * f}px system-ui,sans-serif`;
+    if (tall) ctx.fillText(value, 24, 40 * f + 34 * f); else { ctx.textAlign = 'right'; ctx.fillText(value, w - 24, 40 * f); }
+    ctx.fillStyle = '#b8b8c0'; ctx.font = `400 ${16 * f}px system-ui,sans-serif`; ctx.textAlign = 'right';
+    ctx.fillText(`${measure.label} (${measure.unit})`, w - 24, tall ? h * 0.5 + 8 : 60 + 0);
+  }
+
   function section(page, deps) {
     const { h, cta, funnel, fetchJson } = deps;
     const state = { opened: false, places: null };
@@ -48,11 +128,13 @@
     const go = h('button', { type: 'button', class: 'button primary', id: 'remix-go', disabled: true }, 'See it');
     const canvas = h('canvas', { id: 'remix-canvas', width: '960', height: '400', 'aria-hidden': 'true', hidden: true });
     const live = h('p', { class: 'film-meta', id: 'remix-live', role: 'status' });
+    const src = h('p', { class: 'film-meta', id: 'remix-source', hidden: true });                  // per-state data: the source line, in text, under the picture
+    const left = h('p', { class: 'film-meta', id: 'remix-left', hidden: true });                   // per-state data: places the source publishes that are not listed, and why
     const final = h('div', { class: 'film-remix-final', hidden: true },
       h('p', {}, 'Like it? Make the full film for your county. That needs an account and uses credits.'),
       h('a', { class: 'button primary', id: 'remix-final', href: cta }, 'Make the final film'));
     const picker = h('div', { class: 'film-remix-picker', hidden: true },
-      h('label', {}, 'State ', stateSel), h('label', {}, 'County ', countySel), go, err, canvas, live, final);
+      h('label', {}, 'State ', stateSel), h('label', {}, 'County ', countySel), left, go, err, canvas, live, src, final);
     const open = h('button', { type: 'button', class: 'button secondary', id: 'remix-open', 'aria-expanded': 'false' }, 'See your county');
     const fail = text => { err.textContent = text; err.hidden = false; };
 
@@ -65,12 +147,36 @@
         const data = await fetchJson(`/film/remix/${page.remix.places}.json`);
         if (!data || !Array.isArray(data.states)) throw new Error('shape');
         state.places = data;
+        if (data.per_state === true) {
+          if (!Array.isArray(data.years) || !data.measure || typeof data.label !== 'string' || typeof data.source_line !== 'string') throw new Error('shape');
+          for (const s of data.states) if (FIPS2.test(s.state || '') && STATE_FILE.test(s.file || '') && s.name) stateSel.append(h('option', { value: s.state }, s.name));
+        } else
         for (const s of data.states) if (FIPS2.test(s.fips || '') && s.name) stateSel.append(h('option', { value: s.fips }, s.name));
         stateSel.disabled = false;
       } catch { fail('The list of places could not be loaded just now. Try again in a minute.'); }
     });
-    stateSel.addEventListener('change', () => {
+    stateSel.addEventListener('change', async () => {
       countySel.replaceChildren(h('option', { value: '' }, 'Choose your county')); go.disabled = true;
+      if (state.places?.per_state === true) {
+        countySel.disabled = true; left.hidden = true; err.hidden = true; state.pack = null;
+        const entry = state.places.states.find(x => x.state === stateSel.value), url = entry && stateUrl(page.remix.places, entry.file);
+        if (!url) return;
+        const want = stateSel.value;
+        try {
+          const pack = await fetchJson(url);
+          if (stateSel.value !== want) return;                                     // the viewer moved on while it loaded
+          if (!packOk(pack, state.places.years) || pack.state !== want) throw new Error('shape');
+          state.pack = pack;
+          countySel.append(h('option', { value: '000' }, `The whole state (${pack.name})`));
+          for (const a of pack.areas) countySel.append(h('option', { value: a.id.slice(2) }, shortName(a.name)));
+          if (Array.isArray(pack.left_out) && pack.left_out.length) {
+            left.textContent = `Not in the list: ${pack.left_out.map(x => `${shortName(x.name)} (${x.why})`).join('; ')}.`;
+            left.hidden = false;
+          }
+          countySel.disabled = false;
+        } catch { fail('That state could not be loaded just now. Try again in a minute.'); }
+        return;
+      }
       const s = (state.places?.states || []).find(x => x.fips === stateSel.value);
       for (const c of s ? s.counties : []) if (FIPS3.test(c.fips || '') && c.name) countySel.append(h('option', { value: c.fips }, c.name));
       countySel.disabled = !s;
@@ -78,6 +184,25 @@
     countySel.addEventListener('change', () => { go.disabled = !countySel.value; });
     go.addEventListener('click', () => {
       err.hidden = true;
+      if (state.places?.per_state === true) {
+        const pack = state.pack, place = pack && placeOf(pack, countySel.value), years = state.places.years;
+        const spec = place && buildSpec(page, { state_fips: pack.state, county_fips: countySel.value });
+        if (!spec || !place) { fail('That place is not in the list.'); return; }
+        if (funnel) funnel.filmEvent('preview_created');
+        canvas.hidden = false; final.hidden = false;
+        live.textContent = lineFor(place, years, state.places.measure, state.places.label);
+        src.textContent = state.places.source_line; src.hidden = false;
+        const ctx = canvas.getContext && canvas.getContext('2d');
+        if (!ctx) return;
+        const narrow = (canvas.parentNode && canvas.parentNode.clientWidth) ? canvas.parentNode.clientWidth < 600 : false;
+        canvas.width = narrow ? 720 : 960; canvas.height = narrow ? 900 : 440;
+        const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const run = state.run = {};                                                // a new pick stops the old animation
+        let i = still ? years.length - 1 : 0;
+        const tick = () => { if (state.run !== run) return; countyFrame(ctx, canvas.width, canvas.height, pack, place, years, i, state.places.measure); if (i < years.length - 1) { i++; setTimeout(tick, 70); } };
+        tick();
+        return;
+      }
       const s = (state.places?.states || []).find(x => x.fips === stateSel.value), c = s && s.counties.find(x => x.fips === countySel.value);
       const spec = c && buildSpec(page, { state_fips: s.fips, county_fips: c.fips });
       const data = c && Array.isArray(c.series) && c.series.length && c.series.every(n => typeof n === 'number' && isFinite(n)) ? c.series : null;
@@ -100,5 +225,5 @@
       open, picker);
   }
 
-  window.ryagramFilmRemix = { eligible, buildSpec, section, frame };
+  window.ryagramFilmRemix = { eligible, buildSpec, section, frame, stateUrl, packOk, placeOf, lineFor, countyFrame };
 })();

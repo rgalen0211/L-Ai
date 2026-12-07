@@ -142,6 +142,7 @@
                      width: String(s.film?.width || 1920), height: String(s.film?.height || 1080) })
       : page.sample && posterUrl
         ? h('img', { class: 'film-poster', src: posterUrl, alt: `The last frame of the film: ${s.headline || page.title}, ${s.window ? `${s.window.start} to ${s.window.end}` : ''}`, width: String(s.film?.width || 1920), height: String(s.film?.height || 1080) })
+        : page.sample ? h('p', { class: 'film-gone' }, 'The film for this sample is still being made. Its sources are below.')        // GEO 12-06: a sample whose film is not made yet is not 'no longer stored'
         : h('p', { class: 'film-gone' }, 'This film is no longer stored, but its sources are below.');
     root.replaceChildren(...[                                                  // (replaceChildren(null) would print the word "null": drop the empty parts)
       h('h1', { tabindex: '-1' }, page.title),

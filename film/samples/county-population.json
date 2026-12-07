@@ -1,0 +1,61 @@
+{
+  "sample": true,
+  "title": "How U.S. counties grew, 1969–2024",
+  "summary": {
+    "headline": "Population of U.S. counties",
+    "subhead": "Every county's population, 1969 to 2024",
+    "window": {
+      "start": "1969",
+      "end": "2024"
+    },
+    "area": "U.S. counties (50 states and the District of Columbia)",
+    "datasets": [
+      {
+        "label": "County population, 1969-2024 (BEA CAINC1, line 2)",
+        "credit": "Source: U.S. Bureau of Economic Analysis (population); U.S. Census Bureau (county outlines)",
+        "sources": [
+          {
+            "name": "U.S. Bureau of Economic Analysis, CAINC1: Personal income, population, per capita personal income, by county",
+            "url": "https://apps.bea.gov/regional/downloadzip.htm",
+            "license": "U.S. Government work, public domain. Credit the Bureau of Economic Analysis."
+          },
+          {
+            "name": "U.S. Census Bureau, cartographic boundary file, counties, 1:20,000,000 (2024)",
+            "url": "https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html",
+            "license": "U.S. Government work, public domain."
+          }
+        ],
+        "method": "Each county's population as BEA publishes it (midyear estimates, persons). A year BEA does not publish is left blank, never filled. Where BEA publishes one figure for a county and cities beside it, the figure covers them all.",
+        "retrieved": "2026-12-06",
+        "values_are": "as published",
+        "derivations": [],
+        "breaks": [
+          {
+            "period": "2024",
+            "what": "Connecticut's eight old counties run to 2023; BEA publishes its nine planning regions for 2024 only, so those are not shown."
+          }
+        ]
+      }
+    ],
+    "measures": [
+      {
+        "label": "Population",
+        "unit": "people"
+      }
+    ],
+    "uploaded_data": false,
+    "film": null,
+    "engine": null
+  },
+  "published_at": null,
+  "video_url": null,
+  "poster_url": null,
+  "preview_url": null,
+  "remix": {
+    "version": 1,
+    "public": true,
+    "kind": "county",
+    "film_ref": "county-population",
+    "places": "county-population"
+  }
+}
