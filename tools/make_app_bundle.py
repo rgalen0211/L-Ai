@@ -68,13 +68,13 @@ GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that m
 
 def shipped(maker_extra: str, node: bool) -> tuple:
     """(tools, page folders) a build carries. RUNTIME_TOOLS and RUNTIME_PAGE_DIRS are the most it can ever hold (what every tester build carried). CONNECT 11-28 (RENDERER 13:2x, CC1 13:08): a build whose start file
-    does not switch a page on does not carry that page's folder or its modules (the app imports them only when their switch is on): song = maker_song; edit = maker_edit (which imports maker_song); live = maker_live and
+    does not switch a page on does not carry that page's folder or its modules (the app imports them only when their switch is on): song = the maker-song page folder (the module maker_song.py always travels, see below); edit = maker_edit (which imports maker_song); live = maker_live and
     maker_live_sync (which import the editor). The GPU lock tool travels only with a site-film node."""
     sw = set((maker_extra or "").split())
     song, edit, live = bool(sw & {"--song", "--song-forge"}), "--edit" in sw, "--live" in sw
     drop = set()
-    if not (song or edit or live):
-        drop |= {"maker_song.py"}
+    # FACES 12-07: maker_song.py ALWAYS travels: ryagram_song_requests (the song request card on the compilation page, always shipped) imports it at its top, so a build with no page switch would fail on a saved song request without it.
+    # Only the song PAGE folder (maker-song: the board's script and style) still waits for the switch.
     if not (edit or live):
         drop |= {"maker_edit.py"}
     if not live:
