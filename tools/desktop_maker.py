@@ -22,6 +22,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -399,6 +400,9 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     job = STATE["job"]
     if job and job["proc"].poll() is None:
         raise Problem("Something is already running here. Cancel it or wait for it to finish.")
+    rr = STATE.get("runner")
+    if (rr is not None and rr.busy()) or (STATE.get("songrunner") is not None and STATE["songrunner"].busy()):
+        raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
     room = clip_room_problem()                      # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
         raise Problem(room)
@@ -833,6 +837,8 @@ V2_HTML = """<section id="v2" aria-labelledby="h-v2"><h2 id="h-v2">4. Pictures t
 
 
 SONG_LINK = '<p><a id="song-link" class="button secondary" href="/song">Sing a line to your music</a></p>'
+VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
+KAR_LINK = '<p><a id="kar-link" class="button secondary" href="/karaoke">Karaoke (Beta)</a></p>'      # only with --karaoke (Ryan-only first)
 LIVE_LINK = '<p><a id="live-link" class="button secondary" href="/live">New editor: edit your film live (after Plan)</a></p>'
 LIVE_CARD = (
     '<section class="logbox" id="live-card" aria-labelledby="h-live"><h2 id="h-live">Your film and your AI</h2>'
@@ -922,9 +928,27 @@ def _song_mod():
     return maker_song
 
 
+def _vm_mod():
+    """tools/maker_voicematch.py when the maker was started with --voice-match, else None (the routes then do not exist)."""
+    if not STATE.get("vm_on"):
+        return None
+    _tools_on_path()
+    import maker_voicematch  # noqa: PLC0415
+    return maker_voicematch
+
+
+def _kar_mod():
+    """tools/maker_karaoke.py when the maker was started with --karaoke, else None (the routes then do not exist)."""
+    if not STATE.get("kar_on"):
+        return None
+    _tools_on_path()
+    import maker_karaoke  # noqa: PLC0415
+    return maker_karaoke
+
+
 def page_html() -> str:
     page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
-    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
+    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
 
 
 def maker_js() -> str:
@@ -1030,7 +1054,7 @@ ACTIVITY_OFF_NAME = "maker-activity-log.off"
 ACTIVITY_MAX_BYTES = 2_000_000
 MAKER_REVISION = "r8"
 PROBLEM_KINDS = ("model", "addon", "ffmpeg", "disk", "slot_empty", "slot_many", "recipe", "file", "other")
-ENDPOINTS = ("check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel")
+ENDPOINTS = ("play-check", "film-play", "check", "plan", "build", "cancel", "sound", "pick-folder", "open-folder", "answers", "pick", "locate", "paste", "event", "log", "signin", "signin-start", "signin-poll", "signin-cancel", "signin-check", "signin-remove", "ai-requests", "ai-checklist", "links", "links-upload", "rights", "remove", "overlays", "node", "node-switch", "model-download", "model-cancel", "request-run", "request-folder", "request-song", "request-song-pick", "request-song-rights", "request-song-plan", "request-song-build", "request-song-cancel", "request-plan", "request-build", "request-cancel", "request-hole-pass", "request-open-folder", "local-request-save", "calibrate", "calibrate-clip", "calibrate-thumb", "calibrate-answer", "calibrate-optin", "calibrate-pad", "calibrate-send", "feedback", "feedback-open", "feedback-close", "feedback-send", "gamenight", "gamenight-start", "gamenight-end", "gamenight-open-tv", "gamenight-pick", "gamenight-feedback", "gamenight-feedback-open", "gamenight-feedback-close", "gamenight-feedback-send")
 JOB_STATES = ("cancelled", "stopped", "planned", "gaps", "built")
 
 
@@ -1072,6 +1096,8 @@ ACTIVITY_EVENTS = {
     "model_download_started": ("model",), "model_download_done": ("model",), "model_download_failed": ("model",), "model_download_cancelled": ("model",),
     "node_on": (), "node_off": (), "node_job_done": (), "node_job_failed": (), "node_job_refused": (),
     "links_upload_started": (), "links_upload_done": (), "links_upload_failed": (),
+    "calibrate_answer": (), "calibrate_sent": (), "calibrate_send_failed": (),
+    "gamenight_start": (), "gamenight_end": (),          # GAMES 11-29: Game night (no file name, no code: only that it was started or ended)
     "image_added": ("count",), "image_refused": (), "image_rights": ("ok",), "image_removed": (), "rule_saved": ("count",), "occurrences_listed": ("count",),
 }
 CLIENT_EVENTS = {"recipe_changed": "ui_recipe_changed", "model_changed": "ui_model_changed", "words_edited": "ui_words_edited", "slot_cleared": "ui_slot_cleared"}
@@ -1161,11 +1187,13 @@ def recipe_stem(body: dict) -> str:
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desktop maker</title><link rel="stylesheet" href="/maker.css"></head>
+<title>Ryagram</title><link rel="icon" type="image/png" href="/ryagram-mark.png"><link rel="stylesheet" href="/maker.css"></head>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
-<h1>Desktop maker</h1>
+<h1><img class="brand-mark" src="/ryagram-mark.png" alt="" width="40" height="40"> Ryagram</h1>
+<section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
+<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
 <section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
 <p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
 <label class="logswitch" for="log-on"><input id="log-on" type="checkbox" checked> Keep this log</label><p id="log-state" class="note" role="status"></p></section>
@@ -1174,9 +1202,15 @@ PAGE = """<!doctype html>
 <p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
 <label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
 <p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
-<section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for</h2>
-<p class="note">These were written down by your connected AI. They are only notes: nothing was started and nothing was sent. Use them to set up your film here, from your own videos, on this computer.</p>
-<ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p></section>
+<section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for <span class="beta-tag" id="airq-beta">Beta</span></h2>
+<p class="note">These were written down by your connected AI. They are only notes until you press Plan on one: then this computer looks through the folders you choose, and only how far it got (counts, never a file, a folder or a word) is told to Ryagram. Your videos and your film never leave this computer.</p>
+<div id="airq-model" hidden><p class="note" id="airq-model-note"></p>
+<div class="row"><button id="airq-model-go" type="button" class="button primary small">Download the listening model</button><button id="airq-model-stop" type="button" class="button secondary small" hidden>Cancel</button><button id="airq-model-pick" type="button" class="button quiet small">Choose a different listening model</button></div>
+<progress id="airq-model-bar" max="100" value="0" hidden aria-label="Download progress"></progress>
+<p class="note" id="airq-model-status" role="status"></p></div>
+<ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p><div id="airq-fb"></div></section>
+<section class="logbox" id="newreq" aria-labelledby="h-newreq" hidden><h2 id="h-newreq">New compilation</h2><div id="newreq-form"></div>
+<h3 id="newreq-h" hidden>Made on this computer</h3><ul id="newreq-list"></ul></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
 <p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
 <p id="links-film" class="note"></p>
@@ -1184,6 +1218,8 @@ PAGE = """<!doctype html>
 <label class="logswitch" for="links-rights"><input id="links-rights" type="checkbox"> I have the right to share what is in this film</label>
 <p><button type="button" id="links-go" class="button primary" disabled>Get a private link</button></p>
 <p id="links-msg" class="note" role="status"></p><ul id="links-list"></ul></section>
+<details class="advanced" id="manual"><summary>Make a film by hand (advanced)</summary>
+<p class="note">You do not need this for a request from your AI: press Plan on the request above. This is for making a film yourself, from a recipe and your own files.</p>
 <p class="intro">Make a film from a recipe and your own video files, on this computer. Choose a recipe, give each slot a file, press Plan to hear the files and see what would be built, then Build.</p>
 <section aria-labelledby="h-recipe"><h2 id="h-recipe">1. Recipe</h2>
 <label for="recipe">Recipe</label><select id="recipe"></select>
@@ -1211,28 +1247,202 @@ PAGE = """<!doctype html>
 <div id="job-out"></div>
 <div id="sound-out"></div>
 <div id="results"></div></section>
+</details>
 <!--V2-->
 </main><script src="/maker.js"></script></body></html>
 """
 
-CSS = """:root{--ink:#1f2a2a;--muted:#4a5656;--line:#cfd6d3;--brand:#175c52;--paper:#fff;--bg:#fbfaf7;--bad:#9b2c2c;--soft:#f1f4f2}
-@media(prefers-color-scheme:dark){:root{--ink:#e8eeec;--muted:#b4c0bc;--line:#3b4744;--brand:#6fd1bd;--paper:#1b2321;--bg:#121817;--bad:#ff9b9b;--soft:#222c2a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif}
-main{max-width:860px;margin:0 auto;padding:16px 20px 60px}h1{margin:.4em 0 .2em}h2{margin:1.4em 0 .4em;font-size:1.15rem}
-.banner{background:#fff3cd;color:#5a4500;border:1px solid #e3c766;border-radius:8px;padding:8px 12px;margin:0}.intro,.note{color:var(--muted)}.note{margin:.3em 0;font-size:.92rem}
-label{display:block;font-weight:700;margin:.8em 0 .25em}select,textarea,input{width:100%;max-width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);min-height:44px}
-textarea{font-family:ui-monospace,Consolas,monospace;font-size:.9rem}
-.button{font:inherit;font-weight:700;min-height:44px;padding:8px 22px;border-radius:999px;border:1px solid var(--brand);background:transparent;color:var(--brand);cursor:pointer}
-.button.primary{background:var(--brand);color:var(--paper)}.button:disabled{opacity:.5;cursor:not-allowed}.button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
-.slot{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:12px 0;background:var(--paper)}.slot h3{margin:0 0 4px;font-size:1rem}.slot ul{margin:6px 0;padding-left:20px}.slot li{margin:2px 0;word-break:break-all}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
-video{width:100%;max-height:60vh;background:#000;border-radius:10px}.results h3{margin:1.2em 0 .3em;font-size:1.05rem}.question textarea{min-height:76px}.warn{border:1px solid #d4a017;background:rgba(212,160,23,.12);border-radius:10px;padding:10px 14px;margin:10px 0}.slot.drop-over{outline:3px dashed var(--brand);outline-offset:3px;background:var(--soft)}.drop-note{margin:6px 0}.drop-note ul{list-style:none;padding:0}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}.problems{color:var(--bad);padding-left:20px}.ok{color:var(--brand);font-weight:700}.panel{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:12px 0;background:var(--paper)}
-.panel dt{font-weight:700}.panel dd{margin:0 0 6px}.log{font-family:ui-monospace,Consolas,monospace;font-size:.85rem;white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:8px 10px;max-height:240px;overflow:auto}
-.logbox{border:1px solid var(--line);border-radius:12px;padding:4px 16px 10px;margin:12px 0;background:var(--paper)}.logbox h2{margin:.6em 0 .2em}.logswitch{display:flex;align-items:center;gap:10px;font-weight:400;min-height:44px}.logswitch input{width:auto;min-height:0;margin:0}
-.paste{margin:14px 0}.paste summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}code{background:var(--soft);padding:1px 5px;border-radius:5px}
-a{color:var(--brand);text-underline-offset:.15em}
-.code{display:inline-block;font:700 1.6rem/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;background:var(--soft);border:1px solid var(--line);padding:.35em .6em;border-radius:8px;margin:.2em 0}
-@media(max-width:600px){main{padding:12px}}
+CSS = """/* RYAGRAM HOUSE STYLE FOR THE DESKTOP APP PAGE (WEB, 2026-11-27).
+   One self-contained file: no imports, no external URLs, no images, no font files (system fonts only).
+   Taken from the live site's assets/ryagram-ds.css (origin/main 079350f8); the doc docs/house-style-for-app-1127.md lists the file:line of every token.
+   Unlike the site sheet it is NOT scoped under body.ryagram-ds.ryagram-look: it styles plain elements and the app page's existing class names,
+   so the app page only has to replace its stylesheet (and drop the old green rules). Dark only, like the site. */
+
+:root{
+  color-scheme:dark;
+  /* colour (site: ryagram-ds.css 11-17) */
+  --bg:#0b0c11;--bg-2:#10121a;--paper:#12141c;--soft:#1a1c26;
+  --ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--faint:#85858f;
+  --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--line-strong:rgba(255,255,255,.28);
+  --accent:#ff8a3d;--accent-2:#ffb27a;--accent-ink:#1a1008;--glow:rgba(255,138,61,.28);
+  --link:#9cc0f2;--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;
+  /* spacing, 8 pt scale (site line 19) */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;
+  /* type (site 23-25): the site's serif for headings, system sans for text */
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  --t-h1:clamp(2rem,4.2vw,3rem);--t-h2:clamp(1.5rem,2.6vw,2rem);--t-h3:1.25rem;--t-body:1rem;--t-small:.875rem;--t-caption:.75rem;
+  /* surfaces (site 27-32) */
+  --radius:20px;--radius-sm:12px;--radius-xs:8px;
+  --shadow-1:0 1px 0 rgba(255,255,255,.05) inset,0 8px 24px rgba(0,0,0,.35);
+  --shadow-2:0 1px 0 rgba(255,255,255,.08) inset,0 24px 64px rgba(0,0,0,.5);
+  --surface:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+  --surface-2:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--ink);font:400 var(--t-body)/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip;
+  background:radial-gradient(1200px 600px at 20% -10%,rgba(255,138,61,.08),transparent 60%),radial-gradient(900px 500px at 100% 0,rgba(120,150,255,.07),transparent 55%),var(--bg)}
+main{max-width:860px;margin:0 auto;padding:var(--s5) var(--s5) var(--s8)}
+img,video{max-width:100%}
+video{width:100%;max-height:60vh;background:#000;border-radius:var(--radius-sm)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+::placeholder{color:var(--faint)}
+a{color:var(--link);text-underline-offset:.15em}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ---- type */
+h1{font:600 var(--t-h1)/1.1 var(--serif);letter-spacing:-.02em;margin:var(--s3) 0 var(--s4)}
+.brand-mark{width:40px;height:40px;vertical-align:middle;margin-right:var(--s2)}
+h2{font:600 var(--t-h2)/1.2 var(--serif);letter-spacing:-.015em;margin:var(--s6) 0 var(--s3)}
+h3{font:650 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
+.intro,.lede{font-size:1.125rem;line-height:1.6;color:var(--ink-2);max-width:42em}
+.note,.small,.meta{font-size:var(--t-small);color:var(--muted);margin:var(--s2) 0}
+.eyebrow{font-size:var(--t-caption);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-2);margin:0 0 var(--s3);font-weight:600}
+code{font-family:var(--mono);font-size:.9em;background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px}
+
+/* ---- buttons (site 100-110): pill, glossy; primary = orange gradient + the soft glow */
+.button{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:48px;padding:0 var(--s5);border-radius:999px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);font:600 var(--t-small)/1 var(--sans);text-decoration:none;cursor:pointer;box-shadow:var(--shadow-1);transition:transform .25s var(--ease),border-color .25s var(--ease),box-shadow .25s var(--ease)}
+.button::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.22) 48%,transparent 66%);transform:translateX(-120%);transition:transform .7s var(--ease);pointer-events:none}
+.button:hover{transform:translateY(-1px);border-color:var(--line-strong);text-decoration:none}
+.button:hover::after{transform:translateX(120%)}
+.button.primary{background-color:#ff8a3c;background-image:linear-gradient(180deg,#ffa05c,#ff7a26);border-color:rgba(255,200,150,.55);color:var(--accent-ink);box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 10px 30px var(--glow)}
+.button.primary:hover{filter:brightness(1.06)}
+.button.secondary{background:var(--surface-2);border-color:var(--line-2);color:var(--ink)}
+.button.small{min-height:44px;padding:0 var(--s4)}
+.button.quiet{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink-2)}
+.button.danger{background:linear-gradient(180deg,#c24a4a,#a83a3a);border-color:rgba(255,160,160,.4);color:#fff}
+.button:disabled,.button[disabled],.button[aria-disabled=true]{opacity:.55;cursor:not-allowed;transform:none;filter:none}
+.button:disabled::after,.button[disabled]::after{display:none}
+.row{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:center}
+.actions{display:flex;gap:var(--s4);flex-wrap:wrap;margin:var(--s3) 0}
+
+/* ---- cards and panels (site 115): .logbox is the app page's current card; .slot is a file slot */
+.card,.logbox,.slot,.panel{position:relative;padding:var(--s5);border-radius:var(--radius);border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow-1);margin:var(--s4) 0}
+.logbox h2,.card h2{margin-top:0}
+.slot{border-radius:var(--radius-sm);padding:var(--s4) var(--s5)}
+.slot h3{font-size:1rem;margin:0 0 var(--s1)}
+.slot ul{margin:var(--s2) 0;padding-left:20px}.slot li{margin:2px 0;word-break:break-all}
+.slot.drop-over{outline:3px dashed var(--accent);outline-offset:3px;background:var(--surface-2)}
+.panel dt{font-weight:700}.panel dd{margin:0 0 var(--s2);color:var(--ink-2)}
+.log{font:.85rem/1.5 var(--mono);white-space:pre-wrap;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:var(--radius-xs);padding:var(--s2) var(--s3);max-height:240px;overflow:auto;color:var(--ink-2)}
+.code{display:inline-block;font:700 1.6rem/1.2 var(--mono);letter-spacing:.12em;background:rgba(0,0,0,.28);border:1px solid var(--line-2);padding:.35em .6em;border-radius:var(--radius-xs);margin:.2em 0}
+
+/* ---- form fields (site 137): 48 px tall, dark well, orange focus ring */
+label{display:block;font-weight:650;margin:var(--s4) 0 var(--s2);color:var(--ink)}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select{width:100%;max-width:100%;min-height:48px;padding:var(--s3) var(--s4);border-radius:var(--radius-sm);border:1px solid var(--line-2);background:rgba(0,0,0,.28);color:var(--ink);font:inherit}
+select{appearance:auto}
+select option{background:var(--bg-2);color:var(--ink)}
+textarea{font-family:var(--mono);font-size:.9rem;min-height:96px}
+.question textarea{min-height:76px}
+input:not([type=checkbox]):not([type=radio]):focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+input:disabled,textarea:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+/* checkboxes: a 24 px box in the accent colour inside a 44 px-high row */
+.logswitch,.check{display:flex;align-items:center;gap:var(--s3);min-height:44px;font-weight:400;margin:var(--s1) 0;cursor:pointer}
+input[type=checkbox],input[type=radio]{appearance:auto;accent-color:var(--accent);width:24px;height:24px;min-height:0;margin:0;flex:0 0 auto;cursor:pointer}
+
+/* ---- status and alert text (never colour alone: keep the words) */
+.ok{color:var(--ok)}
+.problems{color:var(--bad);margin:var(--s2) 0}
+.warn{border:1px solid rgba(240,192,90,.35);background:rgba(240,192,90,.1);color:var(--warn);border-radius:var(--radius-sm);padding:var(--s3) var(--s4);margin:var(--s3) 0}
+.badge{display:inline-flex;align-items:center;gap:var(--s2);height:28px;padding:0 var(--s3);border-radius:999px;font-size:var(--t-caption);font-weight:650;letter-spacing:.04em;background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--ink-2)}
+.badge.ok{color:var(--ok);background:rgba(143,227,207,.1);border-color:rgba(143,227,207,.25)}
+.badge.warn{color:var(--warn);background:rgba(240,192,90,.1);border-color:rgba(240,192,90,.25)}
+.badge.soon{color:var(--accent-2);background:rgba(255,138,61,.1);border-color:rgba(255,138,61,.28)}
+
+/* ---- banners: .banner is the quiet "runs on this computer" note; .banner.mock is the mock-mode one */
+.banner{background:rgba(255,255,255,.06);color:var(--ink-2);border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:var(--s3) var(--s4);margin:0;font-size:var(--t-small)}
+.banner.mock{background:rgba(255,138,61,.12);color:var(--accent-2);border:1px dashed rgba(255,138,61,.55);font-weight:600}
+
+/* ---- progress bar: native <progress> and the div form (.progress > .progress__bar[style=width:45%]) */
+progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height:12px;border:1px solid var(--line-2);border-radius:999px;background:rgba(0,0,0,.35);overflow:hidden;accent-color:var(--accent)}
+progress::-webkit-progress-bar{background:rgba(0,0,0,.35);border-radius:999px}
+progress::-webkit-progress-value{background:linear-gradient(180deg,#ffa05c,#ff7a26);border-radius:999px;box-shadow:0 0 12px var(--glow)}
+progress::-moz-progress-bar{background:linear-gradient(180deg,#ffa05c,#ff7a26);border-radius:999px}
+.progress{height:12px;border:1px solid var(--line-2);border-radius:999px;background:rgba(0,0,0,.35);overflow:hidden}
+.progress__bar{height:100%;width:0;border-radius:999px;background:linear-gradient(180deg,#ffa05c,#ff7a26);box-shadow:0 0 12px var(--glow);transition:width .4s var(--ease)}
+
+/* ---- spinner: a ring in house colours; with reduced motion it stops and shows as a still ring (the words beside it carry the meaning) */
+.spinner{display:inline-block;width:20px;height:20px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:var(--accent);vertical-align:-4px;animation:house-spin .9s linear infinite}
+@keyframes house-spin{to{transform:rotate(360deg)}}
+
+/* ---- collapsible: <details class="paste"> ("Make a film by hand (advanced)") */
+details.paste,details.advanced{margin:var(--s4) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);padding:0 var(--s4)}
+details.paste summary,details.advanced summary{display:flex;align-items:center;gap:var(--s2);min-height:48px;cursor:pointer;font-weight:650;color:var(--ink);list-style:none}
+details.paste summary::-webkit-details-marker,details.advanced summary::-webkit-details-marker{display:none}
+details.paste summary::before,details.advanced summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--accent-2);border-bottom:2px solid var(--accent-2);transform:rotate(-45deg);transition:transform .2s var(--ease);flex:0 0 auto}
+details.paste[open] summary::before,details.advanced[open] summary::before{transform:rotate(45deg)}
+details.paste[open],details.advanced[open]{padding-bottom:var(--s4)}
+details.paste[open] summary,details.advanced[open] summary{border-bottom:1px solid var(--line);margin-bottom:var(--s2)}
+
+@media (max-width:600px){main{padding:var(--s4) var(--s3) var(--s7)}.card,.logbox{padding:var(--s4)}.button{width:100%}.row .button,.actions .button{flex:1 1 auto}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .spinner{animation:none;border-color:var(--accent);border-style:dotted}
+  .button:hover{transform:none}.button::after{display:none}
+  .progress__bar{transition:none}
+}
+/* ---- kept from the old sheet (classes the page script draws) */
+.drop-note{margin:6px 0}.drop-note ul{list-style:none;padding:0}.results h3{margin:1.2em 0 .3em;font-size:1.05rem}
+/* ---- FACES v9: the request card (progress, the listening-model block, its buttons), on the same tokens */
+#airq-list{list-style:none;margin:var(--s3) 0;padding:0}
+#airq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
+#airq-list>li.req{padding:var(--s3) var(--s4)}
+.req-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.req-sum{flex:1 1 14em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.req-state{font-weight:600;white-space:nowrap}
+.req-btns{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
+.runreq:not(.open) .calibrate-card{display:none}
+.runreq p.note:empty{display:none}
+.songreq .song-line{font-size:1.1em;margin:var(--s2) 0}.songreq .song-says{margin:var(--s2) 0}
+#airq-list .runreq{margin-top:0}#airq-list .runreq ul{padding-left:20px}#airq-list .runreq li{margin:var(--s2) 0}
+.runreq .button{min-width:44px}.runreq .actions{margin:var(--s3) 0}
+.progress-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.progress-card .row{gap:var(--s3);margin-bottom:var(--s3)}.progress-card progress{margin:var(--s2) 0}
+.found-card,.film-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.found-card p,.film-card p{margin:var(--s2) 0}.film-name{overflow-wrap:anywhere}
+#airq-model{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid rgba(255,138,61,.35);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+#airq-model .row{margin:var(--s2) 0}
+.advanced>:not(summary){max-width:100%}
+/* ---- FACES v11: the two progress bars in order, and Check your matches */
+.progress-card{display:flex;flex-direction:column}
+.progress-card>.row{order:0}.progress-card>.bar-label-all{order:1}.progress-card>.progress-all{order:2}.progress-card>.bar-label-video{order:3}.progress-card>.progress-video{order:4}.progress-card>.note{order:5}
+.bar-label{display:block;font-size:.85em;margin:var(--s2) 0 0}
+/* ---- FACES v13: the Beta label and Tell us what broke or rate this */
+.beta-tag{display:inline-block;vertical-align:middle;margin-left:var(--s2);padding:1px var(--s2);border:1px solid var(--line-2);border-radius:var(--radius-sm);font-size:.7em;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.feedback-card{margin:var(--s4) 0 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.feedback-card h3{margin:0 0 var(--s2)}
+.feedback-card fieldset{border:0;margin:var(--s3) 0;padding:0}.feedback-card legend{font-weight:600;padding:0}
+.feedback-card textarea{display:block;width:100%;box-sizing:border-box;min-height:88px;margin:var(--s2) 0}
+.feedback-card .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
+.calibrate-card{margin:var(--s3) 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
+.calibrate-card h3{margin:0 0 var(--s2)}
+.play-video{display:block;width:100%;max-height:70vh;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
+.calibrate-player{display:block;width:100%;max-height:220px;background:#000;border-radius:var(--radius-sm);margin:var(--s3) 0}
+/* ---- FACES v21: 16:9 players, the first frame as the picture, a plain count for the clip being checked */
+.play-video,.calibrate-player{aspect-ratio:16/9;height:auto;max-height:none;object-fit:contain}
+.calibrate-which{font-weight:600;margin:var(--s2) 0}
+.calibrate-play{display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s1)}.calibrate-thumb{display:block;width:112px;height:63px;object-fit:cover;background:#000;border-radius:var(--radius-sm)}
+.calibrate-list{list-style:none;margin:var(--s3) 0;padding:0}
+#airq-list .calibrate-list{padding:0}
+/* ---- CONNECT 12-03 (walk 5 A6): the New compilation box and the list of what was made here (its own rules; the AI list's are untouched) */
+#newreq-list{list-style:none;margin:var(--s3) 0;padding:0}
+#newreq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
+#newreq-list .runreq{margin-top:var(--s3)}#newreq-list .runreq ul{padding-left:20px}#newreq-list .runreq li{margin:var(--s2) 0}
+#newreq-list .calibrate-list{padding:0}
+.newreq-form label{display:block;margin:var(--s3) 0 var(--s2)}.newreq-form label.logswitch{display:flex}.newreq-form .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s3) 0}
+.calibrate-row{margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.calibrate-n{overflow-wrap:anywhere}
+.calibrate-row.current .calibrate-n{font-weight:600}
+.calibrate-row .actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s2) 0}
+.hole-pass{margin:var(--s3) 0}
+.calibrate-pad{margin:var(--s3) 0;padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--radius-sm)}.calibrate-pad h4{margin:0 0 var(--s2)}
+.calibrate-pad-row{display:flex;align-items:center;gap:var(--s3);margin:var(--s2) 0}.calibrate-pad-label{min-width:8em}.calibrate-pad-row input[type=range]{flex:1 1 auto;min-height:44px}.calibrate-pad-value{min-width:4em;text-align:right;font-variant-numeric:tabular-nums}
+.calibrate-optin{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px dashed var(--line-2);border-radius:var(--radius-sm)}
 """
 
 JS = r"""(function () {
@@ -1241,9 +1451,12 @@ JS = r"""(function () {
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* the page still works without it */ }
   const $ = id => document.getElementById(id);
   if ($('song-link')) $('song-link').href = '/song?t=' + encodeURIComponent(T);
+  if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
+  if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
   if ($('live-link')) $('live-link').href = '/live?t=' + encodeURIComponent(T) + '&mode=compilation&project=local';
-  if (new URLSearchParams(location.search).get('advanced') === '1') document.querySelector('details.paste').hidden = false;      // the advanced paste box; a first-time person never needs it
+  if (new URLSearchParams(location.search).get('advanced') === '1') { document.querySelector('details.paste').hidden = false; $('manual').open = true; }
+  if (location.hash === '#manual') $('manual').open = true;      // the advanced paste box; a first-time person never needs it
   const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null) n.append(c); return n; };
   async function api(path, body) {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Maker-Token': T, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -1331,12 +1544,57 @@ JS = r"""(function () {
     $('links-list').replaceChildren(...(r.links || []).map(x => el('li', {}, x.title + ' (kept until ' + x.expires_at + ')')));
     if (busy) linksTimer = setTimeout(refreshLinks, 2000);
   }
+  const FB = feedbackView();
+  if ($('airq-fb')) $('airq-fb').replaceChildren(FB.node);
+  // NEW COMPILATION (CONNECT 12-03, walk 5 finding A6): the person writes a request HERE instead of through their AI: the words to look for, the folder NAMES (one on each line) and one switch. It is made and
+  // kept on this computer only (nothing is sent) and runs through the same Plan, Check each match and Build as a request the AI wrote. A press the browser did not make itself (isTrusted false) saves nothing.
+  function newRequestView(onSaved) {
+    const phrase = el('input', { type: 'text', id: 'newreq-phrase', autocomplete: 'off' });
+    const folders = el('textarea', { id: 'newreq-folders', rows: '3', spellcheck: 'false' });
+    const order = el('input', { type: 'checkbox', id: 'newreq-order' });
+    const msg = el('p', { class: 'note', role: 'status', id: 'newreq-msg' });
+    const go = el('button', { type: 'button', class: 'button primary', onclick: ev => { if (!ev.isTrusted) return; save(); } }, 'Save');
+    async function save() {
+      go.disabled = true; msg.textContent = '';
+      const names = String(folders.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      try {
+        const r = await api('/api/local-request-save', { phrase: String(phrase.value || ''), folders: names, search: order.checked ? 'words' : 'every' });
+        msg.textContent = r.words || ''; phrase.value = ''; folders.value = ''; order.checked = false;
+        if (onSaved) onSaved();
+      } catch (e) { msg.textContent = e.message; }
+      go.disabled = false;
+    }
+    const node = el('div', { class: 'newreq-form', role: 'group', 'aria-label': 'New compilation' }, el('p', { class: 'note' }, 'Made and kept on this computer. Nothing is sent.'),
+      el('label', { for: 'newreq-phrase' }, 'Words to look for'), phrase, el('label', { for: 'newreq-folders' }, 'Folder names, one on each line'), folders,
+      el('label', { class: 'logswitch', for: 'newreq-order' }, order, ' Find the words in this order, one place each'), el('div', { class: 'actions' }, go), msg);
+    return { node, save };
+  }
+  const NR = newRequestView(() => { refreshRequests(); });
+  if ($('newreq-form')) $('newreq-form').replaceChildren(NR.node);
+  let localSig = '';
+  function drawLocal(r) {      // what was written here: the same Plan, Check each match and Build block as the AI's requests; shown only while this computer is signed in
+    const list = r && r.on && Array.isArray(r.local) ? r.local : null;
+    if ($('newreq')) $('newreq').hidden = !list;
+    if (!list || !$('newreq-list')) return;
+    const sig = JSON.stringify(list);       // the same list again is not drawn again, so a run that is going keeps its block
+    if (sig === localSig) return;
+    localSig = sig;
+    $('newreq-h').hidden = !list.length;
+    $('newreq-list').replaceChildren(...list.map(x => el('li', {}, runBlock({ ...x, ui: { ...(x.ui || {}), summary: 'A compilation' + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d' } }))));      // the row's own line says what it is (once)
+  }
+  let reqSig = '';
+  const reqOpen = new Set();      // A2: the requests whose Details are open (kept here, so a list drawn again does not close them)
   function drawRequests(r) {
+    drawLocal(r);
     const box = $('airq');
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
-    $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
-      const what = (x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
-      const kids = [what + (x.title ? ' (project: ' + x.title + ')' : '') + (x.note ? ' \u2014 ' + x.note : '')];
+    const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
+    if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
+      const what = (x.song === true || x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
+      const summary = what + (x.title ? ' (project: ' + x.title + ')' : '');      // A2: one line; the AI's note and everything else are behind Details
+      const rkey = x.project_id || summary;
+      const kids = [];
+      if (x.note) kids.push(el('p', { class: 'note' }, x.note));
       if ((x.checklist || []).length) {
         // guided footage (NEXT-CONNECT 161): footage YOU get yourself, with a tick for each item; Ryagram downloads nothing
         kids.push(el('p', { class: 'note' }, 'Footage your AI suggests you get yourself. Ryagram downloads nothing: put the files in the folder named on each line, and the line ticks itself.'));
@@ -1349,9 +1607,386 @@ JS = r"""(function () {
           return el('li', {}, box, el('label', { for: 'ck-' + c.key }, ' ' + parts.join(' \u2014 ')));
         })));
       }
-      return el('li', {}, ...kids);
-    }));
+      const remember = on => { if (on) reqOpen.add(rkey); else reqOpen.delete(rkey); };
+      if (x.song === true && x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, songBlock({ ...x, ui: {} }));      // a SONG request: the song card
+      if (x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, runBlock({ ...x, ui: { summary, extra: kids, open: () => reqOpen.has(rkey), remember } }));
+      // a request with no folders to choose: the same one line, with its Details
+      let open = reqOpen.has(rkey);
+      const det = el('div', { class: 'req-details' }, ...kids);
+      det.hidden = !open;
+      const more = el('button', { type: 'button', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; more.textContent = open ? 'Hide details' : 'Details'; if (more.setAttribute) more.setAttribute('aria-expanded', open ? 'true' : 'false'); remember(open); } }, open ? 'Hide details' : 'Details');
+      return el('li', { class: 'req' }, el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), kids.length ? more : null), det);
+    })); }
     $('airq-msg').textContent = (r && r.message) || '';
+    if (box.hidden) FB.hide(); else FB.ensureLoaded();       // v13: the Beta feedback control is asked for once, while the card is showing
+  }
+  // A SONG request (FACES 12-06): its own card, never the compilation card. The line the AI asked for is shown only as quoted text (the server quotes it); the person chooses the real folders and their OWN song;
+  // "See the plan" makes a plan and no film; "Build" is the person's own press on THAT plan. Nothing here is sent anywhere.
+  function songBlock(x) {
+    const box = el('div', { class: 'runreq songreq open', 'data-song-card': 'yes' });
+    const msg = el('p', { class: 'note', role: 'status' });
+    const top = el('div', {});
+    box.replaceChildren(top);
+    let timer = null, drawn = false;
+    const q = p => p + '?project=' + encodeURIComponent(x.project_id);
+    async function act(path, extra) { msg.textContent = ''; try { return await api(path, { project_id: x.project_id, ...(extra || {}) }); } catch (e) { msg.textContent = e.message; return null; } }
+    async function draw() {
+      clearTimeout(timer);
+      if (drawn && !box.isConnected) return;
+      drawn = true;
+      let v; try { v = await api(q('/api/request-song')); } catch (e) { msg.textContent = e.message; timer = setTimeout(draw, 4000); return; }
+      if (!v || v.song !== true) { top.replaceChildren(el('p', { class: 'note' }, msg.textContent || '')); return; }
+      const rows = v.folders.map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
+        el('button', { type: 'button', class: 'button secondary small', disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; const a = await act('/api/request-folder', { name: f.name }); if (a && a.chosen) msg.textContent = a.message || ''; draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
+      const songBtn = el('button', { type: 'button', class: 'button secondary small', id: 'song-pick-' + x.project_id, disabled: v.busy, onclick: async ev => { if (!ev.isTrusted) return; ev.currentTarget.disabled = true; await act('/api/request-song-pick'); draw(); } }, v.song_chosen ? 'Choose another song' : 'Choose your song');
+      const tick = el('input', { type: 'checkbox', id: 'song-rights-' + x.project_id, checked: v.rights, disabled: !v.song_chosen || v.busy, onchange: async ev => { if (!ev.isTrusted) return; await act('/api/request-song-rights', { ok: ev.currentTarget.checked }); draw(); } });
+      const plan = el('button', { type: 'button', class: 'button ' + (v.can_build ? 'secondary' : 'primary'), disabled: !v.can_plan, onclick: async ev => { if (!ev.isTrusted) return; plan.disabled = true; await act('/api/request-song-plan'); draw(); } }, 'See the plan');
+      const build = el('button', { type: 'button', class: 'button ' + (v.can_build ? 'primary' : 'secondary'), disabled: !v.can_build, onclick: async ev => { if (!ev.isTrusted) return; build.disabled = true; await act('/api/request-song-build'); draw(); } }, 'Build');
+      const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !v.busy, onclick: async ev => { if (!ev.isTrusted) return; await act('/api/request-song-cancel'); draw(); } }, 'Cancel');
+      const planBits = [];
+      if (v.says) planBits.push(el('p', { class: 'song-says' }, v.says));
+      if (typeof v.seconds === 'number') planBits.push(el('p', { class: 'note song-seconds' }, 'About ' + v.seconds + ' seconds.'));
+      if ((v.gaps || []).length) planBits.push(el('p', { class: 'note song-gaps' }, 'Words left out of the song: ' + v.gaps.join(', ') + '.'));
+      for (const n of (v.notes || [])) planBits.push(el('p', { class: 'note song-note' }, n));
+      const stateWord = { needs: 'Needs your choices', ready: 'Ready for a plan', planning: 'Planning', planned: 'Ready to build', cannot: 'Cannot be sung', stale: 'Plan out of date', building: 'Building', built: 'Done', refused: 'Stopped', bug: 'Stopped', failed: 'Stopped', cancelled: 'Stopped' }[v.state] || '';
+      const film = v.film ? el('p', { class: 'note song-film' }, 'File: ', el('span', { class: 'film-name' }, v.film)) : null;
+      top.replaceChildren(
+        el('div', { class: 'req-row' }, el('span', { class: 'req-sum' }, 'A song film'), el('span', { class: 'req-state' }, stateWord)),
+        el('p', { class: 'note' }, 'Your AI asked for a song film. It wants this line sung:'),
+        el('p', { class: 'song-line' }, v.line),
+        el('p', { class: 'note' }, v.yours_words),
+        el('ul', {}, ...rows),
+        el('p', {}, el('span', { class: 'song-name' }, v.song_chosen ? 'Your song: ' + v.song_name + ' ' : 'No song chosen yet. '), songBtn),
+        el('label', { class: 'logswitch', for: 'song-rights-' + x.project_id }, tick, ' I have the right to use this song.'),
+        el('div', { class: 'actions' }, plan, build, cancel),
+        ...planBits, el('p', { class: 'note song-words', role: 'status' }, v.words), ...[film].filter(Boolean), msg,
+        el('p', { class: 'note' }, v.local_words), el('p', { class: 'note' }, v.only_after));
+      if (v.busy) timer = setTimeout(draw, 2000);
+    }
+    draw();
+    return box;
+  }
+  // PROGRESS while Plan and Build run: a moving ring, what it is doing now, how far. This computer's page only: the file name is shown here and is never reported.
+  // The block is built once and updated in place, so the ring keeps turning between the page's questions.
+  function progressView() {
+    const spin = el('span', { class: 'spinner', 'aria-hidden': 'true' });
+    const head = el('strong', { class: 'progress-head' });
+    const bar = el('progress', { class: 'progress-all', max: '100', value: '0', 'aria-label': 'Overall progress' });
+    const detail = el('p', { class: 'note' });
+    const vbar = el('progress', { class: 'progress-video', max: '100', value: '0', 'aria-label': 'This video' });      // v11: the video being listened to, as its own bar (the detail line says its percent too)
+    const lAll = el('span', { class: 'bar-label bar-label-all' }), lVid = el('span', { class: 'bar-label bar-label-video' });      // v21: each bar says what it measures (placed by the style's order; they come last in the card so nothing else moves)
+    const node = el('div', { class: 'progress-card', role: 'group', 'aria-label': 'How far it has got' }, el('div', { class: 'row' }, spin, head), bar, detail, vbar, lAll, lVid);
+    node.hidden = true; vbar.hidden = true; lVid.hidden = true;
+    return {
+      node,
+      show(p, fallback) {
+        const has = !!(p && p.headline), known = has && typeof p.overall === 'number', vknown = has && typeof p.file_pct === 'number';
+        head.textContent = has ? p.headline : fallback;
+        detail.textContent = has ? (p.detail || '') : '';
+        const one = has && p.files === 1;                      // v21: ONE video is one bar; several videos are two (all of them, then the one being heard)
+        lAll.textContent = one ? 'This video' : 'All videos'; lVid.textContent = 'This video';
+        bar.hidden = !known; lAll.hidden = !known; if (known) bar.value = p.overall;
+        vbar.hidden = !vknown || one; lVid.hidden = !vknown || one; if (vknown) vbar.value = p.file_pct;
+        node.hidden = false;
+      },
+      hide() { node.hidden = true; },
+    };
+  }
+  // PLAY IT HERE (v17): the finished film plays in this page, from this computer. The page names only the request (its id); the app finds the film it built and serves only a file inside its own films folder.
+  // v21: the finished film's heading in numbers when this computer knows them ("Your film: 12 clips, 48 s"); the file's name sits under it as a note
+  function filmLabel(run) {
+    const n = Number.isInteger(run.clips) ? run.clips : (Array.isArray(run.clips) ? run.clips.length : null), sec = typeof run.film_seconds === 'number' && isFinite(run.film_seconds) ? Math.round(run.film_seconds) : null;
+    if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
+    return 'Your film: ' + n + ' clip' + (n === 1 ? '' : 's') + ', ' + sec + ' s';
+  }
+  // walk 5 A4 (12-04, 'player loaded with first frame'): a press on 'Ready player' calls open(true): the player comes into view, loaded and showing its first frame, and does NOT start; the person presses play. The film link on the page calls open() and only shows it
+  function filmPlayer(pid) {
+    const node = el('div', { class: 'play-box' });
+    node.hidden = true;
+    async function open(fromPress) {
+      node.hidden = false;
+      node.replaceChildren(el('p', { class: 'note', role: 'status' }, 'Getting your film ready...'));
+      let r; try { r = await api('/api/play-check?project=' + encodeURIComponent(pid)); } catch (e) { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, e.message)); return; }
+      const v = el('video', { class: 'play-video', controls: true, playsinline: true, preload: 'auto', 'aria-label': 'Your film' });      // walk 5 A4: a READY player: it loads the film now and waits on its first frame (nothing starts by itself: the person presses play)
+      v.addEventListener('error', () => { node.replaceChildren(el('p', { class: 'note play-words', role: 'status' }, r.failed_words)); });
+      v.src = '/api/film-play?project=' + encodeURIComponent(pid) + '&t=' + encodeURIComponent(T) + '#t=0.1';      // #t=0.1: the browser shows the first frame, not a black box
+      node.replaceChildren(v, el('p', { class: 'note play-words' }, r.words));
+      if (fromPress) { try { node.scrollIntoView({ block: 'nearest' }); } catch (e) { /* an old page: it stays where it is */ } }
+    }
+    return { node, open };
+  }
+  // a link to this page that names a film (/?film=<the request's id>): the card at the top plays it, or says in one sentence that it is not on this computer. Nothing starts and nothing is sent.
+  (function () {
+    const q = new URLSearchParams(location.search).get('film') || (location.hash.match(/^#film=([0-9A-Za-z-]{1,64})$/) || [])[1] || '';
+    if (!q || !$('play-card')) return;
+    const fp = filmPlayer(q.slice(0, 64));
+    $('play-body').replaceChildren(fp.node);
+    $('play-card').hidden = false;
+    fp.open();
+  })();
+  // CHECK YOUR MATCHES (v11): after a Plan, the person's own matches, one row each: Play, Confirm, Reject. The clips are played from this computer. The buttons act only on a press the browser says a person made
+  // (isTrusted); the app refuses an answer for a clip that was not played here. The rows carry a phrase and an answer, never a file name. Nothing is sent until the person ticks the box and presses Send.
+  function calibrateView(x) {
+    const node = el('div', { class: 'calibrate-card', role: 'group', 'aria-label': 'Check your matches' });
+    node.hidden = true;
+    const player = el('video', { class: 'calibrate-player', controls: true, playsinline: true, preload: 'none', controlsList: 'nodownload', disablepictureinpicture: true, 'aria-label': 'The clip you are checking' });
+    const heard = new Set();
+    let loaded = false, last = null, msg = '', playingId = '';
+    // v18: ONE meaning of "the clip was played", whichever control started it (the row's Play button or the video's own play control or a click on the video). It counts only what the BROWSER reports (isTrusted),
+    // only after a person's press started it (the Play press, or the browser's transient user activation at the play event), and only for real forward play of the loaded clip: seeking does not count, a paused or
+    // zero-length element does not count, and play faster than real time counts only as real time. The app's own door still needs the clip fetched and its length passed before it takes an answer.
+    let started = false, credit = 0, lastT = null, lastW = 0;
+    const PLAY_MIN_S = 0.8, END_SLACK_S = 0.3, END_TAIL_S = 0.6;
+    const userActive = () => !(typeof navigator !== 'undefined' && navigator.userActivation) || navigator.userActivation.isActive === true;
+    const durationOf = () => { const d = player.duration; return typeof d === 'number' && isFinite(d) && d > 0 ? d : 0; };
+    const playedEnough = slack => { const d = durationOf(); return d > 0 && credit >= Math.max(Math.min(PLAY_MIN_S, d), d - slack); };      // real play of nearly the whole clip, and at least 0.8 s (the browser's own end event allows for a missed tick or two)
+    let answerBtns = {};                              // row id -> its Confirm and Reject buttons on the page now
+    function openButtons(id) { if (!(last && last.sent)) (answerBtns[id] || []).forEach(b => { b.disabled = false; }); }
+    function unlock(id) { if (id && !heard.has(id)) { heard.add(id); openButtons(id); } }
+    function resetPlay() { started = false; credit = 0; lastT = null; }
+    function setClip(it) { playingId = it.id; resetPlay(); player.src = url('/api/calibrate-clip') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T); }
+    const url = p => p + '?project=' + encodeURIComponent(x.project_id);
+    async function call(path, body) { try { const r = await api(path, { project_id: x.project_id, ...body }); msg = ''; return r; } catch (e) { msg = e.message; return null; } }
+    function playClip(it) {                          // a person's press on the row's Play button (the caller has checked isTrusted)
+      if (playingId !== it.id || !player.src) setClip(it);
+      started = true;
+      if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    }
+    const trusted = ev => !!ev && ev.isTrusted === true;
+    const track = () => { lastT = typeof player.currentTime === 'number' ? player.currentTime : null; lastW = performance.now(); };
+    player.addEventListener('play', ev => { if (!trusted(ev)) return; if (userActive()) started = true; track(); });
+    player.addEventListener('playing', ev => { if (trusted(ev)) track(); });
+    ['pause', 'seeking', 'waiting', 'emptied'].forEach(k => player.addEventListener(k, ev => { if (trusted(ev)) lastT = null; }));
+    player.addEventListener('timeupdate', ev => {
+      if (!trusted(ev) || !playingId || !started || player.paused || player.seeking) { lastT = null; return; }
+      const t = player.currentTime, w = performance.now();
+      if (typeof t !== 'number' || !isFinite(t)) { lastT = null; return; }
+      if (lastT !== null) { const dm = t - lastT, dr = (w - lastW) / 1000; if (dm > 0 && dm <= 1.5) credit += Math.min(dm, dr + 0.05); }
+      lastT = t; lastW = w;
+      if (playedEnough(END_SLACK_S)) unlock(playingId);
+    });
+    player.addEventListener('ended', ev => { if (trusted(ev) && playingId && started && playedEnough(END_TAIL_S)) unlock(playingId); });
+    player.addEventListener('click', ev => { if (trusted(ev) && player.paused && player.readyState === 0 && typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); } });      // a click on the picture starts a clip that is not loaded yet (the browser does this itself once it has loaded)
+    player.addEventListener('error', () => { if (playingId) { msg = 'This clip could not be played here.'; load(true); } });
+    async function answer(it, a) { const r = await call('/api/calibrate-answer', { item: it.id, answer: a }); if (r) paint(r); else if (last) paint(last); }
+    async function optin(on) { const r = await call('/api/calibrate-optin', { on }); if (r) paint(r); else if (last) paint(last); }
+    async function send() { const r = await call('/api/calibrate-send', {}); if (r) { msg = r.words || ''; paint(r.view || last); } else if (last) paint(last); }
+    function thumb(it) {                              // v21: the first frame of the match from this computer; when it cannot be made the picture removes itself and the plain Play button remains
+      const im = el('img', { class: 'calibrate-thumb', alt: '', loading: 'lazy', width: '112', height: '63' });
+      im.addEventListener('error', () => { im.remove(); });
+      im.src = url('/api/calibrate-thumb') + '&item=' + encodeURIComponent(it.id) + '&t=' + encodeURIComponent(T);
+      return im;
+    }
+    // CONNECT 12-03 (walk 4 finding 3): two sliders for ALL clips. A press or a key by the person (isTrusted) saves the choice on this computer, plays the clip being checked again with exactly that padding
+    // (it is the clip Build will make), and asks for it to be heard again before an answer. Build uses the same numbers for every clip and does not plan again.
+    const padInputs = {};
+    const fmtS = n => Number(n).toFixed(2) + ' s';
+    async function setPad(key, val) {
+      const p = last && last.pad; if (!p) return;
+      const lead = key === 'lead' ? Number(val) : Number(padInputs.lead ? padInputs.lead.value : p.lead);
+      const trail = key === 'trail' ? Number(val) : Number(padInputs.trail ? padInputs.trail.value : p.trail);
+      const r = await call('/api/calibrate-pad', { lead, trail });
+      if (!r) { if (last) paint(last); return; }
+      heard.delete(playingId);
+      paint(r);
+      const cur = r.items.find(i => i.id === playingId);
+      if (cur) { setClip(cur); started = true; if (typeof player.play === 'function') { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); } }
+      const f = padInputs[key]; if (f && typeof f.focus === 'function') f.focus();
+    }
+    function padBox(v) {
+      const p = v.pad; if (!p) return null;
+      const one = (key, label) => {
+        const out = el('output', { class: 'calibrate-pad-value' }, fmtS(p[key]));
+        const inp = el('input', { type: 'range', class: 'calibrate-pad-' + key, min: String(p.min), max: String(p.max), step: String(p.step), value: String(p[key]), 'aria-label': label,
+          oninput: ev => { out.textContent = fmtS(ev.currentTarget.value); }, onchange: ev => { if (!ev.isTrusted) return; setPad(key, ev.currentTarget.value); } });
+        padInputs[key] = inp;
+        return el('label', { class: 'calibrate-pad-row' }, el('span', { class: 'calibrate-pad-label' }, label), inp, out);
+      };
+      const reset = el('button', { type: 'button', class: 'button quiet small calibrate-pad-reset', disabled: Math.abs(p.lead - p.default_lead) < 1e-6 && Math.abs(p.trail - p.default_trail) < 1e-6,
+        onclick: ev => { if (!ev.isTrusted) return; (async () => { const r = await call('/api/calibrate-pad', { lead: p.default_lead, trail: p.default_trail }); if (r) { heard.delete(playingId); paint(r); } else if (last) paint(last); })(); } }, p.words.reset);
+      return el('div', { class: 'calibrate-pad' }, el('h4', {}, p.words.title), one('lead', p.words.start), one('trail', p.words.end), el('p', { class: 'note' }, p.words.hint), reset);
+    }
+    function row(it, v) {
+      const ok = heard.has(it.id) && !v.sent && !it.unplayable;
+      const mk = (label, a) => { const b = el('button', { type: 'button', class: 'button ' + (it.answer === a ? 'primary' : 'secondary') + ' small', 'data-answer': a, disabled: !ok, onclick: ev => { if (!ev.isTrusted) return; answer(it, a); } }, label); (answerBtns[it.id] = answerBtns[it.id] || []).push(b); return b; };
+      const state = it.answer === 'confirm' ? 'Confirmed' : it.answer === 'reject' ? 'Rejected' : (it.unplayable ? 'Could not be played here' : '');
+      return el('li', { class: 'calibrate-row' + (it.id === playingId ? ' current' : '') }, el('span', { class: 'calibrate-n' }, 'Clip ' + it.n + ': \u201c' + it.phrase + '\u201d'),
+        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'button secondary small calibrate-play', 'data-play': it.id, disabled: v.sent || it.unplayable, 'aria-label': 'Play clip ' + it.n, onclick: ev => { if (!ev.isTrusted) return; playClip(it); } }, thumb(it), el('span', { class: 'calibrate-play-word' }, 'Play')), mk('Confirm', 'confirm'), mk('Reject', 'reject'), el('span', { class: 'calibrate-state', role: 'status' }, state)));
+    }
+    function paint(v) {
+      last = v;
+      if (!v || !v.available) { node.hidden = true; return; }
+      answerBtns = {};
+      const cur = v.items.find(i => i.id === playingId);                  // the video always holds a clip, so its own play control works: the one chosen, else the first not yet answered
+      if (!v.sent && (!cur || cur.answer || cur.unplayable)) { const nx = v.items.find(i => !i.answer && !i.unplayable); if (nx) setClip(nx); }
+      const box = el('input', { type: 'checkbox', checked: !!v.opt_in, disabled: !!v.sent, onchange: ev => { if (!ev.isTrusted) return; optin(ev.currentTarget.checked); } });      // (a request written here has no opt-in and no Send: v.local)
+      const sendBtn = el('button', { type: 'button', class: 'button secondary', disabled: !v.can_send, onclick: ev => { if (!ev.isTrusted) return; send(); } }, v.send_label);
+      const at = Math.max(0, v.items.findIndex(i => i.id === playingId)) + 1;
+      const pbox = padBox(v);
+      node.replaceChildren(el('h3', {}, v.title), el('p', { class: 'note' }, v.intro), el('p', { class: 'calibrate-which', role: 'status' }, 'Check each match: clip ' + at + ' of ' + v.items.length), player, el('p', { class: 'note' }, v.hint), ...(pbox ? [pbox] : []), el('ul', { class: 'calibrate-list' }, ...v.items.map(it => row(it, v))),
+        el('p', {}, el('strong', { class: 'calibrate-progress' }, v.progress_words)),
+        ...(v.local ? [el('p', { class: 'note', role: 'status' }, msg)] : [el('div', { class: 'calibrate-optin' }, el('label', { class: 'logswitch' }, box, ' ' + v.optin_words), el('p', { class: 'note' }, v.optin_note), el('div', { class: 'actions' }, sendBtn), el('p', { class: 'note', role: 'status' }, msg || v.send_words))]));
+      node.hidden = false;
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api(url('/api/calibrate')); msg = ''; } catch (e) { msg = e.message; } if (r) paint(r); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; heard.clear(); playingId = ''; resetPlay(); } };
+  }
+  // TELL US WHAT BROKE OR RATE THIS (v13, Beta): one of four choices, an optional note, and the person's press on Send. The words come from this computer's app. Nothing is sent without the press; a press the
+  // browser did not make itself (isTrusted false) does nothing. The site decides what a note may hold: its refusal sentence is shown as it came. Nothing here is stored on the page or the computer.
+  function feedbackView() {
+    const node = el('div', { class: 'feedback-card', role: 'group', 'aria-label': 'Tell us what broke or rate this' });
+    node.hidden = true;
+    let v = null, loaded = false, open = false, choice = '', note = '', msg = '', busy = false;
+    async function call(path, body) { try { const r = await api(path, body || {}); return r; } catch (e) { msg = e.message; return null; } }
+    function hintFor() {
+      if (note.length > v.note_max) return v.hint_long;
+      if (/[^\s@]+@[^\s@]+/.test(note)) return v.hint_email;
+      if (/[a-z]:[\\/]|\\|\/[\w.-]*\/|(^|\s)~?\/[\w.-]+|\.(mp4|mov|mkv|avi|webm|m4v|wmv|mpg|mpeg|flv|rmvb|mp3|wav|jpg|png|txt|json|py|exe)\b|\w+:\/\/|\bwww\./i.test(note)) return v.hint_place;
+      return '';
+    }
+    async function openForm() { const r = await call('/api/feedback-open'); if (r) { open = true; msg = ''; } paint(); }
+    async function closeForm() { await call('/api/feedback-close'); open = false; choice = ''; note = ''; msg = ''; paint(); }
+    async function send() {
+      if (busy || !choice) return;
+      busy = true; msg = v.sending_label; paint();
+      const r = await call('/api/feedback-send', { choice, note });
+      busy = false;
+      if (r) { msg = r.words || ''; if (r.sent) { open = false; choice = ''; note = ''; } }
+      paint();
+    }
+    function paint() {
+      if (!v || !v.available) { node.hidden = true; return; }
+      node.hidden = false;
+      const tag = el('span', { class: 'beta-tag' }, v.tag);
+      if (!open) {
+        const openBtn = el('button', { type: 'button', class: 'button secondary', onclick: ev => { if (!ev.isTrusted) return; openForm(); } }, v.open_label);
+        node.replaceChildren(el('p', { class: 'note' }, tag, ' ', v.means), el('div', { class: 'actions' }, openBtn), el('p', { class: 'note', role: 'status' }, msg));
+        return;
+      }
+      const radios = v.choices.map(c => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'feedback-choice', value: c.key, checked: choice === c.key, disabled: busy, onchange: ev => { if (!ev.isTrusted) return; choice = c.key; paint(); } }), ' ' + c.label));
+      const sendBtn = el('button', { type: 'button', class: 'button primary', disabled: !choice || busy || note.length > v.note_max, onclick: ev => { if (!ev.isTrusted) return; send(); } }, busy ? v.sending_label : v.send_label);
+      const area = el('textarea', { id: 'feedback-note', maxlength: String(v.note_max), rows: '3', 'aria-describedby': 'feedback-counter', disabled: busy, oninput: ev => { note = ev.currentTarget.value; const cnt = $('feedback-counter'); if (cnt) cnt.textContent = note.length + ' of ' + v.note_max; const h = $('feedback-hint'); if (h) h.textContent = hintFor(); sendBtn.disabled = !choice || busy || note.length > v.note_max; } });
+      area.value = note;
+      const closeBtn = el('button', { type: 'button', class: 'button quiet', disabled: busy, onclick: ev => { if (!ev.isTrusted) return; closeForm(); } }, v.close_label);
+      node.replaceChildren(el('h3', {}, v.heading, ' ', tag), el('p', { class: 'note' }, v.means),
+        el('fieldset', {}, el('legend', {}, v.choices_label), ...radios),
+        el('label', { for: 'feedback-note' }, v.note_label), area,
+        el('p', { class: 'note', id: 'feedback-counter' }, note.length + ' of ' + v.note_max),
+        el('p', { class: 'note' }, v.note_help), el('p', { class: 'note', id: 'feedback-hint', role: 'status' }, hintFor()),
+        el('div', { class: 'actions' }, sendBtn, closeBtn), el('p', { class: 'note', role: 'status' }, msg));
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/feedback'); } catch (e) { r = null; } v = r; paint(); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
+  }
+  // v15 (FACES 11-29): the Game night card's copy of the control above: the same words and rules, its own door (/api/gamenight-feedback...) and element names (gn-feedback-...). The part is never on the page.
+  function gameNightFeedbackView() {
+    const node = el('div', { class: 'feedback-card', role: 'group', 'aria-label': 'Tell us what broke or rate this' });
+    node.hidden = true;
+    let v = null, loaded = false, open = false, choice = '', note = '', msg = '', busy = false;
+    async function call(path, body) { try { const r = await api(path, body || {}); return r; } catch (e) { msg = e.message; return null; } }
+    function hintFor() {
+      if (note.length > v.note_max) return v.hint_long;
+      if (/[^\s@]+@[^\s@]+/.test(note)) return v.hint_email;
+      if (/[a-z]:[\\/]|\\|\/[\w.-]*\/|(^|\s)~?\/[\w.-]+|\.(mp4|mov|mkv|avi|webm|m4v|wmv|mpg|mpeg|flv|rmvb|mp3|wav|jpg|png|txt|json|py|exe)\b|\w+:\/\/|\bwww\./i.test(note)) return v.hint_place;
+      return '';
+    }
+    async function openForm() { const r = await call('/api/gamenight-feedback-open'); if (r) { open = true; msg = ''; } paint(); }
+    async function closeForm() { await call('/api/gamenight-feedback-close'); open = false; choice = ''; note = ''; msg = ''; paint(); }
+    async function send() {
+      if (busy || !choice) return;
+      busy = true; msg = v.sending_label; paint();
+      const r = await call('/api/gamenight-feedback-send', { choice, note });
+      busy = false;
+      if (r) { msg = r.words || ''; if (r.sent) { open = false; choice = ''; note = ''; } }
+      paint();
+    }
+    function paint() {
+      if (!v || !v.available) { node.hidden = true; return; }
+      node.hidden = false;
+      const tag = el('span', { class: 'beta-tag' }, v.tag);
+      if (!open) {
+        const openBtn = el('button', { type: 'button', class: 'button secondary', onclick: ev => { if (!ev.isTrusted) return; openForm(); } }, v.open_label);
+        node.replaceChildren(el('p', { class: 'note' }, tag, ' ', v.means), el('div', { class: 'actions' }, openBtn), el('p', { class: 'note', role: 'status' }, msg));
+        return;
+      }
+      const radios = v.choices.map(c => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'gn-feedback-choice', value: c.key, checked: choice === c.key, disabled: busy, onchange: ev => { if (!ev.isTrusted) return; choice = c.key; paint(); } }), ' ' + c.label));
+      const sendBtn = el('button', { type: 'button', class: 'button primary', disabled: !choice || busy || note.length > v.note_max, onclick: ev => { if (!ev.isTrusted) return; send(); } }, busy ? v.sending_label : v.send_label);
+      const area = el('textarea', { id: 'gn-feedback-note', maxlength: String(v.note_max), rows: '3', 'aria-describedby': 'gn-feedback-counter', disabled: busy, oninput: ev => { note = ev.currentTarget.value; const cnt = $('gn-feedback-counter'); if (cnt) cnt.textContent = note.length + ' of ' + v.note_max; const h = $('gn-feedback-hint'); if (h) h.textContent = hintFor(); sendBtn.disabled = !choice || busy || note.length > v.note_max; } });
+      area.value = note;
+      const closeBtn = el('button', { type: 'button', class: 'button quiet', disabled: busy, onclick: ev => { if (!ev.isTrusted) return; closeForm(); } }, v.close_label);
+      node.replaceChildren(el('h3', {}, v.heading, ' ', tag), el('p', { class: 'note' }, v.means),
+        el('fieldset', {}, el('legend', {}, v.choices_label), ...radios),
+        el('label', { for: 'gn-feedback-note' }, v.note_label), area,
+        el('p', { class: 'note', id: 'gn-feedback-counter' }, note.length + ' of ' + v.note_max),
+        el('p', { class: 'note' }, v.note_help), el('p', { class: 'note', id: 'gn-feedback-hint', role: 'status' }, hintFor()),
+        el('div', { class: 'actions' }, sendBtn, closeBtn), el('p', { class: 'note', role: 'status' }, msg));
+    }
+    async function load(force) { if (loaded && !force) return; loaded = true; let r = null; try { r = await api('/api/gamenight-feedback'); } catch (e) { r = null; } v = r; paint(); }
+    return { node, ensureLoaded() { load(false); }, hide() { node.hidden = true; loaded = false; v = null; open = false; choice = ''; note = ''; msg = ''; } };
+  }
+  // Plan and Build on a request (FACES 11-27, gap G1): the person chooses a real folder for each folder NAME; the paths stay on this computer
+  // A2: each request is ONE row (what it is, where it stands, its buttons); the folders, the switch, the notes, what was found and the matches card are behind Details, open in place.
+  // `x.ui` (put there by the list, optional): { summary, extra: nodes for the details, open: () => bool, remember: bool => void }
+  function runBlock(x) {
+    const opts = x.ui || {};
+    let open = !!(opts.open && opts.open());
+    const box = el('div', { class: open ? 'runreq open' : 'runreq' });
+    const msg = el('p', { class: 'note', role: 'status' });
+    const top = el('div', {}), pv = progressView(), cal = calibrateView(x);
+    box.replaceChildren(top, pv.node, cal.node);
+    let timer = null, drawn = false, fails = 0;
+    async function draw() {
+      clearTimeout(timer);
+      if (drawn && !box.isConnected) return;       // the list was redrawn: this block is gone, and it must not keep telling the app the page is open
+      drawn = true;
+      let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
+      const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
+      const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
+        el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
+      const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
+        plan.disabled = true;
+        // 12-04: Plan asks for the folders it still needs. One chooser per folder name that has no folder on this computer yet (a name chosen before for another request is already filled in); the person's own press opened it, and if a chooser is closed without a choice Plan stops there and says which name is missing
+        const missing = (r.folders || []).filter(f => !f.chosen);
+        for (const f of missing) {
+          msg.textContent = 'Choose where \u201c' + f.name + '\u201d is on this computer.';
+          let a; try { a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); } catch (e) { msg.textContent = e.message; draw(); return; }
+          if (!a.chosen) { msg.textContent = 'Plan needs a folder for \u201c' + f.name + '\u201d. Press Plan again when you are ready to choose it.'; draw(); return; }
+          msg.textContent = '';
+        }
+        pv.show(null, 'Looking through your videos on this computer...');
+        try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; }
+        draw();
+      } }, 'Plan');
+      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
+      const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
+      const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';
+      const said = mine ? (run.site_words || run.app_words || '') : '';      // the site's refusal of an update, as one of our own fixed sentences
+      const words = (mine && run.words ? [run.words, run.next].filter(Boolean).join(' ') : '') + (said ? ' ' + said : (unsent ? ' ' + unsent : ''));
+      // v10: how many places were found (after Plan), and the finished film's name with a button that shows it in the computer's own file window. Words and names come from this computer's app and are set as text only.
+      const found = run.found && (st === 'drafted' || st === 'building' || st === 'built') ? run.found : null;       // st is 'none' for another request's run
+      const foundBox = found ? el('div', { class: 'found-card', role: 'group', 'aria-label': 'What was found' }, el('p', {}, el('strong', {}, found.words)), found.shown ? el('p', { class: 'note' }, found.shown) : null) : null;
+      const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
+      const fp = filmPlayer(x.project_id);
+      const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
+      // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
+      const hole = r.hole && r.hole.available ? r.hole : null;
+      const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
+      const needs = (r.folders || []).some(f => !f.chosen);
+      const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started')))));
+      const summary = opts.summary || x.phrase || '';
+      const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
+      det.hidden = !open;
+      const moreBtn = el('button', { type: 'button', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = open ? 'runreq open' : 'runreq'; moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
+      const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel, moreBtn));
+      top.replaceChildren(row, ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
+      if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
+      if (busy) timer = setTimeout(draw, 2000);
+      else if (waiting) timer = setTimeout(draw, 10000);      // a plan waiting for Build is held open on Ryagram only while this page keeps asking
+    }
+    draw();
+    return box;
   }
   // the live editor card (NEXT-CONNECT 142): the film's Ryagram project and the person's two switches; nothing is sent until one is on
   async function drawLive() {
@@ -1434,20 +2069,64 @@ JS = r"""(function () {
     try { drawLinks(await api('/api/links-upload', { title: $('links-title').value, rights: $('links-rights').checked })); } catch (e) { $('links-msg').textContent = e.message; b.disabled = false; }
   });
   api('/api/signin').then(r => { drawSignin(r); refreshNode(); refreshLinks(); refreshRequests(); }).catch(() => {});
+  // GAMES 11-29: Game night from one video on this computer (tools/ryagram_gamenight.py). The page never gets the room's host key.
+  let gnTimer = null;
+  const GFB = gameNightFeedbackView();      // v15 (FACES 11-29): rate tonight / tell us what broke, after the night has ended; part games is fixed by the app
+  if ($('gn-fb')) $('gn-fb').replaceChildren(GFB.node);
+  function drawGameNight(v) {
+    // GAMES 12-04, walk 5 G6 and G7: a phone on mobile data cannot reach the room at all, so the words are on this card; the first
+    // night, the firewall box Windows shows names 'Python' (the room runs on the app's own Python). New words, waiting for the owner's yes.
+    const GN_BEFORE_WIFI = 'Each phone must be on the same Wi-Fi as this computer. A phone on mobile data cannot join.';
+    const GN_BEFORE_FIREWALL = 'The first time, Windows may ask whether to allow "Python" on networks: that is the Ryagram game room. Allow it on private networks, like your home Wi-Fi, so phones can join.';
+    const GN_RUNNING_WIFI = 'If a phone cannot open the address, check that it is on this Wi-Fi and not on mobile data.';
+    const body = $('gn-body'); if (!body) return;
+    const msg = t => { $('gn-msg').textContent = t || ''; };
+    const btn = (label, cls, fn) => el('button', { type: 'button', class: 'button ' + cls, onclick: async ev => { ev.currentTarget.disabled = true; try { drawGameNight(await fn()); } catch (e) { msg(e.message); refreshGameNight(); } } }, label);
+    const kids = [];
+    if (!v.ready) { kids.push(el('p', { class: 'note' }, v.why_not)); body.replaceChildren(...kids); GFB.hide(); return; }
+    if (v.state === 'idle' || v.state === 'ended' || v.state === 'failed') {
+      kids.push(el('p', {}, 'Play Guess the next line with real clips from ONE video on this computer. Its lines come from its subtitles (a track inside it, or a .srt with the same name beside it), or from your library\'s transcript of it (your library is only read). The clips play on the TV screen; phones on your home Wi-Fi join with the code, and the code is the only lock: anyone on your Wi-Fi who has it can join. Nothing is uploaded, and the clips are deleted when the night ends.'));
+      kids.push(el('p', { class: 'note', id: 'gn-before' }, GN_BEFORE_WIFI + ' ' + GN_BEFORE_FIREWALL));      // GAMES 12-04 walk 5 G6, G7
+      kids.push(btn('Pick a video and start', 'primary', async () => { const r = await api('/api/pick', { multiple: false }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the game night...'); return api('/api/gamenight-start', { video: r.files[0] }); }));
+      if (v.watch_ready) {
+        kids.push(el('p', {}, 'Or watch along with your own stream: play the episode in your streaming app on the TV, and this computer tells you when to pause and the phones guess the next line. Pick your own copy of the episode, or just its subtitle file (.srt or .vtt): only its lines are read (or your library\'s transcript of your copy).'));
+        kids.push(btn('Watch along with your stream', 'secondary', async () => { const r = await api('/api/gamenight-pick', { mode: 'watch' }); if (!r.files || !r.files.length) { msg('No video picked.'); return api('/api/gamenight'); } msg('Starting the watch-along...'); return api('/api/gamenight-start', { video: r.files[0], mode: 'watch' }); }));
+      }
+    } else {
+      kids.push(el('p', {}, el('strong', {}, v.video)));
+      if (v.code) kids.push(el('p', {}, 'Room code ', el('strong', { id: 'gn-code' }, v.code), v.phone ? ' \u00b7 phones open ' : '', v.phone ? el('strong', { id: 'gn-phone' }, v.phone) : ''));
+      if (v.phone) kids.push(el('p', { class: 'note', id: 'gn-wifi' }, GN_RUNNING_WIFI));      // GAMES 12-04 walk 5 G7
+      if (v.state === 'starting') kids.push(el('p', { class: 'note' }, 'Getting the night ready: reading the video\'s lines and opening the room...'));
+      if (v.has_tv && v.state === 'running') kids.push(btn(v.mode === 'watch' ? 'Open the host screen (on this computer)' : 'Open the TV screen', 'primary', () => api('/api/gamenight-open-tv', {}).then(() => api('/api/gamenight'))));
+      if (v.state === 'starting' || v.state === 'running') kids.push(btn('End the night', 'secondary', () => api('/api/gamenight-end', {})));
+    }
+    if (v.left_before) kids.push(el('p', { class: 'note', id: 'gn-left-before' }, v.left_before));
+    if (v.words) kids.push(el('p', { class: 'note', role: 'status' }, v.words));
+    if (v.lines && v.lines.length) kids.push(el('details', { open: v.state === 'failed' }, el('summary', {}, 'What the game night says'), el('pre', { id: 'gn-lines' }, v.lines.join('\n'))));
+    body.replaceChildren(...kids);
+    if (v.ready && v.state === 'ended') GFB.ensureLoaded(); else GFB.hide();      // v15: asked for once, only while the card says the night has ended
+    clearTimeout(gnTimer); if (['starting', 'running', 'ending'].includes(v.state)) gnTimer = setTimeout(refreshGameNight, 2000);
+  }
+  async function refreshGameNight() { try { drawGameNight(await api('/api/gamenight')); } catch (e) { /* the card keeps what it had */ } }
+  refreshGameNight();
   let modelChoices = [], dlLast = { state: 'idle', can: false }, dlTimer = null;
   function drawDl(d) {
     dlLast = d;
     const c = modelChoices.find(x => x.name === $('model').value);
     const running = d.state === 'running';
     const show = d.can && c && (c.ready === false || running || d.state === 'failed');
-    $('model-dl').hidden = !show;
+    $('model-dl').hidden = !show; $('airq-model').hidden = !show;       // the request card shows the same download (Plan needs the model), so nobody has to open the hand-made section
     if (!show) return;
-    $('model-dl-note').textContent = `This downloads the ${c.label} listening model once (about ${c.mb} MB) from ${d.host}. Nothing of yours is sent, and every file is checked before it is kept.`;
-    $('model-dl-go').disabled = running; $('model-dl-stop').hidden = !running; $('model-dl-bar').hidden = !running;
+    const what = `This downloads the ${c.label} listening model once (about ${c.mb} MB) from ${d.host}. Nothing of yours is sent, and every file is checked before it is kept.`;
+    $('model-dl-note').textContent = what; $('airq-model-note').textContent = 'Plan needs a listening model, and it is not on this computer yet. ' + what;
+    for (const p of ['model-dl', 'airq-model']) { $(p + '-go').disabled = running; $(p + '-stop').hidden = !running; $(p + '-bar').hidden = !running; }
+    let said = '';
     if (running) {
-      $('model-dl-bar').value = d.total ? Math.round(100 * d.done / d.total) : 0;
-      $('model-dl-status').textContent = `${Math.round(d.done / 1048576)} of ${Math.round(d.total / 1048576)} MB`;
-    } else { $('model-dl-status').textContent = d.state === 'failed' || d.state === 'cancelled' ? d.message : ''; }
+      const pct = d.total ? Math.round(100 * d.done / d.total) : 0;
+      $('model-dl-bar').value = pct; $('airq-model-bar').value = pct;
+      said = `${Math.round(d.done / 1048576)} of ${Math.round(d.total / 1048576)} MB`;
+    } else { said = d.state === 'failed' || d.state === 'cancelled' ? d.message : ''; }
+    $('model-dl-status').textContent = said; $('airq-model-status').textContent = said;
   }
   async function dlPoll(was) {
     clearTimeout(dlTimer);
@@ -1458,11 +2137,14 @@ JS = r"""(function () {
       if (d.state === 'running') dlTimer = setTimeout(() => dlPoll('running'), 700);
     } catch (e) { /* the card keeps what it had */ }
   }
-  $('model-dl-go').addEventListener('click', async () => {
-    $('model-dl-go').disabled = true;
-    try { drawDl(await api('/api/model-download', { model: $('model').value })); dlPoll('running'); } catch (e) { $('model-dl-status').textContent = e.message; $('model-dl-go').disabled = false; }
-  });
-  $('model-dl-stop').addEventListener('click', async () => { try { await api('/api/model-cancel', {}); } catch (e) { /* the next poll shows the end */ } });
+  async function startModelDl() {
+    $('model-dl-go').disabled = true; $('airq-model-go').disabled = true;
+    try { drawDl(await api('/api/model-download', { model: $('model').value })); dlPoll('running'); } catch (e) { $('model-dl-status').textContent = e.message; $('airq-model-status').textContent = e.message; $('model-dl-go').disabled = false; $('airq-model-go').disabled = false; }
+  }
+  async function stopModelDl() { try { await api('/api/model-cancel', {}); } catch (e) { /* the next poll shows the end */ } }
+  $('model-dl-go').addEventListener('click', startModelDl); $('airq-model-go').addEventListener('click', startModelDl);
+  $('model-dl-stop').addEventListener('click', stopModelDl); $('airq-model-stop').addEventListener('click', stopModelDl);
+  $('airq-model-pick').addEventListener('click', () => { $('manual').open = true; $('model').scrollIntoView({ block: 'center' }); $('model').focus(); });
   async function loadModels() {
     try {
       const r = await api('/api/models');
@@ -1647,9 +2329,10 @@ JS = r"""(function () {
     const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
     if (running && j.kind === 'plan' && j.progress && j.progress.of) {
       const g = j.progress;
-      parts.push(el('p', {}, `Listening to file ${Math.min(g.done + 1, g.of)} of ${g.of}${g.current ? ': ' + g.current : ''}\u2026 ${clock(j.seconds || 0)} so far` + (g.expect_s ? `, expected about ${Math.max(1, Math.round(g.expect_s / 60))} minute${Math.round(g.expect_s / 60) <= 1 ? '' : 's'} in all` : '') + '.'));
+      parts.push(el('p', {}, el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` Listening to file ${Math.min(g.done + 1, g.of)} of ${g.of}${g.current ? ': ' + g.current : ''}\u2026 ${clock(j.seconds || 0)} so far` + (g.expect_s ? `, expected about ${Math.max(1, Math.round(g.expect_s / 60))} minute${Math.round(g.expect_s / 60) <= 1 ? '' : 's'} in all` : '') + '.'),
+        el('progress', { max: '100', value: String(Math.round(100 * Math.min(g.done, g.of) / g.of)), 'aria-label': 'Files heard so far' }));
     }
-    else if (running) parts.push(el('p', {}, `${what}\u2026 ${j.seconds || 0} s`));
+    else if (running) parts.push(el('p', {}, el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` ${what}\u2026 ${j.seconds || 0} s`));
     else if (j.words) parts.push(el('p', { class: ['built', 'planned'].includes(j.state) ? 'ok' : 'problems', role: ['built', 'planned'].includes(j.state) ? null : 'alert' }, j.words));
     if (j.state === 'planned' || j.state === 'gaps') {
       const a = j.plan;
@@ -1764,7 +2447,9 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in (f"127.0.0.1:{STATE['port']}", f"localhost:{STATE['port']}")
 
-    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None):
+    _head = False                       # v17: a HEAD request to the film door: the same answer, no body
+
+    def _send(self, code: int, body: bytes, ctype: str, csp: str | None = None, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -1772,8 +2457,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", csp or CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in extra:
+            self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if not self._head:
+            self.wfile.write(body)
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -1807,6 +2495,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if ml.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
+        if path.startswith(("/api/voicematch", "/voicematch")):
+            mv = _vm_mod()
+            if mv is None:
+                self._json(404, {"error": "Not found."})
+                return
+            if mv.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+                return
+        if path.startswith(("/api/karaoke", "/karaoke")):
+            mk = _kar_mod()
+            if mk is None:
+                self._json(404, {"error": "Not found."})
+                return
+            if mk.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+                return
         if path.startswith(("/api/song", "/song")):
             ms = _song_mod()
             if ms is None:
@@ -1815,6 +2517,8 @@ class Handler(BaseHTTPRequestHandler):
             if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
         if path == "/":
+            if self._film_landing(u):
+                return
             if self._auth(query_ok=True):
                 act("page_opened")
                 self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
@@ -1826,9 +2530,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/maker.css":
             self._send(200, CSS.encode("utf-8"), "text/css; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
-        elif path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
+        elif path in ("/favicon.ico", "/ryagram-mark.png"):            # walk 5 A1: the Ryagram mark (tools/ryagram_icon.py), the tab icon and the logo beside the name
+            if self._host_ok():
+                self._send(200, _icon_png(), "image/png")
+            else:
+                self._json(403, {"error": "no"})
         elif path == "/api/signin":
             if self._auth():
                 self._json(200, signin_status())
@@ -1841,6 +2547,74 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/ai-requests":
             if self._auth():
                 self._json(200, ai_requests_status())
+        elif path == "/api/request-song":
+            if self._auth():
+                try:
+                    self._json(200, request_song_status((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/request-run":
+            if self._auth():
+                try:
+                    self._json(200, request_run_status((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/calibrate":
+            if self._auth():
+                try:
+                    self._json(200, calibrate_view((parse_qs(urlparse(self.path).query).get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/gamenight":
+            if self._auth():
+                self._json(200, gamenight_view())
+        elif path == "/api/gamenight-feedback":
+            if self._auth():
+                try:
+                    self._json(200, gamenight_feedback_view())
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/feedback":
+            if self._auth():
+                try:
+                    self._json(200, feedback_view())
+                except Problem as e:
+                    self._json(400, {"error": str(e)})
+        elif path == "/api/calibrate-clip":
+            if self._auth(query_ok=True):
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    f = calibrate_clip((q.get("project") or [""])[0], (q.get("item") or [""])[0])
+                except Problem as e:
+                    self._json(404, {"error": str(e)})
+                else:
+                    self._send_ranged(f)
+        elif path == "/api/calibrate-thumb":
+            if self._auth(query_ok=True):
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    f = calibrate_thumb((q.get("project") or [""])[0], (q.get("item") or [""])[0])
+                    data = f.read_bytes()
+                except (Problem, OSError) as e:
+                    self._json(404, {"error": str(e) if isinstance(e, Problem) else "Not found."})
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(data)
+        elif path == "/api/play-check":
+            if self._auth():
+                q = parse_qs(u.query)
+                try:
+                    if set(q) - {"project"}:
+                        raise Problem("Bad request.")
+                    self._json(200, play_check((q.get("project") or [""])[0]))
+                except Problem as e:
+                    self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        elif path == "/api/film-play":
+            self._film_play()
         elif path == "/api/downloads":
             if self._auth():
                 self._json(200, downloads_get())
@@ -1873,6 +2647,52 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": "Not found."})
 
+    def _film_play(self):
+        """Play it here (v17). Query token, as the clip door has it (a video element cannot send a header). The address holds the request's id and the token, nothing else: no path, no file name. Every request finds
+        the film again and checks it is inside the films folder, so a film that was deleted or moved is not served from any memory."""
+        if not self._auth(query_ok=True):
+            return
+        q = parse_qs(urlparse(self.path).query)
+        try:
+            if set(q) - {"project", "t"} or len(q.get("project") or []) != 1:
+                raise Problem("Bad request.")
+            f = play_film_file(q["project"][0])
+            f.stat()
+        except Problem as e:
+            self._json(400 if str(e) == "Bad request." else 404, {"error": str(e)})
+        except OSError:
+            self._json(404, {"error": PLAY_NOT_HERE})
+        else:
+            self._send_ranged(f)
+
+    def do_HEAD(self):  # noqa: N802
+        if urlparse(self.path).path == "/api/film-play":
+            self._head = True
+            self._film_play()
+        else:
+            self.send_error(501, "Unsupported method ('HEAD')")        # as before v17: nothing else answers HEAD
+
+    def _film_landing(self, u) -> bool:
+        """A link from the Ryagram site or an AI chat, /?film=<id>, has no token (the site cannot know it). Only that exact shape, only on 127.0.0.1's own address, and only for a well-formed id, gets an answer:
+        a film this app can play gets a page that moves on to the app's own page with the token (a response another website cannot read: no CORS headers, same-origin only); anything else gets one sentence and no token.
+        Both answers look alike from outside (200, a small page). It starts nothing and sends nothing."""
+        q = parse_qs(u.query)
+        if set(q) != {"film"} or len(q["film"]) != 1 or self.headers.get("X-Maker-Token") or not self._host_ok() or not PLAY_ID.match(q["film"][0]):
+            return False
+        try:
+            play_film_file(q["film"][0])
+            here = True
+        except Problem:
+            here = False
+        head = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ryagram</title>'
+        if here:
+            go = "/?t=" + STATE["token"] + "&film=" + q["film"][0]
+            html = head + '<meta http-equiv="refresh" content="0;url=' + go + '"></head><body><p>' + PLAY_OPENING_WORDS + '</p><p><a href="' + go + '">Open your film</a></p></body></html>'
+        else:
+            html = head + "</head><body><p>" + PLAY_NOT_HERE + "</p></body></html>"
+        self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra=(("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin")))
+        return True
+
     def _film(self):
         """Play the last built film in the page: only that one file, with Range so the player can seek. The token is in the address because a video element cannot send a header."""
         if not self._auth(query_ok=True):
@@ -1898,6 +2718,7 @@ class Handler(BaseHTTPRequestHandler):
             if start > end:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
             code = 206
@@ -1910,7 +2731,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
+        if self._head:
+            return
         with open(f, "rb") as fh:
             fh.seek(start)
             left = end - start + 1
@@ -1926,6 +2750,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             n = int(self.headers.get("Content-Length") or 0)
+            if urlparse(self.path).path == "/api/karaoke/sing/take":          # Karaoke: this computer's microphone recording, a raw body (not JSON); token checked above
+                mk = _kar_mod()
+                if mk is None:
+                    self.close_connection = True
+                    self._json(404, {"error": "Not found."})
+                else:
+                    mk.post_take(n, self.headers.get("Content-Type", ""), self.rfile, self._json, lambda: setattr(self, "close_connection", True))
+                return
             if n > (600_000 if urlparse(self.path).path.startswith(("/api/song", "/api/edit")) else 200_000):
                 raise Problem("That request is too large.")
             body = json.loads(self.rfile.read(n) or b"{}")
@@ -1945,6 +2777,20 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": "Not found."})
                     return
                 if ml.post(path, body, self._json):
+                    return
+            if path.startswith("/api/voicematch"):
+                mv = _vm_mod()
+                if mv is None:
+                    self._json(404, {"error": "Not found."})
+                    return
+                if mv.post(path, body, self._json):
+                    return
+            if path.startswith("/api/karaoke"):
+                mk = _kar_mod()
+                if mk is None:
+                    self._json(404, {"error": "Not found."})
+                    return
+                if mk.post(path, body, self._json):
                     return
             if path.startswith("/api/song"):
                 ms = _song_mod()
@@ -2020,6 +2866,52 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"on": STATE["activity"].enabled, "path": str(STATE["activity"].path)})
             elif path == "/api/ai-checklist":
                 self._json(200, ai_checklist_tick(body))
+            elif path == "/api/request-folder":
+                self._json(200, request_folder_choose(body))
+            elif path == "/api/request-plan":
+                self._json(200, request_plan(body))
+            elif path == "/api/request-build":
+                self._json(200, request_build(body))
+            elif path in ("/api/request-song-pick", "/api/request-song-rights", "/api/request-song-plan", "/api/request-song-build", "/api/request-song-cancel"):
+                self._json(200, request_song_post(path[len("/api/request-song-"):], body))
+            elif path == "/api/request-hole-pass":
+                self._json(200, request_hole_pass(body))
+            elif path == "/api/local-request-save":
+                self._json(200, local_request_save(body))
+            elif path == "/api/request-cancel":
+                self._json(200, _runner().cancel())
+            elif path == "/api/request-open-folder":
+                self._json(200, request_open_folder(body))
+            elif path == "/api/calibrate-answer":
+                self._json(200, calibrate_answer(body))
+            elif path == "/api/calibrate-optin":
+                self._json(200, calibrate_optin(body))
+            elif path == "/api/calibrate-pad":
+                self._json(200, calibrate_pad(body))
+            elif path == "/api/calibrate-send":
+                self._json(200, calibrate_send(body))
+            elif path == "/api/gamenight-start":
+                self._json(200, gamenight_start(body))
+            elif path == "/api/gamenight-pick":
+                if set(body) != {"mode"} or body["mode"] not in ("night", "watch"):
+                    raise Problem("Bad request.")
+                self._json(200, {"files": _gn_call(_gn().pick, body["mode"])})
+            elif path == "/api/gamenight-end":
+                self._json(200, gamenight_end(body))
+            elif path == "/api/gamenight-open-tv":
+                self._json(200, gamenight_open_tv(body))
+            elif path == "/api/gamenight-feedback-open":
+                self._json(200, gamenight_feedback_open(body))
+            elif path == "/api/gamenight-feedback-close":
+                self._json(200, gamenight_feedback_close(body))
+            elif path == "/api/gamenight-feedback-send":
+                self._json(200, gamenight_feedback_send(body))
+            elif path == "/api/feedback-open":
+                self._json(200, feedback_open(body))
+            elif path == "/api/feedback-close":
+                self._json(200, feedback_close(body))
+            elif path == "/api/feedback-send":
+                self._json(200, feedback_send(body))
             elif path == "/api/event":
                 name = CLIENT_EVENTS.get(str(body.get("name")))
                 if not name:
@@ -2193,7 +3085,225 @@ def last_film():
 
 def open_in_folder(path) -> None:
     """Show the film in the computer's own file window (only ever the last built film; the page sends no path)."""
-    _plat().reveal(path)
+    try:
+        _plat().reveal(path)
+    except OSError:
+        raise Problem("This computer would not open the folder window. Your films are in the films folder you chose when you set Ryagram up.") from None
+
+
+def film_inside(film, out_dir) -> Path:
+    """The one film the Open-the-folder button may show: a real .mp4 file that sits inside THIS app's films folder (--out-dir), resolved the way the computer resolves it (so a '..' or a link that leads
+    out of the folder is out). Anything else is refused in words; nothing is opened."""
+    try:
+        f, o = Path(film).resolve(strict=True), Path(out_dir).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        raise Problem("That film is not on this computer any more.") from None
+    if not f.is_file() or f.suffix.lower() != ".mp4" or not f.is_relative_to(o):
+        raise Problem("Ryagram only shows the films it made, in its own films folder.")
+    return f
+
+
+def request_open_folder(body: dict) -> dict:
+    """Show this request's finished film in the computer's own file window (the file window with the file selected). The page names only the request: the film is the one the app itself built, and it must be inside --out-dir."""
+    if set(body) - {"project_id"}:
+        raise Problem("Bad request.")                               # the page never names a path or a file
+    r, pid = _runner(), _run_project(body)
+    shown = film_inside(_run_call(r.film_to_show, pid), STATE["out"])
+    s = str(shown)
+    open_in_folder(s[4:] if s.startswith("\\\\?\\") and s[5:6] == ":" else s)          # an argument list, never a shell string (ryagram_platform.reveal_argv)
+    act("folder_opened")
+    return {"opened": True}
+
+
+PLAY_NOT_HERE = "This film is not on this computer. A film plays only on the computer that made it."
+PLAY_OK_WORDS = "This plays from this computer only. Nothing is sent anywhere."
+PLAY_FAILED_WORDS = "Your computer could not play this film here. It is still in your films folder: use Open the folder."
+PLAY_OPENING_WORDS = "Opening your film in Ryagram..."
+PLAY_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def play_film_file(project_id) -> Path:
+    """The file the Play-it-here door may send for this request, or a Problem in one plain sentence. The page names only the request's id (the site's project id); the film is the one this app recorded when it built
+    that request's film, and it must be a real .mp4 that resolves (links and '..' followed) to a place inside the films folder, checked again on every request."""
+    if not isinstance(project_id, str) or not PLAY_ID.match(project_id):
+        raise Problem("Bad request.")
+    r = STATE.get("runner")
+    if r is None:
+        raise Problem(PLAY_NOT_HERE)
+    try:
+        rec = r.film_to_play(project_id)
+    except _requests_mod().RunRefused:
+        raise Problem(PLAY_NOT_HERE) from None
+    return film_inside(rec, STATE["out"])
+
+
+def play_check(project_id) -> dict:
+    f = play_film_file(project_id)
+    return {"playable": True, "name": f.name, "words": PLAY_OK_WORDS, "failed_words": PLAY_FAILED_WORDS}
+
+
+def _calib():
+    c = STATE.get("calib")
+    if c is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return c
+
+
+def _calib_src(pid: str) -> dict:
+    src = _runner().calibration_source(pid)
+    if not src:
+        raise Problem("Press Plan on this request first, so the matches are listed.")
+    return src
+
+
+def _calib_call(fn, *a):
+    """The matches list's plain refusals are shown as Problems."""
+    try:
+        return fn(*a)
+    except _calibrate_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def calibrate_view(project_id: str) -> dict:
+    """The person's own matches for this request: a row number, the phrase, their answer. No file name, no path, nothing about which row is a repeat or a pack clip."""
+    pid = _run_project({"project_id": project_id})
+    src = _runner().calibration_source(pid)
+    if not src:
+        return {"available": False}
+    c = _calib()
+    c.ensure(pid, src, src["have"])
+    v = c.view(pid, src["sha"])
+    if v.get("available") and _local_mod().is_local(pid):          # CONNECT 12-03 (walk 5 A6): a request written here has no opt-in and no Send, and no free render to earn
+        v = {**v, "local": True, "opt_in": False, "can_send": False, "progress_words": f"Confirmed: {v['confirmed']}."}
+    pv = _runner().pad_view(pid) if v.get("available") else None          # CONNECT 12-03: the two padding sliders (Start earlier, End later), only while the draft waits for Build
+    if pv:
+        v["pad"] = {**pv, "words": CALIBRATE_PAD_WORDS}
+    return v
+
+
+def calibrate_clip(project_id: str, item: str) -> Path:
+    pid = _run_project({"project_id": project_id})
+    src = _calib_src(pid)
+    return _calib_call(_calib().clip, pid, src["sha"], item, src["have"], _runner().pad_choice(pid))
+
+
+def calibrate_thumb(project_id: str, item: str) -> Path:
+    """The one picture for a row's thumbnail (v21). It never marks the clip as fetched."""
+    pid = _run_project({"project_id": project_id})
+    src = _calib_src(pid)
+    return _calib_call(_calib().thumb, pid, src["sha"], item, src["have"])
+
+
+def calibrate_answer(body: dict) -> dict:
+    """ONE answer for ONE row, from a press on the page. Only these three keys; the answer is 'confirm' or 'reject'; refused unless the clip was fetched here and has had time to play."""
+    if set(body) != {"project_id", "item", "answer"} or not isinstance(body.get("item"), str):
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    _calib_call(_calib().answer, pid, src["sha"], body["item"], body["answer"])
+    act("calibrate_answer")
+    return calibrate_view(pid)
+
+
+CALIBRATE_PAD_WORDS = {"title": "Clip padding for the whole film", "start": "Start earlier", "end": "End later", "unit": "s",
+                       "hint": "Move a slider and the clip you are checking plays again with that padding. Build uses these numbers for every clip, and does not plan again.", "reset": "Back to the usual padding"}
+
+
+def calibrate_pad(body: dict) -> dict:
+    """CONNECT 12-03 (Ryan's walk 4 finding 3): the person's 'Start earlier' and 'End later' for ALL clips of this draft, in seconds from 0 to 3. Only these three keys. It is kept on this computer with the draft and used by
+    the Check-each-match clip and by Build; a new Plan starts again from the usual padding."""
+    if set(body) != {"project_id", "lead", "trail"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    try:
+        _runner().set_pad(pid, body["lead"], body["trail"])
+    except _requests_mod().RunRefused as e:
+        raise Problem(str(e)) from None
+    return calibrate_view(pid)
+
+
+def calibrate_optin(body: dict) -> dict:
+    if set(body) != {"project_id", "on"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    _calib_call(_calib().set_opt_in, pid, src["sha"], body["on"])
+    return calibrate_view(pid)
+
+
+def calibrate_send(body: dict) -> dict:
+    """The one send, on the person's press: closed counts only (ryagram_calibrate.check_report), and only with the opt-in ticked and every clip answered."""
+    if set(body) != {"project_id"}:
+        raise Problem("Bad request.")
+    pid = _run_project(body)
+    src = _calib_src(pid)
+    res = _calib_call(_calib().send, pid, src["sha"])
+    act("calibrate_sent" if res.get("sent") else "calibrate_send_failed")
+    return {**res, "view": calibrate_view(pid)}
+
+
+def _fb(key="feedback"):
+    f = STATE.get(key)
+    if f is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return f
+
+
+def _fb_call(fn, *a):
+    """The feedback form's plain refusals are shown as Problems."""
+    try:
+        return fn(*a)
+    except _feedback_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def feedback_view() -> dict:
+    """The words and the four closed choices of the Beta feedback control. Nothing about the person."""
+    return _fb().view()
+
+
+def feedback_open(body: dict) -> dict:
+    """The person's press on 'Tell us what broke or rate this': the form is open (the speed bump counts from here). No keys."""
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().open)
+
+
+def feedback_close(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().close)
+
+
+def feedback_send(body: dict) -> dict:
+    """ONE report, on the person's press: only {choice, note}; the app adds the part and nothing else (ryagram_feedback.send_feedback); the site's own sentence comes back."""
+    if set(body) != {"choice", "note"}:
+        raise Problem("Bad request.")
+    return _fb_call(_fb().send, body["choice"], body["note"])
+
+
+# v15 (FACES 11-29): the Game night card's own four doors. Each takes exactly what the Compilations ones take (no part, no key), and reaches ONLY the form made with part games.
+def gamenight_feedback_view() -> dict:
+    return _fb("feedback_games").view()
+
+
+def gamenight_feedback_open(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").open)
+
+
+def gamenight_feedback_close(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").close)
+
+
+def gamenight_feedback_send(body: dict) -> dict:
+    """ONE report about the night, on the person's press: only {choice, note}; the app adds part games and nothing else."""
+    if set(body) != {"choice", "note"}:
+        raise Problem("Bad request.")
+    return _fb_call(_fb("feedback_games").send, body["choice"], body["note"])
 
 
 def save_answers(answers) -> str:
@@ -2296,6 +3406,79 @@ def _requests_mod():
     return ryagram_requests
 
 
+def _local_mod():
+    _tools_on_path()
+    import ryagram_local_requests
+    return ryagram_local_requests
+
+
+def _calibrate_mod():
+    _tools_on_path()
+    import ryagram_calibrate
+    return ryagram_calibrate
+
+
+def _icon_png() -> bytes:
+    _tools_on_path()
+    import ryagram_icon
+    return ryagram_icon.png()
+
+
+def _gamenight_mod():
+    _tools_on_path()
+    import ryagram_gamenight
+    return ryagram_gamenight
+
+
+def _gn():
+    """GAMES 11-29: the one game night of this app (tools/ryagram_gamenight.py), made on first use; it is ended when the app closes."""
+    g = STATE.get("gamenight")
+    if g is None:
+        import atexit
+        note = Path(STATE["work"]) / "game-night-left.txt" if STATE.get("work") else None          # GEO 11-29: a folder left at app close is named next time
+        g = STATE["gamenight"] = _gamenight_mod().GameNight(STATE.get("engine"), note_file=note)
+        atexit.register(g.close)
+    return g
+
+
+def _gn_call(fn, *a):
+    try:
+        return fn(*a)
+    except _gamenight_mod().Refused as e:
+        raise Problem(str(e)) from None
+
+
+def gamenight_view() -> dict:
+    return _gn().view()
+
+
+def gamenight_start(body: dict) -> dict:
+    """The person's press on 'Pick a video and start': ONE path on this computer, from the app's own file picker."""
+    if set(body) not in ({"video"}, {"video", "mode"}) or not isinstance(body["video"], str) or body.get("mode", "night") not in ("night", "watch"):
+        raise Problem("Bad request.")
+    act("gamenight_start")
+    return _gn_call(_gn().start, body["video"], body.get("mode", "night"))
+
+
+def gamenight_end(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    act("gamenight_end")
+    return _gn_call(_gn().end)
+
+
+def gamenight_open_tv(body: dict) -> dict:
+    if body:
+        raise Problem("Bad request.")
+    return _gn_call(_gn().open_tv)
+
+
+def _feedback_mod():
+    _tools_on_path()
+    import ryagram_feedback
+    return ryagram_feedback
+
+
 def _checklist_roots() -> list:
     return [Path(x) for x in list(STATE.get("recent_dirs", [])) + [str(r) for r in STATE.get("search_roots", [])] if x]
 
@@ -2317,7 +3500,172 @@ def ai_requests_status() -> dict:
         _tools_on_path()
         import maker_checklist  # noqa: PLC0415
         r = {**r, "requests": maker_checklist.decorate(r["requests"], _checklist_roots(), _checklist_ticks().get())}
+    if r.get("on") and STATE.get("local") is not None:
+        r = {**r, "local": STATE["local"].listing()}           # CONNECT 12-03 (walk 5 A6): what the person wrote here; a separate list, so the live card never offers one to the site
     return r
+
+
+def _runner():
+    r = STATE.get("runner")
+    if r is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return r
+
+
+def _run_call(fn, *a):
+    """The run half of ryagram_requests: its plain refusals are shown as Problems."""
+    try:
+        return fn(*a)
+    except _requests_mod().RunRefused as e:
+        raise Problem(str(e)) from None
+
+
+def _run_project(body: dict) -> str:
+    pid = body.get("project_id")
+    if not isinstance(pid, str) or not re.match(r"^[0-9a-f-]{36}$", pid, re.IGNORECASE):
+        raise Problem("Bad request.")
+    return pid
+
+
+def _song_runner():
+    r = STATE.get("songrunner")
+    if r is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    return r
+
+
+def _song_call(fn, *a):
+    """The song request half (ryagram_song_requests): its plain refusals are shown as Problems."""
+    _tools_on_path()
+    import ryagram_song_requests as _srq  # noqa: PLC0415
+    try:
+        return fn(*a)
+    except _srq.SongRefused as e:
+        raise Problem(str(e)) from None
+
+
+def request_song_status(project_id: str) -> dict:
+    """What the song card shows for one saved song request: the quoted line, the folders and song chosen here (names only, never a path), where the plan stands. Asking starts nothing."""
+    if not isinstance(project_id, str) or not re.match(r"^[0-9a-f-]{36}$", project_id, re.IGNORECASE):
+        raise Problem("Bad request.")
+    return _song_runner().view(project_id)
+
+
+def _song_may_start() -> None:
+    """The same door as the other runs: nothing else running here, and room for it beside a site film on the graphics card."""
+    job = STATE.get("job")
+    if job and job["proc"].poll() is None:
+        raise Problem("Something is already running here. Cancel it or wait for it to finish.")
+    rr = STATE.get("runner")
+    if rr is not None and rr.busy():
+        raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
+    room = clip_room_problem()
+    if room:
+        raise Problem(room)
+
+
+def request_song_post(action: str, body: dict) -> dict:
+    """The person's presses on the song card. pick: the file dialog for THEIR song; rights: their tick; plan: See the plan (no film); build: Build, for the plan they were shown; cancel."""
+    r, pid = _song_runner(), _run_project(body)
+    if action == "pick":
+        return _song_call(r.choose_song, pid)
+    if action == "rights":
+        if set(body) != {"project_id", "ok"} or not isinstance(body["ok"], bool):
+            raise Problem("Bad request.")
+        return _song_call(r.set_rights, pid, body["ok"])
+    if action == "cancel":
+        return r.cancel()
+    _song_may_start()
+    if action == "plan":
+        model = body.get("model") or default_model()
+        problem = _request_model_problem(model)
+        if problem:
+            raise Problem(problem)
+        return _song_call(r.plan, pid, model)
+    if action == "build":
+        return _song_call(r.build, pid)
+    raise Problem("Bad request.")
+
+
+def request_run_status(project_id: str) -> dict:
+    """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
+    r = _runner()
+    r.touch()
+    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view()}
+
+
+def local_request_save(body: dict) -> dict:
+    """CONNECT 12-03 (walk 5 A6): the person's own request, written here: the words, the folder names and one switch (exactly those three keys). It is checked by the same limits the connector uses, and kept in one file
+    on this computer; nothing is sent. The press that made it must be the person's own (the page checks isTrusted); this door takes only the closed body."""
+    store = STATE.get("local")
+    if store is None:
+        raise Problem("Sign this computer in to Ryagram first (the Sign in card).")
+    try:
+        return store.save(body)
+    except _local_mod().LocalRefused as e:
+        raise Problem(str(e)) from None
+
+
+def request_hole_pass(body: dict) -> dict:
+    """v19: the person's yes or no to the second listen to quiet stretches (one key, a real boolean). It is kept in the app's own settings file and applies from the next Plan; nothing is sent anywhere."""
+    if set(body) != {"on"} or not isinstance(body["on"], bool):
+        raise Problem("Bad request.")
+    return _run_call(_runner().set_hole_pass, body["on"])
+
+
+def request_folder_choose(body: dict) -> dict:
+    """The person picks the real folder for one folder NAME of a request. The name must be one the request holds; the path is kept in a file on this computer and goes nowhere."""
+    r, pid = _runner(), _run_project(body)
+    name = body.get("name")
+    if name not in [f["name"] for f in r.listing(pid)["folders"]]:
+        raise Problem("That folder is not in the request.")
+    got = pick_folder_path()
+    if not got:
+        return {"chosen": False}
+    info = folder_answer(got)                                   # the engine's own rule: an unreadable or empty folder is refused in its words
+    r.folders.set(pid, name, got)
+    act("files_picked", multiple=True, count=0)
+    return {"chosen": True, "used": info["used"], "message": info["message"]}
+
+
+def _request_may_start(r) -> None:
+    """The same door as the maker's own Plan and Build (start_job): nothing else running here, and room for it beside a site film on the graphics card."""
+    job = STATE.get("job")
+    if job and job["proc"].poll() is None:
+        raise Problem("Something is already running here. Cancel it or wait for it to finish.")
+    if r.busy() or (STATE.get("songrunner") is not None and STATE["songrunner"].busy()):
+        raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
+    room = clip_room_problem()
+    if room:
+        raise Problem(room)
+
+
+def _request_model_problem(model: str) -> str | None:
+    """The listening model's precheck, as precheck() does it for the maker's own Plan: offered by the engine, on this computer, and the speech add-on installed."""
+    if model not in offered_models():
+        return "Pick one of the choices in the listening list on the page."
+    mroot = os.environ.get("RYAGRAM_MODEL_DIR")
+    if mroot and model not in models_present(mroot):
+        return missing_model_sentence(model)
+    if faster_whisper_missing():
+        return 'The speech add-on is not installed on this PC. Type this in a PowerShell window, then press Plan again:  python -m pip install faster-whisper "av<19"'
+    return None
+
+
+def request_plan(body: dict) -> dict:
+    r, pid = _runner(), _run_project(body)
+    _request_may_start(r)
+    model = body.get("model") or default_model()
+    problem = _request_model_problem(model)
+    if problem:
+        raise Problem(problem)
+    return _run_call(r.plan, pid, model)
+
+
+def request_build(body: dict) -> dict:
+    r, pid = _runner(), _run_project(body)
+    _request_may_start(r)
+    return _run_call(r.build, pid)
 
 
 def ai_checklist_tick(body: dict) -> dict:
@@ -2469,12 +3817,31 @@ def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 
     STATE["links"] = None
     STATE["node"] = None
     STATE["airq"] = None
+    STATE["local"] = None
+    STATE["runner"] = None
+    STATE["songrunner"] = None
+    STATE["calib"] = None
+    STATE["feedback"] = None
+    STATE["feedback_games"] = None
     if STATE.get("signin") is not None:              # r9 M4: "this computer renders my site films". OFF until the person switches it on; no renderer yet = it takes no jobs.
         STATE["node"] = _node_mod().NodeLoop(STATE["signin"], STATE["work"], renderer=node_renderer, datasets=node_datasets, validate=node_validate, engine_commit=node_engine_commit,
                                                 cannot_render_reason=node_cannot_render, log=lambda ev: act(ev))
     if STATE.get("signin") is not None:              # NEXT-CONNECT 120: a private link to a finished film. A card only if the flag file in this folder says on; nothing is sent unless the person presses the button.
         STATE["links"] = _links_mod().PrivateLinks(STATE["signin"], STATE["work"], films_dir=STATE["out"], log=lambda ev: act(ev))
         STATE["airq"] = _requests_mod().AiRequests(STATE["signin"])      # NEXT-CONNECT 131b: shows what the person's AI asked for; read-only, starts and uploads nothing
+        STATE["local"] = _local_mod().LocalRequests(Path(STATE["work"]) / _local_mod().FILE_NAME)      # CONNECT 12-03 (walk 5 A6): the requests the person wrote here, kept in one file in the work folder; nothing about them is sent
+        _rq = _requests_mod()                                            # FACES 11-27 (G1): Plan and Build on a request, here; reports only counts and a closed code, folders stay in a file on this computer
+        STATE["runner"] = _rq.RequestRunner(STATE["airq"], STATE["signin"], _rq.FolderMap(Path(STATE["work"]) / "request-folders.json"), engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"],
+                                            kill=lambda p: _plat().kill_tree(p), state_file=Path(STATE["work"]) / _rq.OPEN_NAME,
+                                            settings=_rq.RequestSettings(Path(STATE["work"]) / _rq.SETTINGS_NAME), local=STATE["local"])
+        _tools_on_path()
+        import ryagram_song_requests as _srq  # noqa: PLC0415
+        STATE["songrunner"] = _srq.SongRunner(STATE["airq"], STATE["runner"].folders, engine_dir=STATE["engine"], work_dir=STATE["work"], out_dir=STATE["out"], kill=lambda p: _plat().kill_tree(p))      # FACES 12-06: a SONG request, planned and built here; nothing about it is sent
+        STATE["runner"].recover()                                        # a run an earlier session left open on the site (a plan never built) is closed as cancelled, off this thread
+        STATE["feedback_games"] = _feedback_mod().Feedback(STATE["signin"], part="games")      # FACES 11-29 (v15): the Game night card's own form; part games is fixed HERE, the page never names one; its open press and 5 s gap are its own
+        _cal = _calibrate_mod()                                          # FACES 11-28 (v11): the person's own matches, Confirm or Reject on each; answers stay in a file here until the person ticks the opt-in and presses Send
+        STATE["calib"] = _cal.Calibrate(Path(STATE["work"]) / "calibrate-answers.json", Path(STATE["work"]) / "calibrate-clips", STATE["signin"], gold_dir=HERE.parent / "calibrate-pack")
+        STATE["feedback"] = _feedback_mod().Feedback(STATE["signin"], part="compilations_app")      # FACES 11-29 (v13): the Beta feedback button; one report per press of Send, through the app's own sign-in. v15: this card's part is fixed HERE (the page never names one)
     srv = LocalServer(("127.0.0.1", port), Handler)
     STATE["port"] = srv.server_address[1]
     act("session_start", maker=MAKER_REVISION, python=f"{sys.version_info.major}.{sys.version_info.minor}", os=platform.system())
@@ -2556,6 +3923,90 @@ def bind_free_port(engine, recipes, work, out, first: int, questions=None, searc
     raise SystemExit(f"Could not open a local port ({last}). Close any other Desktop maker window and try again.")
 
 
+# ---------------------------------------------------------------------------------------------------- where the films and work files go (CONNECT 11-28, RENDERER's item 1)
+#: The Windows setup lets the person choose a folder for their films and work files. The choice is written by the setup into RYAGRAM-SETTINGS.json (plain ASCII, non-ASCII letters as \uXXXX) and read HERE,
+#: by the app itself: it never goes through the start file or a command line, so no folder name (an & or a ^ or a % or a ! in it, a quote, an accented letter) can split or reinterpret a line.
+SETTINGS_SCHEMA = "ryagram.app-folders/0"
+SETTINGS_NAME = "RYAGRAM-SETTINGS.json"
+FOLDER_MAX_CHARS = 120          # the setup uses the same number: below the folder Ryagram keeps its own deep paths (plans, cut clips) and a film name, so a path never nears Windows' 260
+FOLDER_BAD_CHARS = set('<>"|?*') | {chr(i) for i in range(32)}
+PROGRAM_DIRS = ("python", "ffmpeg", "ryagram", "tools", "recipes", "docs", "models")      # the uninstaller removes these: a films folder must never sit inside one
+FOLDER_FIX = " Run the Ryagram setup again and choose another folder for your films and work files."
+
+
+def _utf16_len(s: str) -> int:
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def folder_problem(p, app_root: Path) -> str:
+    """'' when p is a folder name Ryagram may use for its files, else the plain sentence saying why not. Looks at the name only; nothing is created."""
+    if not isinstance(p, str) or not p.strip():
+        return "No folder is named for your films and work files."
+    body = p[2:] if re.match(r"^[A-Za-z]:", p) else p
+    if any(c in FOLDER_BAD_CHARS for c in body) or (os.name == "nt" and ":" in body):
+        return "The folder chosen for your films and work files has a character that Windows does not allow in a folder name."
+    if _utf16_len(p) > FOLDER_MAX_CHARS + len("\\films"):          # FOLDER_MAX_CHARS is the folder the person picks; the films and work folders are one step below it
+        return f"The folder chosen for your films and work files has too long a name (the most is {FOLDER_MAX_CHARS} letters in the folder you choose)."
+    if os.name == "nt":
+        if not re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith(("\\\\", "//")):
+            return "The folder chosen for your films and work files is not a full folder name on a drive inside this computer."
+    elif not os.path.isabs(p):
+        return "The folder chosen for your films and work files is not a full folder name."
+    parts = re.split(r"[\\/]", p)
+    if ".." in parts:
+        return "The folder chosen for your films and work files may not use .. in its name."
+    if os.name == "nt" and any(x and (x.endswith(".") or x.endswith(" ")) for x in parts):
+        return "A folder name cannot end in a dot or a space, so Windows would make a different folder from the one chosen."
+    try:
+        here = Path(os.path.normpath(p))
+        root = Path(os.path.normpath(str(app_root)))
+        for d in PROGRAM_DIRS:
+            prog = root / d
+            if here == prog or prog in here.parents:
+                return "The folder chosen for your films and work files is inside one of Ryagram's own program folders, which are removed when Ryagram is uninstalled."
+    except (OSError, ValueError):
+        return "The folder chosen for your films and work files cannot be used."
+    return ""
+
+
+def chosen_folders(settings: Path, work: Path, out: Path, app_root: Path) -> tuple:
+    """(work, out): the folders the setup recorded, or the two given when there is no settings file (a portable folder). An unusable record STOPS the app with a plain sentence; it never falls back to some
+    other folder (the person's films must not turn up somewhere they did not choose) and nothing is started."""
+    settings = Path(settings)
+    if not settings.is_file():
+        return Path(work), Path(out)
+    try:
+        rec = json.loads(settings.read_text(encoding="utf-8"))
+        ok = isinstance(rec, dict) and rec.get("schema") == SETTINGS_SCHEMA and isinstance(rec.get("films"), str) and isinstance(rec.get("work"), str)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise SystemExit("Ryagram cannot read where your films and work files should go (the file " + SETTINGS_NAME + " is damaged)." + FOLDER_FIX)
+    for p in (rec["films"], rec["work"]):                           # every name is judged BEFORE any folder is made, so a refusal leaves nothing behind
+        why = folder_problem(p, app_root)
+        if why:
+            raise SystemExit(why + FOLDER_FIX)
+    f_, w_ = Path(os.path.normpath(rec["films"])), Path(os.path.normpath(rec["work"]))
+    if f_ == w_ or f_ in w_.parents or w_ in f_.parents:
+        raise SystemExit("The films folder and the work folder must be two different folders, neither inside the other." + FOLDER_FIX)
+    got = []
+    for what, d in (("films", f_), ("work", w_)):
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=d):
+                pass
+        except OSError as e:
+            raise SystemExit(f"Ryagram cannot save into the {what} folder you chose ({d}): {e.strerror or type(e).__name__}." + FOLDER_FIX) from None
+        got.append(d)
+    return got[1], got[0]
+
+
+def _say(text: str) -> None:
+    """print() that never fails on a letter the console cannot show (a folder name may hold any letter)"""
+    enc = getattr(sys.stdout, "encoding", None) or "ascii"
+    print(text.encode(enc, "replace").decode(enc), flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Desktop maker (internal prototype): ENGINE's local film build behind a one-page screen. Local only.")
     ap.add_argument("--engine", help="the Ryagram folder that has ryagram/local (default: the one this script sits in)")
@@ -2567,6 +4018,8 @@ def main(argv=None) -> int:
     ap.add_argument("--questions", help="a text file with one question for each line, asked after a build (default: the ten first-run questions)")
     ap.add_argument("--v2", action="store_true", help="TEST: show the pictures-and-rules section (images as inputs, the every-time-a-word-is-said rule); off by default")
     ap.add_argument("--song", action="store_true", help="TEST: serve the song page (a line sung to your music, words from your own videos); off by default")
+    ap.add_argument("--voice-match", action="store_true", help="TEST (Beta, Ryan-only first): serve the Voice Match page (how alike two recordings sound; needs the voice model file); off by default")
+    ap.add_argument("--karaoke", action="store_true", help="TEST (Beta, Ryan-only first): serve the Karaoke page (how close a sung recording was to a song's tune and timing); off by default")
     ap.add_argument("--edit", action="store_true", help="TEST: serve the edit page (reorder, trim, slides, pictures, captions, text, then render); off by default")
     ap.add_argument("--live", action="store_true", help="TEST: serve the live editor page (the same editor as the website, offline, on your own videos); needs --edit; off by default")
     ap.add_argument("--data", action="store_true", help="TEST: accept download plans from your AI (each waits for your press; needs the computer signed in); off by default")
@@ -2579,6 +4032,7 @@ def main(argv=None) -> int:
     ap.add_argument("--node-auto", action="store_true", help="tester builds, needs --site: write the settings for making this person's own site films into the app's own folder at start (tools/node_settings.py) and use them as --node-config would; make() still decides, in words, whether this computer is ready")
     ap.add_argument("--node-allow-c", action="store_true", help="with --node-auto: let the app's OWN folder be on C: (a tester who has only C:); OFF unless a build made with Ryan's word passes it. Anything else on C: is still refused")
     ap.add_argument("--approval-host", action="append", default=[], help="a host the site may send you to, to approve this computer (repeat for more), for example ryagram.com")
+    ap.add_argument("--settings", default="", help="the file the Windows setup wrote (RYAGRAM-SETTINGS.json): where the films and the work files go, as the person chose. When it exists it replaces --work-dir and --out-dir; the folder names are read here, never passed on a command line")
     a = ap.parse_args(argv)
     if a.support and not SUPPORT_OK.match(a.support):
         sys.exit("--support: use letters, digits, spaces and . , @ : / _ - only (it is shown on the page).")
@@ -2589,11 +4043,14 @@ def main(argv=None) -> int:
     recipes = Path(a.recipes) if a.recipes else engine / "recipes"
     if not recipes.is_dir() or not list(recipes.glob("*.json")):
         raise SystemExit(f"There are no recipe files (.json) in {recipes}. Put a recipe there, or start with --recipes <a folder that has one>.")
+    work_dir, out_dir = Path(a.work_dir), Path(a.out_dir)
+    if a.settings:
+        work_dir, out_dir = chosen_folders(Path(a.settings), work_dir, out_dir, engine)          # an unusable record stops here, in plain words, before anything is started
     try:
         if a.node_auto and a.site and not a.node_config:
             a.node_config = _node_auto_settings(a.node_allow_c)
-        node_kw = node_render_kwargs(a.node_config, Path(a.work_dir)) if (a.node_config and a.site) else {}
-        srv = bind_free_port(engine, recipes, Path(a.work_dir), Path(a.out_dir), a.port, Path(a.questions) if a.questions else None, a.search or None, activity=not a.no_activity_log, site=a.site or None, approval_hosts=a.approval_host, **node_kw, v2=a.v2 or os.environ.get("RYAGRAM_MAKER_V2") == "1")
+        node_kw = node_render_kwargs(a.node_config, work_dir) if (a.node_config and a.site) else {}
+        srv = bind_free_port(engine, recipes, work_dir, out_dir, a.port, Path(a.questions) if a.questions else None, a.search or None, activity=not a.no_activity_log, site=a.site or None, approval_hosts=a.approval_host, **node_kw, v2=a.v2 or os.environ.get("RYAGRAM_MAKER_V2") == "1")
     except ModuleNotFoundError as e:
         raise SystemExit(f"A part of Python that the maker needs is missing ({e.name}). Most likely the speech add-on is not installed. "
                          + ADDON_STEP)
@@ -2603,6 +4060,16 @@ def main(argv=None) -> int:
         _tools_on_path()
         import maker_song  # noqa: PLC0415
         maker_song.attach(sys.modules[__name__])
+    if a.voice_match or os.environ.get("RYAGRAM_MAKER_VOICEMATCH") == "1":
+        STATE["vm_on"] = True
+        _tools_on_path()
+        import maker_voicematch  # noqa: PLC0415
+        maker_voicematch.enable()
+    if a.karaoke or os.environ.get("RYAGRAM_MAKER_KARAOKE") == "1":
+        STATE["kar_on"] = True
+        _tools_on_path()
+        import maker_karaoke  # noqa: PLC0415
+        maker_karaoke.enable()
     if a.edit or os.environ.get("RYAGRAM_MAKER_EDIT") == "1":
         STATE["edit_on"] = True
         _tools_on_path()
@@ -2620,10 +4087,12 @@ def main(argv=None) -> int:
     url = f"http://127.0.0.1:{STATE['port']}/?t={STATE['token']}"
     print("Desktop maker is running on this computer only.", flush=True)
     print(f"Open  {url}", flush=True)
+    _say(f"Your films are saved in: {STATE['out']}")
+    _say(f"Work files (kept so the next film is quicker) are in: {STATE['work']}")
     mroot = os.environ.get("RYAGRAM_MODEL_DIR")
     if mroot:
         have = models_present(mroot)
-        print(f"Listening model folder: {mroot} ({'found: ' + ', '.join(model_label(m) for m in have) if have else 'no model there yet: use the Download button on the page'})", flush=True)
+        _say(f"Listening model folder: {mroot} ({'found: ' + ', '.join(model_label(m) for m in have) if have else 'no model there yet: use the Download button on the page'})")
     print("Leave this window open while you use it. Close it, or press Ctrl+C, to stop.", flush=True)
     print("If the page does not look right or a button does nothing, copy the address above into Microsoft Edge or Google Chrome.", flush=True)
     if a.open:

@@ -91,7 +91,7 @@ def main():
         if url:
             base = url.split('/?t=')[0]
             st, body = get(url)
-            check(st == 200 and 'Desktop maker' in body, 'the address opens the page')
+            check(st == 200 and '<title>Ryagram</title>' in body, 'the address opens the page')
             check(get(base + '/')[0] == 403, 'the same address without the token is refused')
             host = socket.gethostbyname(socket.gethostname())
             port = int(base.rsplit(':', 1)[1])

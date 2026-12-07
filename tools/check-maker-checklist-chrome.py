@@ -42,6 +42,14 @@ ROW = {"project_id": PID, "title": "Moon film", "request": {"schema": "ryagram.c
     {"id": "c2", "what": "A hearing clip", "folder": "Hearings", "count": 1}]}, "sha256": "a" * 64, "updated_at": "2026-10-30T10:00:00Z"}
 
 
+def show_details(pg):
+    """A2: a request is one line; its note and checklist are behind its Details button (closed again after every reload). Press it when it is closed."""
+    btn = pg.locator("#airq-list .req-more").first
+    if btn.get_attribute("aria-expanded") != "true":
+        btn.click()
+    pg.wait_for_function("() => document.querySelector('#airq-list .req-details') && !document.querySelector('#airq-list .req-details').hidden")
+
+
 class FakeAirq:
     def status(self, force=False):
         return {"on": True, "requests": [RQ._clean(ROW)], "message": ""}
@@ -74,6 +82,8 @@ try:
         pg.on("request", lambda r: posts.append((r.url, r.post_data)) if "/api/ai-checklist" in r.url else None)
         pg.goto(url, wait_until="load")
         pg.wait_for_function("() => !document.getElementById('airq').hidden && document.querySelectorAll('#airq-list .ckl li').length === 2", timeout=20000)
+        check("Details" in pg.inner_text("#airq-list .req-row") and not pg.locator("#airq-list .ckl").first.is_visible(), "the request is one line, and its checklist is behind Details")
+        show_details(pg)
         text = pg.inner_text("#airq")
         check("A compilation of every time: “lift-off”" in text and "Moon film" in text, "the request is shown")
         check("Ryagram downloads nothing: put the files in the folder named on each line" in text, "it says Ryagram downloads nothing")
@@ -85,6 +95,7 @@ try:
         (videos / "Apollo" / "launch2.mp4").write_bytes(b"x")
         pg.reload(wait_until="load")
         pg.wait_for_function("() => document.querySelectorAll('#airq-list .ckl input').length === 2", timeout=20000)
+        show_details(pg)
         boxes = pg.locator("#airq-list .ckl input[type=checkbox]")
         check(boxes.nth(0).is_checked() and "(2 of 2 videos there)" in pg.inner_text("#airq"), "a second video in the folder: the first line ticks itself")
         pg.screenshot(path=str(tmp / "checklist.png"), full_page=False)
@@ -94,11 +105,13 @@ try:
         check(len(posts) == 1 and json.loads(posts[0][1]).get("done") is True and re.match(r"^[0-9a-f]{16}$", json.loads(posts[0][1]).get("key", "")), "ticking the second box sends only its key and a yes to the maker's own route")
         pg.reload(wait_until="load")
         pg.wait_for_function("() => document.querySelectorAll('#airq-list .ckl input').length === 2", timeout=20000)
+        show_details(pg)
         check(pg.locator("#airq-list .ckl input[type=checkbox]").nth(1).is_checked(), "the hand tick is still there after a reload")
         pg.locator("#airq-list .ckl input[type=checkbox]").nth(1).uncheck()
         pg.wait_for_timeout(600)
         pg.reload(wait_until="load")
         pg.wait_for_function("() => document.querySelectorAll('#airq-list .ckl input').length === 2", timeout=20000)
+        show_details(pg)
         check(not pg.locator("#airq-list .ckl input[type=checkbox]").nth(1).is_checked(), "unticking it sticks too")
         check(pg.locator("#airq a").count() == 0, "the card holds no link at all")
         check(not errors, f"no page errors ({errors[:1]})")

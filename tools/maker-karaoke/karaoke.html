@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Karaoke (Beta)</title>
+<link rel="stylesheet" href="karaoke.css">
+</head>
+<body>
+<main>
+  <p class="eyebrow">Ryagram</p>
+  <h1 id="kar-title"></h1>
+  <p id="kar-intro" class="lede"></p>
+  <section class="kar-hero" aria-label="Sing"><a id="kar-sing" class="button primary" href="#">Sing along with your phone as the microphone, with tips</a></section>
+  <section class="kar-files" aria-label="Files">
+  <section class="kar-row" aria-label="Your recording"><span id="kar-take-label" class="kar-label"></span> <span id="kar-take-name" class="kar-name"></span> <button type="button" class="button secondary" id="kar-take-btn">Choose a file</button></section>
+  <section class="kar-row" aria-label="Timing file"><span id="kar-lrc-label" class="kar-label"></span> <span id="kar-lrc-name" class="kar-name"></span> <button type="button" class="button secondary" id="kar-lrc-btn">Choose a file</button></section>
+  <section class="kar-row" aria-label="The song's tune"><span id="kar-target-label" class="kar-label"></span> <span id="kar-target-name" class="kar-name"></span> <button type="button" class="button secondary" id="kar-target-btn">Choose a file</button></section>
+  <p class="kar-go-row"><button type="button" id="kar-go" class="button primary" disabled>Sing first</button></p>
+  </section>
+  <p id="kar-msg" class="msg" role="alert"></p>
+  <section id="kar-result" class="panel" aria-label="Result" aria-live="polite" hidden></section>
+  <div class="kar-notes"><p id="kar-rights" class="note"></p>
+  <p id="kar-beta" class="note"></p></div>
+  <p><a id="kar-back" class="button secondary" href="/">Back</a></p>
+</main>
+<script src="karaoke.js"></script>
+</body>
+</html>

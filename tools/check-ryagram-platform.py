@@ -96,7 +96,7 @@ else:
     check(True, "(real tree kill: Windows only)")
 
 print("C. showing a file in the file window")
-check(plat.reveal_argv(BS.join(["C:", "x", "film.mp4"]), "windows") == ["explorer", "/select," + BS.join(["C:", "x", "film.mp4"])], "Windows: explorer /select,<path> (as before)")
+check(plat.reveal_argv(BS.join(["C:", "x", "film.mp4"]), "windows") == ["explorer", "/select,", BS.join(["C:", "x", "film.mp4"])], "Windows: explorer /select, then the path as its own argument (a path with a space is then quoted on its own)")
 check(plat.reveal_argv("/Users/a b/film.mp4", "mac") == ["open", "-R", "/Users/a b/film.mp4"], "macOS: open -R <path> (a space in the path stays one argument)")
 check(plat.reveal_argv("/home/a/film.mp4", "linux") == ["xdg-open", "/home/a"], "Linux: xdg-open on the folder")
 got = []
@@ -165,6 +165,7 @@ else:
             "#!/bin/bash" + NL + 'echo "ARGS: $*" >> "' + log.as_posix() + '"' + NL
             + 'echo "ENV: FFMPEG_PATH=$FFMPEG_PATH MODEL=$RYAGRAM_MODEL_DIR NOUSER=$PYTHONNOUSERSITE PATH0=${PATH%%:*}" >> "' + log.as_posix() + '"' + NL
             + 'case "$*" in *verify_bundle.py*) exit ' + str(verify_rc) + ";; esac" + NL + "exit 0" + NL).encode("ascii"))
+        (root / "python" / "bin" / "python3").chmod(0o755)      # WORKER 12-04: a real Mac runs only an executable file (Git Bash ignores the bit); runner 47424300585
         return root, log
 
     def run(root, extra_env=None, text=None, timeout=60):
@@ -177,7 +178,9 @@ else:
     r = run(root)
     calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     args = [c for c in calls if c.startswith("ARGS:")]
-    check(r.returncode == 0 and len(args) == 2 and "verify_bundle.py" in args[0] and "desktop_maker.py" in args[1], f"it ran the self-check, then the app (rc {r.returncode}; {r.stderr.strip()[:120]})")
+    ncalls = len(args)
+    args += [""] * (2 - len(args))      # a missing call FAILS the checks below instead of crashing the file
+    check(r.returncode == 0 and ncalls == 2 and "verify_bundle.py" in args[0] and "desktop_maker.py" in args[1], f"it ran the self-check, then the app (rc {r.returncode}; {r.stderr.strip()[:120]})")
     check(' --work-dir ' in args[1] and "My Ryagram/work" in args[1] and "My Ryagram/films" in args[1] and "--open" in args[1] and plat_signin.replace('"', "") in args[1].replace('"', ""), "the app got the work and films folders inside the folder (a space in its name is fine), --open, the sign-in text")
     check(args[1].rstrip().endswith("--song"), "MAKER_EXTRA defaulted to the baked switches and came last: " + args[1][-40:])
     env_line = next(c for c in calls if c.startswith("ENV:"))
@@ -204,8 +207,10 @@ with zipfile.ZipFile(zp, "w") as z:
     ml.add_to_zip(z, src / "b.py", Path("app") / "tools" / "b.py")
 with zipfile.ZipFile(zp) as z:
     modes = {i.filename: i.external_attr >> 16 & 0o777 for i in z.infolist()}
+    made_on = {i.create_system for i in z.infolist()}
     ok_read = z.read("app/Open Ryagram.command") == b"#!/bin/bash" + NL.encode()
 check(modes == {"app/Open Ryagram.command": 0o755, "app/tools/b.py": 0o644} and ok_read, f"a zip written here carries the bits and the exact bytes ({modes})")
+check(made_on == {3}, f"MUST-FAIL: every entry says it was made on Unix (3), or a Mac ignores the bits and the app needs chmod, as mac-build-1204 did ({made_on})")
 plain_zip = BASE / "plain.zip"
 with zipfile.ZipFile(plain_zip, "w") as z:
     z.write(src / "a.command", "app/Open Ryagram.command")

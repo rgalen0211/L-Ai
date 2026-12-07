@@ -1,0 +1,18 @@
+@import url("/maker.css");      /* the maker's house style first (served by desktop_maker.py; walk 12-05 item 5) */
+/* Karaoke page: the maker's house style (/maker.css, loaded first) gives colours, type, buttons and panels; this adds the page's own layout (walk 12-05 item 5). */
+.kar-row { display: flex; gap: var(--s3, 12px); align-items: center; flex-wrap: wrap; margin: var(--s3, 12px) 0; padding: var(--s3, 12px) var(--s4, 16px); border: 1px solid var(--line, #444); border-radius: var(--radius-sm, 12px); background: var(--surface, transparent); }
+.kar-label { font-weight: 600; min-width: 9rem; }
+.kar-name { flex: 1 1 8rem; overflow-wrap: anywhere; color: var(--ink-2, inherit); }
+.msg { min-height: 1.4em; font-weight: 600; }
+.panel p { margin: 0.4rem 0; }
+.kar-head { font-size: 1.15rem; font-weight: 700; }
+.kar-line { font-size: 0.95rem; }
+/* Restyle (FACES 12-06): the page leads with the main thing, singing with the phone, as one big card; the three files and Score sit below it as one group; the rights and Beta notes are small print at the bottom. No new words. */
+.lede { font-size: 1.05rem; max-width: 42rem; }
+.kar-hero { margin: var(--s4, 16px) 0; padding: var(--s4, 16px); border: 1px solid var(--accent, #ff8a3d); border-radius: var(--radius, 16px); background: var(--surface, transparent); }
+.kar-hero .button { display: block; width: 100%; box-sizing: border-box; text-align: center; font-size: 1.15rem; padding: var(--s3, 14px) var(--s4, 18px); }
+.kar-files { margin: var(--s4, 16px) 0; }
+.kar-row .button { margin-left: auto; }
+.kar-go-row { margin: var(--s3, 12px) 0 0; }
+.kar-notes { margin-top: var(--s5, 24px); padding-top: var(--s3, 12px); border-top: 1px solid var(--line, #444); }
+.kar-notes .note { margin: 0.3rem 0; font-size: 0.9rem; }

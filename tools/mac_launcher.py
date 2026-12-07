@@ -18,7 +18,8 @@ from pathlib import Path, PurePosixPath
 
 COMMAND_NAME = "Open Ryagram.command"
 PY = "python/bin/python3"
-EXEC_FILES = {COMMAND_NAME, "Open Ryagram (fill missing words).command", "Get word builder.command", "ffmpeg/ffmpeg", "ffmpeg/ffprobe"}
+FINDER_COMMAND = "Open phrase finder.command"     # WORKER mac-build-1204: the phrase finder's start file, made from the app's own (as finder_bat_text does on Windows)
+EXEC_FILES = {COMMAND_NAME, "Open Ryagram (fill missing words).command", "Get word builder.command", FINDER_COMMAND, "ffmpeg/ffmpeg", "ffmpeg/ffprobe"}
 EXEC_DIRS = ("python/bin/",)
 
 
@@ -56,6 +57,22 @@ def command_text(maker_extra: str = "", signin: str = "") -> str:
     return "\n".join(lines)
 
 
+def finder_command_text(app_text: str) -> str:
+    """The phrase finder's start file, from the app's GENERATED start file: every line up to and including the self-check's closing `fi`, then the library folder inside
+    the app's work folder and tools/open_phrase_finder.py. The same shape as make_app_bundle.finder_bat_text (BUILDER 11-22)."""
+    lines = app_text.split("\n")
+    end = lines.index("fi")                                                  # the end of the self-check's if ... fi
+    head = list(lines[:end + 1])
+    if not head[1].startswith("# "):
+        raise ValueError("The app's start file changed shape (its second line is not the remark); the phrase finder's start file was not made.")
+    head[1] = "# Starts the phrase finder from THIS folder, with this folder's own Python. Nothing is installed; its index is kept in work/library here."
+    return "\n".join(head + ['export RYAGRAM_LIBRARY_DIR="$HERE/work/library"',
+                             '"$HERE/' + PY + '" -I "$HERE/tools/open_phrase_finder.py" "$@"',
+                             "rc=$?",
+                             'if [ "$rc" -ne 0 ]; then read -r -p "Press Return to close. " _; fi',
+                             'exit "$rc"', ""])
+
+
 def zip_mode(arcname: str) -> int:
     """The value for ZipInfo.external_attr: Unix mode in the high 16 bits. 0o755 for the programs and start files, 0o644 for everything else. `arcname` is relative to the folder (any top folder is ignored)."""
     parts = PurePosixPath(arcname.replace("\\", "/")).parts
@@ -68,6 +85,9 @@ def zip_mode(arcname: str) -> int:
 def add_to_zip(z: zipfile.ZipFile, path, arcname) -> None:
     info = zipfile.ZipInfo.from_file(str(path), str(arcname).replace("\\", "/"))
     info.external_attr = zip_mode(info.filename)
+    # Mark the entry as made on Unix. Python on Windows writes 0 (MS-DOS), and the Mac's unzip then ignores the mode bits above:
+    # mac-build-1204 unpacked with no run permission and Ryan had to chmod it (WORKER 12-05).
+    info.create_system = 3
     info.compress_type = zipfile.ZIP_DEFLATED
     with open(path, "rb") as f:
         z.writestr(info, f.read(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
