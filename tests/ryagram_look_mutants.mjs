@@ -27,7 +27,7 @@ const mutants = [
   ['a form inside a section card is a card again', CSS, 'body.ryagram-look .ops-section .contact-form,body.ryagram-look .account-section .invite-panel,body.ryagram-look .ops-section .invite-panel{padding:0;border:0;', 'body.ryagram-look .ops-section .contact-form,body.ryagram-look .account-section .invite-panel,body.ryagram-look .ops-section .invite-panel{padding:0;border:1px solid #fff;'],
   ['a script-focused heading shows a ring again', CSS, 'body.ryagram-look [tabindex="-1"]:focus,body.ryagram-look [tabindex="-1"]:focus-visible{outline:none}', 'body.ryagram-look [tabindex="-1"]:focus{outline:none}'],
   ['table header words break inside a word again', CSS, 'body.ryagram-look .admin-table th{overflow-wrap:normal;', 'body.ryagram-look .admin-table th{overflow-wrap:anywhere;'],
-  ['the day pills touch each other again', CSS, 'body.ryagram-look p>.button.small{margin:8px 8px 8px 0}', 'body.ryagram-look p>.button.small{margin:0}'],
+  ['the day pills touch each other again', CSS, 'body.ryagram-look p>.button.small{margin:8px 12px 8px 0}', 'body.ryagram-look p>.button.small{margin:0}'],
   ['version rows are plain rows again', CSS, 'body.ryagram-look .project-list,body.ryagram-look .version-list{border-top:0;display:grid;gap:12px}', 'body.ryagram-look .project-list{border-top:0;display:grid;gap:12px}'],
   ['the film nav gap is unguarded (shows the nav on a phone)', CSS, '@media(min-width:561px){body.ryagram-look .page-nav{display:flex;align-items:center;gap:8px 20px}}', 'body.ryagram-look .page-nav{display:flex;align-items:center;gap:8px 20px}'],
   ['light: the muted text is too pale on white', CSS, '--muted:#5b5a55;', '--muted:#a0a09a;'],
