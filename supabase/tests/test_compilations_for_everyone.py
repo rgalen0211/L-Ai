@@ -403,7 +403,7 @@ class Compilations(unittest.TestCase):
         bad = {
             "a part Ryagram does not know": dict(REQ, colour="red"),
             "That compilation request is not valid. ": dict(REQ, mode="karaoke"),
-            "Songs are not open ": dict(REQ, mode="song"),
+            "That compilation request is not valid.  ": dict(REQ, song="yes"),               # songs are open since 20261206000500 (test_song_open_1206.py); a song is still true or false only
             "Give the words to look for": dict(REQ, phrase=""),
             "Give the words to look for ": dict(REQ, phrase="x" * 201),
             "How to look": dict(REQ, search="sometimes"),
@@ -414,7 +414,7 @@ class Compilations(unittest.TestCase):
             "A folder is a NAME  ": dict(REQ, folders=["A:B"]),
             "A folder is a NAME   ": dict(REQ, folders=["x" * 81]),
             "A folder is a NAME    ": dict(REQ, folders=[7]),
-            "Songs are not open": dict(REQ, song=True),
+            "That compilation request is not valid.   ": dict(REQ, song=1),
             "That compilation request is not valid.": dict(REQ, clean_cuts="yes"),
             "The note can be at most 500": dict(REQ, note="n" * 501),
             "Clip labels": dict(REQ, clip_labels="everything"),
