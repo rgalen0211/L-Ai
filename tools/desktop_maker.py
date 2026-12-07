@@ -1008,8 +1008,17 @@ def _kar_mod():
     return maker_karaoke
 
 
+def _shell():
+    """tools/maker_app_shell.py: the top bar, the Home tiles and the shell stylesheet (FACES 12-06)."""
+    _tools_on_path()
+    import maker_app_shell  # noqa: PLC0415
+    return maker_app_shell
+
+
 def page_html() -> str:
-    page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
+    sh = _shell()
+    page = PAGE.replace("<!--TOPBAR-->", sh.top_bar()).replace("<!--TILES-->", sh.tiles(bool(STATE.get("song_on")), bool(STATE.get("kar_on")))).replace("<!--DATAFILMS-->", sh.data_films_link())
+    page = page.replace("<!--CARDS-->", (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else ""))      # these cards sit in Compilations, below the AI's requests and above the by-hand section
     song = bool(STATE.get("song_on"))
     amv = bool(STATE.get("amv_on"))
     page = page.replace("<!--MODES-->", modes_html(song, amv)).replace("<!--SONGMODE-->", (SONG_MODE_HTML if song else "") + (AMV_MODE_HTML if amv else ""))
@@ -1017,7 +1026,8 @@ def page_html() -> str:
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
     if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + AMV_HEAD, 1).replace('<script src="/maker.js">', AMV_SCRIPTS + '<script src="/maker.js">', 1)
-    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
+    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace(
+        "<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "")).replace("__SUPPORT__", support())      # the Karaoke link sits inside Game night; the song link is the Make a song tile (shown only with --song)
 
 
 def maker_js() -> str:
@@ -1300,24 +1310,18 @@ def recipe_stem(body: dict) -> str:
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ryagram</title><link rel="icon" type="image/png" href="/ryagram-mark.png"><link rel="stylesheet" href="/maker.css"></head>
-<body><main>
+<title>Home &middot; Ryagram</title><link rel="icon" type="image/png" href="/ryagram-mark.png"><link rel="stylesheet" href="/maker.css"><link rel="stylesheet" href="/app-shell.css"></head>
+<body><!--TOPBAR--><main class="app-main" id="main">
+<div class="app-view" id="view-home" data-view="home">
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
-<h1><img class="brand-mark" src="/ryagram-mark.png" alt="" width="40" height="40"> Ryagram</h1>
-<!--MODES-->
-<div id="mode-comp-a">
-<section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
-<!--SONG-->
-<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
-<section class="logbox" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
-<p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
-<label class="logswitch" for="log-on"><input id="log-on" type="checkbox" checked> Keep this log</label><p id="log-state" class="note" role="status"></p></section>
-<section class="logbox" id="signin" aria-labelledby="h-signin" hidden><h2 id="h-signin">Your Ryagram account</h2><div id="signin-body"></div><p id="signin-msg" class="note" role="status"></p></section>
-<section class="logbox" id="node" aria-labelledby="h-node" hidden><h2 id="h-node">This computer renders my site films</h2>
-<p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
-<label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
-<p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
+<h1 tabindex="-1">What do you want to make?</h1>
+<div class="app-tiles"><!--TILES--></div>
+<!--DATAFILMS-->
 </div>
+<div class="app-view" id="view-compilations" data-view="compilations" hidden>
+<h1 tabindex="-1">Compilations</h1>
+<!--MODES-->
+<div id="mode-comp-a"><!--SONG--></div>
 <section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for <span class="beta-tag" id="airq-beta">Beta</span></h2>
 <p class="note">These were written down by your connected AI. They are only notes until you press Plan on one: then this computer looks through the folders you choose, and only how far it got (counts, never a file, a folder or a word) is told to Ryagram. Your videos and your film never leave this computer.</p>
 <div id="airq-model" hidden><p class="note" id="airq-model-note"></p>
@@ -1328,13 +1332,7 @@ PAGE = """<!doctype html>
 <div id="mode-comp-b">
 <section class="logbox" id="newreq" aria-labelledby="h-newreq" hidden><h2 id="h-newreq">New compilation</h2><div id="newreq-form"></div>
 <h3 id="newreq-h" hidden>Made on this computer</h3><ul id="newreq-list"></ul></section>
-<section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
-<p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
-<p id="links-film" class="note"></p>
-<p><label for="links-title">Name for the link</label> <input id="links-title" type="text" maxlength="200" autocomplete="off"></p>
-<label class="logswitch" for="links-rights"><input id="links-rights" type="checkbox"> I have the right to share what is in this film</label>
-<p><button type="button" id="links-go" class="button primary" disabled>Get a private link</button></p>
-<p id="links-msg" class="note" role="status"></p><ul id="links-list"></ul></section>
+<!--CARDS-->
 <details class="advanced" id="manual"><summary>Make a film by hand (advanced)</summary>
 <p class="note">You do not need this for a request from your AI: press Plan on the request above. This is for making a film yourself, from a recipe and your own files.</p>
 <p class="intro">Make a film from a recipe and your own video files, on this computer. Choose a recipe, give each slot a file, press Plan to hear the files and see what would be built, then Build.</p>
@@ -1368,6 +1366,37 @@ PAGE = """<!doctype html>
 <!--V2-->
 </div>
 <!--SONGMODE-->
+</div>
+<div class="app-view" id="view-games" data-view="games" hidden>
+<h1 tabindex="-1">Game night</h1>
+<section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
+<!--KAR-->
+</div>
+<div class="app-view" id="view-films" data-view="films" hidden>
+<h1 tabindex="-1">My films</h1>
+<p class="note" id="films-note">Films made on this computer.</p>
+<section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
+<section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
+<p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
+<p id="links-film" class="note"></p>
+<p><label for="links-title">Name for the link</label> <input id="links-title" type="text" maxlength="200" autocomplete="off"></p>
+<label class="logswitch" for="links-rights"><input id="links-rights" type="checkbox"> I have the right to share what is in this film</label>
+<p><button type="button" id="links-go" class="button primary" disabled>Get a private link</button></p>
+<p id="links-msg" class="note" role="status"></p><ul id="links-list"></ul></section>
+</div>
+<div class="app-view" id="view-settings" data-view="settings" hidden>
+<h1 tabindex="-1">Settings</h1>
+<div class="app-settings">
+<section class="logbox" id="signin" aria-labelledby="h-signin" hidden><h2 id="h-signin">Your Ryagram account</h2><div id="signin-body"></div><p id="signin-msg" class="note" role="status"></p></section>
+<section class="logbox" id="node" aria-labelledby="h-node" hidden><h2 id="h-node">This computer renders my site films</h2>
+<p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
+<label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
+<p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
+<section class="logbox" id="log-card" aria-labelledby="h-log"><h2 id="h-log">A note about a small log</h2>
+<p id="log-notice">This kit keeps a short activity log on this computer, in <code id="log-path">(loading)</code>, to help make it better. It records which buttons you press and when, how long things took, and counts. It never records file names, the words you type, your answers, or anything from your videos. Nothing is sent anywhere. You can delete the file at any time, or untick the box below to stop it.</p>
+<label class="logswitch" for="log-on"><input id="log-on" type="checkbox" checked> Keep this log</label><p id="log-state" class="note" role="status"></p></section>
+</div>
+</div>
 </main><script src="/maker.js"></script></body></html>
 """
 
@@ -1621,6 +1650,45 @@ JS = r"""(function () {
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
   if ($('live-link')) $('live-link').href = '/live?t=' + encodeURIComponent(T) + '&mode=compilation&project=local';
+  // ---- THE APP SHELL (FACES 12-06): one document, five views, switched by the hash (#home #compilations #games #films #settings); Home is the default; a hidden view is truly hidden
+  const VIEW_TITLES = { home: 'Home', compilations: 'Compilations', games: 'Game night', films: 'My films', settings: 'Settings' };
+  const viewFromHash = () => {
+    const h = location.hash.replace(/^#/, '');
+    if (Object.prototype.hasOwnProperty.call(VIEW_TITLES, h)) return h;
+    if (h === 'manual') return 'compilations';
+    if (/^mode=(song|amv|compilation)$/.test(h)) return 'compilations';      // the Make a song tile and the mode strip: the strip lives in Compilations
+    if (/^film=/.test(h) || (!h && new URLSearchParams(location.search).get('film'))) return 'films';
+    if (!h && new URLSearchParams(location.search).get('advanced') === '1') return 'compilations';
+    return 'home';
+  };
+  function showView(moved) {
+    const v = viewFromHash();
+    for (const n of Object.keys(VIEW_TITLES)) { const s = $('view-' + n); if (s) s.hidden = n !== v; }
+    for (const a of document.querySelectorAll('.app-nav a')) { if (a.dataset.view === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    document.title = VIEW_TITLES[v] + ' \u00b7 Ryagram';
+    if (location.hash === '#manual' && $('manual')) { $('manual').scrollIntoView(); return; }      // the by-hand section itself is opened by the line below, at load
+    if ($('modes') && moved) { const mm = /^#mode=(song|amv)$/.exec(location.hash); if (mm) setMode(mm[1], false); else if (location.hash === '#compilations') setMode('compilation', false); }      // a tile or a bar link picks the mode too
+    window.scrollTo(0, 0);
+    const h1 = document.querySelector('#view-' + v + ' > h1');
+    if (moved && h1) h1.focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', () => showView(true));
+  showView(false);
+  const maskEmail = e => { const s = String(e || ''), i = s.lastIndexOf('@'); return i < 1 ? '' : Array.from(s)[0] + '***' + s.slice(i); };      // the first character, three stars, then @domain: never the whole address
+  function drawAccount(st) {
+    const a = $('app-account'); if (!a) return;
+    if (!st || !st.enabled) { a.hidden = true; return; }
+    a.hidden = false;
+    if (st.state === 'signed_in') { const m = maskEmail(st.email); a.textContent = m || 'Signed in'; a.setAttribute('aria-label', (m ? 'Account ' + m : 'Signed in') + '. Opens Settings'); }
+    else { a.textContent = 'Sign in'; a.setAttribute('aria-label', 'Sign in. Opens Settings'); }
+  }
+  function drawAiTile(r) {      // the Home tile exists only while a request is waiting, and says how many
+    const tile = $('tile-ai'); if (!tile) return;
+    const n = r && r.on && Array.isArray(r.requests) ? r.requests.length : 0;
+    tile.hidden = !n;
+    $('tile-ai-d').textContent = n + ' waiting';
+  }
+  document.addEventListener('keydown', e => { if (e.key === ' ' && e.target && e.target.classList && e.target.classList.contains('app-tile')) { e.preventDefault(); e.target.click(); } });      // a tile is one link: Enter works by itself, Space is made to work like a button
   if (new URLSearchParams(location.search).get('advanced') === '1') { document.querySelector('details.paste').hidden = false; $('manual').open = true; }
   if (location.hash === '#manual') $('manual').open = true;      // the advanced paste box; a first-time person never needs it
   const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null) n.append(c); return n; };
@@ -1648,6 +1716,7 @@ JS = r"""(function () {
   function drawSignin(st) {
     modeGate(st);
     const box = $('signin'), body = $('signin-body');
+    drawAccount(st);
     clearTimeout(siTimer);
     if (!st || !st.enabled) { box.hidden = true; return; }
     box.hidden = false;
@@ -2271,7 +2340,7 @@ JS = r"""(function () {
     });
     drawBlur();
   }
-  async function refreshRequests() { try { drawRequests(await api('/api/ai-requests')); } catch (e) { /* the card keeps what it had */ } }
+  async function refreshRequests() { try { const r = await api('/api/ai-requests'); drawAiTile(r); drawRequests(r); } catch (e) { /* the card keeps what it had */ } }
   setInterval(refreshRequests, 60000);
   async function refreshLinks() { try { drawLinks(await api('/api/links')); } catch (e) { /* the card keeps what it had */ } }
   $('links-go').addEventListener('click', async ev3 => {
@@ -2775,6 +2844,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/maker.css":
             self._send(200, CSS.encode("utf-8"), "text/css; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
+        elif path == "/app-shell.css":
+            self._send(200, _shell().css_text().encode("utf-8"), "text/css; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path in ("/favicon.ico", "/ryagram-mark.png"):            # walk 5 A1: the Ryagram mark (tools/ryagram_icon.py), the tab icon and the logo beside the name
             if self._host_ok():
                 self._send(200, _icon_png(), "image/png")
