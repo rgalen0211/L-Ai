@@ -27,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import parse_qs
+import ryagram_folder_pick as FP                 # FACES 12-07: the one folder dialog
 import ryagram_held as HELD                      # WORKER 12-06: saved files wait while Windows holds them (the n1g2 song build)
 
 import maker_song as MS
@@ -147,20 +148,17 @@ MAX_FOLDER_IMAGES = 100
 
 
 def pick_image_folder_dialog() -> str | None:
-    """The operating system's own dialog for ONE folder of pictures (own process: tkinter must own its thread). The check replaces only this function."""
-    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
-            "res = filedialog.askdirectory(title='Choose a folder of pictures', mustexist=True)\nimport json; print(json.dumps(res or ''))")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
-    try:
-        return json.loads(r.stdout.strip().splitlines()[-1]) or None
-    except Exception:  # noqa: BLE001
-        return None
+    """The operating system's own dialog for ONE folder of pictures (tools/ryagram_folder_pick.py makes it; with the Folder box empty it takes the folder that is open). None for a cancel; FP.NothingChosen when nothing usable came back. The check replaces only this function."""
+    return FP.pick_folder("Choose a folder of pictures")
 
 
 def pick_image_folder() -> dict:
     """ONE folder of the person's pictures: every real still PNG, JPEG or WEBP in it at any depth (never through a link or junction, in a fixed order, at most MAX_FOLDER_IMAGES), each named
     FOLDER-RELATIVE with its folder's name in front. The answer holds names, sizes and hashes, never a path."""
-    got = pick_image_folder_dialog()
+    try:
+        got = pick_image_folder_dialog()
+    except FP.NothingChosen as e:
+        raise Problem(str(e)) from None
     if not got:
         return {}
     folder = Path(got)

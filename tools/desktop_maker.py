@@ -29,6 +29,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the program folder is not on the path yet
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ryagram_folder_pick as FP  # noqa: E402                 # FACES 12-07: the one folder dialog (inside the folder with the Folder box empty takes the open folder)
+
 HERE = Path(__file__).resolve().parent
 MODELS = ("tiny", "base", "small")
 #: What a person sees instead of a speech-model name (Ryan 12:22: Sam would not know which to pick). The Whisper names stay in the receipt and the activity log only.
@@ -1017,14 +1021,19 @@ def pick_files(multiple: bool) -> list[str]:
 
 
 def pick_folder_path() -> str | None:
-    """The operating system's own dialog for ONE folder of videos (own process: tkinter must own its thread). Returns a path on this computer, or None. The check replaces only this function."""
-    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
-            "res = filedialog.askdirectory(title='Choose a folder of videos', mustexist=True)\nimport json; print(json.dumps(res or ''))")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    """The operating system's own dialog for ONE folder of videos (tools/ryagram_folder_pick.py makes it; with the Folder box empty it takes the folder that is open). A path on this computer, None for a cancel, or FP.NothingChosen
+    (a plain sentence) when nothing usable came back. The check replaces only this function."""
+    return FP.pick_folder("Choose a folder of videos")
+
+
+def pick_folder_answer() -> dict:
+    """What /api/pick-folder answers: the chosen folder's answer, {"folder": None} for a cancel (silent), or {"folder": None, "message": <plain sentence>} when nothing usable was chosen."""
     try:
-        return json.loads(r.stdout.strip().splitlines()[-1]) or None
-    except Exception:  # noqa: BLE001
-        return None
+        got = pick_folder_path()
+    except FP.NothingChosen as e:
+        return {"folder": None, "message": str(e)}
+    act("files_picked", multiple=True, count=0) if got else None
+    return folder_answer(got) if got else {"folder": None}
 
 
 def folder_answer(got: str) -> dict:
@@ -2174,7 +2183,7 @@ JS = r"""(function () {
         } }, files.length ? 'Add or change' : 'Choose a file\u2026'),
         s.multiple ? el('button', { type: 'button', class: 'button secondary', 'aria-label': `Choose a whole folder of videos for ${s.label}`, onclick: async ev => {
           const btn = ev.currentTarget; btn.disabled = true;
-          try { const r = await api('/api/pick-folder', {}); if (r.folder) { binds[s.id] = (binds[s.id] || []).concat([r.folder]); folderNotes[s.id] = r.message; fresh(); drawSlots(); } }
+          try { const r = await api('/api/pick-folder', {}); if (r.folder) { binds[s.id] = (binds[s.id] || []).concat([r.folder]); folderNotes[s.id] = r.message; fresh(); drawSlots(); } else if (r.message) { folderNotes[s.id] = r.message; drawSlots(); } }
           catch (e) { $('recipe-note').textContent = e.message; } finally { btn.disabled = false; }
         } }, 'Choose a folder\u2026') : null,
         files.length ? el('button', { type: 'button', class: 'button secondary', 'aria-label': `Clear the files for ${s.label}`, onclick: () => { binds[s.id] = []; delete folderNotes[s.id]; fresh(); drawSlots(); ev('slot_cleared'); } }, 'Clear') : null));
@@ -2834,9 +2843,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/recipes/import":
                 self._json(200, import_recipe())
             elif path == "/api/pick-folder":
-                got = pick_folder_path()
-                act("files_picked", multiple=True, count=0) if got else None
-                self._json(200, folder_answer(got) if got else {"folder": None})
+                self._json(200, pick_folder_answer())
             elif path == "/api/pick":
                 got = pick_files(bool(body.get("multiple")))
                 remember_dirs(got)
@@ -3618,7 +3625,10 @@ def request_folder_choose(body: dict) -> dict:
     name = body.get("name")
     if name not in [f["name"] for f in r.listing(pid)["folders"]]:
         raise Problem("That folder is not in the request.")
-    got = pick_folder_path()
+    try:
+        got = pick_folder_path()
+    except FP.NothingChosen as e:
+        raise Problem(str(e)) from None
     if not got:
         return {"chosen": False}
     info = folder_answer(got)                                   # the engine's own rule: an unreadable or empty folder is refused in its words
@@ -3705,7 +3715,10 @@ def downloads_post(action: str, body: dict) -> dict:
     import maker_fetch  # noqa: PLC0415
     try:
         if action == "folder":
-            got = pick_folder_path()
+            try:
+                got = pick_folder_path()
+            except FP.NothingChosen as e:
+                raise Problem(str(e)) from None
             if got:
                 d.set_folder(Path(got))
                 (STATE["work"] / "data-folder.txt").write_text(str(got), encoding="utf-8")
