@@ -31,14 +31,14 @@ const mutants = [
   ["keys work while typing", PR, "if (!pro || ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev.target)) return;", "if (!pro || ev.ctrlKey || ev.metaKey || ev.altKey) return;"],
   ["Ctrl+M adds a marker", PR, "if (!pro || ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev.target)) return;", "if (!pro || typing(ev.target)) return;"],
   ["the slider counts as typing", PR, "['range', 'button', 'checkbox', 'radio', 'color'].includes(el.type)", "['button', 'checkbox', 'radio', 'color'].includes(el.type)"],
-  ["a split is two undo steps", PR, "{ op: 'trim_clip', id: sel.id, edge: 'end', to: at }, add], true)", "{ op: 'trim_clip', id: sel.id, edge: 'end', to: at }, add], false)"],
+  ["a split is two undo steps", PR, "const ok = await c.applyMany([trim, add], true);", "const ok = await c.applyMany([trim, add], false);"],      // re-pinned 12-07 (GAMES, CC2 sweep gap 2): the split now builds trim first, checks both, then applies
   ["a split loses the rest of a text clip", PR, "const rest = r1(sel.start + sel.len - at);", "const rest = 1;"],
   ["a split loses the picture", PR, "track: 'pictures', start: at, len: rest, picture: sel.picture", "track: 'pictures', start: at, len: rest"],
   ["a video clip is split", PR, "if (sel.track !== 'text' && sel.track !== 'pictures') {", "if (false) {"],
   ["a split too near an end is made", PR, "if (at < sel.start + min - 1e-9 || at > sel.start + sel.len - min + 1e-9) {", "if (false) {"],
   ["a data film gets a split button", PR, "c.isData ? null : btn('Split at playhead (S)'", "btn('Split at playhead (S)'"],
   ["undo back to here undoes one step", PR, "for (let guard = 0; guard < 60 && ed.log.length > i; guard += 1) {", "for (let guard = 0; guard < 1 && ed.log.length > i; guard += 1) {"],
-  ["undo back can loop for ever", PR, "if (ed.log.length >= before) break;", ""],
+  ["undo back can loop for ever", PR, "if (ed.log.length >= before) { say('That could not be undone.'); break; }", ""],      // re-pinned 12-07 (GAMES, CC2 sweep gap 2): the stop now also says why
   ["the history says A change for everything", PR, "case 'move_clip': return `Moved clip ${a.id} to ${r1(a.start)} s`;", "case 'move_clip': return 'A change';"],
   ["the key handler stays after the page stops", PR, "root.removeEventListener('keydown', onKey, true);", ""],
   ['the history shows story keys again', PR, "case 'set_look': return `Set ${keyWords(a.key)} to ${a.value}`;", "case 'set_look': return `Set ${a.key} to ${a.value}`;"],
