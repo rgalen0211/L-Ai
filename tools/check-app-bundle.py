@@ -141,7 +141,7 @@ check(any((out / "python" / "Lib" / "site-packages").glob(f"{LIB}*")), f"the lib
 check((out / "ffmpeg" / "ffmpeg.exe").is_file() and (out / "ffmpeg" / "ffprobe.exe").is_file() and not (out / "ffmpeg" / "ffplay.exe").exists(), "ffmpeg.exe and ffprobe.exe only")
 check((out / "ryagram" / "local" / "engine.py").is_file() and (out / "recipes" / "sam-first.json").is_file() and (out / "ENGINE-MANIFEST.json").is_file(), "the engine, the recipes and the kit's own record of the engine heads are there")
 check(all((out / "tools" / t).is_file() for t in mab.shipped("", False)[0]) and (out / "tools" / "desktop_maker.py").is_file() and (out / "tools" / "ryagram_signin.py").is_file() and (out / "tools" / "verify_bundle.py").is_file(), "the app tools (maker, sign-in, node loop, the self-check) are there")
-check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song", "maker-karaoke", "maker-voicematch"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
+check(set(mab.RUNTIME_PAGE_DIRS) == {"maker-edit", "maker-live", "maker-song", "maker-karaoke", "maker-voicematch", "maker-amv"} and {"maker_edit.py", "maker_song.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} <= set(mab.RUNTIME_TOOLS), "MUST-FAIL guard: the full list still names the edit, live and song modules and the GPU lock (a build with the switch on carries them)")
 check(not any((out / "tools" / d).exists() for d in mab.RUNTIME_PAGE_DIRS) and not any((out / "tools" / t).exists() for t in ("maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py")),
       "CONNECT 11-28: a build that switches no page on carries NO edit, live or song page folder, no edit or live module, and no GPU lock tool")
 check((out / "tools" / "maker_song.py").is_file() and (out / "tools" / "ryagram_song_requests.py").is_file(), "FACES 12-07: a build that switches no page on STILL carries maker_song.py (ryagram_song_requests imports it at its top: a saved song request must not fail on a missing module)")
@@ -628,9 +628,11 @@ for extra, node, want_tools, want_pages in (
         ("--edit --live", False, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py"}, {"maker-edit", "maker-live"}),
         ("--edit --song --live", True, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}, {"maker-edit", "maker-live", "maker-song"}),
         ("--karaoke", False, set(mab.KARAOKE_TOOLS), {"maker-karaoke"}),                      # WORKER 12-04: Karaoke only with its switch
-        ("--voice-match", False, set(mab.VOICEMATCH_TOOLS), {"maker-voicematch"})):            # CONNECT 12-04: Voice Match only with its switch
+        ("--voice-match", False, set(mab.VOICEMATCH_TOOLS), {"maker-voicematch"}),             # CONNECT 12-04: Voice Match only with its switch
+        ("--amv", False, set(mab.AMV_TOOLS), {"maker-amv"}),                                    # WORKER 12-06: Make an AMV only with its switch
+        ("--song --amv", False, {"maker_song.py"} | set(mab.AMV_TOOLS), {"maker-song", "maker-amv"})):
     t_, p_ = mab.shipped(extra, node)
-    pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} | set(mab.KARAOKE_TOOLS) | set(mab.VOICEMATCH_TOOLS)
+    pagemods = {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"} | set(mab.KARAOKE_TOOLS) | set(mab.VOICEMATCH_TOOLS) | set(mab.AMV_TOOLS)
     want_tools = want_tools | {"maker_song.py"}                    # FACES 12-07: maker_song.py always travels (the song request card imports it)
     check(set(t_) & pagemods == want_tools and set(p_) == want_pages and len(t_) == len(set(t_)) and set(mab.RUNTIME_TOOLS) - pagemods <= set(t_), f"shipped({extra!r}, node={node}): page modules {sorted(want_tools) or 'none'}, page folders {sorted(want_pages) or 'none'}, every other tool always")
 w = world("j1")
@@ -646,6 +648,72 @@ check((w["out"] / "tools" / "maker-song").is_dir() and not (w["out"] / "tools" /
 def commit_all(repo):
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "more")
+
+
+# WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta) behind --amv. The build refuses an app that does not know the switch (the start file would stop it at start) and a kit
+# without the AMV engine (CONNECT's lean kit of n1g2 had none of it); with both, the page folder and module travel and the start file sets the switch.
+w = world("j2amv")
+good, why = refused(w, "no --amv switch", maker_extra="--song --amv")
+check(good and not w["out"].exists(), "an app whose desktop_maker has no --amv switch is REFUSED for a --amv build, and nothing is left behind: " + why)
+(w["repo"] / "tools" / "desktop_maker.py").write_text('# stand-in desktop_maker.py\nap.add_argument("--amv", action="store_true")\n', encoding="utf-8")
+commit_all(w["repo"])
+good, why = refused(w, "cannot make an AMV", maker_extra="--song --amv")
+check(good and not w["out"].exists() and all(f in why for f in mab.AMV_ENGINE_FILES), "a kit without the AMV engine files is REFUSED for a --amv build and the refusal names each missing file: " + why)
+for f in mab.AMV_ENGINE_FILES:
+    (w["kit"] / f).parent.mkdir(parents=True, exist_ok=True)
+    (w["kit"] / f).write_text("# stand-in " + f + chr(10), encoding="utf-8")
+(w["kit"] / mab.AMV_ENGINE_FILES[-1]).unlink()
+good, why = refused(w, "cannot make an AMV", maker_extra="--amv")
+check(good and mab.AMV_ENGINE_FILES[-1] in why and mab.AMV_ENGINE_FILES[0] not in why, "one missing AMV engine file is enough to refuse, and only that one is named: " + why)
+(w["kit"] / mab.AMV_ENGINE_FILES[-1]).write_text("# stand-in" + chr(10), encoding="utf-8")
+# WORKER 12-06 23:1x: the hand list is not enough (ENGINE's ca10c704 AMV engine reaches 23 AMV files, npdsp.py new): every Ryagram import reached from amv_build must be in the kit
+(w["kit"] / mab.AMV_ENTRY).write_text("from __future__ import annotations" + chr(10) + "from . import amv_final as FA" + chr(10) + "def plan():" + chr(10)
+                                      + "    from ..amv import npdsp" + chr(10) + "    try:" + chr(10) + "        from ..amv import optional_extra" + chr(10)
+                                      + "    except ImportError:" + chr(10) + "        optional_extra = None" + chr(10), encoding="utf-8")
+(w["kit"] / "ryagram" / "local" / "amv_final.py").write_text("from ..amv import cutter as CT" + chr(10) + "from . import amv_repeats" + chr(10), encoding="utf-8")
+for f in ("ryagram/__init__.py", "ryagram/amv/__init__.py", "ryagram/local/__init__.py"):
+    if not (w["kit"] / f).exists():
+        (w["kit"] / f).write_text("", encoding="utf-8")
+good, why = refused(w, "imports files the kit does not hold", maker_extra="--amv")
+check(good and "ryagram/amv/npdsp.py" in why and "ryagram/local/amv_repeats.py" in why and "optional_extra" not in why and "amv_final" not in why and "cutter" not in why,
+      "MUST-FAIL: a kit whose AMV engine imports files it does not hold (inside a function too, and one module deeper) is REFUSED for --amv, naming each; an import guarded by ImportError is not required: " + why)
+(w["kit"] / "ryagram" / "amv" / "npdsp.py").write_text("# stand-in" + chr(10), encoding="utf-8")
+good, why = refused(w, "imports files the kit does not hold", maker_extra="--amv")
+check(good and "ryagram/local/amv_repeats.py" in why and "npdsp" not in why, "  one file still missing deeper down is enough to refuse, and only that one is named: " + why)
+(w["kit"] / "ryagram" / "local" / "amv_repeats.py").write_text("# stand-in" + chr(10), encoding="utf-8")
+(w["kit"] / "ryagram" / "local" / "amv_request.py").write_text("from . import amv_build" + chr(10), encoding="utf-8")   # WORKER 12-07: the page calls the request entry
+# WORKER 12-07: the built folder's own Python must load the AMV code (tools/check_amv_bundle.py). This world's python.exe is a stand-in that cannot start, so
+# by default the build is refused in words; with this PC's Python named instead, AMV code that imports scipy (the bundle ships none) is refused.
+try:                                    # CC2 12-08: crash-safe, a crash here is a FAIL line of its own
+    good, why = refused(w, "did not start", maker_extra="--amv")
+except Exception as e:  # noqa: BLE001
+    good, why = False, f"CRASHED {type(e).__name__}: {str(e)[:150]}"
+check(good and not w["out"].exists(), "MUST-FAIL: the AMV import check runs the BUILT folder's own Python by default (here a stand-in that cannot start), refused in words, nothing left behind: " + why)
+_real_run = subprocess.run
+def _hung(*a, **k):                     # CC2 12-08: a hung AMV import ends at the checker's time limit
+    raise subprocess.TimeoutExpired(a[0] if a else "python", 180)
+subprocess.run = _hung
+try:
+    hung = mab.amv_import_problems(w["kit"], sys.executable)     # the kit holds the AMV files, so the checker reaches its Python
+except Exception as e:  # noqa: BLE001
+    hung = [f"CRASHED {type(e).__name__}"]
+finally:
+    subprocess.run = _real_run
+check(len(hung) == 1 and "did not finish loading the AMV code in time" in hung[0], f"MUST-FAIL: a hung AMV import (time limit reached) is a plain sentence, not a traceback ({hung})")
+(w["kit"] / "ryagram" / "local" / "amv_request.py").write_text("from . import amv_build" + chr(10) + "import scipy" + chr(10), encoding="utf-8")
+good, why = refused(w, "cannot make an AMV", maker_extra="--amv", amv_check_python=sys.executable)
+check(good and not w["out"].exists() and "scipy" in why and "built app" in why,
+      "MUST-FAIL: a --amv build whose AMV code imports scipy (the bundle ships none) is REFUSED after a Python tried it, in a plain sentence, and nothing is left behind: " + why)
+(w["kit"] / "ryagram" / "local" / "amv_request.py").write_text("from . import amv_build" + chr(10), encoding="utf-8")
+r_amv = mab.build(args(w, maker_extra="--song --amv", amv_check_python=sys.executable))   # this PC's Python stands in for the bundle's
+check(str(r_amv.get("amv_import_check", "")).startswith("passed"), "a good --song --amv build says its AMV import check passed: " + str(r_amv.get("amv_import_check")))
+o = w["out"]
+abat = (o / "Open Ryagram.bat").read_text(encoding="ascii")
+check((o / "tools" / "maker-amv" / "page.html").is_file() and (o / "tools" / "maker_amv.py").is_file() and (o / "tools" / "maker-song").is_dir() and not (o / "tools" / "maker-amv" / "fixture.js").exists()
+      and 'MAKER_EXTRA=--song --amv"' in abat, "a --song --amv build carries the AMV page folder and module (no test fixture), the song page too, and its start file sets both switches")
+w = world("j2noamv")
+mab.build(args(w, maker_extra="--song"))
+check(not (w["out"] / "tools" / "maker-amv").exists() and not (w["out"] / "tools" / "maker_amv.py").exists(), "a build without --amv carries neither the AMV page nor its module, and needs no AMV engine in the kit")
 
 
 BS = chr(92)

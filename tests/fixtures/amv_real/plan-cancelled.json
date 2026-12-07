@@ -1,0 +1,10 @@
+{
+ "schema": "ryagram.amv-answer/0",
+ "ok": false,
+ "kind": "amv",
+ "cancelled": true,
+ "error": "Stopped after 1 of 12 clips were read. Nothing was cut and nothing was made; every clip already read is kept, so a second run carries on.",
+ "warnings": [
+  "Stopped after 1 of 12 clips were read. Nothing was cut and nothing was made; every clip already read is kept, so a second run carries on."
+ ]
+}

@@ -40,7 +40,7 @@ m("P07", JS, ("pb.disabled = S.building || S.rendering;", "pb.disabled = S.build
 m("P08", MS, ("FILM_CHUNK = 1 << 20", "FILM_CHUNK = 1 << 30"), "the film is copied one megabyte at a time")
 m("P09", MS, ("and f.resolve().is_relative_to(Path(_dm.STATE[\"out\"]).resolve()):", "and True:"), "a film outside the films folder is not served")
 m("P10", MS, ("f.is_file() and f.suffix.lower() == \".mp4\" and", "f.is_file() and"), "a file that is not an mp4 is not served")
-m("P11", DM, ("                _song_mod().copy_chunks(fh, self.wfile.write, size)", "                self.wfile.write(fh.read())"), "the server wrote it in")
+m("P11", DM, ("                (_song_mod() or _amv_mod()).copy_chunks(fh, self.wfile.write, size)", "                self.wfile.write(fh.read())"), "the server wrote it in")
 m("P13", DM, ("self.send_header(\"Content-Security-Policy\", csp or CSP)\n            self.send_header(\"X-Content-Type-Options\", \"nosniff\")\n            self.send_header(\"Referrer-Policy\", \"no-referrer\")\n            self.end_headers()\n            if not self._head:", "self.send_header(\"Content-Security-Policy\", CSP)\n            self.send_header(\"X-Content-Type-Options\", \"nosniff\")\n            self.send_header(\"Referrer-Policy\", \"no-referrer\")\n            self.end_headers()\n            if not self._head:"), "the same headers as before")
 m("P12", JS, ("    S.rendering = false; drawStatus();\n    if (done) await showFilm(done);", "    S.rendering = false;\n    if (done) await showFilm(done);"), "after the film is made every button is back on")
 

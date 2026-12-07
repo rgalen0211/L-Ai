@@ -1,0 +1,668 @@
+"""The AMV side of the desktop maker (FACES 12-07, S1: the third mode, "Make an AMV", Beta). Off unless the maker is started with --amv.
+
+The routes (all behind the maker's token, 127.0.0.1 only, nothing leaves this computer):
+
+    GET  /amv.js, /amv-model.js, /amv.css      the AMV board, mounted inside the compilation page (mode strip, third choice)
+    GET  /api/amv/status                       where things stand: the names chosen, the tick, the plan, the progress, the film (names only, never a path)
+    GET  /api/amv/film                         the film this page made, and only that one, in chunks, from inside the films folder
+    POST /api/amv/song | /folder               the operating system's file dialog; only NAMES go back to the page (nothing is opened or read)
+    POST /api/amv/rights                       the person's tick: they have the right to use this music and these videos
+    POST /api/amv/plan                         "Look first": the engine plans, no film is made; refused until the tick is on
+    POST /api/amv/build                        "Make it": only the plan that was shown (its id), refused if anything changed
+    POST /api/amv/cancel                       "Stop": a flag file the engine looks at between clips
+    POST /api/amv/open-folder                  shows the film in the computer's own file window
+
+The engine is called through ONE small adapter, engine_call(): `python -m ryagram.local.amv_request plan|build REQUEST.json` and `cancel FLAG`, each in its own process. Whatever comes back that is not
+the JSON answer (text, an exception, a traceback) becomes one plain refusal sentence; no engine text and no path is ever shown. The song, the folder and the film go to the engine only as the paths the
+person chose here and the films folder (the same rule as the song film). Stdlib only."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlparse
+
+import ryagram_folder_pick as FP                 # the one folder dialog
+import ryagram_words_cache as WC                  # the environment of each engine run
+
+HERE = Path(__file__).resolve().parent
+PAGE_DIR = HERE / "maker-amv"
+ASSETS = {"/amv.js": ("amv.js", "text/javascript; charset=utf-8"), "/amv-model.js": ("amv-model.js", "text/javascript; charset=utf-8"),
+          "/amv.css": ("amv.css", "text/css; charset=utf-8")}
+AMV_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+           "frame-ancestors 'none'")
+AUDIO_EXTS = (".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus")
+ENGINE_CMD: list | None = None                   # the adapter's command; None = the engine's own module (a check puts a stand-in script here)
+ENGINE_TIMEOUT_S = 6 * 3600
+FILM_PLAY_MAX = 700_000_000                      # bytes: a bigger film is not read into the page; it is still opened from its folder
+FILM_CHUNK = 1 << 20
+_dm = None                                       # the desktop_maker module that serves this (set by attach)
+
+# What the person is told. Every sentence is a constant (the owner's yes is asked for each: tools list in the words paper).
+WORDS = {
+    "no_answer": "The AMV maker did not give an answer. Nothing was made.",
+    "plan_failed": "The AMV could not be planned. Nothing was made.",
+    "build_failed": "The film could not be made. Nothing was kept.",
+    "network": "The plan tried to use the network, which it must not. Nothing was kept.",
+    "bad_plan": "The AMV maker gave a plan this page cannot read. Nothing was made.",
+    "need_song": "Choose your music first.",
+    "need_folder": "Choose the folder of your videos first.",
+    "need_rights": "Tick the box first: you need the right to use this music and these videos.",
+    "need_plan": "Press Look first and read the plan before you press Make it.",
+    "plan_changed": "The plan changed since you looked at it. Press Look first again, read it, then press Make it.",
+    "not_that_plan": "That is not the plan you were shown. Press Look first again.",
+    "busy": "Something is already running here. Wait for it to finish.",
+    "not_sound": "That is not a sound file. Choose your music as mp3, wav, m4a, flac or ogg.",
+    "not_folder": "That is not a folder.",
+    "moved": "Your music or your videos are no longer where they were. Choose them again.",
+    "bad_request": "Bad request.",
+    "outside": "Ryagram only uses the files and folders you chose here, and its own films folder.",
+    "nothing_running": "Nothing is running.",
+    "stop_failed": "Stop could not be asked for. Wait for it to finish.",
+    "stopped": "Stopped. Nothing was kept.",
+    "gone": "That film is not there any more.",
+    "no_film": "Make a film first.",
+    "unwritable": "The AMV could not write its files on this computer. Nothing was made.",
+}
+STAGE_WORDS = {"footage": "Reading your videos"}          # the one stage the engine reports today (ENGINE 8626f905: {"stage": "footage", "clip": k, "of": n, "name": file name}); k counts from 0
+STAGE_DEFAULT = "Working on it"
+STAGE_START = "Getting ready"                            # nothing written yet: the progress file may not exist before the first clip
+STAGE_MAKING = "Making your film"                        # the build phase: the progress file has stopped changing
+PROGRESS_STALE_S = 4.0                                   # seconds without a change in the progress file before a build counts as past the reading
+METRIC_KEYS = ("cuts", "planned_ms", "song_ms", "shots_used", "shots_total", "clips_read", "clips_left_out")
+_PATHY = re.compile(r"[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(=])~?/[\w.-]+/|(?:^|\s)\.\.?[\\/]|Traceback|\bFile \"|\bline \d+\b|\.py\b|\b\w+(?:Error|Exception)\b|--[a-z]|\bryagram[._]|[{}\[\]]|[\x00-\x08\x0b-\x1f]")
+_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")
+
+
+class Problem(ValueError):
+    """A sentence for the person (the maker turns it into a 400 with {"error": sentence})."""
+
+
+def attach(dm) -> None:
+    """Called by the maker with its own module (it runs as a script, so importing it again would make a second copy with its own STATE)."""
+    global _dm
+    _dm = dm
+    dm.STATE.setdefault("amv", fresh_state())
+
+
+def fresh_state() -> dict:
+    return {"song": None, "folder": None, "rights": False, "state": "idle", "plan": None, "plan_sig": None, "film": None, "message": "", "busy": False, "proc": None, "stop_asked": False,
+            "work": None, "progress_file": None, "cancel_flag": None}
+
+
+def S() -> dict:
+    return _dm.STATE["amv"]
+
+
+def on() -> bool:
+    return bool(_dm and _dm.STATE.get("amv_on"))
+
+
+# ----------------------------------------------------------------------------------------------------- words that come back
+def clean_text(x, limit: int = 300) -> str | None:
+    """A sentence from the engine, only when it is plain: text, not too long, and no path, no program words, no brackets. Anything else is None and is never shown."""
+    if not isinstance(x, str):
+        return None
+    t = " ".join(x.split())
+    if not t or len(t) > limit or _PATHY.search(t):
+        return None
+    return t
+
+
+def refusal(ans, fallback: str) -> str:
+    """The sentence for a refusal: the engine's own sentence when it is plain, else the fixed one. Never raw text."""
+    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None
+    return t or fallback
+
+
+def _strings(seq, limit: int = 12) -> list:
+    out = []
+    for x in seq if isinstance(seq, list) else []:
+        if isinstance(x, dict):
+            x = x.get("label") or x.get("name") or x.get("text")
+        t = clean_text(x)
+        if t:
+            out.append(t)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _count(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v < 1e12 else None
+
+
+_FX_WORDS = (("freeze_flash", "Freeze frame and flash on {n} hit", "Freeze frame and flash on {n} hits"), ("punch_in_zoom", "Punch-in zoom on {n} hit", "Punch-in zoom on {n} hits"),
+             ("speed_ramp", "Speed ramp on {n} shot", "Speed ramp on {n} shots"), ("impact_shots", "{n} impact shot", "{n} impact shots"))
+_FX_FLAGS = (("real_ending", "A real ending"), ("crossfades", "Crossfades"))
+
+
+def _effects(fx) -> list:
+    """The engine's effects are a dict of COUNTS (freeze_flash, punch_in_zoom, speed_ramp, impact_shots) and two on/off flags (real_ending, crossfades): each one that is on is named in plain words."""
+    out = []
+    if not isinstance(fx, dict):
+        return out
+    for key, one, many in _FX_WORDS:
+        n = _count(fx.get(key))
+        if n:
+            out.append((one if n == 1 else many).format(n=n))
+    for key, words in _FX_FLAGS:
+        if fx.get(key) is True or _count(fx.get(key)):
+            out.append(words)
+    return out
+
+
+def _parts(parts) -> dict:
+    """The engine's parts are dicts with a `label` (often None) and a `kind` (loud or calm): the page gets the two counts and the labels that are plain text."""
+    loud = calm = 0
+    labels = []
+    for x in parts if isinstance(parts, list) else []:
+        if not isinstance(x, dict):
+            continue
+        loud += x.get("kind") == "loud"
+        calm += x.get("kind") == "calm"
+        t = clean_text(x.get("label"), 40)
+        if t and len(labels) < 12:
+            labels.append(t)
+    return {"loud": loud, "calm": calm, "labels": labels}
+
+
+def _beats(b):
+    """beats_per_cut is a dict (histogram, min, max, mean): only min and max are kept, and only when they make sense."""
+    if not isinstance(b, dict):
+        return None
+    lo, hi = _count(b.get("min")), _count(b.get("max"))
+    return {"min": lo, "max": hi} if lo is not None and hi is not None and 1 <= hi < 1000 and lo <= hi else None
+
+
+def plan_view(ans) -> dict:
+    """What the page shows of the engine's plan answer (the REAL keys of ENGINE 8626f905: amv_request._answer_plan). A Problem (a plain sentence) when it is a refusal or not a plan we can read.
+    The engine's own `summary` (five lines, with the plan id in it) is never shown: the page builds its plain summary from the metrics. Any key that is missing is left out quietly."""
+    if not isinstance(ans, dict):
+        raise Problem(WORDS["no_answer"])
+    if ans.get("ok") is not True:
+        raise Problem(refusal(ans, WORDS["plan_failed"]))
+    pid = ans.get("plan_id")
+    if not isinstance(pid, str) or not _ID.fullmatch(pid):
+        raise Problem(WORDS["bad_plan"])
+    if _count(ans.get("network_attempts")):
+        raise Problem(WORDS["network"])
+    mt = ans.get("metrics") if isinstance(ans.get("metrics"), dict) else {}
+    sf = clean_text(ans.get("shortfall"))
+    view = {"plan_id": pid, "metrics": {k: _count(mt.get(k)) for k in METRIC_KEYS if _count(mt.get(k)) is not None},
+            "shortfall": sf, "short": ans.get("short") is True,
+            "effects": _effects(ans.get("effects")), "parts": _parts(ans.get("parts")), "warnings": [w for w in _strings(ans.get("warnings")) if w != sf],
+            "beats_per_cut": _beats(ans.get("beats_per_cut")), "buildable": ans.get("buildable") is not False}
+    if not view["metrics"].get("cuts"):
+        raise Problem(WORDS["bad_plan"])
+    return view
+
+
+# ----------------------------------------------------------------------------------------------------- the one adapter
+def engine_call(kind: str, arg: Path) -> dict | None:
+    """The ONE place the engine is called: `python -m ryagram.local.amv_request plan|build REQUEST.json` or `cancel FLAG`, in its own process. The answer is the JSON object on its last line, or None
+    for anything else (no output, text, a traceback, a crash): the caller turns None into a plain sentence and shows nothing the engine said."""
+    base = list(ENGINE_CMD) if ENGINE_CMD else [sys.executable, "-m", "ryagram.local.amv_request"]
+    env = WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))
+    try:
+        proc = subprocess.Popen(base + [kind, str(arg)], cwd=str(_dm.STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                **_dm._plat().popen_group_kwargs())
+    except OSError:
+        return None
+    if kind != "cancel":
+        S()["proc"] = proc
+    try:
+        out, _err = proc.communicate(timeout=ENGINE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        _dm._plat().kill_tree(proc)                          # the engine AND what it started, by PID, like every other engine run here (never by name)
+        try:
+            proc.communicate(timeout=10)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
+        return None
+    finally:
+        if kind != "cancel":
+            S()["proc"] = None
+    lines = [ln for ln in (out or "").strip().splitlines() if ln.strip()]
+    try:
+        ans = json.loads(lines[-1]) if lines else None
+    except ValueError:
+        return None
+    return ans if isinstance(ans, dict) else None
+
+
+# ----------------------------------------------------------------------------------------------------- what the engine may be given
+def _inside(path, roots) -> bool:
+    try:
+        p = Path(path).resolve()
+        return any(p == Path(r).resolve() or p.is_relative_to(Path(r).resolve()) for r in roots if r is not None)
+    except (OSError, ValueError, RuntimeError, TypeError):
+        return False
+
+
+def guard_request(req: dict, out_ok: bool = False) -> None:
+    """Every path that goes to the engine is one the person chose here (the song, the folder) or one of this app's own (its work folder, its films folder). Anything else is refused and nothing starts."""
+    st = S()
+    work = _dm.STATE["work"] / "amv"
+    ok = (_inside(req.get("song"), [st["song"]]) and _inside(req.get("folder"), [st["folder"]]) and all(_inside(req.get(k), [work]) for k in ("plan_dir", "progress_file", "cancel_flag") if k in req)
+          and (not out_ok or _inside(req.get("out"), [_dm.STATE["out"]])) and ("out" not in req or out_ok))
+    if not ok:
+        raise Problem(WORDS["outside"])
+
+
+def _signature():
+    st = S()
+    try:
+        s = st["song"].stat()
+        return (str(st["song"]), str(st["folder"]), s.st_size, s.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _door() -> None:
+    st = S()
+    if st["song"] is None:
+        raise Problem(WORDS["need_song"])
+    if st["folder"] is None:
+        raise Problem(WORDS["need_folder"])
+    if not st["rights"]:
+        raise Problem(WORDS["need_rights"])                  # nothing is read, planned or made before the tick
+    if not st["song"].is_file() or not st["folder"].is_dir():
+        raise Problem(WORDS["moved"])
+
+
+def _claim() -> None:
+    with _dm.LOCK:
+        job = _dm.STATE.get("job")
+        if (job and job["proc"].poll() is None) or S()["busy"]:
+            raise Problem(WORDS["busy"])
+        try:
+            ms = _dm._song_mod()
+            sp = ms.S().get("proc") if ms is not None else None
+        except Exception:                                    # noqa: BLE001  no song maker here
+            ms, sp = None, None
+        if (sp is not None and sp.poll() is None) or (ms is not None and ms.S().get("busy")):
+            raise Problem(WORDS["busy"])
+        room = _dm.clip_room_problem()
+        if room:
+            raise Problem(room)
+        S()["busy"] = True
+
+
+def _release() -> None:
+    S()["busy"] = False
+
+
+def _clear_cancel() -> None:
+    """The engine never clears its own stop flag (amv_request.clear_cancel is for the caller): it is deleted when a run ends and before the next one starts, so a Stop never stops the next run at once."""
+    flag = S().get("cancel_flag")
+    if flag is not None:
+        try:
+            Path(flag).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _own_files() -> None:
+    st = S()
+    st["work"] = _dm.STATE["work"] / "amv"
+    st["work"].mkdir(parents=True, exist_ok=True)
+    st["progress_file"] = st["work"] / "progress.json"
+    st["cancel_flag"] = st["work"] / "cancel.flag"
+    st["progress_file"].unlink(missing_ok=True)
+    _clear_cancel()
+    (st["work"] / "plan").mkdir(parents=True, exist_ok=True)
+    st["stop_asked"] = False
+
+
+def _base_request() -> dict:
+    st = S()
+    return {"song": str(st["song"]), "folder": str(st["folder"]), "my_song": True, "plan_dir": str(st["work"] / "plan"), "progress_file": str(st["progress_file"]), "cancel_flag": str(st["cancel_flag"])}
+
+
+# ----------------------------------------------------------------------------------------------------- choosing
+def pick_audio_file() -> str | None:
+    """The operating system's own file dialog for one sound file (own process: tkinter must own its thread). The check replaces only this function."""
+    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+            "ft = [('Sound files', '*.mp3 *.wav *.m4a *.flac *.ogg *.aac *.opus')]\n"
+            "res = filedialog.askopenfilename(title='Choose your music', filetypes=ft)\nimport json; print(json.dumps(res or ''))")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1]) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pick_folder_dialog() -> str | None:
+    """The operating system's own dialog for ONE folder of videos. None for a cancel; FP.NothingChosen when nothing usable came back. The check replaces only this function."""
+    return FP.pick_folder("Choose the folder of your videos")
+
+
+def _reset_plan() -> None:
+    st = S()
+    st["rights"] = False                                     # a new choice needs a new tick
+    st["plan"], st["plan_sig"], st["film"] = None, None, None
+    st["state"], st["message"] = "idle", ""
+
+
+def pick_song() -> dict:
+    if S()["busy"]:
+        raise Problem(WORDS["busy"])
+    got = pick_audio_file()
+    if not got:
+        return status()                                      # the dialog was closed: nothing chosen, nothing said
+    path = Path(got)
+    if path.suffix.lower() not in AUDIO_EXTS or not path.is_file():
+        raise Problem(WORDS["not_sound"])
+    _reset_plan()
+    S()["song"] = path.resolve()
+    _dm.remember_dirs([path])
+    return status()
+
+
+def pick_folder() -> dict:
+    if S()["busy"]:
+        raise Problem(WORDS["busy"])
+    try:
+        got = pick_folder_dialog()
+    except FP.NothingChosen as e:
+        raise Problem(str(e)) from None
+    if not got:
+        return status()
+    folder = Path(got)
+    if not folder.is_dir():
+        raise Problem(WORDS["not_folder"])
+    _reset_plan()
+    S()["folder"] = folder.resolve()
+    _dm.remember_dirs([folder / "x"])
+    return status()
+
+
+def set_rights(body: dict) -> dict:
+    if set(body) - {"ok"} or not isinstance(body.get("ok"), bool):
+        raise Problem(WORDS["bad_request"])
+    st = S()
+    if st["busy"]:
+        raise Problem(WORDS["busy"])
+    if body["ok"] and (st["song"] is None or st["folder"] is None):
+        raise Problem(WORDS["need_song"] if st["song"] is None else WORDS["need_folder"])
+    st["rights"] = body["ok"]
+    if not body["ok"]:
+        st["plan"], st["plan_sig"] = None, None
+        st["state"] = "idle"
+    return status()
+
+
+# ----------------------------------------------------------------------------------------------------- plan and build (background jobs; the page polls status)
+def _done(**kw) -> None:
+    st = S()
+    st.update(kw)
+    _clear_cancel()
+    _release()
+
+
+def start_plan(body: dict) -> dict:
+    if body:
+        raise Problem(WORDS["bad_request"])
+    _door()
+    _claim()
+    try:
+        _own_files()
+        req = _base_request()
+        guard_request(req)
+        sig = _signature()
+        rf = S()["work"] / "request-plan.json"
+        rf.write_text(json.dumps(req), encoding="utf-8")
+    except OSError:
+        _release()
+        raise Problem(WORDS["unwritable"]) from None
+    except Problem:
+        _release()
+        raise
+    S()["state"], S()["message"], S()["plan"], S()["film"] = "planning", "", None, None
+    threading.Thread(target=_plan_job, args=(rf, sig), daemon=True).start()
+    return status()
+
+
+def _plan_job(rf: Path, sig) -> None:
+    try:
+        ans = engine_call("plan", rf)
+        if ans is None:
+            raise Problem(WORDS["no_answer"])
+        if ans.get("cancelled") is True:                     # a stop ends as an ANSWER with the cancelled flag (ok false): the flag is read, never the words
+            _done(plan=None, plan_sig=None, state="cancelled", message=WORDS["stopped"])
+            return
+        view = plan_view(ans)
+        _done(plan=view, plan_sig=sig, state="planned", message="")
+    except Problem as e:
+        _done(plan=None, plan_sig=None, state="failed", message=str(e))
+    except Exception:  # noqa: BLE001  never an exception text for the person
+        _done(plan=None, plan_sig=None, state="failed", message=WORDS["plan_failed"])
+
+
+def start_build(body: dict) -> dict:
+    if set(body) - {"plan_id"} or not isinstance(body.get("plan_id"), str):
+        raise Problem(WORDS["bad_request"])
+    st = S()
+    _door()
+    shown = st["plan"]
+    if shown is None or st["state"] not in ("planned", "done", "failed", "cancelled") or not shown.get("buildable"):
+        raise Problem(WORDS["need_plan"])
+    if body["plan_id"] != shown["plan_id"]:
+        raise Problem(WORDS["not_that_plan"])
+    if st["plan_sig"] != _signature():
+        raise Problem(WORDS["plan_changed"])
+    _claim()
+    try:
+        _own_files()
+        out_dir = _dm.STATE["out"]
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"amv-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}.mp4"
+        req = _base_request()
+        req.update(plan_id=shown["plan_id"], out=str(out))
+        guard_request(req, out_ok=True)
+        rf = st["work"] / "request-build.json"
+        rf.write_text(json.dumps(req), encoding="utf-8")
+    except OSError:
+        _release()
+        raise Problem(WORDS["unwritable"]) from None
+    except Problem:
+        _release()
+        raise
+    st["state"], st["message"], st["film"] = "building", "", None
+    threading.Thread(target=_build_job, args=(rf, out), daemon=True).start()
+    return status()
+
+
+def _drop_partial(out: Path) -> None:
+    for f in (out, out.with_suffix(".receipt.json")):
+        try:
+            if _inside(f, [_dm.STATE["out"]]) and f.is_file():
+                f.unlink()
+        except OSError:
+            pass
+
+
+def _build_job(rf: Path, out: Path) -> None:
+    st = S()
+    try:
+        ans = engine_call("build", rf)
+        if ans is None:
+            _drop_partial(out)
+            raise Problem(WORDS["no_answer"] if not st["stop_asked"] else WORDS["stopped"])
+        if ans.get("cancelled") is True:
+            _drop_partial(out)
+            _done(state="cancelled", message=WORDS["stopped"])
+            return
+        if ans.get("ok") is not True:
+            _drop_partial(out)
+            raise Problem(refusal(ans, WORDS["build_failed"]))
+        if _count(ans.get("network_attempts")):
+            _drop_partial(out)
+            raise Problem(WORDS["network"])
+        try:
+            name = ans.get("film")                           # the engine answers the film's file NAME only; it is joined to the films folder here, and it must be the film asked for
+            if name is not None and name != out.name:
+                raise ValueError("another film")
+            made = _dm.film_inside(Path(_dm.STATE["out"]) / out.name, _dm.STATE["out"])
+        except Exception:  # noqa: BLE001  the film is not there, or not inside the films folder
+            _drop_partial(out)
+            raise Problem(WORDS["build_failed"]) from None
+        _dm.STATE["last_film"] = str(made)
+        _done(state="done", film=made, message=f"Your film is ready: {made.name}, in {made.parent.name}.")
+    except Problem as e:
+        _done(state="failed", message=str(e))
+    except Exception:  # noqa: BLE001
+        _drop_partial(out)
+        _done(state="failed", message=WORDS["build_failed"])
+
+
+def cancel(body: dict) -> dict:
+    if body:
+        raise Problem(WORDS["bad_request"])
+    st = S()
+    if not st["busy"] or st["cancel_flag"] is None:
+        raise Problem(WORDS["nothing_running"])
+    flag = Path(st["cancel_flag"])
+    if not _inside(flag, [_dm.STATE["work"] / "amv"]):
+        raise Problem(WORDS["outside"])
+    st["stop_asked"] = True
+    ans = engine_call("cancel", flag)
+    if not (isinstance(ans, dict) and ans.get("ok") is True):
+        raise Problem(WORDS["stop_failed"])
+    return status()
+
+
+def progress() -> dict | None:
+    st = S()
+    if not st["busy"] or st["progress_file"] is None:
+        return None
+    pf, raw, age = Path(st["progress_file"]), None, None
+    try:
+        age = max(0.0, time.time() - pf.stat().st_mtime)
+        raw = json.loads(pf.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = None
+    if not isinstance(raw, dict):                            # before the first clip the file may not exist yet
+        return {"phase": "start", "stage": STAGE_START, "clip": None, "of": None, "name": ""}
+    name = raw.get("name")
+    name = re.sub(r"[\x00-\x1f]", "", str(name).replace("\\", "/").rsplit("/", 1)[-1])[:80] if isinstance(name, str) else ""
+    n, k = _count(raw.get("of")), _count(raw.get("clip"))
+    clip = min(k + 1, n) if (k is not None and n) else None       # the engine counts clips from 0 and writes it BEFORE it reads that clip
+    phase = "reading" if str(raw.get("stage")) in STAGE_WORDS else "working"
+    last = k is not None and bool(n) and k + 1 >= n          # only once the LAST clip has been announced can the film be being made: one long clip earlier on also leaves the file unchanged for minutes
+    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:
+        phase, clip = "making", n                            # the file has stopped changing: the clips are read, the film is being made
+    stage = {"reading": STAGE_WORDS.get(str(raw.get("stage"))), "making": STAGE_MAKING, "working": STAGE_DEFAULT}[phase]
+    return {"phase": phase, "stage": stage, "clip": clip, "of": n, "name": name}
+
+
+def status() -> dict:
+    """What the page draws. Names only: the song and the folder by their own name, the film by its name; the one path in it is the film's, which the page prints (the person's own films folder)."""
+    st = S()
+    film = st["film"]
+    return {"state": st["state"], "busy": bool(st["busy"]), "song": st["song"].name if st["song"] else None, "folder": st["folder"].name if st["folder"] else None, "rights": bool(st["rights"]),
+            "plan": st["plan"], "progress": progress(), "message": st["message"], "stopping": bool(st["stop_asked"] and st["busy"]),
+            "film": film.name if film else None, "path": str(film) if film else None}
+
+
+def open_folder(body: dict) -> dict:
+    if body:
+        raise Problem(WORDS["bad_request"])
+    f = film_file()
+    if f is None:
+        raise Problem(WORDS["no_film"])
+    _dm.open_in_folder(f)
+    return {"opened": True}
+
+
+# ----------------------------------------------------------------------------------------------------- the film
+def copy_chunks(fh, write, size: int, chunk: int = FILM_CHUNK) -> None:
+    """Copy exactly `size` bytes from the open file to `write`, one chunk at a time."""
+    left = size
+    while left > 0:
+        buf = fh.read(min(chunk, left))
+        if not buf:
+            break
+        write(buf)
+        left -= len(buf)
+
+
+def film_file() -> Path | None:
+    """The film this page just made, and only that one: a real .mp4 that is still inside the maker's films folder (resolved, so a link that leads out is out)."""
+    f = S().get("film")
+    try:
+        if f is not None and f.is_file() and f.suffix.lower() == ".mp4" and f.resolve().is_relative_to(Path(_dm.STATE["out"]).resolve()):
+            return f
+    except (OSError, ValueError, RuntimeError, KeyError):
+        pass
+    return None
+
+
+# ----------------------------------------------------------------------------------------------------- routes
+def get(path: str, query: str, send, send_json, auth, host_ok, send_file=None) -> bool:
+    """True when this module answered. `send(code, body, ctype, csp=None)`, `send_json(code, obj)`, `auth(query_ok=)` -> bool (it has already sent the refusal when False)."""
+    if not (path in ASSETS or path.startswith("/api/amv")):
+        return False
+    if not on():
+        send_json(404, {"error": "Not found."})
+        return True
+    if path in ASSETS:
+        if not host_ok():
+            send_json(403, {"error": "no"})
+            return True
+        name, ctype = ASSETS[path]
+        send(200, (PAGE_DIR / name).read_bytes(), ctype, AMV_CSP)
+        return True
+    if not auth():
+        return True
+    if path == "/api/amv/status":
+        send_json(200, status())
+    elif path == "/api/amv/film":
+        f = film_file()
+        if f is None or f.stat().st_size > FILM_PLAY_MAX:
+            send_json(404, {"error": WORDS["gone"]})
+        elif send_file is not None:
+            send_file(200, f, "video/mp4", AMV_CSP)
+        else:
+            parts = []
+            with open(f, "rb") as fh:
+                copy_chunks(fh, parts.append, f.stat().st_size)
+            send(200, b"".join(parts), "video/mp4", AMV_CSP)
+    else:
+        send_json(404, {"error": "Not found."})
+    return True
+
+
+def post(path: str, body: dict, send_json) -> bool:
+    if not path.startswith("/api/amv"):
+        return False
+    if not on():
+        send_json(404, {"error": "Not found."})
+        return True
+    try:
+        if path in ("/api/amv/song", "/api/amv/folder"):
+            if body:
+                raise Problem(WORDS["bad_request"])
+            send_json(200, pick_song() if path.endswith("song") else pick_folder())
+        elif path == "/api/amv/rights":
+            send_json(200, set_rights(body))
+        elif path == "/api/amv/plan":
+            send_json(200, start_plan(body))
+        elif path == "/api/amv/build":
+            send_json(200, start_build(body))
+        elif path == "/api/amv/cancel":
+            send_json(200, cancel(body))
+        elif path == "/api/amv/open-folder":
+            send_json(200, open_folder(body))
+        else:
+            send_json(404, {"error": "Not found."})
+    except Problem as e:
+        send_json(400, {"error": str(e)})
+    return True

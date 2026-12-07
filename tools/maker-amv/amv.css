@@ -1,0 +1,21 @@
+/* The AMV board (tools/maker-amv/amv.js). EVERY rule is under .amv-mount: the board is mounted inside the compilation page and must not restyle it.
+   The colours come from the page it sits in (--ink, --muted, --line, --warn, --bad, --accent ...) with plain fallbacks. */
+.amv-mount{--a-ink:var(--ink,#14201d);--a-muted:var(--muted,#4a5a56);--a-line:var(--line-2,#c9d3d0);--a-brand:var(--accent,#0d7a64);--a-brand-ink:var(--accent-ink,#ffffff);--a-bad:var(--bad,#a12626);--a-warn:var(--warn,#8a5a00);--a-soft:var(--surface-2,#e8eeec);--a-focus:var(--accent-2,#0a5bd0);color:var(--a-ink)}
+.amv-mount *{box-sizing:border-box}
+.amv-mount .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.amv-mount .panel{margin-bottom:12px}
+.amv-mount button{font:inherit;color:var(--a-ink);background:var(--a-soft);border:1px solid var(--a-line);border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer}
+.amv-mount button.primary{background:var(--a-brand);color:var(--a-brand-ink);border-color:var(--a-brand);font-weight:700}
+.amv-mount button:disabled{opacity:.55;cursor:not-allowed}
+.amv-mount :focus-visible{outline:3px solid var(--a-focus);outline-offset:2px}
+.amv-mount label{display:inline-flex;gap:8px;align-items:center;min-height:44px}
+.amv-mount input[type=checkbox]{width:22px;height:22px}
+.amv-mount h3{font-size:1.05rem;margin:8px 0}
+.amv-mount .plan{list-style:none;margin:8px 0;padding:0}.amv-mount .plan li{padding:4px 0}
+.amv-mount .warns{margin:12px 0;padding:0;list-style:none}.amv-mount .warns li{color:var(--a-warn);padding:4px 0}
+.amv-mount .msg{color:var(--a-bad);min-height:1.5em}.amv-mount .msg[data-kind=stopped]{color:var(--a-muted)}.amv-mount .note{color:var(--a-muted);font-size:.9rem}
+.amv-mount .vh{position:absolute;left:-9999px}
+.amv-mount [hidden]{display:none!important}
+.amv-mount .make-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid var(--a-line)}
+.amv-mount .progress-card{border:1px solid var(--a-line);border-radius:8px;padding:12px}.amv-mount .progress-card progress{display:block;width:100%;height:12px;margin:8px 0}
+.amv-mount video{display:block;width:100%;max-height:70vh;background:#000;border-radius:8px;margin:8px 0}.amv-mount code{word-break:break-all}

@@ -477,7 +477,7 @@ def _run(args: list[str], what: str) -> tuple[int, str, str]:
 def _claim() -> None:
     with _dm.LOCK:
         job = _dm.STATE.get("job")
-        if (job and job["proc"].poll() is None) or S()["busy"]:
+        if (job and job["proc"].poll() is None) or S()["busy"] or _dm._amv_running():
             raise Problem("Something is already running here. Wait for it to finish.")
         S()["busy"] = True
 
