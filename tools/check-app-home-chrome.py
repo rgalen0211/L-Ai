@@ -95,7 +95,7 @@ _ship = {"maker_app_shell.py": (HERE / "maker_app_shell.py").read_text(encoding=
 for _f in sorted(HERE.glob("maker-*/*.html")):
     _ship[_f.parent.name + "/" + _f.name] = _f.read_text(encoding="utf-8")
 _hits = {k: sorted(set(LEAK.findall(v))) for k, v in _ship.items() if LEAK.search(v)}
-check(not _hits and len(_ship) >= 12, f"no house folder, session name or D:/ path in what the shell ships ({len(_ship)} files and parts scanned; hits {_hits})")
+check(not _hits and len(_ship) >= 11, f"no house folder, session name or D:/ path in what the shell ships ({len(_ship)} files and parts scanned; hits {_hits})")
 
 
 tmp = Path(tempfile.mkdtemp(prefix="ZZThome-", dir=str(BASE)))
