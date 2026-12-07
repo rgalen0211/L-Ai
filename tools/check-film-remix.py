@@ -48,7 +48,7 @@ def main():
         ok = ok and bool(c)
 
     def config(on, tracking=True):
-        s = re.sub(r'seeYourCounty:\s*false', 'seeYourCounty: ' + ('true' if on else 'false'), cfg_src)
+        s = re.sub(r'seeYourCounty:\s*(?:true|false)', 'seeYourCounty: ' + ('true' if on else 'false'), cfg_src)
         if tracking:
             s = re.sub(r'funnelTracking:\s*false', 'funnelTracking: true', s)
             s = s.replace('supabaseUrl: \'https://jxtkfishqfxuptwjzczz.supabase.co\'', "supabaseUrl: '" + BASE + "/stub'")

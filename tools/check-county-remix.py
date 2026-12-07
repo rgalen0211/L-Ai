@@ -52,7 +52,7 @@ def main():
         ok = ok and bool(c)
 
     def config(on):
-        return re.sub(r'seeYourCounty:\s*false', 'seeYourCounty: ' + ('true' if on else 'false'), cfg_src)
+        return re.sub(r'seeYourCounty:\s*(?:true|false)', 'seeYourCounty: ' + ('true' if on else 'false'), cfg_src)
 
     try:
         with sync_playwright() as pw:

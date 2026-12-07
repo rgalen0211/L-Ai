@@ -25,7 +25,7 @@ test('THE SAMPLE PAGE: made from public data, opens to remix with the real place
   const priv = copy(page); priv.summary.uploaded_data = true;
   assert.equal(R.eligible(priv, ON), false, 'MUST-FAIL: uploaded data never gets the button');
   for (const s of page.summary.datasets[0].sources) assert.match(s.license, /^U\.S\. Government work, public domain/);
-  assert.match(read('assets/ryagram-config.js'), /seeYourCounty:\s*false/, 'the shipped switch is OFF');
+  assert.match(read('assets/ryagram-config.js'), /seeYourCounty:\s*true/, 'the shipped switch is ON (Ryan\'s yes, G3)');
 });
 
 test('THE DATA: every file is the one the provenance names (sha256), the index lists exactly the state files, and each passes the page\'s own check', () => {
