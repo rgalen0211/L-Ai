@@ -38,7 +38,9 @@ W.MUTANTS[:] = [
     ('a build that matched, then reported a folder failure, escapes the 30 a day', "state = 'failed' and matches is null and clips is null and error_code in (", "state = 'failed' and error_code in ("),
     ('no outer cap on runs a day', '    if started_any >= 200 then', '    if started_any >= 20000 then'),
     ('a silent build is never closed as stale', "and updated_at < now() - interval '2 hours';", "and updated_at < now() - interval '2000 hours';"),
-    ('a song request accepted', "  if coalesce((p ->> 'song')::boolean, false) or (p ->> 'mode') = 'song' then", '  if false then'),
+    # 46f9b462 (20261206000500) takes the song refusal out on purpose, so that clause is no longer a rule to fault (CC2 12-07 09:57: the old fault
+    # made 000500 stop, an error, not a catch). The rule that stays is that a song is true or false only.
+    ('a song that is not true or false accepted', "  if (p ? 'song' and jsonb_typeof(p -> 'song') <> 'boolean') or (p ? 'clean_cuts'", "  if (false) or (p ? 'clean_cuts'"),
     ('the closed list of reasons removed', '  if p_error_code is not null and p_error_code <> all (codes) then', '  if false then'),
     ('a new build may start at matching', "    if p_state <> 'planning' then", '    if false then'),
     ('a run may move backwards', "  if array_position(array['planning', 'matching', 'building'], p_state) < array_position(array['planning', 'matching', 'building'], run.state) then", '  if false then'),
