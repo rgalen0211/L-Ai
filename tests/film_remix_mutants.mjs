@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.mut-fr');
-const SUITES = ['film-remix.test.mjs', 'film-remix-county-1206.test.mjs'];
+const SUITES = ['film-remix.test.mjs', 'film-remix-county-1206.test.mjs', 'film-remix-behaviour-1207.test.mjs'];
 const FR = 'assets/film-remix.js';
 const mutants = [
   // the privacy gate: a film made from a customer's own data never gets the button
@@ -32,11 +32,7 @@ const mutants = [
   ['the state name keeps its two-letter tail', FR, "String(n).replace(/,\\s*[A-Z]{2}$/, '')", 'String(n)'],
   // the page: a stale pick, the wrong state, text as HTML, the source line
   ['the source line is not shown', FR, 'src.textContent = state.places.source_line; src.hidden = false;', 'src.hidden = false;'],
-];
-
-// NOT COVERED (GAMES 12-07, for GEO, the owner of these tests): with each of these faults planted, BOTH node suites AND the page check still pass, so
-// nothing proves these behaviours today. They are kept here, out of the run, so the gap stays visible; move one up into `mutants` when a test covers it.
-export const NOT_COVERED = [
+  // GAMES' 7 NOT_COVERED faults, covered since GEO 12-07 by tests/film-remix-behaviour-1207.test.mjs (fake DOM, fetch, timers and canvas)
   ['a year that is not published is said as 0', FR, "v === null || v === undefined ? 'not published'", "v === null || v === undefined ? '0'"],
   ['a slow state file overwrites the newer pick', FR, 'if (stateSel.value !== want) return;', ''],
   ['a file for another state is drawn', FR, ' || pack.state !== want) throw', ') throw'],
@@ -44,6 +40,10 @@ export const NOT_COVERED = [
   ['the old animation keeps drawing after a new pick', FR, 'if (state.run !== run) return; ', ''],
   ['reduced motion is ignored', FR, 'let i = still ? years.length - 1 : 0;', 'let i = 0;'],
   ['a gap year is drawn through', FR, 'if (v === null) { pen = false; continue; }', 'if (v === null) { continue; }'],
+];
+
+// NOT COVERED: faults no test catches, kept out of the run so the gap stays visible. Empty since GEO 12-07: GAMES' seven are in `mutants` above.
+export const NOT_COVERED = [
 ];
 
 const noBrowser = process.argv.includes('--no-browser');
