@@ -666,6 +666,21 @@ for f in mab.AMV_ENGINE_FILES:
 good, why = refused(w, "cannot make an AMV", maker_extra="--amv")
 check(good and mab.AMV_ENGINE_FILES[-1] in why and mab.AMV_ENGINE_FILES[0] not in why, "one missing AMV engine file is enough to refuse, and only that one is named: " + why)
 (w["kit"] / mab.AMV_ENGINE_FILES[-1]).write_text("# stand-in" + chr(10), encoding="utf-8")
+# WORKER 12-06 23:1x: the hand list is not enough (ENGINE's ca10c704 AMV engine reaches 23 AMV files, npdsp.py new): every Ryagram import reached from amv_build must be in the kit
+(w["kit"] / mab.AMV_ENTRY).write_text("from __future__ import annotations" + chr(10) + "from . import amv_final as FA" + chr(10) + "def plan():" + chr(10)
+                                      + "    from ..amv import npdsp" + chr(10) + "    try:" + chr(10) + "        from ..amv import optional_extra" + chr(10)
+                                      + "    except ImportError:" + chr(10) + "        optional_extra = None" + chr(10), encoding="utf-8")
+(w["kit"] / "ryagram" / "local" / "amv_final.py").write_text("from ..amv import cutter as CT" + chr(10) + "from . import amv_repeats" + chr(10), encoding="utf-8")
+for f in ("ryagram/__init__.py", "ryagram/amv/__init__.py", "ryagram/local/__init__.py"):
+    if not (w["kit"] / f).exists():
+        (w["kit"] / f).write_text("", encoding="utf-8")
+good, why = refused(w, "imports files the kit does not hold", maker_extra="--amv")
+check(good and "ryagram/amv/npdsp.py" in why and "ryagram/local/amv_repeats.py" in why and "optional_extra" not in why and "amv_final" not in why and "cutter" not in why,
+      "MUST-FAIL: a kit whose AMV engine imports files it does not hold (inside a function too, and one module deeper) is REFUSED for --amv, naming each; an import guarded by ImportError is not required: " + why)
+(w["kit"] / "ryagram" / "amv" / "npdsp.py").write_text("# stand-in" + chr(10), encoding="utf-8")
+good, why = refused(w, "imports files the kit does not hold", maker_extra="--amv")
+check(good and "ryagram/local/amv_repeats.py" in why and "npdsp" not in why, "  one file still missing deeper down is enough to refuse, and only that one is named: " + why)
+(w["kit"] / "ryagram" / "local" / "amv_repeats.py").write_text("# stand-in" + chr(10), encoding="utf-8")
 mab.build(args(w, maker_extra="--song --amv"))
 o = w["out"]
 abat = (o / "Open Ryagram.bat").read_text(encoding="ascii")

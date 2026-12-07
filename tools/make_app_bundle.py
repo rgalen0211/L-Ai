@@ -67,6 +67,80 @@ AMV_TOOLS = ("maker_amv.py",)
 RUNTIME_TOOLS = RUNTIME_TOOLS + AMV_TOOLS       # WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta), off unless --amv; desktop_maker imports it only when the switch is on
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-amv",)                  # WORKER 12-06: the AMV page (html, js, css only)
 AMV_ENGINE_FILES = ("ryagram/amv/song.py", "ryagram/amv/cutter.py", "ryagram/local/amv_build.py")   # WORKER 12-06: a kit without these cannot make an AMV (the lean kit of n1g2 had none of them)
+AMV_ENTRY = "ryagram/local/amv_build.py"
+
+
+def kit_import_gaps(kit: Path, entry: str) -> list:
+    """WORKER 12-06: every Ryagram module reached from `entry` by its imports (at the top or inside a function) that the kit does not hold, as
+    kit paths, sorted. An import inside a try that catches ImportError is optional and not followed. A missing entry is itself the gap. The
+    files are only read and parsed, never run."""
+    import ast  # noqa: PLC0415
+
+    def is_file(rel):
+        return (kit / rel).is_file()
+
+    def guarded(tree):
+        out = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Try) and any(h.type is not None and any(isinstance(x, ast.Name) and x.id in ("ImportError", "ModuleNotFoundError")
+                                                                       for x in ([h.type] + list(getattr(h.type, "elts", []))))
+                                              for h in n.handlers):
+                for b in n.body:
+                    out.update(id(x) for x in ast.walk(b))
+        return out
+
+    gaps, seen, todo = set(), set(), [entry]
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        if not is_file(rel):
+            gaps.add(rel)
+            continue
+        try:
+            tree = ast.parse((kit / rel).read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        skip = guarded(tree)
+        here = rel.split("/")[:-1]
+        for n in ast.walk(tree):
+            if id(n) in skip:
+                continue
+            pairs = []
+            if isinstance(n, ast.ImportFrom):
+                mod = n.module or ""
+                if n.level:
+                    base = here[: len(here) - (n.level - 1)] if n.level > 1 else list(here)
+                elif mod == "ryagram" or mod.startswith("ryagram."):
+                    base = []
+                else:
+                    continue
+                parts = base + [m for m in mod.split(".") if m]
+                pairs = [(parts, a.name) for a in n.names]
+            elif isinstance(n, ast.Import):
+                pairs = [(a.name.split("."), None) for a in n.names if a.name.startswith("ryagram.")]
+            for parts, name in pairs:
+                pkg, mod_file = "/".join(parts) + "/__init__.py", "/".join(parts) + ".py"
+                if name and name != "*" and is_file("/".join(parts + [name]) + ".py"):
+                    todo.append("/".join(parts + [name]) + ".py")
+                    if is_file(pkg):
+                        todo.append(pkg)
+                    continue
+                if name and name != "*" and is_file("/".join(parts + [name]) + "/__init__.py"):
+                    todo.append("/".join(parts + [name]) + "/__init__.py")
+                    continue
+                if is_file(mod_file):
+                    todo.append(mod_file)
+                elif is_file(pkg):
+                    todo.append(pkg)
+                    if name and name != "*" and name not in (kit / pkg).read_text(encoding="utf-8", errors="replace"):
+                        gaps.add("/".join(parts + [name]) + ".py")     # a submodule the package neither holds nor names
+                else:
+                    gaps.add(mod_file if isinstance(n, ast.Import) or n.module or not name or name == "*" else "/".join(parts + [name]) + ".py")
+    return sorted(gaps)
+
+
 GPU_LOCK_TOOLS = ("gpu_lock.py",)           # CONNECT 11-28: only a build that makes site films (--node-auto / --node-job-kit) carries the GPU lock tool; the compilations app never calls it (nothing imports it) and its file names the house's folders
 
 
@@ -841,6 +915,10 @@ def build(a) -> dict:
         gone = [f for f in AMV_ENGINE_FILES if not (kit / f).is_file()]
         if gone:
             raise Refused(f"The kit folder {kit} cannot make an AMV, which this app's AMV page needs: it has no {', '.join(gone)}. Add the AMV files to the lean list (make_engine_kit --extra-entry) and cut the kit again.")
+        gone = kit_import_gaps(kit, AMV_ENTRY)
+        if gone:
+            raise Refused(f"The kit folder {kit} cannot make an AMV, which this app's AMV page needs: the AMV engine imports files the kit does not hold: {', '.join(gone)}. "
+                          "Add ryagram.local.amv_build to the lean list (make_engine_kit --extra-entry) and cut the kit again.")
     if "ryagram_gamenight.py" in tools_:
         # CONNECT 12-03 (Ryan's walk 4): the app carries the Game night card, so the engine in the kit must be able to run it. Setup i2c shipped a kit cut before the one-video night and with the games
         # folder left out of the lean list, and nothing said so; the card then told a customer to find a branch. The build refuses instead.
