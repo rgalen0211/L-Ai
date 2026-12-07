@@ -73,6 +73,18 @@ test('a click pauses, a second click plays, and a paused tile stays paused when 
   assert.equal(r.buttons[0].attrs['aria-label'], 'Pause: A');
 });
 
+test('a tile the visitor paused and then played again is not held: it pauses when it leaves and starts again when it comes back (GAMES 12-07 fault runner)', () => {
+  const r = run();
+  r.fire([{ target: r.videos[0], isIntersecting: true }]);
+  r.buttons[0].l.click();
+  r.buttons[0].l.click();
+  assert.equal(r.videos[0].paused, false);
+  r.fire([{ target: r.videos[0], isIntersecting: false }]);
+  assert.equal(r.videos[0].paused, true);
+  r.fire([{ target: r.videos[0], isIntersecting: true }]);
+  assert.equal(r.videos[0].paused, false, 'played again by the visitor, so it is not held any more');
+});
+
 test('reduced motion: nothing starts on its own, the poster shows, and the button still plays it', () => {
   const r = run({ reduced: true });
   for (const v of r.videos) assert.equal(v.plays, 0);
