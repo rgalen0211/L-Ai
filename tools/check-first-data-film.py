@@ -7,6 +7,8 @@ NO projects (?mock&empty), LOCAL server only, `uploads` switched on in a LOCAL c
      an invented file in Ryan's shape (state, county, fips, year, homicides, population; Examplia counties, fips 99xxx, every number made up) -> rights tick ->
      Upload -> the columns (fips as the place, year, counties in a state, homicides, population for rates) -> the preview per 100,000 -> the trust tick ->
      These are right -> Use in this film -> Make contact sheet -> the free first picture strip.
+  C. From a ready-made film, as the tutorial links them (#/build/ready): EACH ready-made start the catalog offers (in mock: Housing, Health, Work), each on its
+     own fresh account -> one click -> the Review with the data, years and title filled -> Make the film and a free contact sheet -> Version 1 -> the strip.
 
 At every screen: no sideways scroll; on the phone every button and field 44 px or more; at the end no page error. Writes screenshots. Not part of the node suite.
 
@@ -76,7 +78,7 @@ def main():
             try:
                 for name, opts in (('desktop', dict(viewport={'width': 1280, 'height': 900})),
                                    ('phone', dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True))):
-                    for way in ('A', 'B'):
+                    for way in ('A', 'B', 'C-housing', 'C-health', 'C-work'):
                         print(f'-- {name}, way {way}')
                         ctx = b.new_context(**opts)
                         ctx.route('**/assets/ryagram-config.js*', (lambda body: (lambda route: route.fulfill(status=200, content_type='text/javascript', body=body)))(flipped))
@@ -102,7 +104,19 @@ def main():
                         p.click('#first-film')
                         p.wait_for_selector('main h1:visible:has-text("Describe your film")', timeout=15000)
                         screen('describe your film')
-                        if way == 'A':
+                        if way.startswith('C-'):
+                            p.evaluate("location.hash = '#/build/ready'")          # the ready-made films, as the tutorial links them
+                            p.wait_for_selector('h2:has-text("Start from a ready-made film")', timeout=15000)
+                            offered = sorted(p.eval_on_selector_all('.builder-start', 'els => els.map(e => e.dataset.start)'))
+                            check(offered == ['health', 'housing', 'work'], f'the ready-made films the mock catalog allows {offered}')
+                            screen('ready-made films')
+                            p.click(f'.builder-start[data-start="{way[2:]}"]')
+                            p.wait_for_selector('.builder-summary', timeout=15000)
+                            summary = p.inner_text('.builder-summary')
+                            check(' to ' in summary and 'Source:' in p.inner_text('main') and 'Licence:' in p.inner_text('main'), f'one click lands on the Review, filled, with source and licence ({summary[:90]!r})')
+                            screen('the review')
+                            p.click('button:has-text("Make the film and a free contact sheet")')
+                        elif way == 'A':
                             p.fill('#dsc-text', 'new homes built in my county since 2000')
                             p.wait_for_selector('[data-use="bps_county_permits"]', timeout=10000)
                             p.click('[data-use="bps_county_permits"]')
