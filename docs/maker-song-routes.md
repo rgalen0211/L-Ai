@@ -1,6 +1,6 @@
 # The maker's song routes (CONNECT 111b): what `tools/maker_song.py` does for WEB's song page
 
-Off unless the maker is started with `--song` (or `RYAGRAM_MAKER_SONG=1`). The main page then has a link, "Sing a line to your music". Nothing here is public, nothing is uploaded, and no film is made without a plan the person has looked at.
+Off unless the maker is started with `--song` (or `RYAGRAM_MAKER_SONG=1`). The main page then has a mode strip with a second choice, "Make a song" (Beta); the song board is mounted inside that page (FACES 12-07), and the old `/song` address redirects to it. Nothing here is public, nothing is uploaded, and no film is made without a plan the person has looked at.
 
 ```
 python tools/desktop_maker.py --song --engine <the Ryagram folder with the song branch> --open
@@ -11,7 +11,8 @@ Words built from sounds (item 112) are a second switch, `--song-forge` (or `RYAG
 ## The routes (all behind the maker's token; 127.0.0.1 only)
 | Route | What it does |
 |---|---|
-| `GET /song`, `/song.js`, `/song-model.js`, `/song.css` | WEB's page, with its own content policy (`media-src 'self' blob:`). The page needs the token in the address; the files need the local host name. |
+| `GET /song` | a redirect (302) to the main page in song mode (`/?t=<token>#mode=song`); the token in the address (or the header) is checked first, a wrong one is refused with no Location. |
+| `GET /song.js`, `/song-model.js`, `/song.css` | the song board's script, model and style, mounted inside the main page (its content policy allows `media-src 'self' blob:` when `--song` is on); the files need the local host name. |
 | `GET /api/song` | the saved plan (`song.json` in the films folder), checked again; a damaged file opens as "nothing saved". |
 | `POST /api/song` | save the page's plan. Checked: the right schema, names and never paths, words in order, a built word is ONE person's pieces. |
 | `POST /api/song/videos` | the operating system's file dialog; the answer is file NAMES only. A different video with a name already used is refused (the page works by names). |

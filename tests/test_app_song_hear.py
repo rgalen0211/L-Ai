@@ -234,7 +234,7 @@ const fix = fs.readFileSync(process.argv[3], 'utf8');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('page text not found: ' + a); return src.slice(i, j); };
 const consts = cut("  const PRACTICE_SOUND_WORDS", "  const say = ");
 const hearSrc = cut("  function stopAudio()", "  // ---- the three steps ----");
-const apiSrc = cut("  function apiHost() {", "  let host = null;");
+const apiSrc = cut("  function apiHost(o) {", "  let host = null;");
 const out = [];
 function run(host, S0) {
   const log = [];

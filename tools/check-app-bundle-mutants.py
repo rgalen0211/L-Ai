@@ -22,7 +22,7 @@ BASE.mkdir(parents=True, exist_ok=True)
 B, I = "check-app-bundle.py", "check-app-installer.py"
 MUTANTS = [
     ("the GPU lock tool travels with every build", B, "make_app_bundle.py", "        drop |= set(GPU_LOCK_TOOLS)", "        pass"),
-    ("a build with no page switch drops the song module again", B, "make_app_bundle.py", "    drop = set()\n    if not (edit or live):", '    drop = set() if (song or edit or live) else {"maker_song.py"}\n    if not (edit or live):'),
+    ("a build with no page switch drops the song module again", B, "make_app_bundle.py", "    drop = set()\n    # FACES 12-07: maker_song.py ALWAYS travels", '    drop = set() if (song or edit or live) else {"maker_song.py"}\n    # FACES 12-07: maker_song.py ALWAYS travels'),
     ("every page folder always travels", B, "make_app_bundle.py", 'if on)\n    return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages', 'if True)\n    return tuple(t for t in RUNTIME_TOOLS if t not in drop), pages'),
     ("the live editor's modules travel without --live", B, "make_app_bundle.py", '        drop |= {"maker_live.py", "maker_live_sync.py"}', "        pass"),
     ("the rewrite of the house's folder names does nothing", B, "make_app_bundle.py", "new, n = INTERNAL_PATH.subn(INTERNAL_PLACEHOLDER, text)", "new, n = text, 0"),
