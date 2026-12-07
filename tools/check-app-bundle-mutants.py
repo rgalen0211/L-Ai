@@ -61,9 +61,11 @@ def drop(*paths: Path) -> None:
     """Remove folders THIS runner made, only when they sit inside the scratch folder (never anything else), unless --keep-copies was given."""
     if KEEP:
         return
-    for p in paths:
-        p = Path(p).resolve()
-        if p.is_dir() and BASE in p.parents and not p.is_symlink():
+    for raw in paths:
+        if Path(raw).is_symlink():            # tested BEFORE resolve(), which would already have followed the link
+            continue
+        p = Path(raw).resolve()
+        if p.is_dir() and BASE in p.parents:
             shutil.rmtree(p, ignore_errors=True)
 
 
