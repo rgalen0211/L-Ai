@@ -111,7 +111,7 @@ test('the shipped page shows four films, the two finished-film loops first, then
   assert.match(films[0], /href="https:\/\/youtu\.be\/6Vgfp4WzHh4"[^>]*rel="noopener"/);
   assert.match(films[1], /href="https:\/\/youtu\.be\/h32_9Gd8cOg"[^>]*rel="noopener"/);
   for (const f of films.slice(0, 2)) {
-    assert.match(f, /<video class="rg-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-loop-[a-z]+\.jpg"/);
+    assert.match(f, /<div class="rg-loop-wrap"><video class="rg-loop rg-tile-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-loop-[a-z]+\.jpg"/);
     assert.match(f, /aria-label="[^"]{20,}"/);                                  // a described, silent loop
     assert.doesNotMatch(f, /\sautoplay[\s>]/);                                 // started by ryagram-loops.js, only while visible
   }
@@ -525,7 +525,10 @@ const publicText = visibleText.replace(termsParagraph.replace(/<[^>]+>/g, ' ').r
 
 test('nothing on the page reveals how data is found or chosen, or how anything is priced', () => {
   assert.notEqual(termsParagraph, '');
-  assert.doesNotMatch(publicText, /\b(broker|brokering|sourcing|catalog|catalogue|price|pricing|priced|credits?|per film|Anthropic|Claude|Supabase|Cloudflare|Playwright|worker)\b/i);
+  // Ryan 12-06 12:24: the one AI line may name Claude and ChatGPT as the AIs a person connects; no other place may name a vendor.
+  const aiLine = 'Connect Ryagram to Claude or ChatGPT and make films by talking.';
+  assert.equal(publicText.split(aiLine).length - 1, 1, 'the AI line is on the page once');
+  assert.doesNotMatch(publicText.replace(aiLine, ' '), /\b(broker|brokering|sourcing|catalog|catalogue|price|pricing|priced|credits?|per film|Anthropic|Claude|Supabase|Cloudflare|Playwright|worker)\b/i);
   assert.doesNotMatch(visibleText, /\$\d/);
 });
 

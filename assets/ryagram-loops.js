@@ -2,7 +2,7 @@
 // phone is not decoding four videos at once), nothing autoplays for people who ask for reduced motion (they get the
 // poster and the browser's own controls), and a video the browser refuses to play simply stays on its poster.
 (() => {
-  const loops = [...document.querySelectorAll('video.rg-loop')];
+  const loops = [...document.querySelectorAll('video.rg-loop:not(.rg-tile-loop)')];
   const walk = document.querySelector('video.rg-walk');
   const all = walk ? [walk, ...loops] : loops;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
