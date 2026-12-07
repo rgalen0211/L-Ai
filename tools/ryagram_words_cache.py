@@ -1,7 +1,7 @@
 """One saved-words folder for every engine run (FACES 12-07, Ryan: a video is heard once ever, shared by every song, compilation, game and AMV run).
 
 The engine (RYAGRAM_WORDS_CACHE, Ryagram engine-globalwords-1207) keeps ONE library of saved words in the folder the variable names. This file decides where that folder is and builds the environment of
-every engine child process. The folder is <the chosen work folder>/saved-words, never on C: (the storage rule), and never inside a folder of the person's videos. When no folder is allowed the variable is
+every engine child process. The folder is <the chosen work folder>/saved-words (C: is allowed while ALLOW_C_DRIVE is True; False brings back the old never-C: rule), and never inside a folder of the person's videos. When no folder is allowed the variable is
 NOT set and nothing changes from how the app behaved before. Nothing here makes a folder or reads a file: the engine makes it.
 
     words_folder(work_base, video_folders=())  ->  (folder text or None, reason code)
@@ -17,6 +17,9 @@ import re
 
 ENV_NAME = "RYAGRAM_WORDS_CACHE"
 FOLDER_NAME = "saved-words"
+#: The policy (Ryan decides, WORKER 14:35): the saved words are small (about 0.4 MB an hour of talk) and most laptops have only a C: drive, so the app's own saved words may live on C:.
+#: False puts the old refusal back (never C:, no variable, no sentence). One word to flip.
+ALLOW_C_DRIVE = True
 #: NEW customer-facing sentence (needs Ryan's yes): shown beside a video the engine says it already heard.
 HEARD_NOTE = "Already heard."
 MAX_HEARD = 400
@@ -46,7 +49,7 @@ def words_folder(work_base, video_folders=()) -> tuple:
         return None, "no-base"
     if p.startswith(("\\\\", "//")) or not (_is_windows_path(p) or posixpath.isabs(p)):
         return None, "not-local"
-    if _is_windows_path(p) and p[0].upper() == "C":
+    if not ALLOW_C_DRIVE and _is_windows_path(p) and p[0].upper() == "C":
         return None, "on-c"
     for v in video_folders or ():
         v = str(v) if isinstance(v, (str, os.PathLike)) else ""

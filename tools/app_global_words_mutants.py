@@ -39,7 +39,7 @@ m("G03", ME, ('WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))', OWN % 
 m("G04", RQ, ("WC.child_env(self.engine_dir, self.work_dir)", OWN % "self.engine_dir"), "RequestRunner._start (a request's plan and build): work base on D:")
 m("G05", SRQ, ("WC.child_env(self.engine_dir, self.work_dir)", OWN % "self.engine_dir"), "SongRunner._start (a song request's plan and build): work base on D:")
 # the rule
-m("G06", WCM, ('    if _is_windows_path(p) and p[0].upper() == "C":\n        return None, "on-c"\n', ""), "work base on C: gives None")
+m("G06", WCM, ('    if not ALLOW_C_DRIVE and _is_windows_path(p) and p[0].upper() == "C":\n        return None, "on-c"\n', ""), "with ALLOW_C_DRIVE False a work base on C: gives None")
 m("G07", WCM, ('FOLDER_NAME = "saved-words"', 'FOLDER_NAME = "words"'), "work base on D: gives")
 m("G08", WCM, ('        if v and _is_windows_path(v) == _is_windows_path(p) and _inside(p, v):\n', '        if False:\n'), "INSIDE a video folder")
 m("G09", WCM, ('    if p.startswith(("\\\\\\\\", "//")) or not (_is_windows_path(p) or posixpath.isabs(p)):\n        return None, "not-local"\n', ""), "a relative base")

@@ -106,11 +106,15 @@ check(WC.FOLDER_NAME == "saved-words", "the folder is named saved-words")
 f, why = WC.words_folder(Path(r"E:\films\work"))
 check(f is not None and f.endswith("saved-words") and f.startswith("E:"), "a Path object on E: works the same")
 f, why = WC.words_folder(r"C:\Users\x\work")
-check(f is None and why == "on-c", "work base on C: gives None (the storage rule), reason on-c")
+check(WC.ALLOW_C_DRIVE is True and f == "C:\\Users\\x\\work\\saved-words" and why == "ok", "work base on C: gives <base>\\saved-words while ALLOW_C_DRIVE is True (Ryan decides)")
+WC.ALLOW_C_DRIVE = False
+f, why = WC.words_folder(r"C:\Users\x\work")
+check(f is None and why == "on-c", "with ALLOW_C_DRIVE False a work base on C: gives None, reason on-c (the old rule)")
 f, why = WC.words_folder(r"c:\Users\x\work")
-check(f is None and why == "on-c", "a lower-case c: is C: too")
+check(f is None and why == "on-c", "a lower-case c: is C: too (switch off)")
 f, why = WC.words_folder("C:/work")
-check(f is None and why == "on-c", "C: with forward slashes is C: too")
+check(f is None and why == "on-c", "C: with forward slashes is C: too (switch off)")
+WC.ALLOW_C_DRIVE = True
 check(WC.words_folder("")[0] is None and WC.words_folder(None)[0] is None and WC.words_folder(None)[1] == "no-base", "no work base: None, reason no-base")
 check(WC.words_folder("work")[0] is None and WC.words_folder("work")[1] == "not-local", "a relative base: None, reason not-local")
 check(WC.words_folder(r"\\server\share\work")[0] is None, "a network name: None")
@@ -150,7 +154,11 @@ def env_of_helper(base):
 h = env_of_helper(BASE_D)
 check(h.get(VAR) == WANT and h["PYTHONPATH"] == r"D:\eng" and h["PYTHONIOENCODING"] == "utf-8" and h["NO_PROXY"] == "127.0.0.1,localhost" and h["PATH"] == "p", "child_env: the old settings stay and the variable is added")
 h = env_of_helper(BASE_C)
-check(VAR not in h and h["PYTHONPATH"] == r"D:\eng", "child_env: a base on C: leaves the variable out")
+check(h.get(VAR) == BASE_C + "\\saved-words" and h["PYTHONPATH"] == r"D:\eng", "child_env: a base on C: carries the variable while ALLOW_C_DRIVE is True")
+WC.ALLOW_C_DRIVE = False
+h = env_of_helper(BASE_C)
+check(VAR not in h and h["PYTHONPATH"] == r"D:\eng", "child_env: a base on C: leaves the variable out with ALLOW_C_DRIVE False")
+WC.ALLOW_C_DRIVE = True
 check(VAR not in env_of_helper(None), "child_env: no base leaves the variable out")
 
 
@@ -253,7 +261,7 @@ for name, fn in SITES:
         check(isinstance(e, dict) and e.get(VAR) == WANT and e.get("PYTHONPATH") == str(tmp), f"{name}: work base on D: the engine's env has RYAGRAM_WORDS_CACHE = <base>\\saved-words")
         check(VAR not in os.environ, f"{name}: the parent process was not changed")
         e = fn(BASE_C)
-        check(isinstance(e, dict) and VAR not in e and e.get("PYTHONPATH") == str(tmp), f"{name}: work base on C: the engine's env has NO RYAGRAM_WORDS_CACHE")
+        check(isinstance(e, dict) and e.get(VAR) == BASE_C + "\\saved-words" and e.get("PYTHONPATH") == str(tmp), f"{name}: work base on C: the engine's env has RYAGRAM_WORDS_CACHE while ALLOW_C_DRIVE is True")
         if fn in (capture_dm, capture_ms, capture_me):         # the two runners always have a work folder; these three read it from the app's state
             e = fn(None)
             check(isinstance(e, dict) and VAR not in e, f"{name}: no work base: no variable, no error")
