@@ -1510,7 +1510,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 #airq-list{list-style:none;margin:var(--s3) 0;padding:0}
 #airq-list>li{padding:var(--s4) var(--s5);margin:var(--s3) 0;border:1px solid var(--line);border-radius:var(--radius-sm);background:rgba(0,0,0,.2)}
 #airq-list>li.req{padding:var(--s3) var(--s4)}
-.req-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto 7.5em;align-items:center;gap:var(--s3)}
+.req-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.req-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto 7.5em}
 .req-row>.req-sum{grid-column:1}.req-row>.req-state{grid-column:2}.req-row>.req-btns{grid-column:3}
 .req-row>.req-more{grid-column:4;grid-row:1;width:7.5em;min-width:7.5em;max-width:7.5em;justify-self:end;box-sizing:border-box;white-space:nowrap}
 @media (max-width:600px){.req-row{grid-template-columns:minmax(0,1fr) 7.5em}.req-row>.req-sum{grid-column:1;grid-row:1}.req-row>.req-more{grid-column:2;grid-row:1}.req-row>.req-state{grid-column:1 / span 2;grid-row:2}.req-row>.req-btns{grid-column:1 / span 2;grid-row:3}}
@@ -1519,7 +1520,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .req-btns{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .req-details{margin-top:var(--s3)}.req-details[hidden]{display:none}
 .phase-says{margin:var(--s3) 0 var(--s2);font-weight:600}.build-hint,.auto-note,.auto-build{margin:var(--s2) 0}
-.runreq:not(.open):not(.review) .calibrate-card{display:none}
+.runreq:not(.open) .calibrate-card{display:none}
+.runreq.review .calibrate-card{display:block}
 .review-note{margin:var(--s3) 0 var(--s2);font-weight:600}
 .runreq p.note:empty{display:none}
 .songreq .song-line{font-size:1.1em;margin:var(--s2) 0}.songreq .song-says{margin:var(--s2) 0}
@@ -1803,7 +1805,7 @@ JS = r"""(function () {
       let v; try { v = await api(q('/api/request-song')); } catch (e) { msg.textContent = e.message; timer = setTimeout(draw, 4000); return; }
       if (my !== gen) return;      // a newer question was asked meanwhile
       if (!v || v.song !== true) { top.replaceChildren(el('p', { class: 'note' }, msg.textContent || '')); return; }
-      if (pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
+      if (typeof pressedIn !== 'undefined' && pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
       const sig = JSON.stringify(v);
       if (sig === lastSig) { if (v.busy) timer = setTimeout(draw, 2000); return; }      // nothing changed: the buttons stay where they are
       lastSig = sig;
@@ -2121,14 +2123,14 @@ JS = r"""(function () {
       const my = ++gen;
       let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { if (my !== gen) return; msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
       if (my !== gen) return;      // a newer question was asked meanwhile: only the newest answer is drawn, and only one chain of questions runs
-      if (pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
+      if (typeof pressedIn !== 'undefined' && pressedIn === box) { timer = setTimeout(draw, 250); return; }      // a press is held down on this card: draw after it is let go
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
       const refreshSaid = a => { if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; };      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
       // FACES 12-06 (Hide details): the card is drawn again only when what it shows has changed (the moving progress is not part of that and is updated in place), so the buttons stay put between the page's questions
       const sig = JSON.stringify({ ...r, run: { ...run, progress: null }, st });
       if (sig !== lastSig) {
       lastSig = sig;
-      const fk = document.activeElement && top.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;      // the key a person is on stays on it after the card is drawn again
+      const fk = typeof document !== 'undefined' && document.activeElement && top.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;      // the key a person is on stays on it after the card is drawn again
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const plan = el('button', { type: 'button', 'data-k': 'plan', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
@@ -2177,13 +2179,13 @@ JS = r"""(function () {
       const reviewNote = st === 'built' && run.auto_built === true ? el('p', { class: 'review-note', role: 'status' }, 'This film was built automatically. The matches it used are listed below, so you can check them now.') : null;
       const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
       det.hidden = !open;
-      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.classList.toggle('open', open); moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
+      const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = 'runreq' + (open ? ' open' : '') + (st === 'built' && run.auto_built === true ? ' review' : ''); moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
       const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel), moreBtn);
       top.replaceChildren(row, ...[phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
       if (fk) { const nf = top.querySelector('[data-k="' + fk + '"]'); if (nf && !nf.disabled && nf.focus) nf.focus(); }
       }
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
-      box.classList.toggle('review', st === 'built' && run.auto_built === true);      // after an automatic Build the match list shows even with Details folded
+      box.className = 'runreq' + (open ? ' open' : '') + (st === 'built' && run.auto_built === true ? ' review' : '');      // after an automatic Build the match list shows even with Details folded (the 'review' class)
       if (st === 'drafted' || st === 'building' || st === 'built') cal.ensureLoaded(); else cal.hide();      // v11: the person's own matches, once the draft exists
       if (st === 'drafted' && run.auto_due === true && !autoGo) {      // FACES 12-06: the switch was on when this plan became ready: the app asks for its ONE automatic Build (it counts them, and refuses a second)
         autoGo = true; pv.show(null, 'Building your film on this computer...');
