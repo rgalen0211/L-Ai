@@ -27,7 +27,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the program folder is not on the path yet
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -850,7 +850,24 @@ V2_HTML = """<section id="v2" aria-labelledby="h-v2"><h2 id="h-v2">4. Pictures t
 """
 
 
-SONG_LINK = '<p><a id="song-link" class="button secondary" href="/song">Sing a line to your music</a></p>'
+# FACES 12-07: the song maker lives INSIDE this page (a mode strip at the top). New sentences, for the owner's yes: every one is a constant here.
+MODE_COMPILATION = "Every time someone says..."          # the existing compilation flow
+MODE_SONG = "Make a song"                                # the song board (tools/maker-song), mounted in this page
+MODE_SONG_BETA_LINE = "Beta: early, expect rough results."
+MODE_STRIP_LABEL = "Choose what to make"
+MODE_BETA_WORD = "Beta"                                  # the tag on the song choice (the same word the other Beta cards carry)
+MODE_STRIP_SIGNED_OUT = True                             # the owner's answer is pending: True = the strip shows to a person who is not signed in (compilation mode then shows the sign-in line or the by-hand recipe as before, song mode works); False = the strip shows only while signed in
+MODE_AMV = None                                          # a later 'Make an AMV' slot: NOT built, NOT shown
+SONG_MODE_HASH = "#mode=song"                            # where the old /song address now lands
+MODES_HTML = (
+    '<div class="modes" id="modes" role="radiogroup" aria-label="' + MODE_STRIP_LABEL + '">'
+    '<button type="button" role="radio" id="mode-btn-compilation" data-mode="compilation" aria-checked="true" class="button primary">' + MODE_COMPILATION + '</button>'
+    '<button type="button" role="radio" id="mode-btn-song" data-mode="song" aria-checked="false" tabindex="-1" class="button secondary">' + MODE_SONG + ' <span class="beta-tag">' + MODE_BETA_WORD + '</span></button></div>')
+SONG_MODE_HTML = (
+    '<section class="song-mode" id="mode-song" aria-labelledby="h-song" hidden><h2 id="h-song">' + MODE_SONG + '</h2>'
+    '<p class="note" id="song-beta">' + MODE_SONG_BETA_LINE + '</p><div id="song-board"></div></section>')
+SONG_HEAD = '<link rel="stylesheet" href="/song.css">'
+SONG_SCRIPTS = '<script src="/song-model.js"></script><script src="/song.js"></script>'
 VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
 KAR_LINK = '<p><a id="kar-link" class="button secondary" href="/karaoke">Karaoke (Beta)</a></p>'      # only with --karaoke (Ryan-only first)
 LIVE_LINK = '<p><a id="live-link" class="button secondary" href="/live">New editor: edit your film live (after Plan)</a></p>'
@@ -962,12 +979,16 @@ def _kar_mod():
 
 def page_html() -> str:
     page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
-    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (SONG_LINK if STATE.get("song_on") else "") + (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
+    song = bool(STATE.get("song_on"))
+    page = page.replace("<!--MODES-->", MODES_HTML if song else "").replace("<!--SONGMODE-->", SONG_MODE_HTML if song else "")
+    if song:                                                  # the song board's style and scripts load before the page script, which mounts it
+        page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
+    return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
 
 
 def maker_js() -> str:
     """the page script as served: its support line filled in (BUILDER 11-21)"""
-    return JS.replace("__SUPPORT__", support())
+    return JS.replace("__SUPPORT__", support()).replace("__MODE_STRIP_SIGNED_OUT__", "yes" if MODE_STRIP_SIGNED_OUT else "no")
 
 
 def pick_recipe_file() -> str:
@@ -1249,6 +1270,8 @@ PAGE = """<!doctype html>
 <body><main>
 <p class="banner" role="note">Runs on this computer only. Nothing is uploaded; there is no account.</p>
 <h1><img class="brand-mark" src="/ryagram-mark.png" alt="" width="40" height="40"> Ryagram</h1>
+<!--MODES-->
+<div id="mode-comp-a">
 <section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
 <!--SONG-->
 <section class="logbox" id="gamenight" aria-labelledby="h-gn"><h2 id="h-gn">Game night <span class="beta-tag">Beta</span></h2><div id="gn-body"></div><div id="gn-fb"></div><p id="gn-msg" class="note" role="status"></p></section>
@@ -1260,6 +1283,7 @@ PAGE = """<!doctype html>
 <p id="node-what">While this is on, this computer checks the Ryagram site about every half minute for a film you ordered there, makes it here, and sends back only the finished film. Your own videos never leave this computer, and it uses no credits.</p>
 <label class="logswitch" for="node-on"><input id="node-on" type="checkbox"> Let this computer make my site films</label>
 <p id="node-state" class="note" role="status"></p><ul id="node-uploads"></ul></section>
+</div>
 <section class="logbox" id="airq" aria-labelledby="h-airq" hidden><h2 id="h-airq">What your AI asked for <span class="beta-tag" id="airq-beta">Beta</span></h2>
 <p class="note">These were written down by your connected AI. They are only notes until you press Plan on one: then this computer looks through the folders you choose, and only how far it got (counts, never a file, a folder or a word) is told to Ryagram. Your videos and your film never leave this computer.</p>
 <div id="airq-model" hidden><p class="note" id="airq-model-note"></p>
@@ -1267,6 +1291,7 @@ PAGE = """<!doctype html>
 <progress id="airq-model-bar" max="100" value="0" hidden aria-label="Download progress"></progress>
 <p class="note" id="airq-model-status" role="status"></p></div>
 <ul id="airq-list"></ul><p id="airq-msg" class="note" role="status"></p><div id="airq-fb"></div></section>
+<div id="mode-comp-b">
 <section class="logbox" id="newreq" aria-labelledby="h-newreq" hidden><h2 id="h-newreq">New compilation</h2><div id="newreq-form"></div>
 <h3 id="newreq-h" hidden>Made on this computer</h3><ul id="newreq-list"></ul></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
@@ -1307,6 +1332,8 @@ PAGE = """<!doctype html>
 <div id="results"></div></section>
 </details>
 <!--V2-->
+</div>
+<!--SONGMODE-->
 </main><script src="/maker.js"></script></body></html>
 """
 
@@ -1471,6 +1498,8 @@ details.paste[open] summary,details.advanced[open] summary{border-bottom:1px sol
 .progress-card>.row{order:0}.progress-card>.bar-label-all{order:1}.progress-card>.progress-all{order:2}.progress-card>.bar-label-video{order:3}.progress-card>.progress-video{order:4}.progress-card>.note{order:5}
 .bar-label{display:block;font-size:.85em;margin:var(--s2) 0 0}
 /* ---- FACES v13: the Beta label and Tell us what broke or rate this */
+.modes{display:flex;gap:var(--s3);flex-wrap:wrap;margin:var(--s4) 0}
+.modes .button .beta-tag{margin-left:var(--s2)}
 .beta-tag{display:inline-block;vertical-align:middle;margin-left:var(--s2);padding:1px var(--s2);border:1px solid var(--line-2);border-radius:var(--radius-sm);font-size:.7em;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .feedback-card{margin:var(--s4) 0 0;padding:var(--s4) var(--s5);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:rgba(255,138,61,.06)}
 .feedback-card h3{margin:0 0 var(--s2)}
@@ -1508,7 +1537,39 @@ JS = r"""(function () {
   const T = new URLSearchParams(location.search).get('t') || sessionStorage.getItem('maker-token') || '';
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* the page still works without it */ }
   const $ = id => document.getElementById(id);
-  if ($('song-link')) $('song-link').href = '/song?t=' + encodeURIComponent(T);
+  // ---- FACES 12-07: the mode strip. One page, two modes: the compilation flow (everything below the strip, as it was) and the song board (tools/maker-song, mounted once, kept while you switch back and forth).
+  // The strip is there only when the song switch is on. Signed out: the strip still shows (MODE_STRIP_SIGNED_OUT) and compilation mode shows the sign-in line or the by-hand recipe as it always did; song mode needs no sign-in.
+  const STRIP_WHEN_SIGNED_OUT = '__MODE_STRIP_SIGNED_OUT__' === 'yes';
+  let mode = 'compilation', songMounted = false, signedIn = false;
+  const modeBtns = () => [...document.querySelectorAll('#modes [role=radio]')];
+  function setMode(m, fromPerson) {
+    if (m !== 'song' || !$('mode-song')) m = 'compilation';
+    if (m === 'song' && !STRIP_WHEN_SIGNED_OUT && !signedIn) m = 'compilation';
+    mode = m;
+    if ($('mode-comp-a')) { $('mode-comp-a').hidden = m === 'song'; $('mode-comp-b').hidden = m === 'song'; }
+    if ($('mode-song')) $('mode-song').hidden = m !== 'song';
+    for (const b of modeBtns()) { const on = b.dataset.mode === m; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('primary', on); b.classList.toggle('secondary', !on); }
+    if (m === 'song' && !songMounted && window.ryagramSongMount && window.ryagramSongApiHost) {     // the board gets the page's own token and its own way back: the compilation mode
+      songMounted = true;
+      window.ryagramSongMount($('song-board'), window.ryagramSongApiHost({ token: T, back: () => { setMode('compilation', true); return true; } }), { idPrefix: 'song-', heading: false, noBack: true });
+    }
+    if (fromPerson) { try { history.replaceState(null, '', location.pathname + location.search + '#mode=' + m); } catch (e) { /* the mode still changes */ } }
+  }
+  function modeGate(st) {      // called with the sign-in answer: with the switch off, a person who is not signed in sees no strip and stays in compilation mode
+    signedIn = !!st && st.state === 'signed_in';
+    const strip = $('modes');
+    if (!strip) return;
+    const show = STRIP_WHEN_SIGNED_OUT || signedIn;
+    strip.hidden = !show;
+    if (!show && mode === 'song') setMode('compilation', false);
+  }
+  if ($('modes')) {
+    for (const b of modeBtns()) {
+      b.addEventListener('click', () => setMode(b.dataset.mode, true));
+      b.addEventListener('keydown', e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const all = modeBtns(), k = (all.indexOf(b) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length; e.preventDefault(); all[k].focus(); setMode(all[k].dataset.mode, true); });
+    }
+    setMode(/^#mode=song$/.test(location.hash) ? 'song' : 'compilation', false);
+  }
   if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
@@ -1538,6 +1599,7 @@ JS = r"""(function () {
     catch (e) { siMsg(e.message); if (btn) btn.disabled = false; }
   }
   function drawSignin(st) {
+    modeGate(st);
     const box = $('signin'), body = $('signin-body');
     clearTimeout(siTimer);
     if (!st || !st.enabled) { box.hidden = true; return; }
@@ -2497,6 +2559,7 @@ JS = r"""(function () {
 """
 
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+CSP_SONG_MODE = CSP.replace("media-src 'self'", "media-src 'self' blob:")      # the song board plays the sound of a line and its film from a blob: address: only a page with the song switch on allows it
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2576,6 +2639,11 @@ class Handler(BaseHTTPRequestHandler):
             if ms is None:
                 self._json(404, {"error": "Not found."})
                 return
+            if path == "/song":                                  # FACES 12-07: the old song page is retired: the address lands in the song mode of this page (the token, if it came in the address, goes along; a wrong one is refused, with no Location)
+                if self._auth(query_ok=True):
+                    t = (parse_qs(u.query).get("t") or [""])[0]
+                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + SONG_MODE_HASH)])
+                return
             if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
         if path == "/":
@@ -2583,7 +2651,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self._auth(query_ok=True):
                 act("page_opened")
-                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8")
+                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8", CSP_SONG_MODE if STATE.get("song_on") else None)
         elif path == "/api/log":
             if self._auth():
                 a = STATE["activity"]

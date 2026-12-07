@@ -5,9 +5,11 @@
   'use strict';
   const M = window.ryagramSongModel;
 
-  function apiHost() {
-    const token = new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }());
-    try { sessionStorage.setItem('maker-token', token); } catch (e) { /* works without it */ }
+  // The maker's own host. The merged page (the compilation page, song mode) hands it ITS token and its own way back: apiHost({ token, back }); the song page on its own reads the token the same way maker.js does.
+  function apiHost(o) {
+    o = o || {};
+    const token = typeof o.token === 'string' ? o.token : (new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }()));
+    if (typeof o.token !== 'string') { try { sessionStorage.setItem('maker-token', token); } catch (e) { /* works without it */ } }
     const call = async (path, body) => {
       const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Maker-Token': token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
@@ -44,14 +46,16 @@
         return { url: lastFilm };
       },
       async openFolder() { return call('/api/open-folder', {}); },    // the maker's own route: it shows the last film it made, the page names no path
-      back() { location.href = '/?t=' + encodeURIComponent(token); return true; },
+      back() { if (typeof o.back === 'function') return o.back(); location.href = '/?t=' + encodeURIComponent(token); return true; },
     };
   }
   let host = null;
   const loadScript = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(new Error('The practice build could not be loaded.')); document.head.append(el); });
 
   const S = { lyrics: '', speedCap: '', forge: true, withoutId: null, videos: [], folders: [], track: null, guide: null, plan: null, sel: null, msg: '', building: false, rendering: false, dirty: false, heard: [], audio: null };
-  const $ = id => document.getElementById(id);
+  // The ids of this board carry a prefix when it is mounted inside the compilation page (PFX = 'song-': that page has its own build, cancel, words, plan), and none on its own page.
+  let PFX = '';
+  const $ = id => document.getElementById(PFX + id);
   const mm = M.mmss;
 
   function h(tag, attrs) {
@@ -64,7 +68,7 @@
         if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
         else if (k === 'value') el.value = v;
         else if (k === 'checked' || k === 'disabled' || k === 'hidden' || k === 'selected') { if (v) el.setAttribute(k, ''); }
-        else el.setAttribute(k, v === true ? '' : String(v));
+        else el.setAttribute(k, v === true ? '' : (k === 'id' || k === 'for' || k === 'aria-describedby') ? PFX + String(v) : String(v));
       }
     }
     for (let i = plain ? 2 : 1; i < arguments.length; i++) for (const k of [arguments[i]].flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
@@ -87,7 +91,7 @@
   const err = t => { S.msg = t; const n = $('msg'); if (n) n.textContent = t; };
 
   // ---- hearing: the maker's audio for a line or a word, or (practice build) a tone for each word so the timing can be heard ----
-  function stopAudio() { if (S.audio) { try { S.audio.close(); } catch (e) { /* already closed */ } S.audio = null; } const a = document.getElementById('player'); if (a) a.pause(); }
+  function stopAudio() { if (S.audio) { try { S.audio.close(); } catch (e) { /* already closed */ } S.audio = null; } const a = $('player'); if (a) a.pause(); }
   async function hear(req) {
     stopAudio();
     try {
@@ -267,7 +271,7 @@
     stageAt(0);
     try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* no scrolling here */ }
   }
-  function stageAt(k) { document.querySelectorAll('#progress li').forEach((li, j) => { li.className = j < k ? 'done' : j === k ? 'now' : ''; if (j === k) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); }); }
+  function stageAt(k) { document.querySelectorAll('#' + PFX + 'progress li').forEach((li, j) => { li.className = j < k ? 'done' : j === k ? 'now' : ''; if (j === k) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); }); }
   function showFailure(text) {
     const box = $('s-film'); if (!box) return;
     clearFilm(); box.hidden = false; S.failed = true; put(box, h('p', { class: 'msg', id: 'film-failed' }, text));
@@ -285,19 +289,36 @@
   }
   function draw() { drawWords(); drawVideos(); drawMusic(); drawBoard(); drawStatus(); }
 
-  async function start() {
+  // The empty board a mount builds for itself inside another page (the song page on its own has the same nodes in song.html).
+  function skeleton(root) {
+    put(root, h('header', { class: 'top', id: 'top' }), h('p', { class: 'vh', id: 'live', role: 'status', 'aria-live': 'polite' }), h('p', { id: 'msg', class: 'msg', role: 'alert' }),
+      h('section', { class: 'panel', id: 's-words', 'aria-label': 'Your words' }), h('section', { class: 'panel', id: 's-videos', 'aria-label': 'Your videos' }), h('section', { class: 'panel', id: 's-music', 'aria-label': 'Your music' }),
+      h('section', { class: 'panel', id: 's-board', 'aria-label': 'Your song, word by word', hidden: true }), h('section', { class: 'panel', id: 's-film', 'aria-label': 'Your film', hidden: true }),
+      h('audio', { id: 'player', preload: 'none' }), h('p', { class: 'note' }, 'Nothing here is uploaded. The words and the music stay on this computer, and only the render makes anything.'));
+  }
+
+  // start(): on its own page it takes the host itself (?fixture: the practice build; else the maker's). Mounted (opts.root) it takes the host the page gives, builds its own nodes in the root and prefixes every id.
+  async function start(hostIn, opts) {
+    opts = opts || {};
     try {
-      if (new URLSearchParams(location.search).has('fixture')) { await loadScript('fixture.js'); host = window.ryagramSongFixtureHost; } else host = apiHost();
+      if (typeof opts.idPrefix === 'string') PFX = opts.idPrefix;
+      if (opts.root) { opts.root.classList.add('song-mount'); skeleton(opts.root); }
+      if (hostIn) host = hostIn;
+      else if (new URLSearchParams(location.search).has('fixture')) { await loadScript('fixture.js'); host = window.ryagramSongFixtureHost; } else host = apiHost();
       const top = $('top');
-      put(top, h('h1', {}, 'Make a song'), h('div', { class: 'row' },
-        h('button', { id: 'back', type: 'button', onclick: () => { if (!host.back()) say('This is the practice build: there is no plan to go back to.'); } }, 'Back to Plan'),
+      put(top, opts.heading === false ? null : h('h1', {}, 'Make a song'), h('div', { class: 'row' },
+        opts.noBack ? null : h('button', { id: 'back', type: 'button', onclick: () => { if (!host.back()) say('This is the practice build: there is no plan to go back to.'); } }, 'Back to Plan'),
         h('button', { id: 'save', type: 'button', onclick: save }, 'Save my song'), h('button', { id: 'render', type: 'button', class: 'primary', onclick: render }, MAKE_BTN)));
       let prior = null; try { prior = await host.load(); } catch (e) { put(top, h('p', { class: 'msg', role: 'alert' }, e.message)); return; }
       if (prior) { S.plan = M.normalize(prior); S.track = S.plan.track; S.guide = S.plan.guide; S.lyrics = S.plan.lines.map(l => l.text).join('\n'); S.videos = [...new Set(S.plan.lines.flatMap(l => l.words.filter(w => w.file_name).map(w => w.file_name)))].map(n => ({ file_name: n })); }
       draw();
       window.ryagramSong = { get plan() { return S.plan; }, get state() { return S; }, model: M, host, saveText: () => M.stringify(S.plan) };
-      document.documentElement.setAttribute('data-ready', '1');
+      (opts.root || document.documentElement).setAttribute('data-ready', '1');
     } catch (e) { put($('top'), h('p', { class: 'msg', role: 'alert' }, e instanceof M.SongError ? e.message : 'The song page could not open: ' + e.message)); }
   }
-  start();
+  // The two ways in: ryagramSongMount(root, host, { idPrefix, heading, noBack }) for the compilation page, and the song page on its own (it has the nodes ready).
+  let mounted = null;
+  window.ryagramSongApiHost = apiHost;
+  window.ryagramSongMount = (root, hostIn, opts) => { if (!mounted) mounted = start(hostIn, Object.assign({}, opts, { root })); return mounted; };
+  if (document.getElementById('top') && document.getElementById('s-words')) start();
 }());

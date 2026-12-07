@@ -2,7 +2,7 @@
 
 Off unless the maker is started with --song. The routes (all behind the maker's token, 127.0.0.1 only, nothing leaves this computer):
 
-    GET  /song, /song.js, /song-model.js, /song.css      the page WEB built, served with its own content policy
+    GET  /song.js, /song-model.js, /song.css             the song board, mounted inside the compilation page (FACES 12-07: the old /song page is retired; desktop_maker answers /song with a redirect to song mode)
     GET  /api/song                                       the saved song plan (song.json in the films folder) or null
     POST /api/song                                       save the page's plan (validated again here; names only, never a path)
     POST /api/song/videos | /track | /guide              the operating system's file dialog; only NAMES go back to the page
@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 PAGE_DIR = HERE / "maker-song"
-ASSETS = {"/song": ("song.html", "text/html; charset=utf-8"), "/song.js": ("song.js", "text/javascript; charset=utf-8"), "/song-model.js": ("song-model.js", "text/javascript; charset=utf-8"),
+ASSETS = {"/song.js": ("song.js", "text/javascript; charset=utf-8"), "/song-model.js": ("song-model.js", "text/javascript; charset=utf-8"),
           "/song.css": ("song.css", "text/css; charset=utf-8")}
 SONG_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
             "frame-ancestors 'none'")
@@ -728,9 +728,7 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         send_json(404, {"error": "Not found."})
         return True
     if path in ASSETS:
-        if path == "/song" and not auth(query_ok=True):
-            return True
-        if path != "/song" and not host_ok():
+        if not host_ok():
             send_json(403, {"error": "no"})
             return True
         name, ctype = ASSETS[path]
