@@ -34,6 +34,16 @@ def refuses(fn):
         return False
     except s.SignInError:
         return True
+    except Exception:                       # WORKER 12-07: anything else is NOT a refusal (and must not crash the check)
+        return False
+
+
+def got(fn):
+    """fn()'s answer, or the name of what it raised (so one broken step fails its own check instead of stopping the run)"""
+    try:
+        return fn()
+    except Exception as e:
+        return f"raised {type(e).__name__}"
 
 
 class R:
@@ -52,8 +62,9 @@ class FakeSecurity:
         assert argv[0] == s.KEYCHAIN_PROGRAM
         if argv[1] == "-i":
             a = shlex.split(input)
-            if not self.lie:
-                self.items[(a[a.index("-a") + 1], a[a.index("-s") + 1])] = a[a.index("-w") + 1]
+            key = (a[a.index("-a") + 1], a[a.index("-s") + 1])
+            if not self.lie and (key not in self.items or "-U" in a):       # as the real program: an existing item is replaced only with -U
+                self.items[key] = a[a.index("-w") + 1]
             return R(0)
         key = (argv[argv.index("-a") + 1], argv[argv.index("-s") + 1])
         if argv[1] == "find-generic-password":
@@ -67,16 +78,16 @@ def fake_run():
     print("A. with a fake security program")
     f = FakeSecurity()
     k = s.KeychainStore(run=f)
-    check(k.read(TARGET) is None, "nothing saved yet: read says None, not an error")
+    check(got(lambda: k.read(TARGET)) is None, "nothing saved yet: read says None, not an error")
     k.write(TARGET, TOKEN)
     check(k.read(TARGET) == TOKEN, "a saved token reads back exactly")
     check(all(TOKEN not in " ".join(argv) for argv, _ in f.calls), "the token is never on any command line")
     ins = [i for argv, i in f.calls if argv[1] == "-i"]
     check(len(ins) == 1 and TOKEN in ins[0] and ins[0].count("\n") == 1, "it goes in on stdin, as ONE security -i line")
-    k.write(TARGET, TOKEN[::-1].replace("_", "x"))
-    check(k.read(TARGET) == TOKEN[::-1].replace("_", "x"), "a second sign-in replaces the first (-U)")
+    check(got(lambda: k.write(TARGET, TOKEN[::-1].replace("_", "x"))) is None and got(lambda: k.read(TARGET)) == TOKEN[::-1].replace("_", "x"),
+          "a second sign-in replaces the first (-U)")
     k.delete(TARGET)
-    check(k.read(TARGET) is None, "delete removes it")
+    check(got(lambda: k.read(TARGET)) is None, "delete removes it")
     k.delete(TARGET)
     check(True, "deleting what is not there is not an error")
     print("B. MUST-FAILs")
