@@ -105,6 +105,9 @@ try:
     caught("r2-user-path-in-json", "R2:docs/x.json", files=f)
     f = clean_files(); f["docs/k.txt"] = (("token " + "eyJ" + "a" * 20 + "." + "b" * 20 + ".c\n").encode(), 0o100644)
     caught("r3-key-shape-in-txt", "R3:docs/k.txt", files=f)
+    # WORKER 12-07 (its fault runner found no R4 must-fail): the planted address is the builder's own pattern, taken from it, so no copy is held here
+    f = clean_files(); f["docs/p.txt"] = (b"write to " + S.PERSONAL[0][0].pattern + b" today\n", 0o100644)
+    caught("r4-personal-address-in-txt", "R4:docs/p.txt", files=f)
     f = clean_files(); f["Open App.command"] = (f["Open App.command"][0].replace(b"\n", b"\r\n"), 0o100755)
     caught("r5-crlf-command", "R5:Open App.command", files=f)
     f = clean_files(); f["Open App.command"] = (f["Open App.command"][0], 0o100644)
