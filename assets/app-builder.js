@@ -126,6 +126,40 @@
     return list.filter(d => words.every(w => `${d.title} ${d.topic} ${d.publisher} ${d.geography}`.toLowerCase().includes(w)));
   };
 
+  // Adjust the film (mockup 4, Ryan's yes 12-06 20:27): only the controls this kind of film supports, each writing a setting the engine already has
+  // (ENGINE-DATAFILM-MECHANICS-1206 section 1): Pace = the render clip's hold_seconds (seconds per period), shown only for yearly data; Top N = settings.top_n, bar races only.
+  // It reads and rewrites the story in the Advanced box, so a hand edit there is kept; a story that is not valid JSON is left alone. "1 dot = N" waits for the first
+  // dot-map film (the builder's maps are filled maps). The film length is the years times the pace, as on the mockup.
+  const PACE = { min: 0.25, max: 5, step: 0.25 }, TOP = { min: 3, max: 20 };
+  const yearsIn = r => { const a = String(r && r.window && r.window.start || ''), b = String(r && r.window && r.window.end || ''); return /^\d{4}$/.test(a) && /^\d{4}$/.test(b) && +b >= +a ? +b - +a + 1 : 0; };
+  const mainClip = st => (st && st.sequence && Array.isArray(st.sequence.clips) ? st.sequence.clips : []).find(c => c && c.kind === 'render') || null;
+  const clampTo = (v, lo, hi, step) => { const n = Number(v); if (!Number.isFinite(n)) return null; const c = Math.min(hi, Math.max(lo, n)); return step ? Math.round(c / step) * step : Math.round(c); };
+  function adjustBlock(h, report, getStory, setStory) {
+    const first = mainClip(getStory());
+    if (!first) return null;
+    const bars = first.view === 'bars', years = yearsIn(report);
+    const change = edit => { const st = getStory(), c = mainClip(st); if (!c) return; edit(c); setStory(st); };
+    const rows = [], notOffered = [];
+    if (years) {
+      const pace = h('input', { id: 'bd-pace', type: 'number', min: String(PACE.min), max: String(PACE.max), step: String(PACE.step), inputmode: 'decimal', 'aria-label': 'Pace, seconds per year',
+        value: String(Number(first.hold_seconds) > 0 ? first.hold_seconds : (bars ? 3 : 1)) });
+      const length = h('span', { class: 'meta', 'data-film-length': '' });
+      const say = v => { length.textContent = `→ film about ${Math.max(1, Math.round(years * v))} seconds`; };
+      say(Number(pace.value));
+      pace.addEventListener('change', () => { const v = clampTo(pace.value, PACE.min, PACE.max, PACE.step); if (v === null) return; pace.value = String(v); change(c => { c.hold_seconds = v; }); say(v); });
+      rows.push(h('p', { class: 'builder-adjust-row' }, h('label', { for: 'bd-pace' }, h('strong', {}, 'Pace')), ' ', pace, ' seconds per year ', length));
+    }
+    if (bars) {
+      const top = h('input', { id: 'bd-top', type: 'number', min: String(TOP.min), max: String(TOP.max), step: '1', inputmode: 'numeric', 'aria-label': 'Top N',
+        value: String(first.settings && Number(first.settings.top_n) > 0 ? first.settings.top_n : 10) });
+      top.addEventListener('change', () => { const v = clampTo(top.value, TOP.min, TOP.max, 0); if (v === null) return; top.value = String(v); change(c => { c.settings = { ...(c.settings || {}), top_n: v }; }); });
+      rows.push(h('p', { class: 'builder-adjust-row' }, h('label', { for: 'bd-top' }, h('strong', {}, 'Top N')), ' ', top));
+    } else notOffered.push('Top N (only for bar races)');
+    notOffered.push('seconds per dot (not built yet)');
+    return h('section', { class: 'builder-adjust', 'data-adjust': '' }, h('p', { class: 'form-note' }, 'Only the controls this kind of film supports are shown.'), rows,
+      h('p', { class: 'form-note', 'data-not-offered': '' }, `Not offered for this film: ${notOffered.join(' and ')}.`));
+  }
+
   // ---------------------------------------------------------------- the screens
   function create(ctx) {
     const { h, data, busy, showError, errorLine } = ctx;
@@ -320,14 +354,15 @@
           try {
             compiled = await src.builderCompile(requestFrom(s));
             s.problems = {};
+            story.value = JSON.stringify(compiled.story, null, 2);      // first: the adjust block reads it
             const r = compiled.report;
             out.replaceChildren(
               h('dl', { class: 'builder-summary' }, [['Data', r.dataset.title], ['Measure', r.measure ? `${r.measure.label}${r.measure.unit ? ` (${r.measure.unit})` : ''}` : 'the film’s own choice'], ['Years', `${r.window.start} to ${r.window.end}`],
                 ['Film type', typeWords(r.film_type)[0]], ['Look', r.look.applied ? (s.lookName || 'your look') : 'the film’s own'], ['Title', s.title.trim()]].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+              sample ? '' : adjustBlock(h, r, () => { try { return JSON.parse(story.value); } catch { return null; } }, st => { story.value = JSON.stringify(st, null, 2); }) || '',
               ...r.warnings.map(w => h('p', { class: 'form-note builder-warning' }, w)),
               r.method_notes.length ? h('details', {}, h('summary', {}, 'Method notes from the source'), h('ul', {}, r.method_notes.map(n => h('li', {}, n)))) : '',
               sample ? '' : h('p', { class: 'form-note' }, FILE_NOTE));
-            story.value = JSON.stringify(compiled.story, null, 2);
             make.disabled = false;
           } catch (err) {
             compiled = null;
@@ -402,5 +437,5 @@
     return { builderView };
   }
 
-  window.ryagramBuilder = { webLink, create, STEPS, TIPS, HEADING, SAMPLE_NOTE, sampleData, sampleChanges, listWords, fixStep, plainError, READY_MADE, readyMade, TYPE_WORDS, typeWords, periodWord, sourceLine, stepOf, groupErrors, requestFrom, yearsShape, suggestTitle, filterDatasets };
+  window.ryagramBuilder = { webLink, create, adjustBlock, yearsIn, STEPS, TIPS, HEADING, SAMPLE_NOTE, sampleData, sampleChanges, listWords, fixStep, plainError, READY_MADE, readyMade, TYPE_WORDS, typeWords, periodWord, sourceLine, stepOf, groupErrors, requestFrom, yearsShape, suggestTitle, filterDatasets };
 })();

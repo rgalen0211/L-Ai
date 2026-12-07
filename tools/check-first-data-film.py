@@ -122,6 +122,13 @@ def main():
                             p.click('[data-use="bps_county_permits"]')
                             p.wait_for_selector('[data-from-note]', timeout=15000)
                             check('From your description' in p.inner_text('[data-from-note]'), 'Use this data opens the Review with the note')
+                            check('2000 to 2024' in p.inner_text('.builder-summary'), 'the years written in the sentence ("since 2000") are the film\'s years')
+                            p.wait_for_selector('[data-adjust]', timeout=10000)          # mockup 4: adjust the film
+                            adj = p.inner_text('[data-adjust]')
+                            check('Only the controls this kind of film supports are shown.' in adj and 'film about 25 seconds' in adj and 'Not offered for this film:' in adj, f'the adjust block, in the mockup\'s words ({adj[:140]!r})')
+                            p.fill('#bd-pace', '2'); p.locator('#bd-pace').dispatch_event('change')
+                            p.wait_for_function("document.querySelector('[data-film-length]').textContent.includes('50 seconds')", timeout=5000)
+                            check('"hold_seconds": 2' in p.input_value('#bd-story'), 'Pace 2 writes hold_seconds 2 into the story that Make sends')
                             screen('the review')
                             p.click('button:has-text("Make the film and a free contact sheet")')
                         else:

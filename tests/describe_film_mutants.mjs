@@ -76,12 +76,22 @@ const MUTANTS = [
   ['text years beat the boxes', D, "return { ...a, from: a.from || t.from, to: a.to || t.to };", "return { ...a, from: t.from || a.from, to: t.to || a.to };", 'years written in the description'],
   ['backwards range taken', D, "if (m) return +m[1] <= +m[2] ? ", "if (m) return true ? ", 'years written in the description'],
   ['end before start kept', D, "if (m && (!out.from || +m[1] >= +out.from)) out.to", "if (m) out.to", 'years written in the description'],
+  ['adjust: Top N on every film', B, "const bars = first.view === 'bars', years = yearsIn(report);", "const bars = true, years = yearsIn(report);", 'adjust: a map film'],
+  ['adjust: pace not written', B, "change(c => { c.hold_seconds = v; }); say(v); });", "say(v); });", 'adjust: Pace writes'],
+  ['adjust: pace not clamped', B, "const v = clampTo(pace.value, PACE.min, PACE.max, PACE.step);", "const v = Number(pace.value);", 'adjust: Pace writes'],
+  ['adjust: top N not clamped', B, "const v = clampTo(top.value, TOP.min, TOP.max, 0);", "const v = Number(top.value);", 'adjust: a bar race'],
+  ['adjust: other settings dropped', B, "c.settings = { ...(c.settings || {}), top_n: v };", "c.settings = { top_n: v };", 'adjust: a bar race'],
+  ['adjust: pace on monthly data', B, "    if (years) {\n      const pace", "    if (true) {\n      const pace", 'adjust: a hand edit'],
+  ['adjust: film length ignores the pace', B, "Math.round(years * v)", "Math.round(years)", 'adjust: Pace writes'],
+  ['adjust: hand edit lost', B, "adjustBlock(h, r, () => { try { return JSON.parse(story.value); } catch { return null; } },", "adjustBlock(h, r, () => JSON.parse(JSON.stringify(compiled.story)),", 'adjust: on the Review'],
+  ['adjust: in the sample', B, "sample ? '' : adjustBlock(h, r,", "adjustBlock(h, r,", 'adjust: on the Review'],
+  ['adjust: read before the story is filled', B, "            story.value = JSON.stringify(compiled.story, null, 2);      // first: the adjust block reads it\n", "", 'adjust: on the Review'],
   ['why-it-matched dropped', D, "matched: hits.map(t => t.word)", "matched: []", 'a plain description'],
 ];
 
 const readKeep = f => { const b = fs.readFileSync(P(f)); return { b, crlf: b.includes('\r\n'), t: b.toString('utf8').replace(/\r\n/g, '\n') }; };
 const run = () => {
-  const r = spawnSync(process.execPath, ['--test', 'tests/describe-film.test.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost' }, timeout: 120000 });
+  const r = spawnSync(process.execPath, ['--test', 'tests/describe-film.test.mjs', 'tests/describe-adjust.test.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost' }, timeout: 120000 });
   const out = (r.stdout || '') + (r.stderr || '');
   const failed = [...out.matchAll(/^✖ (.+?) \(\d/gm)].map(m => m[1]);
   return { code: r.status, failed, pass: /^ℹ pass (\d+)/m.exec(out)?.[1], fail: /^ℹ fail (\d+)/m.exec(out)?.[1] };

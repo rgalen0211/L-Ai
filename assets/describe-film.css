@@ -98,3 +98,7 @@
 .upload-rate .field>span{color:var(--muted,#9a99a3);font-weight:500}
 .upload-rate .field select{width:100%;min-height:44px}
 .upload-rate .field[hidden]{display:none}
+/* Adjust the film (mockup 4): small number boxes beside their words, 44 px tall */
+.builder-adjust{margin:.75rem 0 1rem}
+.builder-adjust-row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.4rem 0}
+.builder-adjust-row input[type=number]{width:6.5em;min-height:44px;flex:0 0 auto}
