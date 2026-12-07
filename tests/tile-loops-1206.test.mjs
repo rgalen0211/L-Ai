@@ -37,11 +37,11 @@ function run({ reduced = false, observer = true, videos = [fakeVideo('A'), fakeV
   return { videos, buttons, observed, fire: e => cb(e) };
 }
 
-test('markup: the lead tile is the Interstate loop with a full-film link, no controls, no autoplay attribute, no title card file', () => {
+test('markup: the lead tile is the cities race loop (the full film is not uploaded yet, so no link to it), no controls, no autoplay attribute, no title card file', () => {
   const tile = html.match(/<article class="rg-tile" id="d-data-films">[\s\S]*?<\/article>/)[0];
-  assert.match(tile, /<div class="rg-loop-wrap"><video class="rg-loop rg-tile-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-hero-interstate\.jpg"/);
-  assert.match(tile, /<source src="\/assets\/ryagram-hero-interstate\.mp4" type="video\/mp4">/);
-  assert.match(tile, /<a href="https:\/\/youtu\.be\/UC4j77KYVQ8" target="_blank" rel="noopener">Watch the full film<\/a>/);
+  assert.match(tile, /<div class="rg-loop-wrap"><video class="rg-loop rg-tile-loop" muted loop playsinline preload="none" poster="\/assets\/ryagram-loop-cities\.jpg"/);
+  assert.match(tile, /<source src="\/assets\/ryagram-loop-cities\.mp4" type="video\/mp4">/);
+  assert.doesNotMatch(tile, /youtu|Watch the full film/);   // no link to a film that is not uploaded yet (Ryan decides the YouTube version)
   assert.doesNotMatch(tile, /\sautoplay|\scontrols/);
   assert.match(html, /<script src="\/assets\/ryagram-tile-loops\.js\?v=20261206tl1" defer><\/script>/);
   for (const v of html.matchAll(/<video class="rg-loop rg-tile-loop"[^>]*>/g)) assert.doesNotMatch(v[0], /\sautoplay|\scontrols/);
