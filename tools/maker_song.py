@@ -691,6 +691,20 @@ FILM_GONE_WORDS = "That film is not there any more."
 FILM_PLAY_MAX = 700_000_000                                   # bytes: a bigger film is not read into the page; it is still opened from its folder
 
 
+FILM_CHUNK = 1 << 20                                          # bytes per read when the film is copied to the page: the whole film is never held in memory at once
+
+
+def copy_chunks(fh, write, size: int, chunk: int = FILM_CHUNK) -> None:
+    """Copy exactly `size` bytes from the open file to `write`, one chunk at a time."""
+    left = size
+    while left > 0:
+        buf = fh.read(min(chunk, left))
+        if not buf:
+            break
+        write(buf)
+        left -= len(buf)
+
+
 def film_file() -> Path | None:
     """The film this page just made, and only that one: a real .mp4 that is still inside the maker's films folder (resolved, so a link that leads out is out)."""
     f = S().get("film")
@@ -720,7 +734,7 @@ def film_ready_message(film_name: str, folder_name: str, rcpt: dict) -> str:
 
 
 # ----------------------------------------------------------------------------------------------------- routes
-def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
+def get(path: str, query: str, send, send_json, auth, host_ok, send_file=None) -> bool:
     """True when this module answered. `send(code, body, ctype, csp=None)`, `send_json(code, obj)`, `auth(query_ok=)` -> bool (it has already sent the refusal when False)."""
     if not (path in ASSETS or path.startswith("/api/song")):
         return False
@@ -749,7 +763,13 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         if f is None or f.stat().st_size > FILM_PLAY_MAX:
             send_json(404, {"error": FILM_GONE_WORDS})
         else:
-            send(200, f.read_bytes(), "video/mp4", SONG_CSP)
+            if send_file is not None:
+                send_file(200, f, "video/mp4", SONG_CSP)
+            else:
+                parts = []
+                with open(f, "rb") as fh:
+                    copy_chunks(fh, parts.append, f.stat().st_size)
+                send(200, b"".join(parts), "video/mp4", SONG_CSP)
     else:
         send_json(404, {"error": "Not found."})
     return True

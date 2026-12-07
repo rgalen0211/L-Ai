@@ -157,9 +157,10 @@
         h('input', { type: 'number', id: 'speed-cap', 'data-key': 'speed-cap', min: '1', max: '6', step: '0.05', inputmode: 'decimal', value: S.speedCap, 'aria-describedby': 'speed-cap-note',
           oninput: e => { S.speedCap = e.target.value; } }),
         h('span', { class: 'note', id: 'speed-cap-note' }, 'A word said slowly in your videos is sped up to land on its beat. A limit makes the maker pick another take of that word when one needs less speeding up.')),
-      h('p', {}, h('button', { type: 'button', id: 'build', class: 'primary', 'data-key': 'build', disabled: S.building, onclick: () => { S.forge = true; S.withoutId = null; build(); } }, S.building ? PLAN_BUSY : PLAN_BTN)));
+      h('p', {}, h('button', { type: 'button', id: 'build', class: 'primary', 'data-key': 'build', disabled: S.building || S.rendering, onclick: () => { S.forge = true; S.withoutId = null; build(); } }, S.building ? PLAN_BUSY : PLAN_BTN)));
   }
   async function build() {
+    if (S.rendering) { err('A render is already running. Wait for it to finish.'); return; }
     let lines;
     try { lines = M.parseLyrics(S.lyrics); } catch (e) { err(e.message); return; }
     try { M.normalizeVideos(S.videos); } catch (e) { err(e.message); return; }
@@ -247,7 +248,7 @@
   }
 
   // ---- the top bar ----
-  function drawStatus() { const sv = $('save'); if (sv) { sv.textContent = S.dirty ? 'Save my song' : 'Saved'; sv.disabled = !S.plan; } for (const id of ['render', 'render-bottom']) { const r = $(id); if (r) r.disabled = !S.plan || S.rendering; } const pa = $('plan-again'); if (pa) pa.disabled = S.building || S.rendering; }
+  function drawStatus() { const sv = $('save'); if (sv) { sv.textContent = S.dirty ? 'Save my song' : 'Saved'; sv.disabled = !S.plan; } for (const id of ['render', 'render-bottom']) { const r = $(id); if (r) r.disabled = !S.plan || S.rendering; } for (const id of ['build', 'plan-again']) { const pb = $(id); if (pb) pb.disabled = S.building || S.rendering; } }
   async function save() { try { await host.save(M.stringify(S.plan)); S.dirty = false; err(''); say('Your song is saved.'); } catch (e) { err(e.message); } drawStatus(); }
   async function render() {
     if (S.rendering) { err('A render is already running. Wait for it to finish.'); return; }

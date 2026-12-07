@@ -2588,6 +2588,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self._head:
             self.wfile.write(body)
 
+    def _send_file(self, code: int, f, ctype: str, csp: str | None = None):
+        """One file in chunks with its Content-Length (the song film): the file is never read whole into memory."""
+        with open(f, "rb") as fh:
+            size = os.fstat(fh.fileno()).st_size
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", csp or CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            if not self._head:
+                _song_mod().copy_chunks(fh, self.wfile.write, size)
+
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
 
@@ -2644,7 +2659,7 @@ class Handler(BaseHTTPRequestHandler):
                     t = (parse_qs(u.query).get("t") or [""])[0]
                     self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + SONG_MODE_HASH)])
                 return
-            if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
+            if ms.get(path, u.query, self._send, self._json, self._auth, self._host_ok, self._send_file):
                 return
         if path == "/":
             if self._film_landing(u):
