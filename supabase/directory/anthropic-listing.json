@@ -6,17 +6,17 @@
   "one_liner": "Turn data into a short film: create a project, write the film's story, preview it, and change its look in your open editor, with your own Claude.",
   "description": "Ryagram makes short, accurate data films. This connector lets your AI work on your own Ryagram projects: list them, read the story format and the dataset catalogue, write and check a story, ask for a contact sheet or a short preview, and (with a separate permission) change the look and the clip list in the editor you have open, as drafts you can undo. It can write down a plan to download a public data file, but only you can start that download, in the Ryagram desktop app. It can never render the final film, spend your credits, publish anything or fetch a web address on its own: those stay your buttons in the Ryagram app. Sign in with your Ryagram account; you choose which permissions to give and can disconnect at any time in Account > Connected AIs.",
   "categories": ["Data & analytics", "Creative & media"],
-  "website": "https://uselai.com/",
-  "documentation_url": "https://uselai.com/connect-ai/",
-  "privacy_policy_url": "https://uselai.com/privacy-policy.html",
-  "terms_url": "https://uselai.com/terms/terms.html",
+  "website": "https://ryagram.com/",
+  "documentation_url": "https://ryagram.com/connect-ai/",
+  "privacy_policy_url": "https://ryagram.com/privacy-policy.html",
+  "terms_url": "https://ryagram.com/terms/",
   "support_contact": "hello@ryagram.com",
   "server": {
     "url": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/mcp",
     "transport": "Streamable HTTP",
     "auth": "OAuth 2.0 (authorization code, PKCE S256, dynamic client registration, rotating refresh tokens)",
     "tools": "see tools.json (generated from the live tool list; tools/connect-directory.mjs --check keeps it honest)",
-    "blocker": "G1: the address is a supabase.co function URL. Decide the custom domain (the paper suggests mcp.uselai.com) BEFORE the first submission; for OpenAI the origin may never change afterwards."
+    "blocker": "G1: the address is a supabase.co function URL. Decide the custom domain (the paper suggests mcp.ryagram.com) BEFORE the first submission; for OpenAI the origin may never change afterwards."
   },
   "use_cases": [
     "Describe a film in plain words and have your AI write the story, check it against Ryagram's rules and save it.",

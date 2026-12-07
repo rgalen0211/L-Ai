@@ -68,9 +68,17 @@ test('MUST-FAIL: a tool description a directory reviewer would reject (instructi
 
 test('MUST-FAIL: the Anthropic listing outside its limits', () => {
   const cases = [['one_liner', 'x'.repeat(201), /one_liner is 201/], ['description', 'x'.repeat(2001), /description is 2001/], ['name', '', /name must be/],
-    ['categories', [], /1 to 5 categories/], ['categories', ['a', 'b', 'c', 'd', 'e', 'f'], /1 to 5 categories/], ['privacy_policy_url', 'http://uselai.com/privacy-policy.html', /privacy_policy_url must be an https/],
-    ['documentation_url', 'uselai.com/connect-ai/', /documentation_url must be an https/], ['status', 'READY', /status must stay DRAFT/]];
+    ['categories', [], /1 to 5 categories/], ['categories', ['a', 'b', 'c', 'd', 'e', 'f'], /1 to 5 categories/], ['privacy_policy_url', 'http://ryagram.com/privacy-policy.html', /privacy_policy_url must be an https/],
+    ['documentation_url', 'ryagram.com/connect-ai/', /documentation_url must be an https/], ['status', 'READY', /status must stay DRAFT/]];
   for (const [k, v, re] of cases) { const m = base(); m.anthropic[k] = v; assert.match(names(check(m, reg)), re, k); }
+});
+
+test('MUST-FAIL: a listing address on the old uselai.com (or any other site) is named', () => {
+  for (const [list, k] of [['anthropic', 'website'], ['anthropic', 'documentation_url'], ['anthropic', 'privacy_policy_url'], ['anthropic', 'terms_url'], ['openai', 'website'], ['openai', 'support_url'], ['openai', 'privacy_policy_url'], ['openai', 'terms_url']]) {
+    const m = base(); m[list][k] = 'https://uselai.com/x/'; assert.match(names(check(m, reg)), new RegExp(`${list}-listing.json: ${k} must be an address on ryagram.com`), `${list} ${k}`);
+    const w = base(); w[list][k] = 'https://ryagram.com.evil.example/x/'; assert.match(names(check(w, reg)), /must be an address on ryagram\.com/, `${list} ${k} look-alike`);
+  }
+  const ok = base(); ok.anthropic.website = 'https://www.ryagram.com/'; assert.deepEqual(check(ok, reg), []);
 });
 
 test('MUST-FAIL: the OpenAI listing outside its limits', () => {
