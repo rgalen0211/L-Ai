@@ -24,8 +24,10 @@ const mutants = [
   ['folders are not required', D + 'tools.ts', '}, ["project_id", "phrase", "folders"]),', '}, ["project_id", "phrase"]),'],
   ['any number of rules', D + 'tools.ts', 'rules: { type: "array", maxItems: 20, items', 'rules: { type: "array", maxItems: 2000, items'],
   ['the phrase is echoed without the untrusted wrapper', D + 'tools.ts', 'Saved the request for ${untrusted("phrase", phrase)}', 'Saved the request for ${phrase}'],
-  ['song is saved as on', D + 'tools.ts', 'song: false, clean_cuts: a.clean_cuts === true,', 'song: true, clean_cuts: a.clean_cuts === true,'],
-  ['the AI is offered song again', D + 'tools.ts', '    clean_cuts: { type: "boolean", description: "Move each cut', '    song: { type: "boolean", description: "Sing the phrase to a tune." },' + String.fromCharCode(10) + '    clean_cuts: { type: "boolean", description: "Move each cut'],
+  ['song is saved as on although the AI did not ask for it (12-06: a song is only what the AI asked)', D + 'tools.ts', 'song: a.song === true, clean_cuts: a.clean_cuts === true,', 'song: true, clean_cuts: a.clean_cuts === true,'],
+  ['a song request is answered as a plain compilation (no word about the app, the plan or the press of Build)', D + 'tools.ts', '    if (request.song) {', '    if (false) {'],
+  ['the AI is not told, in the pinned words, to open the app to see the plan and build it', D + 'tools.ts', 'export const SONG_SAVED = "Saved. Open the Ryagram app to see the plan and build it.";', 'export const SONG_SAVED = "Saved.";'],
+  ['a song request says a song film may be said to exist', D + 'tools.ts', 'Do not say the song film is made until they have pressed Build', 'The song film is made'],
   ['a repeated folder name is kept twice', D + 'tools.ts', 'const folders = [...new Set((a.folders as string[]).map((f) => f.trim()).filter(Boolean))];', 'const folders = (a.folders as string[]);'],
   ['the real database call names another function', 'supabase/functions/connect/db.ts', '"connect_set_compilation_request"', '"connect_set_compilation_requests"'],
   ['cards: any number', D + 'tools.ts', 'cards: { type: "array", maxItems: MAX_CARDS, items', 'cards: { type: "array", maxItems: 2000, items'],
@@ -39,7 +41,10 @@ const mutants = [
   ['clip_labels: dropped from the saved request', D + 'tools.ts', '...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ', ''],
   ['clip_labels: always saved, even when absent', D + 'tools.ts', '...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ', '...({ clip_labels: (a.clip_labels ?? "file") as "file" | "file_and_time" }), '],
   ['clip_labels: not told to the AI in the answer', D + 'tools.ts', '...(request.clip_labels ? { clip_labels: request.clip_labels } : {}), ', ''],
-  ['the answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used.', 'The film is being built.'],
+  ['the answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. If the person has', 'The film is being built. If the person has'],
+  ['a song with pictures, texts or cards is not told they are not drawn', D + 'tools.ts', '(rules.length || texts.length || cards.length ? " Pictures, texts', '(false ? " Pictures, texts'],
+  ['a song with clean cuts is not told they are not made', D + 'tools.ts', '(a.clean_cuts === true ? " Clean cuts are not made yet', '(false ? " Clean cuts are not made yet'],
+  ['the SONG answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. The person picks', 'The song film is being built. The person picks'],
 ];
 
 function run(cwd) {

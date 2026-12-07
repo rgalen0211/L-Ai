@@ -57,17 +57,15 @@ test('MUST-FAIL: the AI asks through the connector, the engine drafts the edit l
   assert.equal(d.found, 3);
 });
 
-test('MUST-FAIL: what the draft cannot do it says, through the same path: a song is refused; picture rules wait; clean cuts are not made yet', { skip: SKIP }, async () => {
-  // A song never reaches the engine: the connector itself refuses it at the door, in words, and saves nothing (a compilation is a phrase only).
-  const w = new FakeWorld();
-  w.addUser(A.userId, 'alice@example.test', 100);
-  w.invite(A.userId, A.clientId);
-  const call = (name, a) => callTool(name, a, A, { data: w.data(A.userId), policy: w.policy(), deps: { compile } });
-  const id = (await call('create_project', { title: 'Friday cut' })).data.project_id;
-  const refused = await call('set_compilation_request', { project_id: id, phrase: 'great news', folders: ['My Videos'], song: true });
-  assert.equal(refused.isError, true, 'a song is refused at the connector');
-  assert.match(refused.text, /"song" is not a field Ryagram accepts here/);
-  assert.equal(w.users.get(A.userId).requests.get(id), undefined, 'nothing was saved');
+test('MUST-FAIL: what the draft cannot do it says, through the same path: a song is saved as data and the plain draft refuses it (the app shows the song card); picture rules wait; clean cuts are not made yet', { skip: SKIP }, async () => {
+  // 12-06 (Ryan 13:40): a song request IS saved by the connector now, as data only (no file, no path, nothing built, nothing spent). The plain draft step still refuses it in words:
+  // that refusal is the cue for the app to show the song card (plan first, build only on the person's press), so the song never turns into an automatic draft.
+  const songReq = await stored({ phrase: 'great news', folders: ['My Videos'], song: true });
+  assert.equal(songReq.song, true, 'the connector saved the song request');
+  const songDraft = draft(songReq);
+  assert.notEqual(songDraft.rc, 0, 'the plain draft does not turn a song request into an edit list');
+  assert.match(songDraft.err, /song/i);
+  assert.equal(songDraft.draft, null);
   const { rc, err, draft: d } = draft(await stored({ phrase: 'great news', folders: ['My Videos', 'Old Clips'], clean_cuts: true,
     rules: [{ phrase: 'great news', picture: 'cheer.png', seconds: 2, mode: 'full' }] }));
   assert.equal(rc, 0, err);

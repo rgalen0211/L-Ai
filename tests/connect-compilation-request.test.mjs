@@ -92,7 +92,7 @@ test('MUST FAIL: pictures are NAMES of still pictures; seconds, lengths, counts 
     { rules: [rule({ picture: 'C:\\pics\\cheer.png' })] }, { rules: [rule({ picture: '../cheer.png' })] }, { rules: [rule({ picture: 'cheer.exe' })] }, { rules: [rule({ picture: 'cheer.gif' })] },
     { rules: [rule({ seconds: 30 })] }, { rules: [rule({ seconds: 0.1 })] }, { rules: [rule({ mode: 'everywhere' })] }, { rules: [rule({ extra: 1 })] }, { rules: Array.from({ length: 21 }, () => rule()) },
     { texts: [text({ length_s: 100 })] }, { texts: [text({ position: 'middle' })] }, { texts: [text({ size: 'huge' })] }, { texts: [text({ extra: 1 })] }, { texts: Array.from({ length: 21 }, () => text()) },
-    { search: 'sometimes' }, { song: 'yes' }, { song: true }, { song: false }, { clean_cuts: 1 }, { phrase: '' }, { phrase: 'x'.repeat(201) }, { note: 'x'.repeat(501) },
+    { search: 'sometimes' }, { song: 'yes' }, { song: 1 }, { clean_cuts: 1 }, { phrase: '' }, { phrase: 'x'.repeat(201) }, { note: 'x'.repeat(501) },
     { path: 'C:\\Videos' }, { url: 'https://example.test/v.mp4' }, { project_id: 'not-a-uuid' },
   ];
   for (const extra of refused) {
@@ -194,21 +194,40 @@ test('the real database call is wired to the SQL function that is still PAPER (n
   assert.match(src, /\["text", "uuid", "jsonb"\], \[h, projectId, request\]/);
 });
 
-test('SONG (11-27): the AI is not offered song anywhere in this tool, and an AI that still sends it gets a plain refusal and nothing is saved (songs are internal-only; the database refuses them too)', async () => {
+test('SONG (12-06, Ryan 13:40): song true is a property, is saved as a request (data only), and the AI is told plainly: saved, open the app to see the plan and build it; nothing is built from here', async () => {
   const t = TOOLS.find((x) => x.name === 'set_compilation_request');
-  assert.ok(!('song' in t.inputSchema.properties), 'song is not a property');
-  assert.doesNotMatch(t.title + ' ' + t.description + ' ' + JSON.stringify(t.inputSchema), /song/i, 'no song in the title, description or schema');
+  assert.equal(t.inputSchema.properties.song.type, 'boolean');
+  assert.match(t.description, /song true/i);
+  assert.doesNotMatch(JSON.stringify(t.inputSchema.properties.song), /path|file name|upload/i, 'the schema gives the AI no way to name or send a song');
+  assert.ok(!('song_file' in t.inputSchema.properties) && !('song_path' in t.inputSchema.properties) && !('music' in t.inputSchema.properties), 'no argument can carry a song');
   const { w, call } = world();
   const id = await project(call);
-  for (const song of [true, false, 'yes']) {
+  for (const song of ['yes', 1, null]) {
     const r = await call(A, 'set_compilation_request', { ...GOOD(id), song });
     assert.equal(r.isError, true, `song: ${JSON.stringify(song)} is refused`);
     assert.equal(r.code, 'args');
-    assert.match(r.text, /song/, 'the refusal names the field it will not take');
   }
-  assert.equal(w.users.get(A.userId).requests.size, 0, 'nothing saved');
-  const ok = await call(A, 'set_compilation_request', GOOD(id));
+  assert.equal(w.users.get(A.userId).requests.size, 0, 'nothing saved by the refused ones');
+  for (const extra of [{ song_file: 'x.mp3' }, { music: 'C:\\songs\\a.mp3' }, { song_path: '/home/me/a.mp3' }]) {
+    const r = await call(A, 'set_compilation_request', { ...GOOD(id), song: true, ...extra });
+    assert.equal(r.isError, true, JSON.stringify(extra) + ' is refused: the AI cannot name a song');
+  }
+  assert.equal(w.users.get(A.userId).requests.size, 0);
+  const ok = await call(A, 'set_compilation_request', { ...GOOD(id), song: true });
   assert.equal(ok.isError, undefined, ok.text);
-  assert.doesNotMatch(ok.text, /song/i, 'the answer never says song');
-  assert.equal(w.users.get(A.userId).requests.get(id).request.song, false, 'what is written is never a song');
+  assert.ok(ok.text.startsWith('Saved. Open the Ryagram app to see the plan and build it.'), 'the AI is told plainly, first');
+  assert.match(ok.text, /Do not say the song film is made until they have pressed Build/);
+  assert.match(ok.text, /Nothing has been built and no credit was used/, 'the AI is told plainly that nothing is built and nothing is spent');
+  assert.equal(ok.data.song, true);
+  assert.equal(w.users.get(A.userId).requests.get(id).request.song, true, 'what is written is a song request');
+  assert.equal(w.users.get(A.userId).jobs?.size ?? 0, 0, 'no job and no credit: nothing is built from here');
+  const withExtras = await call(A, 'set_compilation_request', { ...GOOD(id), song: true, texts: [{ text: 'Hi', start_s: 0, length_s: 2, position: 'top', size: 'large' }], clean_cuts: true });
+  assert.equal(withExtras.isError, undefined, withExtras.text);
+  assert.match(withExtras.text, /Pictures, texts and cards are not drawn into song films yet.*do not promise them/, 'the AI is told a song film has no pictures, texts or cards');
+  assert.match(withExtras.text, /Clean cuts are not made yet/);
+  assert.doesNotMatch(ok.text, /not drawn into song films|Clean cuts/, 'a plain song request carries no such warning');
+  const plain = await call(A, 'set_compilation_request', GOOD(id));
+  assert.equal(plain.isError, undefined, plain.text);
+  assert.doesNotMatch(plain.text, /song/i, 'a plain request never mentions a song');
+  assert.equal(w.users.get(A.userId).requests.get(id).request.song, false);
 });

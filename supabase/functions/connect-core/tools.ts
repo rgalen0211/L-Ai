@@ -301,16 +301,21 @@ const MAX_CHECKLIST = 12;
 const MAX_FOLDERS = 8;
 const MAX_CARDS = 4;
 
+/** What the AI is told when it saves a SONG request (CONNECT 12-06, Ryan's 13:40 call): the same sentence as ryagram/local/song_request.py's SAVED_FOR_AI, which the app's tests pin. */
+export const SONG_SAVED = "Saved. Open the Ryagram app to see the plan and build it.";
+
 const setCompilationRequest: ToolDef = {
   name: "set_compilation_request", title: "Ask for a compilation", scope: "write", readOnly: false, destructive: true, idempotent: true,
   description: "Writes down a request for a compilation film (for example every time a phrase is said) on one of the person's projects. It is DATA only: a phrase, the NAMES of folders the person has "
     + "already chosen in their Ryagram desktop app, switches, and picture/text overlays. The AI cannot see or send videos, pictures or file paths. Nothing is built from here and no credit is used: the person opens the "
-    + "Ryagram desktop app on their own computer, checks the request and builds the film there. The desktop app is not open to everyone yet: ask the person first whether they have it, and if they do not, tell them plainly that compilations are not available to them yet. Saving again replaces the earlier request.",
+    + "Ryagram desktop app on their own computer, checks the request and builds the film there. With song true it asks for a SONG film instead: the phrase is sung to a song the PERSON picks from their own computer in the app "
+    + "(you cannot name, send or see the song), the app shows the person the plan first, and the song film is built only when they press Build there. The desktop app is not open to everyone yet: ask the person first whether they have it, and if they do not, tell them plainly that compilations are not available to them yet. Saving again replaces the earlier request.",
   inputSchema: obj({
     project_id: uuid,
     phrase: { type: "string", minLength: 1, maxLength: 200, description: "The words to find in the person's videos." },
     search: { type: "string", enum: ["every", "words"], description: "every = every time the phrase is said; words = the words in this order, one place each." },
     folders: { type: "array", minItems: 1, maxItems: MAX_FOLDERS, items: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] } }, description: "The NAMES of the person's folders, as the desktop app shows them. Never paths." },
+    song: { type: "boolean", description: "Make a SONG film: the phrase is sung to a song the person chooses from their own computer in the Ryagram app. You cannot name or send the song. Default false." },
     clean_cuts: { type: "boolean", description: "Move each cut to the nearest shot change without cutting a word. Default false." },
     rules: { type: "array", maxItems: 20, items: obj({
       phrase: { type: "string", minLength: 1, maxLength: 200 }, picture: { type: "string", pattern: PICTURE_PATTERN, description: "The NAME of a picture the person has added in the app." },
@@ -361,9 +366,17 @@ const setCompilationRequest: ToolDef = {
       return refuse(`You can send ${LIMITS.compilationRequestsPerDayPerUser} compilation requests a day through a connection. Try tomorrow.`, "rate");
     }
     const request: CompilationRequest = { schema: "ryagram.compilation-request/0", phrase, search: (a.search ?? "every") as "every" | "words",
-      folders, song: false, clean_cuts: a.clean_cuts === true, rules, texts, note, ...(cards.length ? { cards } : {}), ...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ...(checklist.length ? { checklist } : {}) };
+      folders, song: a.song === true, clean_cuts: a.clean_cuts === true, rules, texts, note, ...(cards.length ? { cards } : {}), ...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ...(checklist.length ? { checklist } : {}) };
     const saved = await ctx.data.saveCompilationRequest(String(a.project_id), request);
     if (!saved) return NOT_YOURS("project");
+    if (request.song) {
+      return ok(`${SONG_SAVED} The request is for a song from ${untrusted("phrase", phrase)}, in ${folders.length} folder${folders.length === 1 ? "" : "s"}. `
+        + "Nothing has been built and no credit was used. The person picks their own song file in the app, sees the plan, and builds the song film themselves; their song and videos never leave their computer. Do not say the song film is made until they have pressed Build."
+        + (rules.length || texts.length || cards.length ? " Pictures, texts and cards are not drawn into song films yet, so this song will have none of them: do not promise them." : "")
+        + (a.clean_cuts === true ? " Clean cuts are not made yet: the cuts are where the words are." : "")
+        + " If they do not have the app (it is not open to everyone yet), tell them plainly that compilations are not available to them yet.",
+        { saved: true, song: true, project_id: String(a.project_id), request_sha256: saved.sha256, folders: folders.length, rules: rules.length, texts: texts.length, cards: cards.length, checklist: checklist.length });
+    }
     return ok(`Saved the request for ${untrusted("phrase", phrase)} on this project, for ${folders.length} folder${folders.length === 1 ? "" : "s"}. `
       + "Nothing has been built and no credit was used. If the person has the Ryagram desktop app (it is not open to everyone yet), it shows the request there and they build the film on their own computer; their videos never leave it. If they do not have the app, tell them plainly that compilations are not available to them yet.",
       { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, folders: folders.length, rules: rules.length, texts: texts.length, cards: cards.length, ...(request.clip_labels ? { clip_labels: request.clip_labels } : {}), checklist: checklist.length });
