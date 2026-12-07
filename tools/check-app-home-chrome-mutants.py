@@ -90,9 +90,9 @@ def main():
             hit = [x for x in failed if any(w in x for w in want)]
             if rc != 0 and hit:
                 caught += 1
-                print(f"  caught     {what}  ({len(failed)} FAIL line(s); e.g. {hit[0][:90]!r})")
+                print(f"  caught     {what}  ({len(failed)} FAIL line(s); e.g. {hit[0][:90]!r})".encode("ascii", "backslashreplace").decode())
             else:
-                print(f"  MISSED     {what}  (rc {rc}; {len(failed)} FAIL lines{': ' + failed[0][:90] if failed else ''}{'; crashed' if 'Traceback' in out else ''})")
+                print(f"  MISSED     {what}  (rc {rc}; {len(failed)} FAIL lines{': ' + failed[0][:90] if failed else ''}{'; crashed' if 'Traceback' in out else ''})".encode("ascii", "backslashreplace").decode())
                 bad.append(what)
             shutil.rmtree(root / f"m{i}", ignore_errors=True)
         print(f"{caught} of {len(M)} planted faults caught")

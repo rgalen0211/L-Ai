@@ -33,6 +33,15 @@ FAILED = []
 DOT = "·"
 
 
+def wait(pg, js, t=5000):
+    """Wait for a page condition; False when it never came (the check lines after it then FAIL by name, the run does not stop)."""
+    try:
+        pg.wait_for_function(js, timeout=t)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def check(ok, what):
     print(("  ok   " if ok else "  FAIL ") + what)
     if not ok:
@@ -87,7 +96,7 @@ def serve(tmp, name, requests, signed, features, site=True):
 
 
 # ---- no house folder, session name or D:/ path in anything the new shell ships (the module, the separate pages' files, the served page, the shell stylesheet and the shell's own part of the page script)
-LEAK = re.compile(r"Ryagram-scratch|D:/|D:\|WEB|CONNECT|FACES|RENDERER|Ryan")
+LEAK = re.compile(r"Ryagram-scratch|D:/|D:\\|\bWEB\b|CONNECT|FACES|RENDERER|\bRyan\b")
 dm.STATE.update(song_on=True, kar_on=True, edit_on=False, live_on=False, data_on=False)
 _js = dm.maker_js()
 _shell_js = _js[_js.index("// ---- THE APP SHELL"):_js.index("if (new URLSearchParams(location.search).get('advanced') === '1') {")]
@@ -163,15 +172,15 @@ try:
         after = tile.evaluate("e => getComputedStyle(e).borderColor")
         check(before != after and tile.evaluate("e => getComputedStyle(e).cursor") == "pointer", f"a tile has a hover state and a pointer ({before} -> {after})")
         tile.click(position={"x": 6, "y": 6})
-        pg.wait_for_function("() => location.hash === '#compilations' && !document.getElementById('view-compilations').hidden", timeout=5000)
+        wait(pg, "() => location.hash === '#compilations' && !document.getElementById('view-compilations').hidden")
         check(visible_views(pg) == ["view-compilations"], "pressing the corner of a card (no text there) opens it")
         pg.go_back()
-        pg.wait_for_function("() => !document.getElementById('view-home').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-home').hidden")
         check(visible_views(pg) == ["view-home"], "the Back button returns to Home")
         pg.go_forward()
-        pg.wait_for_function("() => !document.getElementById('view-compilations').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-compilations').hidden")
         pg.go_back()
-        pg.wait_for_function("() => !document.getElementById('view-home').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-home').hidden")
         # the keyboard: Tab to a tile, see the ring, Enter and Space
         pg.evaluate("() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); }")
         got = False
@@ -184,28 +193,37 @@ try:
         ring = pg.evaluate("() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)]; }")
         check(ring[0] != "none" and ring[1] >= 2, f"the focused tile shows a focus ring ({ring})")
         pg.keyboard.press("Enter")
-        pg.wait_for_function("() => location.hash === '#games' && !document.getElementById('view-games').hidden", timeout=5000)
+        try:
+            pg.wait_for_function("() => location.hash === '#games' && !document.getElementById('view-games').hidden", timeout=5000)
+        except Exception:  # noqa: BLE001  (a key that does nothing is a FAIL line below, not a stop)
+            pass
         check(visible_views(pg) == ["view-games"], "Enter opens the focused tile")
         pg.go_back()
-        pg.wait_for_function("() => !document.getElementById('view-home').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-home').hidden")
         pg.locator("#tile-films").focus()
         pg.keyboard.press("Space")
-        pg.wait_for_function("() => location.hash === '#films' && !document.getElementById('view-films').hidden", timeout=5000)
+        try:
+            pg.wait_for_function("() => location.hash === '#films' && !document.getElementById('view-films').hidden", timeout=5000)
+        except Exception:  # noqa: BLE001  (a key that does nothing is a FAIL line below, not a stop)
+            pass
         check(visible_views(pg) == ["view-films"], "Space opens the focused tile")
         pg.go_back()
-        pg.wait_for_function("() => !document.getElementById('view-home').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-home').hidden")
 
         # ---- D: the website link
         link = pg.locator("#data-films-link")
-        check(link.inner_text() == "Data films: make them on ryagram.com" and link.get_attribute("href") == "https://ryagram.com/", "the slim link names the website and goes to https://ryagram.com/")
-        rel = (link.get_attribute("rel") or "").split()
-        check(link.get_attribute("target") == "_blank" and "noopener" in rel and "noreferrer" in rel, f"it opens in a new tab with noopener noreferrer ({link.get_attribute('target')}, {rel})")
-        with ctx.expect_page() as pop:
-            link.click()
-        np_ = pop.value
-        np_.wait_for_load_state()
-        check(np_.url == "https://ryagram.com/" and np_.evaluate("window.opener === null"), f"a new tab opened on the website and cannot reach the app ({np_.url})")
-        np_.close()
+        if not link.count():
+            check(False, "the slim link names the website and goes to https://ryagram.com/ (the link is missing from Home)")
+        else:
+            check(link.inner_text() == "Data films: make them on ryagram.com" and link.get_attribute("href") == "https://ryagram.com/", "the slim link names the website and goes to https://ryagram.com/")
+            rel = (link.get_attribute("rel") or "").split()
+            check(link.get_attribute("target") == "_blank" and "noopener" in rel and "noreferrer" in rel, f"it opens in a new tab with noopener noreferrer ({link.get_attribute('target')}, {rel})")
+            with ctx.expect_page() as pop:
+                link.click()
+            np_ = pop.value
+            np_.wait_for_load_state()
+            check(np_.url == "https://ryagram.com/" and np_.evaluate("window.opener === null"), f"a new tab opened on the website and cannot reach the app ({np_.url})")
+            np_.close()
         check(pg.url.endswith("?t=tok"), "the app tab stayed where it was")
         pg.screenshot(path=str(shots / "home-1100.png"))
 
@@ -230,13 +248,14 @@ try:
         sy = pg.evaluate("window.scrollY")
         check(sy > 100, f"(set-up) the Compilations page was scrolled down ({sy} px)")
         pg.locator("#app-account").click()
-        pg.wait_for_function("() => location.hash === '#settings' && !document.getElementById('view-settings').hidden", timeout=5000)
+        wait(pg, "() => location.hash === '#settings' && !document.getElementById('view-settings').hidden")
         pg.wait_for_timeout(300)
+        check(pg.evaluate("location.hash") == "#settings", "the account item opens Settings")
         check(pg.evaluate("window.scrollY") == 0, f"the account item opens Settings scrolled to the TOP (scrollY {pg.evaluate('window.scrollY')})")
         sig_top = pg.evaluate("document.getElementById('signin').getBoundingClientRect().top")
         check(pg.locator("#signin").is_visible() and sig_top < 200, f"the account card is visible near the top ({sig_top:.0f} px)")
         pg.go_back()
-        pg.wait_for_function("() => !document.getElementById('view-compilations').hidden", timeout=5000)
+        wait(pg, "() => !document.getElementById('view-compilations').hidden")
         check(visible_views(pg) == ["view-compilations"], "Back from Settings returns to Compilations")
         pg.set_viewport_size({"width": 1100, "height": 900})
         go(pg, url, "settings")
@@ -316,7 +335,7 @@ try:
         check(tt == ["Make a compilation", "Game night", "My films"], f"Home with nothing extra has three tiles ({tt})")
         check("Karaoke" not in pg.inner_text("#view-home"), "no Karaoke on Home when the feature is off")
         pg.locator("#app-account").click()
-        pg.wait_for_function("() => location.hash === '#settings' && !document.getElementById('view-settings').hidden", timeout=5000)
+        wait(pg, "() => location.hash === '#settings' && !document.getElementById('view-settings').hidden")
         check(pg.locator("#signin-start").count() == 1 and pg.evaluate("window.scrollY") == 0, "Sign in opens Settings at the top, where the sign-in button is")
         go(pg, url, "games")
         check(pg.locator("#kar-link").count() == 0, "Game night has no Karaoke link without the feature")
