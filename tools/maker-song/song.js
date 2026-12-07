@@ -25,6 +25,7 @@
       async build(req) { return call('/api/song/build', req); },
       async hear(req) {                                             // the token travels in a header, never in an address; the sound is played from a blob: address
         const r = await call('/api/song/hear', req);
+        if (r && typeof r.why === 'string' && r.why) return { why: r.why };
         if (!r || !r.url) return null;
         const res = await fetch(r.url, { headers: { 'X-Maker-Token': token } });
         if (!res.ok) throw new Error('The maker could not give the sound.');
@@ -64,6 +65,8 @@
   // Appends children the way h() does: a null, undefined or false is skipped (the browser's own append() would write the WORD 'null' for a null: the song page showed it twice, found 2026-10-26).
   // Every append on this page goes through here; tests/maker-song-null.test.mjs fails if a raw .append( comes back.
   const put = (el, ...kids) => { for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k))); return el; };
+  const PRACTICE_SOUND_WORDS = 'This is only a practice sound, not the real clip.';
+  const NO_SOUND_WORDS = 'There is no sound for that here. Nothing was played.';
   const say = t => { const n = $('live'); if (n) n.textContent = t; };
   const err = t => { S.msg = t; const n = $('msg'); if (n) n.textContent = t; };
 
@@ -73,10 +76,13 @@
     stopAudio();
     try {
       const r = await host.hear(req);
-      if (r && r.url) { const a = $('player'); a.src = r.url; await a.play(); say('Playing.'); return; }
+      if (r && r.url) { const a = $('player'); a.src = r.url; await a.play(); err(''); say('Playing.'); return; }
+      if (r && typeof r.why === 'string' && r.why) { err(r.why); return; }      // the maker says why it cannot: that sentence is shown and nothing else is played
     } catch (e) { err(e.message); return; }
+    if (host.practiceSound !== true) { err(NO_SOUND_WORDS); return; }          // only a page told it has no real sound (the practice build) may play tones
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) { err('This browser cannot play the practice sound.'); return; }
+    say(PRACTICE_SOUND_WORDS);
     const ctx = new Ctx(); S.audio = ctx;
     const line = S.plan.lines[req.n - 1], words = req.kind === 'word' ? [line.words[req.i]] : line.words, t0 = words[0].beat_s;
     let count = 0;
@@ -89,7 +95,7 @@
       o.start(at); o.stop(at + len + 0.05); count++;
     }
     S.heard.push({ kind: req.kind, n: req.n, i: req.i === undefined ? null : req.i, tones: count });
-    say(count ? 'Playing a tone for each word that has a voice.' : 'There is nothing to play there.');
+    say(PRACTICE_SOUND_WORDS + (count ? ' Playing a tone for each word that has a voice.' : ' There is nothing to play there.'));
   }
 
   // ---- the three steps ----

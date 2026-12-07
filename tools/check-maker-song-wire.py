@@ -328,13 +328,13 @@ def main():
         st, r = jpost(base, '/api/song/hear', {'kind': 'line', 'n': 2}, tok)
         st2, h, body = http('GET', base + r['url'], tok) if r else (0, 0, b'')
         check(st == 200 and st2 == 200 and body[:4] == b'RIFF' and len(body) > 20000, 'Hear this line is its words\u2019 takes placed on their beats')
-        check(jpost(base, '/api/song/hear', {'kind': 'alt', 'n': 1, 'i': 0, 'id': 'x'}, tok) == (200, None) and jpost(base, '/api/song/hear', {'kind': 'word', 'n': 9, 'i': 0}, tok) == (200, None),
-              'another take, or a word that is not there, answers null (the page then plays its practice tone and says so)')
+        check(jpost(base, '/api/song/hear', {'kind': 'alt', 'n': 1, 'i': 0, 'id': 'x'}, tok) == (200, {'why': ms.PREVIEW_OTHER_TAKES_WORDS}) and jpost(base, '/api/song/hear', {'kind': 'word', 'n': 9, 'i': 0}, tok) == (200, None),
+              'another take answers with a plain reason, and a word that is not there answers null (an invalid request; the page says nothing can be played, never a tone)')
 
         st, r = jpost(base, '/api/song/build', {**good, 'lines': ['walk and zzzap together']}, tok)
         gp = r['plan']
         gi = [w['status'] for w in gp['lines'][0]['words']].index('gap')
-        check(jpost(base, '/api/song/hear', {'kind': 'word', 'n': 1, 'i': gi}, tok) == (200, None), 'MUST-FAIL: Hear this word on a gap answers null (nothing is made up to play)')
+        check(jpost(base, '/api/song/hear', {'kind': 'word', 'n': 1, 'i': gi}, tok) == (200, {'why': ms.PREVIEW_NO_CLIP_WORDS}), 'MUST-FAIL: Hear this word on a gap answers with a plain reason (nothing is made up to play)')
         jpost(base, '/api/song/build', good, tok)
         print('   save and open')
         st, r = jpost(base, '/api/song', {'plan': plan}, tok)

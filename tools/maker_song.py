@@ -551,11 +551,34 @@ def _rows_of(ans: dict, n: int) -> list[dict]:
     return [r for r in ans["rows"] if r["line"] == n]
 
 
+# What the person is told when a preview cannot play: one plain sentence each, never a path. (For the owner's yes.)
+PREVIEW_CANNOT_WORDS = "This video cannot be played for a preview here; Make the film uses the real audio."
+PREVIEW_NO_PLAN_WORDS = "Build the plan first, then press Hear again."
+PREVIEW_NO_CLIP_WORDS = "No clip says this word, so there is nothing to hear."
+PREVIEW_NO_LINE_WORDS = "No word of this line has a clip, so there is nothing to hear."
+PREVIEW_MOVED_WORDS = "A video for this preview is no longer where it was. Choose your videos again."
+PREVIEW_OTHER_TAKES_WORDS = "Other takes cannot be heard here yet."
+
+
+def _why(sentence: str) -> dict:
+    return {"why": sentence}
+
+
+def _clip_path(clip) -> Path | None:
+    p = S()["videos"].get(clip) or S().get("bare", {}).get(clip)      # a video found through a folder is kept under its folder-relative name AND its own file name (the engine names a clip by the file name)
+    return p if p is not None and p.is_file() else None
+
+
 def hear(req: dict) -> dict | None:
-    ans = S().get("plan")
+    """{"url": ...} for a sound; {"why": one plain sentence} when it cannot be made; None only for a request that is not valid at all."""
     kind, n, i = req.get("kind"), req.get("n"), req.get("i")
-    if not ans or kind not in ("word", "line") or not isinstance(n, int) or n < 1:
+    if kind not in ("word", "line", "alt") or not isinstance(n, int) or isinstance(n, bool) or n < 1:
         return None
+    ans = S().get("plan")
+    if not ans:
+        return _why(PREVIEW_NO_PLAN_WORDS)
+    if kind == "alt":
+        return _why(PREVIEW_OTHER_TAKES_WORDS)
     rows = _rows_of(ans, n)
     if not rows:
         return None
@@ -564,33 +587,33 @@ def hear(req: dict) -> dict | None:
     out = hdir / (secrets.token_hex(6) + ".wav")
     ff = _ffmpeg()
     if kind == "word":
-        if not isinstance(i, int) or not 0 <= i < len(rows):
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(rows):
             return None
         r = rows[i]
         if r["state"] != "placed":
-            return None
+            return _why(PREVIEW_NO_CLIP_WORDS)
         if r.get("preview") and ans.get("preview_dir"):
             src = Path(ans["preview_dir"]) / Path(r["preview"]).name
             if src.is_file():
                 import shutil
                 shutil.copyfile(src, out)
                 return {"url": "/api/song/audio?id=" + _remember_audio(out)}
-        path = S()["videos"].get(r["clip"]) or S().get("bare", {}).get(r["clip"])
-        if path is None or not path.is_file():
-            return None
+        path = _clip_path(r["clip"])
+        if path is None:
+            return _why(PREVIEW_MOVED_WORDS)
         a, b = max(0, r["src_start_ms"] - 20) / 1000.0, (r["src_end_ms"] + 20) / 1000.0
         cmd = [ff, "-v", "error", "-nostdin", "-y", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(path), "-vn", "-ac", "2", "-ar", "44100", str(out)]
     else:
         placed = [r for r in rows if r["state"] == "placed"]
         if not placed:
-            return None
+            return _why(PREVIEW_NO_LINE_WORDS)
         t0 = rows[0]["sung_start_ms"]
         cmd = [ff, "-v", "error", "-nostdin", "-y"]
         chains, labels = [], []
         for k, r in enumerate(placed):
-            path = S()["videos"].get(r["clip"]) or S().get("bare", {}).get(r["clip"])
-            if path is None or not path.is_file():
-                return None
+            path = _clip_path(r["clip"])
+            if path is None:
+                return _why(PREVIEW_MOVED_WORDS)
             a, b = max(0, r["src_start_ms"] - 20) / 1000.0, (r["src_end_ms"] + 20) / 1000.0
             cmd += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", str(path)]
             delay = max(0, r["sung_start_ms"] - t0)
@@ -598,10 +621,14 @@ def hear(req: dict) -> dict | None:
             labels.append(f"[a{k}]")
         graph = ";".join(chains) + ";" + "".join(labels) + f"amix=inputs={len(placed)}:normalize=0:dropout_transition=0,alimiter=limit=0.95[o]"
         cmd += ["-filter_complex", graph, "-map", "[o]", "-ac", "2", "-ar", "44100", str(out)]
-    p = subprocess.run(cmd, capture_output=True, timeout=300)
-    if p.returncode or not out.is_file() or out.stat().st_size < 100:
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=300)
+        bad = bool(p.returncode)
+    except (subprocess.TimeoutExpired, OSError):
+        bad = True                                                  # not logged: the activity log takes only its fixed fields, and ffmpeg's own text holds a file name
+    if bad or not out.is_file() or out.stat().st_size < 100:
         out.unlink(missing_ok=True)
-        return None
+        return _why(PREVIEW_CANNOT_WORDS)
     return {"url": "/api/song/audio?id=" + _remember_audio(out)}
 
 
