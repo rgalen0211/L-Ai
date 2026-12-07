@@ -49,7 +49,7 @@ test('the words: no dashes, no "AI", no old brand, no copyrighted names, no outs
   assert.ok(!/L['’]Ai|Ryan|uselai/.test(section));
   assert.ok(!/\b(Disney|Spotify|Netflix|YouTube|Marvel|Taylor Swift|Beatles)\b/i.test(section));
   const hrefs = [...section.matchAll(/href="([^"]*)"/g)].map(m => m[1]);
-  for (const h of hrefs) assert.ok(h === '/app/#/create-account' || h === 'https://youtu.be/UC4j77KYVQ8', h);   // the account link, and the lead tile's "Watch the full film"
+  for (const h of hrefs) assert.equal(h, '/app/#/create-account');
 });
 
 test('the stylesheet has the tiles rules and the page asks for its new stamp; a phone gets one column, a wide screen three', () => {
