@@ -1,7 +1,8 @@
 """THE FIRST DATA FILM ON A FRESH ACCOUNT (GAMES 12-06, overnight item 2; the first-film path's "tested on a fresh account"), real Chrome, mock mode with
 NO projects (?mock&empty), LOCAL server only, `uploads` switched on in a LOCAL copy of the config, desktop and phone. Two ways a new person makes a first film:
 
-  A. From a description: Your projects (empty) -> "Make your first film" -> Describe your film -> type -> Use this data -> the Review with the note ->
+  A. From a description: Your projects (empty) -> "Make your first film" -> Describe your film -> type -> Use this data -> the Review with the note (Pace 2; then Back to the
+     film type, Bar race, Top N 5 in the story, and Back to the map, where Top N goes away) ->
      "Make the film and a free contact sheet" -> Version 1 -> the free first picture strip (what was free, what the full film uses, how to buy).
   B. From their own file: Describe your film -> Use my own data -> Name your film -> Create -> the new film opens on Advanced with the upload ->
      an invented file in Ryan's shape (state, county, fips, year, homicides, population; Examplia counties, fips 99xxx, every number made up) -> rights tick ->
@@ -130,6 +131,25 @@ def main():
                             p.wait_for_function("document.querySelector('[data-film-length]').textContent.includes('50 seconds')", timeout=5000)
                             check('"hold_seconds": 2' in p.input_value('#bd-story'), 'Pace 2 writes hold_seconds 2 into the story that Make sends')
                             screen('the review')
+
+                            def to_type_and_back(kind):          # Review -> Back x3 -> What kind of film? -> pick -> Next x3 -> Review
+                                for _ in range(3):
+                                    p.click('.builder-nav button:has-text("Back")')
+                                p.wait_for_selector('h2:has-text("What kind of film?")', timeout=10000)
+                                p.check(f'input[name="bd-type"][value="{kind}"]')
+                                for _ in range(3):
+                                    p.click('.builder-nav button:has-text("Next")')
+                                p.wait_for_selector('[data-adjust]', timeout=15000)
+
+                            to_type_and_back('bars')          # mockup 4's Top N, on a bar race of the same data
+                            adj = p.inner_text('[data-adjust]')
+                            check(p.locator('#bd-top').count() == 1 and 'Top N (only for bar races)' not in adj, f'a bar race shows Top N and no longer lists it as not offered ({adj[:160]!r})')
+                            p.fill('#bd-top', '5'); p.locator('#bd-top').dispatch_event('change')
+                            p.wait_for_function("document.querySelector('#bd-story').value.includes('\"top_n\": 5')", timeout=5000)
+                            check(True, 'Top N 5 writes settings.top_n 5 into the story that Make sends')
+                            screen('the review, bar race')
+                            to_type_and_back('map')          # back to the map: Top N goes away again
+                            check(p.locator('#bd-top').count() == 0 and 'Top N (only for bar races)' in p.inner_text('[data-adjust]'), 'the map hides Top N again')
                             p.click('button:has-text("Make the film and a free contact sheet")')
                         else:
                             p.click('a[data-own-data]')
