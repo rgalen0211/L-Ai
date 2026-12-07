@@ -142,7 +142,8 @@
     err(''); S.building = true; drawMusic(); say('Building. This can take a few minutes for a long song.');
     try {
       const r = await host.build(Object.assign({ lines, videos: S.videos.map(v => ({ file_name: v.file_name })), folders: S.folders.map(f => ({ name: f.name })), track: S.track, guide: S.guide, forge: S.forge }, S.forge === false && S.withoutId ? { plan_id: S.withoutId } : {}, M.speedCapField(S.speedCap)));
-      S.plan = M.normalize(r.plan); S.sel = null; S.dirty = true; say('Your song is built. Look at each line, then press Make the film.');
+      const noted = M.applyRefreshed(S, r.refreshed);                // a chosen folder that changed since it was chosen: its new count and sentence are shown with the folder
+      S.plan = M.normalize(r.plan); S.sel = null; S.dirty = true; say((noted.length ? noted.join(' ') + ' ' : '') + 'Your song is built. Look at each line, then press Make the film.');
     } catch (e) { err(e instanceof M.SongError ? e.message : (e.message || 'The build did not finish.')); }
     S.building = false; draw();
   }

@@ -30,6 +30,43 @@ def nothing_words() -> str:
     return NOTHING_WORDS
 
 
+def folder_state(folder, binds, info) -> dict:
+    """What a folder held when the engine's own expand_folder read it (FACES 12-07, the rescan): how many videos it found and uses, the FOLDER-RELATIVE names of the ones used, and the engine's own sentence.
+    Names only, never a path."""
+    root = Path(folder).resolve()
+    names = []
+    for b in binds:
+        try:
+            names.append(Path(b.path).relative_to(root).as_posix())
+        except ValueError:
+            names.append(Path(b.path).name)
+    return {"found": int(info["found"]), "used": int(info["used"]), "names": sorted(names), "message": str(info.get("message") or "")}
+
+
+def rescan_note(name, was, now) -> str:
+    """The plain sentence for what a folder holds NOW against what it held when the person chose it, or "" when nothing changed (the page must not nag). A folder over the engine's cap says the engine's own
+    sentence (never a count that is wrong)."""
+    if not isinstance(was, dict) or not isinstance(now, dict):
+        return ""
+    old, cur = set(was.get("names") or ()), set(now.get("names") or ())
+    new, gone = len(cur - old), len(old - cur)
+    n, wf = int(now["used"]), int(was["found"])
+    s = "" if n == 1 else "s"
+    if now["found"] > now["used"]:                       # over the engine's cap: its own words say how many are used
+        if now["found"] == wf and not (new or gone):
+            return ""
+        return now["message"] + (f" It had {wf:,} when you chose it." if now["found"] != wf else "")
+    if was["found"] > was["used"]:                       # it was over the cap when chosen, so its used names say nothing about what is gone
+        return f"Using all {n:,} video{s} in {name}; it had {wf:,} when you chose it." if now["found"] != wf else ""
+    if new and not gone:
+        return f"Using all {n:,} video{s} in {name}, {new:,} new since you chose it."
+    if gone and not new:
+        return f"{gone:,} video{'' if gone == 1 else 's'} that {'was' if gone == 1 else 'were'} in {name} {'is' if gone == 1 else 'are'} gone: {n:,} {'is' if n == 1 else 'are'} used."
+    if new and gone:
+        return f"Using all {n:,} video{s} in {name}, {new:,} new since you chose it, and {gone:,} that {'was' if gone == 1 else 'were'} there {'is' if gone == 1 else 'are'} gone."
+    return ""
+
+
 def clean_pick(raw) -> str | None:
     """What a dialog answered, as an absolute path to an existing folder, or None. Forward-slash (Tk) and back-slash (Windows) forms both work; the answer uses the system's own form."""
     if not isinstance(raw, str):

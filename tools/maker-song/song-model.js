@@ -55,9 +55,25 @@
   function normalizeFolder(f) {
     if (!isObj(f) || !safeName(f.name)) fail('A folder must be named by name only, not by path.');
     if (!Number.isInteger(f.found) || !Number.isInteger(f.used) || f.found < 0 || f.used < 0 || f.used > f.found) fail(`The folder ${f.name} does not say how many videos it has.`);
-    return { name: f.name, found: f.found, used: f.used };
+    return typeof f.note === 'string' && f.note && f.note.length <= 600 ? { name: f.name, found: f.found, used: f.used, note: f.note } : { name: f.name, found: f.found, used: f.used };
   }
-  const folderNote = f => f.used < f.found ? `Found ${f.found.toLocaleString('en-US')} videos in ${f.name}; this run uses ${f.used.toLocaleString('en-US')}.` : `Using all ${f.found.toLocaleString('en-US')} video${f.found === 1 ? '' : 's'} in ${f.name}.`;
+  // what the maker found when it read the chosen folders AGAIN at Build (FACES 12-07): for each changed folder (the folder's NAME is the key) its new counts, its plain sentence and its videos. Returns the sentences to say.
+  function applyRefreshed(state, list) {
+    const notes = [];
+    if (!Array.isArray(list)) return notes;
+    for (const item of list) {
+      try {
+        if (!isObj(item) || !state.folders.some(x => x.name === item.name) || !Array.isArray(item.videos)) continue;
+        const f = normalizeFolder(item);
+        const vids = normalizeVideos(item.videos.map(v => ({ file_name: v && v.file_name, folder: f.name })));
+        state.folders = state.folders.map(x => x.name === f.name ? f : x);
+        state.videos = state.videos.filter(v => v.folder !== f.name).concat(vids);
+        if (f.note) notes.push(f.note);
+      } catch (e) { /* a refresh the page cannot read changes nothing */ }
+    }
+    return notes;
+  }
+  const folderNote = f => f.note ? f.note : f.used < f.found ? `Found ${f.found.toLocaleString('en-US')} videos in ${f.name}; this run uses ${f.used.toLocaleString('en-US')}.` : `Using all ${f.found.toLocaleString('en-US')} video${f.found === 1 ? '' : 's'} in ${f.name}.`;
   const wordsOf = line => line.toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/'/g, '').split(/\s+/).filter(Boolean);
 
   // ---- validate a plan from the engine: refuse a plan that breaks the rules the page relies on ----
@@ -210,5 +226,5 @@
   const stringify = plan => JSON.stringify(normalize(plan), null, 2) + '\n';
   const parse = text => { let v; try { v = JSON.parse(text); } catch (e) { fail('That file is not a song plan.'); } return normalize(v); };
 
-  return { speedCapField, SCHEMA, STATUSES, OFF_BEAT_MS, STRETCH_HIGH, STRETCH_LOW, SongError, parseLyrics, wordsOf, normalizeVideos, normalizeFolder, folderNote, normalize, speakerLabel, statusText, flags, summarize, ops, stringify, parse, mmss };
+  return { speedCapField, SCHEMA, STATUSES, OFF_BEAT_MS, STRETCH_HIGH, STRETCH_LOW, SongError, parseLyrics, wordsOf, normalizeVideos, normalizeFolder, applyRefreshed, folderNote, normalize, speakerLabel, statusText, flags, summarize, ops, stringify, parse, mmss };
 }));

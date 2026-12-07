@@ -187,6 +187,7 @@ def pick_folder() -> dict:
         raise Problem(f"A different folder is already called {folder.name}. Rename one of them, then choose it again.")
     _dm.remember_dirs([folder / "x"])
     S()["folders"][folder.name] = folder
+    S().setdefault("seen", {})[folder.name] = FP.folder_state(folder, binds, info)      # what it held when chosen: Plan and Build say what changed since
     out = []
     for b in binds:
         rel = folder.name + "/" + b.path.relative_to(folder.resolve()).as_posix()
@@ -370,7 +371,34 @@ def _door_problems() -> list[str]:
     return out
 
 
-def _check_request(req: dict):
+def _rescan(fname: str, folder: Path):
+    """FACES 12-07 (Ryan's n1g3 walk: a 6th file was added and the page still said 5): a chosen folder is read AGAIN with the engine's own expand_folder (the call the picker makes) every time Plan or Build starts,
+    so what is used is what is there now. None when it holds what it held when it was chosen; else {name, found, used, note, videos} for the page. A folder that is empty now is refused in the engine's words."""
+    E = _dm.STATE["E"]
+    if not hasattr(E, "expand_folder"):
+        return None
+    try:
+        binds, info = E.expand_folder("footage-1", folder)
+    except E.Refused as e:
+        raise Problem(plain(str(e), "other")) from None
+    now = FP.folder_state(folder, binds, info)
+    root, names = folder.resolve(), []
+    for b in binds:
+        rel = fname + "/" + b.path.relative_to(root).as_posix()
+        S()["videos"][rel] = b.path
+        S().setdefault("bare", {}).setdefault(b.path.name, b.path)
+        names.append({"file_name": rel})
+    note = FP.rescan_note(fname, S().setdefault("seen", {}).get(fname), now)
+    return {"name": fname, "found": now["found"], "used": now["used"], "note": note, "videos": names} if note else None
+
+
+def _in_live_folder(name: str) -> bool:
+    """A folder-relative video name whose folder is chosen here and still a folder (a whole folder that is gone keeps the old refusal)."""
+    f = S()["folders"].get(name.split("/", 1)[0]) if "/" in name else None
+    return f is not None and f.is_dir()
+
+
+def _check_request(req: dict, notes: list | None = None):
     """(lines, [video paths], track path, guide path or None) from the page's build request; a Problem names what is wrong in the person's words."""
     lines = req.get("lines")
     if not isinstance(lines, list) or not lines or not all(isinstance(x, str) for x in lines):
@@ -390,7 +418,7 @@ def _check_request(req: dict):
             raise Problem("The list of videos is not valid. Choose them again.")
         seen.add(name)
         p = S()["videos"].get(name)
-        if p is None or not p.is_file():
+        if p is None or (not p.is_file() and not _in_live_folder(name)):      # a video of a chosen folder that is still there but is gone itself is said by the rescan below, not refused
             raise Problem(f"{name} is no longer where it was. Choose your videos again.")
         if "/" in name:
             in_folder.add(name.split("/", 1)[0])
@@ -409,6 +437,9 @@ def _check_request(req: dict):
         folder = S()["folders"].get(fname)
         if folder is None or not folder.is_dir():
             raise Problem("A video is listed from a folder that is not chosen here. Choose the folder again.")
+        changed = _rescan(fname, folder)
+        if changed and notes is not None:
+            notes.append(changed)
         paths.append(folder)                                # the engine reads the whole folder, in its own fixed order, up to its cap
     tr = req.get("track")
     track = S().get("track")
@@ -456,7 +487,8 @@ def _forge(req: dict | None = None) -> bool:
 
 
 def build(req: dict) -> dict:
-    lines, vids, track, guide = _check_request(req)
+    notes: list = []
+    lines, vids, track, guide = _check_request(req, notes)
     want_id = req.get("plan_id")
     if want_id is not None and not (isinstance(want_id, str) and re.fullmatch(r"[0-9a-f]{16}", want_id)):
         raise Problem("The plan on the screen is not valid. Press Build again.")
@@ -489,7 +521,7 @@ def build(req: dict) -> dict:
         if want_id is not None and ans.get("plan_id") != want_id:
             raise Problem("The plan changed since you looked at it (different files, words or settings). Press Build again, look at it, then make the film.")
         S().update(plan=ans, key=key, work=work, recipe=rf, binds=[(p, "footage-1") for p in vids], built_music=track, built_guide=guide, forge=forge)
-        return {"plan": view}
+        return {"plan": view, "refreshed": notes} if notes else {"plan": view}
     finally:
         _release()
 

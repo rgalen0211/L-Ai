@@ -323,6 +323,7 @@ def precheck(body: dict) -> dict:
     args = _bind_args(body.get("binds") or {})
     binds: dict = {}
     groups = []                                         # (folder info, the files it gave, the slot): listed ONCE as a folder, not as hundreds of files
+    refreshed: list = []                                # FACES 12-07: a chosen folder that holds something else now than when it was chosen (read again, here, by the engine)
     for pair in args:
         try:
             got = E.parse_binds([pair])
@@ -330,6 +331,9 @@ def precheck(body: dict) -> dict:
                 binds.setdefault(slot, []).extend(items)
             for info in getattr(got, "folders", []) or []:
                 groups.append((info, list(got.get(info["slot"], []))))
+                ch = folder_refreshed(pair.partition("=")[2], got.get(info["slot"], []), info)
+                if ch:
+                    refreshed.append({"slot": info["slot"], **ch})
         except E.Refused as e:
             problems.append(str(e))
     remember_dirs([b.path for items in binds.values() for b in items])
@@ -365,10 +369,13 @@ def precheck(body: dict) -> dict:
     secs = [f["seconds"] for ln in lines for f in ln["files"]]
     distinct = {f["key"]: f["seconds"] for ln in lines for f in ln["files"]}           # a file (or span) bound to several slots is listened to ONCE: the engine reuses the words it already heard
     total_s = None if (not secs or any(x is None for x in distinct.values())) else sum(distinct.values())
-    return {"ok": not problems, "listen_words": wait_words(total_s, model), "listen_seconds": total_s, "bind_count": sum(f.get("count", 1) for ln in lines for f in ln["files"]),
+    res = {"ok": not problems, "listen_words": wait_words(total_s, model), "listen_seconds": total_s, "bind_count": sum(f.get("count", 1) for ln in lines for f in ln["files"]),
             "folders": [g[0] for g in groups],
             "film_stamped": f"{film}-<date and time>.mp4" if film else None, "problems": problems, "recipe": rec["name"] if rec else None, "find": (rec.get("find") or {}).get("text", "") if rec else "", "slots": lines, "model": model,
             "film": f"{film}.mp4" if film else None, "model_label": model_label(model), "out_dir": str(STATE["out"]), "free_gb": free_gb, "args": args, "network": "none (the build has a guard that stops any network attempt)"}
+    if refreshed:
+        res["refreshed"] = refreshed
+    return res
 
 
 def _work_for(body: dict) -> Path:
@@ -453,7 +460,10 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     ls = pc["listen_seconds"]
     act("job_start", kind=kind, attempt=STATE["attempts"][kind], recipe=recipe_stem(body), model=pc["model"], files=pc["bind_count"],
         video_minutes=-1 if ls is None else int(round(ls / 60)), phrase_chars=len(_phrase(body)), words_changed=bool(_phrase(body)))
-    return {"id": stamp, "kind": kind, "film": out.name}
+    ans = {"id": stamp, "kind": kind, "film": out.name}
+    if pc.get("refreshed"):
+        ans["refreshed"] = pc["refreshed"]
+    return ans
 
 
 def _plan_key(body: dict) -> str:
@@ -1046,7 +1056,46 @@ def folder_answer(got: str) -> dict:
     except E.Refused as e:
         raise Problem(str(e)) from None
     remember_dirs([Path(got) / "x"])
+    STATE.setdefault("folder_seen", {})[str(Path(got).resolve())] = FP.folder_state(Path(got), _files, info)       # what it held when chosen: Plan and Build say what changed since
     return {"folder": str(Path(got)), "found": info["found"], "used": info["used"], "message": info["message"]}
+
+
+def folder_refreshed(path, binds, info) -> dict | None:
+    """FACES 12-07: a folder was read AGAIN (binds and info are the engine's expand_folder answer). None when it holds what it held when it was chosen here (or was never chosen here), else
+    {"folder": its NAME, "found", "used", "note": the plain sentence}. Names only."""
+    p = Path(path)
+    was = STATE.get("folder_seen", {}).get(str(p.resolve()))
+    if not was:
+        return None
+    now = FP.folder_state(p, binds, info)
+    note = FP.rescan_note(p.name, was, now)
+    return {"folder": p.name, "found": now["found"], "used": now["used"], "note": note} if note else None
+
+
+def request_refreshed(project_id: str) -> list:
+    """Plan and Build on an AI card: every folder chosen for the request is read again with the engine's own expand_folder (what the picker used) and what changed since it was chosen is said, by the request's
+    folder NAME. A folder that is gone or empty adds nothing here: the run keeps its own refusal sentence."""
+    r, E = STATE.get("runner"), STATE.get("E")
+    if r is None or E is None or not hasattr(E, "expand_folder"):
+        return []
+    try:
+        names = [f["name"] for f in r.listing(project_id)["folders"]]
+        have = r.folders.get(project_id)
+    except (KeyError, TypeError, ValueError, OSError):
+        return []
+    out = []
+    for n in names:
+        p = have.get(n)
+        if not p or not Path(p).is_dir():
+            continue
+        try:
+            files, info = E.expand_folder("slot", Path(p))
+        except E.Refused:
+            continue
+        ch = folder_refreshed(p, files, info)
+        if ch:
+            out.append({"name": n, **ch})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- activity log (kit r8)
@@ -1637,7 +1686,7 @@ JS = r"""(function () {
     box.replaceChildren(top);
     let timer = null, drawn = false;
     const q = p => p + '?project=' + encodeURIComponent(x.project_id);
-    async function act(path, extra) { msg.textContent = ''; try { return await api(path, { project_id: x.project_id, ...(extra || {}) }); } catch (e) { msg.textContent = e.message; return null; } }
+    async function act(path, extra) { msg.textContent = ''; try { const a = await api(path, { project_id: x.project_id, ...(extra || {}) }); if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; } catch (e) { msg.textContent = e.message; return null; } }      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
     async function draw() {
       clearTimeout(timer);
       if (drawn && !box.isConnected) return;
@@ -1949,6 +1998,7 @@ JS = r"""(function () {
       drawn = true;
       let r; try { r = await api('/api/request-run?project=' + encodeURIComponent(x.project_id)); if (fails) msg.textContent = ''; fails = 0; } catch (e) { msg.textContent = e.message; fails += 1; timer = setTimeout(draw, Math.min(60000, 2000 * Math.pow(2, Math.min(fails, 5)))); return; }      // one failed question does not end the asking: it is tried again after 4 s, 8 s ... at most a minute
       const run = r.run || {}, mine = run.project_id === x.project_id, st = mine ? run.state : 'none', busy = st === 'planning' || st === 'building', waiting = st === 'drafted';
+      const refreshSaid = a => { if (a && a.refreshed && a.refreshed.length) msg.textContent = a.refreshed.map(f => f.note).join(' '); return a; };      // 12-07: a folder that changed since it was chosen says so, where this card shows its messages
       const rows = (r.folders || []).map(f => el('li', {}, '\u201c' + f.name + '\u201d: ' + (f.chosen ? 'chosen on this computer ' : 'not chosen yet '),
         el('button', { type: 'button', class: 'button secondary small', onclick: async ev2 => { ev2.currentTarget.disabled = true; try { const a = await api('/api/request-folder', { project_id: x.project_id, name: f.name }); msg.textContent = a.chosen ? a.message : ''; } catch (e) { msg.textContent = e.message; } draw(); } }, f.chosen ? 'Choose again' : 'Choose where it is')));
       const plan = el('button', { type: 'button', class: 'button ' + (waiting ? 'secondary' : 'primary'), disabled: busy, onclick: async () => {
@@ -1962,10 +2012,10 @@ JS = r"""(function () {
           msg.textContent = '';
         }
         pv.show(null, 'Looking through your videos on this computer...');
-        try { await api('/api/request-plan', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; }
+        try { await api('/api/request-plan', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; }
         draw();
       } }, 'Plan');
-      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
+      const build = el('button', { type: 'button', class: 'button ' + (waiting ? 'primary' : 'secondary'), disabled: st !== 'drafted', onclick: async () => { build.disabled = true; pv.show(null, 'Building your film on this computer...'); try { await api('/api/request-build', { project_id: x.project_id }).then(refreshSaid); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Build');
       const cancel = el('button', { type: 'button', class: 'button secondary', disabled: !(busy || waiting), onclick: async () => { try { await api('/api/request-cancel', {}); } catch (e) { msg.textContent = e.message; } draw(); } }, 'Cancel');
       const unsent = mine && run.reports_not_sent > 0 ? 'Ryagram could not be told how far this got (' + run.reports_not_sent + ' update' + (run.reports_not_sent > 1 ? 's' : '') + ' not sent). Your film is not affected.' : '';
       const said = mine ? (run.site_words || run.app_words || '') : '';      // the site's refusal of an update, as one of our own fixed sentences
@@ -2166,6 +2216,7 @@ JS = r"""(function () {
   let recipes = [], current = null, binds = {}, folderNotes = {}, planned = false, poll = null, lastState = '', lastWait = '', builtWords = '', eff = null, skippedNow = [], autoTried = false;
   const say = text => { $('job-status').textContent = ''; setTimeout(() => { $('job-status').textContent = text; }, 50); };      // the quiet status line a screen reader announces once
   const why = text => { $('why').textContent = text; };
+  const refreshNotes = list => { const got = {}; for (const f of (Array.isArray(list) ? list : [])) if (f && typeof f.slot === 'string' && typeof f.note === 'string' && f.note) got[f.slot] = (got[f.slot] ? got[f.slot] + ' ' : '') + f.note; const ks = Object.keys(got); for (const k of ks) folderNotes[k] = got[k]; if (ks.length) drawSlots(); return ks.length; };      // 12-07: a chosen folder that changed since it was chosen says so under its slot
   const fresh = keep => { if (!keep) { eff = null; skippedNow = []; } planned = false; soundFor = ''; $('sound-out').replaceChildren(); $('build').disabled = true; why('Build turns on after a Plan says the files are ready.'); $('plan-out').replaceChildren(); };
   function drawSlots() {
     const box = $('slots'); box.replaceChildren();
@@ -2269,6 +2320,7 @@ JS = r"""(function () {
     try {
       const body = reqBody();
       const c = await api('/api/check', body);
+      refreshNotes(c.refreshed);
       if (!c.ok) { fresh(true); $('plan-out').replaceChildren(el('div', { class: 'panel' }, el('p', { role: 'alert' }, 'Not ready yet:'), el('ul', { class: 'problems' }, c.problems.map(x => el('li', {}, x))))); return; }
       fresh(true); $('job-out').replaceChildren(); lastWait = c.listen_words || '';
       $('plan-out').replaceChildren(summary(c), el('p', { class: 'note' }, 'Now the plan listens to your files and says what it would build. It writes no film. It keeps the words it hears, so Build does not listen again.'));
@@ -2380,7 +2432,7 @@ JS = r"""(function () {
   async function watch() { try { drawJob(await api('/api/job')); } catch (e) { $('job-out').textContent = e.message; } }
   $('build').addEventListener('click', async () => {
     if (!planned || !current) return;
-    try { const rb = reqBody(); builtWords = rb.phrase || current.find; await api('/api/build', rb); poll = setInterval(watch, 1200); watch(); }
+    try { const rb = reqBody(); builtWords = rb.phrase || current.find; const bo = await api('/api/build', rb); refreshNotes(bo.refreshed); poll = setInterval(watch, 1200); watch(); }
     catch (e) { $('job-out').replaceChildren(el('p', { class: 'problems', role: 'alert' }, e.message)); }
   });
   $('cancel').addEventListener('click', async () => { try { drawJob(await api('/api/cancel', {})); } catch (e) { $('job-out').textContent = e.message; } });
@@ -3587,9 +3639,13 @@ def request_song_post(action: str, body: dict) -> dict:
         problem = _request_model_problem(model)
         if problem:
             raise Problem(problem)
-        return _song_call(r.plan, pid, model)
+        refreshed = request_refreshed(pid)
+        ans = _song_call(r.plan, pid, model)
+        return {**ans, "refreshed": refreshed} if refreshed else ans
     if action == "build":
-        return _song_call(r.build, pid)
+        refreshed = request_refreshed(pid)
+        ans = _song_call(r.build, pid)
+        return {**ans, "refreshed": refreshed} if refreshed else ans
     raise Problem("Bad request.")
 
 
@@ -3668,13 +3724,17 @@ def request_plan(body: dict) -> dict:
     problem = _request_model_problem(model)
     if problem:
         raise Problem(problem)
-    return _run_call(r.plan, pid, model)
+    refreshed = request_refreshed(pid)
+    ans = _run_call(r.plan, pid, model)
+    return {**ans, "refreshed": refreshed} if refreshed else ans
 
 
 def request_build(body: dict) -> dict:
     r, pid = _runner(), _run_project(body)
     _request_may_start(r)
-    return _run_call(r.build, pid)
+    refreshed = request_refreshed(pid)
+    ans = _run_call(r.build, pid)
+    return {**ans, "refreshed": refreshed} if refreshed else ans
 
 
 def ai_checklist_tick(body: dict) -> dict:
