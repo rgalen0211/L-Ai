@@ -41,9 +41,9 @@ if ico.is_file():
 else:
     print("SKIPPED  I3 brand/Ryagram.ico is not beside the tests here (a scratch copy): the byte compare with the logo icon is NOT RUN in this copy")
 
-page = D.PAGE
-check("I4 the page names itself Ryagram: the tab title and the heading, and neither says Desktop maker or L'Ai", "<title>Ryagram</title>" in page and "Ryagram</h1>" in page and "<h1>Desktop maker" not in page and "<title>Desktop maker" not in page and "L'Ai" not in page and "L’Ai" not in page, None)
-check("I5 the tab icon and the logo beside the name both come from the app's own address (no other website)", 'rel="icon" type="image/png" href="/ryagram-mark.png"' in page and '<img class="brand-mark" src="/ryagram-mark.png" alt=""' in page, None)
+page = D.page_html()      # the page with its top bar (FACES 12-06: the brand moved from the h1 into the bar)
+check("I4 the page names itself Ryagram: the tab title and the heading, and neither says Desktop maker or L'Ai", "&middot; Ryagram</title>" in page and "<span>Ryagram</span>" in page and "<h1>Desktop maker" not in page and "<title>Desktop maker" not in page and "L'Ai" not in page and "L’Ai" not in page, None)
+check("I5 the tab icon and the logo beside the name both come from the app's own address (no other website)", 'rel="icon" type="image/png" href="/ryagram-mark.png"' in page and '<img src="/ryagram-mark.png" alt="" width="32" height="32">' in page, None)
 check("I6 the stylesheet has the logo's size, and the page script and sheet use no inline style", ".brand-mark{" in D.CSS and "style=" not in page, None)
 check("I7 the mark travels in the app: ryagram_icon.py is a runtime tool of the bundle", "ryagram_icon.py" in __import__("make_app_bundle").RUNTIME_TOOLS, None)
 
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
         s, h, d = get("/ryagram-mark.png", host="evil.example")
         check("I9 a request for another host name is refused (as the stylesheet's is)", s == 403 and d != b, s)
         s, h, d = get("/?t=tok-icon")
-        check("I10 the page itself opens with the token and names the mark's address", s == 200 and b"/ryagram-mark.png" in d and b"<title>Ryagram</title>" in d, s)
+        check("I10 the page itself opens with the token and names the mark's address", s == 200 and b"/ryagram-mark.png" in d and b"<title>Home &middot; Ryagram</title>" in d, s)
     finally:
         srv.shutdown()
         srv.server_close()

@@ -2180,7 +2180,7 @@ if D is not None:
     check("v9 9 the manual maker is under one <details id=manual>, closed by default (no open attribute), titled 'Make a film by hand (advanced)'", d0 >= 0 and d1 > d0 and "<summary>Make a film by hand (advanced)</summary>" in page[d0:d0 + 120] and " open" not in page[d0:d0 + 40], page[d0:d0 + 120])
     inside = page[d0:d1]
     check("v9 9 everything from '1. Recipe' down is inside it: recipe, words, files, listening model, Plan, Build", all(x in inside for x in ('id="h-recipe"', 'id="words"', 'id="slots"', 'id="model"', 'id="plan"', 'id="build"')), [x for x in ('id="h-recipe"', 'id="words"', 'id="slots"', 'id="model"', 'id="plan"', 'id="build"') if x not in inside])
-    ai0, ai1 = page.find('<section class="logbox" id="airq"'), page.find('<section class="logbox" id="links"')
+    ai0, ai1 = page.find('<section class="logbox" id="airq"'), page.find('<section class="logbox" id="newreq"')      # FACES 12-06: the private-link card moved to My films; the request card still comes first in Compilations, before the by-hand section
     check("v9 9 the request card itself is NOT inside the collapsed section", 0 <= ai0 < ai1 < d0, (ai0, ai1, d0))
     card = page[ai0:ai1]
     check("v9 9 the listening-model download is reachable from the request card: a Download button, a Cancel, a progress bar and a way to choose another model", all(x in card for x in ('id="airq-model-go"', 'id="airq-model-stop"', 'id="airq-model-bar"', 'id="airq-model-status"', 'id="airq-model-pick"')), [x for x in ('id="airq-model-go"', 'id="airq-model-stop"', 'id="airq-model-bar"', 'id="airq-model-pick"') if x not in card])
