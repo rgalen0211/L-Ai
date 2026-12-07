@@ -2,11 +2,11 @@
 
 Draft, 2026-10-30. **Submitting is Ryan's: nothing here is sent anywhere.** The words in the two listing files are drafts for Ryan (and the attorney for privacy and terms). The reasoning behind every item is in `proposals/CONNECT-DIRECTORY-LISTINGS.md` (the gap numbers G1 to G14 below are from it).
 
-Files in this folder: `tools.json` (the 20 tools with their hints and a written justification; generated from the live tool list), `anthropic-listing.json`, `openai-listing.json`.
+Files in this folder: `tools.json` (the 25 tools with their hints and a written justification; generated from the live tool list), `anthropic-listing.json`, `openai-listing.json`.
 Keep them honest: `node tools/connect-directory.mjs --check` (also run by `tests/directory-manifests.test.mjs`) fails when a tool is added, renamed, hidden or given another hint, or when a listing leaves the vendors' limits. After a connector change: `node tools/connect-directory.mjs --write`, then write the justification of any new tool.
 
 ## A. Before either portal (Ryan, in this order)
-- [ ] **Domain (G1).** Decide the connector's permanent address (the paper suggests `mcp.uselai.com`, a small forwarder in front of the function). OpenAI never lets the origin change between versions, so decide before the first submission. Then update `server.url` in both listing files and the OAuth metadata base, and re-test the sign-in with Claude and ChatGPT.
+- [ ] **Domain (G1).** Decide the connector's permanent address (the paper suggests `mcp.ryagram.com`, a small forwarder in front of the function). OpenAI never lets the origin change between versions, so decide before the first submission. Then update `server.url` in both listing files and the OAuth metadata base, and re-test the sign-in with Claude and ChatGPT.
 - [ ] **Invite wall (G10).** Keep it for the first submission (a stranger who adds the connector sees "This account is not enabled for AI connections") or open the connector to every signed-in account first.
 - [ ] **Privacy and terms (G4).** The privacy policy page must cover connected AI assistants (draft section in the paper); the attorney reads it; WEB puts it on `privacy-policy.html`. Terms are at `terms/terms.html`.
 - [ ] **Docs page (G6).** Make `connect-ai/` public (today it is `noindex`) and link it from Account > Connected AIs and the footer.

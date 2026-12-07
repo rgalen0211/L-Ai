@@ -67,8 +67,12 @@ export function check(m, reg) {
   if (!(Array.isArray(a.categories) && a.categories.length >= 1 && a.categories.length <= 5)) p.push('anthropic-listing.json: 1 to 5 categories');
   for (const k of ['documentation_url', 'privacy_policy_url', 'terms_url', 'website']) if (!https(a[k])) p.push(`anthropic-listing.json: ${k} must be an https address`);
   if (!/^(IN THE VENDOR PORTAL ONLY)/.test(String(a.test_account?.credentials ?? ''))) p.push('anthropic-listing.json: test_account.credentials must say IN THE VENDOR PORTAL ONLY (no credential is ever kept in this file)');
+  // the site is ryagram.com (Ryan 12-06 21:24: uselai.com is not kept): every address a listing carries must be on it, or a reviewer's privacy and terms links die with the old name
+  const ON_SITE = /^https:\/\/(www\.)?ryagram\.com(\/|$)/;
+  for (const k of ['documentation_url', 'privacy_policy_url', 'terms_url', 'website']) if (https(m.anthropic[k]) && !ON_SITE.test(m.anthropic[k])) p.push(`anthropic-listing.json: ${k} must be an address on ryagram.com (the old uselai.com is not kept)`);
   // 3. the OpenAI listing
   const o = m.openai;
+  for (const k of ['website', 'support_url', 'privacy_policy_url', 'terms_url']) if (https(o[k]) && !ON_SITE.test(o[k])) p.push(`openai-listing.json: ${k} must be an address on ryagram.com (the old uselai.com is not kept)`);
   if (o.status !== 'DRAFT') p.push('openai-listing.json: status must stay DRAFT until Ryan has approved the words');
   if (!(len(o.displayName) > 0 && len(o.displayName) <= 30)) p.push(`openai-listing.json: displayName is ${len(o.displayName)} characters (limit 30)`);
   if (!(len(o.shortDescription) > 0 && len(o.shortDescription) <= 30)) p.push(`openai-listing.json: shortDescription is ${len(o.shortDescription)} characters (limit 30)`);
