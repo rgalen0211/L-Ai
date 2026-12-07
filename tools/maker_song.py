@@ -49,6 +49,7 @@ MAX_LINES = 64
 MAX_WORDS_LINE = 40
 MAX_PLAN_BYTES = 400_000
 STATUSES = ("whole", "syllables", "phonemes", "gap")
+HELD_MAX_S = 600                                           # the most a held note's last picture may be held (ENGINE 12-07)
 KEEP_AUDIO = 40
 NONE_SAID = "None of your words are in your videos. Choose other videos or change the words."
 _PATHISH = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(])/(?:[\w.-]+/)+[\w.-]+)")
@@ -286,8 +287,12 @@ def validate_plan(plan) -> dict:
                 continue
             if w.get("speaker_id") not in ids or not safe_name(w.get("file_name")):
                 raise Problem(f"The word “{w['w']}” must name its voice and its video by name only.")
-            if not (_num(w.get("src_s")) and _num(w.get("src_e")) and w["src_e"] > w["src_s"] >= 0 and _num(w.get("stretch")) and 0 < w["stretch"] <= 20):
+            if not (_num(w.get("src_s")) and _num(w.get("src_e")) and w["src_e"] > w["src_s"] >= 0 and _num(w.get("stretch")) and 0 < w["stretch"]):
                 raise Problem(f"The word “{w['w']}” has a source time or a stretch that is not valid.")
+            # WORKER 12-07 (a slow-song walk; ENGINE engine-heldnote-1207): a long note on a short clip is slowed to the limit and its last
+            # picture held for held_s seconds (0 to 600). The stretch has no top here: the page has already shown an older engine's long one as held.
+            if w.get("held_s") is not None and not (_num(w["held_s"]) and 0 <= w["held_s"] <= HELD_MAX_S):
+                raise Problem(f"The word “{w['w']}” holds its last picture for a time that is not valid.")
             if w["status"] != "whole":
                 pcs = w.get("pieces")
                 if not isinstance(pcs, list) or len(pcs) < 2:

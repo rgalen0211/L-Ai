@@ -14,6 +14,13 @@
   const MAX_LINES = 200, MAX_WORDS_LINE = 40, MAX_CHARS = 20000, MAX_VIDEOS = 2000;
   const OFF_BEAT_MS = 30;                               // R1: a placed syllable more than 30 ms off its beat is flagged
   const STRETCH_HIGH = 3, STRETCH_LOW = 0.5;             // R1 quality flag, not a block
+  // A long held note on a short clip (WORKER 12-07, from a slow-song walk; ENGINE engine-heldnote-1207): the engine slows the clip only to
+  // max_stretch and holds the last picture for the rest of the note: held_s seconds (0 to 600; absent or 0 = nothing held) and held_note,
+  // its own words for it. The plan's stretch_limit_note says the limit once. A note text of the wrong kind is dropped, never a stop.
+  const HELD_MAX_S = 600, STRETCH_MAX = 20;
+  const heldOk = v => v === null || v === undefined || (num(v) && v >= 0 && v <= HELD_MAX_S);
+  const heldOf = v => (num(v) && v > 0 ? r3(v) : null);
+  const noteOf = (v, max) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null);
 
   class SongError extends Error { }
   const fail = m => { throw new SongError(m); };
@@ -92,13 +99,17 @@
       return { id: c.id, name: c.name ? c.name.trim() : null };
     });
     if (!Array.isArray(src.lines) || !src.lines.length || src.lines.length > MAX_LINES) fail('The plan has no lines.');
+    const maxStretch = num(src.max_stretch) && src.max_stretch > 0 && src.max_stretch <= STRETCH_MAX ? r3(src.max_stretch) : null;
     const lines = src.lines.map((l, li) => {
       if (!isObj(l) || typeof l.text !== 'string' || !Array.isArray(l.words) || !l.words.length) fail(`Line ${li + 1} has no words.`);
-      const words = l.words.map((w, wi) => normWord(w, `line ${li + 1}, word ${wi + 1}`, castIds, track.seconds));
+      const words = l.words.map((w, wi) => normWord(w, `line ${li + 1}, word ${wi + 1}`, castIds, track.seconds, maxStretch));
       for (let i = 1; i < words.length; i++) if (words[i].beat_s < words[i - 1].beat_s - 1e-9) fail(`The words of line ${li + 1} are not in order.`);
       return { n: li + 1, text: l.text.trim().slice(0, 400), words };
     });
     const plan = { schema: SCHEMA, track: { file_name: track.file_name, seconds: r3(track.seconds) }, guide, cast, lines };
+    if (maxStretch !== null) plan.max_stretch = maxStretch;
+    const limitNote = noteOf(src.stretch_limit_note, 400);
+    if (limitNote !== null) plan.stretch_limit_note = limitNote;
     for (const k of ['plan_id', 'without_forged_plan_id']) {
       if (src[k] === undefined || src[k] === null) continue;
       if (typeof src[k] !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(src[k])) fail('The plan carries an id the page cannot use.');
@@ -106,22 +117,29 @@
     }
     return plan;
   }
-  function normWord(w, where, castIds, trackSeconds) {
+  function normWord(w, where, castIds, trackSeconds, maxStretch) {
     if (!isObj(w) || typeof w.w !== 'string' || !w.w.trim() || w.w.length > 60) fail(`The word at ${where} is not valid.`);
     if (!num(w.beat_s) || !num(w.end_s) || w.beat_s < 0 || !(w.end_s > w.beat_s) || w.end_s > trackSeconds + 0.5) fail(`The word "${w.w}" has a beat outside the music.`);
     if (!STATUSES.includes(w.status)) fail(`The word "${w.w}" must be said as is, built from sounds, or a gap.`);
-    const out = { w: w.w.trim(), beat_s: r3(w.beat_s), end_s: r3(w.end_s), status: w.status, speaker_id: null, file_name: null, src_s: null, src_e: null, stretch: null, pieces: [], joins: 0,
+    const out = { w: w.w.trim(), beat_s: r3(w.beat_s), end_s: r3(w.end_s), status: w.status, speaker_id: null, file_name: null, src_s: null, src_e: null, stretch: null, held_s: null, held_note: null, pieces: [], joins: 0,
       offset_ms: null, offset_joined: false, step_db: null, burst: w.burst === true, quiet: w.quiet === true, preview: null, voice_may_clash: w.voice_may_clash === true, alternatives: [] };
     if (w.status === 'gap') return out;
     if (typeof w.speaker_id !== 'string' || !castIds.has(w.speaker_id)) fail(`The word "${w.w}" is said by someone the plan does not name.`);
     if (!safeRel(w.file_name)) fail(`The word "${w.w}" must name its video by file name only, not by a full path.`);
     if (!num(w.src_s) || !num(w.src_e) || !(w.src_e > w.src_s) || w.src_s < 0) fail(`The word "${w.w}" has a source time that is not valid.`);
-    if (!num(w.stretch) || !(w.stretch > 0) || w.stretch > 20) fail(`The word "${w.w}" has a stretch that is not valid.`);
+    if (!num(w.stretch) || !(w.stretch > 0)) fail(`The word "${w.w}" has a stretch that is not valid.`);
+    if (!heldOk(w.held_s)) fail(`The word "${w.w}" holds its last picture for a time that is not valid.`);
     if (w.offset_ms !== null && w.offset_ms !== undefined && !num(w.offset_ms)) fail(`The word "${w.w}" has a landing time that is not a number.`);
-    Object.assign(out, { speaker_id: w.speaker_id, file_name: relName(w.file_name), src_s: r3(w.src_s), src_e: r3(w.src_e), stretch: r3(w.stretch), offset_ms: num(w.offset_ms) ? ri(w.offset_ms) : null, step_db: num(w.step_db) ? (Math.round(w.step_db * 10) / 10) || 0 : null });
+    Object.assign(out, { speaker_id: w.speaker_id, file_name: relName(w.file_name), src_s: r3(w.src_s), src_e: r3(w.src_e), stretch: r3(w.stretch), held_s: heldOf(w.held_s), offset_ms: num(w.offset_ms) ? ri(w.offset_ms) : null, step_db: num(w.step_db) ? (Math.round(w.step_db * 10) / 10) || 0 : null });
     // A word that runs straight on from the word before cannot be measured (its sound starts before its own beat): the engine says so with offset_joined (BUILDER songjoined 2026-10-27). It is kept ONLY
     // when the word has no measured landing time, so a joined word is never also a measured one.
     out.offset_joined = w.offset_joined === true && out.offset_ms === null;
+    out.held_note = out.held_s ? noteOf(w.held_note, 200) : null;
+    if (out.stretch > STRETCH_MAX) {                    // an older engine sent the raw stretch of a long note: show it as held, never stop
+      const lim = maxStretch || STRETCH_HIGH, rest = r3(Math.max(0, (out.end_s - out.beat_s) - (out.src_e - out.src_s) * lim));
+      out.stretch = lim;
+      if (rest > (out.held_s || 0)) { out.held_s = Math.min(rest, HELD_MAX_S); out.held_note = null; }
+    }
     if (w.preview !== null && w.preview !== undefined) { if (!safeName(w.preview)) fail(`The play button of "${w.w}" must be a file name only, not a path.`); out.preview = w.preview; }
     if (w.status !== 'whole') {
       if (!Array.isArray(w.pieces) || w.pieces.length < 2) fail(`The word "${w.w}" is built from sounds, so it needs its pieces.`);
@@ -134,7 +152,8 @@
     out.alternatives = (Array.isArray(w.alternatives) ? w.alternatives : []).map((a, i) => {
       if (!isObj(a) || typeof a.id !== 'string' || !/^[A-Za-z0-9_.:-]{1,60}$/.test(a.id) || !castIds.has(a.speaker_id) || !safeRel(a.file_name) || !num(a.src_s) || !num(a.src_e) || !(a.src_e > a.src_s) || !num(a.stretch) || !(a.stretch > 0) || (a.offset_ms !== null && a.offset_ms !== undefined && !num(a.offset_ms)))
         fail(`Another take of "${w.w}" is not valid.`);
-      return { id: a.id, speaker_id: a.speaker_id, file_name: relName(a.file_name), src_s: r3(a.src_s), src_e: r3(a.src_e), stretch: r3(a.stretch), offset_ms: num(a.offset_ms) ? ri(a.offset_ms) : null };
+      if (!heldOk(a.held_s)) fail(`Another take of "${w.w}" holds its last picture for a time that is not valid.`);
+      return { id: a.id, speaker_id: a.speaker_id, file_name: relName(a.file_name), src_s: r3(a.src_s), src_e: r3(a.src_e), stretch: r3(a.stretch), held_s: heldOf(a.held_s), held_note: heldOf(a.held_s) ? noteOf(a.held_note, 200) : null, offset_ms: num(a.offset_ms) ? ri(a.offset_ms) : null };
     });
     return out;
   }
@@ -153,6 +172,7 @@
     if (w.offset_ms !== null && Math.abs(w.offset_ms) > OFF_BEAT_MS) f.push(`Lands ${Math.abs(w.offset_ms)} ms ${w.offset_ms > 0 ? 'after' : 'before'} the beat`);
     if (w.stretch > STRETCH_HIGH) f.push(`Stretched a lot (${w.stretch.toFixed(1)} times); it may sound smeared`);
     if (w.stretch < STRETCH_LOW) f.push(`Squeezed a lot (${w.stretch.toFixed(1)} times); it may sound rushed`);
+    if (w.held_s) f.push(w.held_note || `Held ${w.held_s.toFixed(1)} s on its last picture: the note is longer than the clip can be slowed`);
     const prev = line.words.slice(0, i).reverse().find(x => x.status !== 'gap' && !x.quiet);
     if (prev && prev.speaker_id !== w.speaker_id) f.push(`The voice changes here, from ${speakerLabel(plan, prev.speaker_id)} to ${speakerLabel(plan, w.speaker_id)}`);
     if (w.burst) f.push('Many quick sounds here: the picture stays on the first clip');
@@ -164,7 +184,7 @@
   // ---- the summary the person reads before they render ----
   function summarize(plan) {
     let words = 0, real = 0, built = 0, gaps = 0, quiet = 0, off = 0, stretchy = 0, switches = 0, bursts = 0, fullLines = 0, joined = 0;
-    const errs = [];
+    const errs = [], held = [];
     for (const line of plan.lines) {
       let full = true;
       line.words.forEach((w, i) => {
@@ -176,6 +196,7 @@
         else if (w.offset_joined) joined++;                      // ran on from the word before: not measured, and said so
         if (w.stretch > STRETCH_HIGH || w.stretch < STRETCH_LOW) stretchy++;
         if (w.burst) bursts++;
+        if (w.held_s) held.push(w.held_note || `${w.w}: held ${w.held_s.toFixed(1)} s`);
         const prev = line.words.slice(0, i).reverse().find(x => x.status !== 'gap' && !x.quiet);
         if (prev && prev.speaker_id !== w.speaker_id) switches++;
       });
@@ -192,8 +213,10 @@
     if (off) say.push(`${off} word${off === 1 ? ' lands' : 's land'} more than ${OFF_BEAT_MS} ms from the beat.`);
     if (joined) say.push(`${joined} word${joined === 1 ? ' ran' : 's ran'} together with the word before and ${joined === 1 ? 'was' : 'were'} not measured.`);
     if (stretchy) say.push(`${stretchy} word${stretchy === 1 ? ' is' : 's are'} stretched or squeezed a lot.`);
+    if (held.length) say.push(`${held.length} word${held.length === 1 ? ' is' : 's are'} sung longer than the clip: ${held.slice(0, 8).join(', ')}${held.length > 8 ? `, and ${held.length - 8} more` : ''}. `
+      + (plan.stretch_limit_note || 'A clip is slowed only so far before the voice smears, so on a long note the last picture is held for the rest of it.'));
     say.push(`The voice changes ${switches} time${switches === 1 ? '' : 's'} inside a line.`);
-    return { words, real, whole: real - built, built, gaps, quiet, off_beat: off, joined_not_measured: joined, stretchy, switches, bursts, full_lines: fullLines, lines: plan.lines.length, pct_real: pct, median_err_ms: med, max_err_ms: max, say };
+    return { words, real, whole: real - built, built, gaps, quiet, off_beat: off, joined_not_measured: joined, stretchy, switches, bursts, full_lines: fullLines, lines: plan.lines.length, pct_real: pct, median_err_ms: med, max_err_ms: max, held: held.length, say };
   }
 
   // ---- the person's choices: each returns a NEW plan ----
@@ -204,8 +227,8 @@
     swap(plan, n, i, altId) {
       const p = clone(plan), w = at(p, n, i), a = w.alternatives.find(x => x.id === altId), wasGap = w.status === 'gap';
       if (!a) fail('That other take is not offered for this word.');
-      const old = { id: 'was-' + (w.alternatives.length + 1), speaker_id: w.speaker_id, file_name: w.file_name, src_s: w.src_s, src_e: w.src_e, stretch: w.stretch, offset_ms: w.offset_ms };
-      Object.assign(w, { offset_joined: false, status: 'whole', speaker_id: a.speaker_id, file_name: a.file_name, src_s: a.src_s, src_e: a.src_e, stretch: a.stretch, offset_ms: a.offset_ms, pieces: [], joins: 0, step_db: null, quiet: false });
+      const old = { id: 'was-' + (w.alternatives.length + 1), speaker_id: w.speaker_id, file_name: w.file_name, src_s: w.src_s, src_e: w.src_e, stretch: w.stretch, held_s: w.held_s, held_note: w.held_note, offset_ms: w.offset_ms };
+      Object.assign(w, { offset_joined: false, status: 'whole', speaker_id: a.speaker_id, file_name: a.file_name, src_s: a.src_s, src_e: a.src_e, stretch: a.stretch, held_s: a.held_s, held_note: a.held_note, offset_ms: a.offset_ms, pieces: [], joins: 0, step_db: null, quiet: false });
       w.alternatives = w.alternatives.filter(x => x.id !== altId).concat(wasGap ? [] : [old]);
       return normalize(p);
     },
