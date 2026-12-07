@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Build the public Community page (Beta 1) and the recipes help page from community-source/community.json (WEB 12-06; Ryan 21:11: Community beta 1 live on Thursday).
+    python tools/build-community.py            # writes community/index.html and help/recipes/index.html
+    python tools/build-community.py --check    # exits 1 if a page on disk is not what the source makes
+    python tools/build-community.py --words    # prints every public word the two pages show (for Ryan's yes)
+The page is READ-ONLY: it lists recipes (downloads of a closed JSON file, no media, no script) and Ryagram's own data films (a picture and a link to the film).
+Nobody uploads anything; "Share your own: coming soon". Every word is FOR RYAN'S YES (WORDS below; BUILDER's never-list is read from assets/community-rules.js,
+ENGINE's help words are proposals/ENGINE-BUILD-YOUR-OWN-ENGINE-HELP-DRAFT-1206.md). Options for the tests: --source P --out P --help-out P --files-dir P."""
+import html, json, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'community-source', 'community.json')
+OUT = os.path.join(ROOT, 'community', 'index.html')
+HELP_OUT = os.path.join(ROOT, 'help', 'recipes', 'index.html')
+FILES = os.path.join(ROOT, 'community', 'files')
+FILES_URL = '/community/files/'
+RULES = os.path.join(ROOT, 'assets', 'community-rules.js')
+WORDS = {
+    'title': 'Community', 'tag': 'Beta',
+    'desc': 'Recipes for making films from your own videos, and films Ryagram has made from public data. Sharing your own is coming soon.',
+    'lede': 'Recipes and films shared by Ryagram. A recipe is a way of making a film, without the footage: download one, then give it your own videos on your own computer.',
+    'soon': 'Share your own: coming soon.', 'soonnote': 'For now this page only shows recipes and films that Ryagram posts. The films are made by us from public data.',
+    'how': 'How recipes work', 'back': 'Back to Ryagram',
+    'recipes_h': 'Recipes', 'films_h': 'Films made by Ryagram',
+    'sample': 'Sample recipe', 'use': 'Use this recipe', 'needs': 'You will need:', 'licence': 'Licence:',
+    'watch': 'Watch the full film', 'nowatch': 'The full film is not posted yet.', 'madeby': 'Made by Ryagram.',
+    'never_h': 'What Community never shows', 'report_h': 'Report a problem',
+    'report': 'If something here should not be here, tell us. We look at every report.', 'report_link': 'Report a problem',
+}
+HELP_WORDS = {
+    'title': 'Share a recipe, use a recipe', 'back': 'Back to Community',
+    'desc': 'How a Ryagram recipe works: what it holds, what it never holds, and how to share one and use one.',
+    'home': 'Recipes are used in the Ryagram app on your computer.',
+    'h1': 'What a recipe is', 'p1': 'A recipe is a short note that says HOW to make a film: the words to find, the order, the settings, and a named slot for each kind of video you bring. It holds none of your videos, none of what was said in them, and no folder names.',
+    'h2': 'What it never holds', 'p2': 'No file or folder names. No show or episode names. No web addresses or e-mail addresses. No programs. If a recipe has any of these, it is refused when you share it, and the message says what to take out.',
+    'h3': 'Share your recipe', 'o3': ['Pick a recipe you made.', 'Choose "Export recipe".', 'Send the file to a friend. The file is small; the limit is 256 KB.'],
+    'h4': 'Use someone\'s recipe', 'o4': ['Choose "Use a recipe" and pick the file.', 'Read what it says it does and how many files of your own it asks for ("This recipe asks for N files of your own and uses no network.").', 'Pick your own videos for each slot.', 'Make the film on your computer.'],
+    'p4': 'Opening a recipe never opens a video, never uses the network and writes nothing.',
+    'h5': 'What stays yours', 'p5': 'Your videos stay on your computer. A recipe someone shares with you cannot send anything anywhere; it is only words and settings.',
+    'h6': 'Your own files, your own rights', 'p6': 'A recipe gives you the method, not the footage. You supply the videos, and the same rules about your own use apply as for any film you make.',
+}
+e = lambda s: html.escape(str(s), quote=True)
+ID = re.compile(r'[a-z0-9][a-z0-9-]{0,40}')
+
+def arg(name, default):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+def never_words():
+    s = open(RULES, encoding='utf-8').read()
+    m = re.search(r"never_declaration:\s*'((?:[^'\\]|\\.)*)'", s)
+    if not m:
+        sys.exit('never_declaration not found in community-rules.js')
+    return m.group(1).replace("\\'", "'")
+
+CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+FOOT = '''<footer><div class="container footer-row"><span>Ryagram. Operated by L'Ai, LLC.</span><a href="/ryagram/">About Ryagram</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a></div></footer>'''
+HEADER = '<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>'
+OG_IMG = 'https://ryagram.com/assets/ryagram-og.jpg'
+OG_ALT = 'The Ryagram logo beside a film frame: the Interstate Highway System drawn on a map of the United States.'
+CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261206cm1">\n'
+
+def head(title, desc, canon):
+    t = f'{title} | Ryagram'
+    return f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Built by tools/build-community.py from community-source/community.json. Do not edit by hand: edit the source and rebuild. -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{CSP}">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>{e(t)}</title>
+<meta name="description" content="{e(desc)}">
+<meta property="og:site_name" content="Ryagram">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{e(t)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="https://ryagram.com{canon}">
+<meta property="og:image" content="{OG_IMG}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{e(OG_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://ryagram.com{canon}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@100&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
+<link rel="stylesheet" href="/assets/help.css?v=20261118a">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
+{CSS_LINK}</head>
+<body class="ryagram-look">
+{HEADER}
+'''
+
+def recipe_card(x, files_dir):
+    rid = x['id']
+    if not ID.fullmatch(rid):
+        sys.exit(f'bad recipe id: {rid!r}')
+    if not os.path.exists(os.path.join(files_dir, rid + '.json')):
+        sys.exit(f'recipe file missing: {rid}.json')
+    out = [f'    <section class="recipe-card" id="{e(rid)}">', f'      <h3>{e(x["listing"]["title"])}</h3>']
+    if x.get('sample'):
+        out.append(f'      <p class="rg-tag">{e(WORDS["sample"])}</p>')
+    out += [f'      <p>{e(x["listing"]["summary"])}</p>',
+            f'      <p class="form-note">{e(WORDS["needs"])} {e(x["needs"])}</p>',
+            f'      <p class="form-note">{e(WORDS["licence"])} {e(x["listing"]["licence"]["id"])}</p>',
+            f'      <p><a class="button recipe-use" href="{FILES_URL}{e(rid)}.json" download>{e(WORDS["use"])}</a></p>',
+            '    </section>']
+    return '\n'.join(out)
+
+def film_card(x):
+    it = x['item']
+    out = [f'    <section class="recipe-card film-card" id="{e(x["id"])}">',
+           f'      <img class="film-pic" src="{e(x["poster"])}" width="960" height="540" loading="lazy" alt="{e(x["poster_alt"])}">',
+           f'      <h3>{e(it["title"])}</h3>', f'      <p>{e(it["summary"])}</p>',
+           f'      <p class="form-note">{e(WORDS["madeby"])} {e(x["data"])}</p>',
+           f'      <p class="form-note">{e(WORDS["licence"])} {e(it["licence"])}</p>']
+    if x.get('watch'):
+        out.append(f'      <p><a class="recipe-tap" href="{e(x["watch"])}" rel="noopener">{e(WORDS["watch"])}</a></p>')
+    else:
+        out.append(f'      <p class="form-note">{e(WORDS["nowatch"])}</p>')
+    out.append('    </section>')
+    return '\n'.join(out)
+
+def community_page(src, files_dir):
+    body = f'''<main class="container help-main" id="main">
+  <p><a class="recipe-tap" href="/ryagram/">{e(WORDS["back"])}</a></p>
+  <h1>{e(WORDS["title"])} <span class="rg-tag">{e(WORDS["tag"])}</span></h1>
+  <p class="help-lede">{e(WORDS["lede"])}</p>
+  <p><a class="recipe-tap" href="/help/recipes/">{e(WORDS["how"])}</a></p>
+  <p class="rg-tag">{e(WORDS["soon"])}</p>
+  <p class="form-note">{e(WORDS["soonnote"])}</p>
+  <h2>{e(WORDS["recipes_h"])}</h2>
+''' + '\n'.join(recipe_card(x, files_dir) for x in src['recipes']) + f'''
+  <h2>{e(WORDS["films_h"])}</h2>
+''' + '\n'.join(film_card(x) for x in src['examples']) + f'''
+  <h2>{e(WORDS["never_h"])}</h2>
+  <p>{e(never_words())}</p>
+  <h2>{e(WORDS["report_h"])}</h2>
+  <p>{e(WORDS["report"])}</p>
+  <p><a class="recipe-tap" href="/report/">{e(WORDS["report_link"])}</a></p>
+</main>
+'''
+    return head(WORDS['title'], WORDS['desc'], '/community/') + body + FOOT + '\n</body>\n</html>\n'
+
+def help_page():
+    w = HELP_WORDS
+    li = lambda xs: '<ol>' + ''.join(f'<li>{e(x)}</li>' for x in xs) + '</ol>'
+    body = f'''<main class="container help-main" id="main">
+  <p><a class="recipe-tap" href="/community/">{e(w["back"])}</a></p>
+  <h1>{e(w["title"])}</h1>
+  <p class="help-lede">{e(w["home"])}</p>
+  <h2>{e(w["h1"])}</h2>
+  <p>{e(w["p1"])}</p>
+  <h2>{e(w["h2"])}</h2>
+  <p>{e(w["p2"])}</p>
+  <h2>{e(w["h3"])}</h2>
+  {li(w["o3"])}
+  <h2>{e(w["h4"])}</h2>
+  {li(w["o4"])}
+  <p>{e(w["p4"])}</p>
+  <h2>{e(w["h5"])}</h2>
+  <p>{e(w["p5"])}</p>
+  <h2>{e(w["h6"])}</h2>
+  <p>{e(w["p6"])}</p>
+</main>
+'''
+    return head(w['title'], w['desc'], '/help/recipes/') + body + FOOT + '\n</body>\n</html>\n'
+
+def all_words(src):
+    out = list(WORDS.values()) + [never_words()]
+    for x in src['recipes']:
+        out += [x['listing']['title'], x['listing']['summary'], x['needs']]
+    for x in src['examples']:
+        out += [x['item']['title'], x['item']['summary'], x['poster_alt'], x['data']]
+    for v in HELP_WORDS.values():
+        out += v if isinstance(v, list) else [v]
+    return out
+
+def main():
+    src = json.load(open(arg('--source', SRC), encoding='utf-8'))
+    files_dir, out_path, help_path = arg('--files-dir', FILES), arg('--out', OUT), arg('--help-out', HELP_OUT)
+    if '--words' in sys.argv:
+        print('\n'.join(dict.fromkeys(all_words(src))))
+        return
+    pages = [(out_path, community_page(src, files_dir)), (help_path, help_page())]
+    if '--check' in sys.argv:
+        ok = True
+        for p, txt in pages:
+            cur = open(p, encoding='utf-8', newline='').read().replace('\r\n', '\n') if os.path.exists(p) else None
+            ok = ok and cur == txt
+        sys.exit(0 if ok else 1)
+    for p, txt in pages:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, 'w', encoding='utf-8', newline='').write(txt)
+        print('wrote', p)
+
+main()

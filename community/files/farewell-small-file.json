@@ -1,0 +1,45 @@
+{
+  "schema": "ryagram.recipe/0",
+  "name": "A farewell, small file",
+  "slots": [
+    {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+    }
+  ],
+  "find": {
+    "op": "words",
+    "text": "see you tomorrow",
+    "unit": "words",
+    "slots": [
+      "source-1"
+    ]
+  },
+  "select": {
+    "min_length": 1,
+    "max_length": 6,
+    "min_seconds": 0.2,
+    "max_seconds": 3.0,
+    "speakers": {
+      "include": [],
+      "exclude": []
+    }
+  },
+  "arrange": {
+    "order": "text",
+    "join": "cut",
+    "crossfade_ms": 0
+  },
+  "effects": {
+    "padding": {
+      "lead_ms": 100,
+      "trail_ms": 140
+    }
+  },
+  "render": {
+    "preset": "720p30",
+    "crf": 26
+  }
+}
