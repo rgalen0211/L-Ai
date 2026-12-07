@@ -53,7 +53,9 @@ W.MUTANTS[:] = [
     ("the live check also takes uselai.com in the row", [(C, "to_jsonb(s) ->> 'site_origin' = 'https://ryagram.com'", "to_jsonb(s) ->> 'site_origin' in ('https://ryagram.com', 'https://uselai.com')")]),
     ("the live check does not look at the fallback", [(C, "\n                        and position('''https://ryagram.com'') || ''/app/#/delivery/''' in pg_get_functiondef(p.oid)) > 0 and position('uselai' in pg_get_functiondef(p.oid)) = 0", "")]),
     ("the live check does not look at grants on the function", [(C, " and has_function_privilege(r.role, p.oid, 'execute'))", " and false)")]),
-    ("the live check does not look for the old origin written in", [(C, " and position('''https://uselai.com/app/#/delivery/''' in pg_get_functiondef(p.oid)) = 0", "")]),
+    # 12-06: the old-origin clause alone is now covered twice (the fallback and the no-uselai clauses also see the old text), so removing it alone is no fault;
+    # the real fault is a check that looks at nothing but the setting's name.
+    ("the live check looks only for the setting's name, at no origin text", [(C, " and position('''https://uselai.com/app/#/delivery/''' in pg_get_functiondef(p.oid)) = 0\n                        and position('''https://ryagram.com'') || ''/app/#/delivery/''' in pg_get_functiondef(p.oid)) > 0 and position('uselai' in pg_get_functiondef(p.oid)) = 0", "")]),
     ("the live check passes when the column is missing", [(C, "and c.column_name = 'site_origin'), false) as ok", "and c.column_name = 'site_origin'), true) as ok")]),
 ]
 
