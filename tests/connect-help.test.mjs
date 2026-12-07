@@ -178,7 +178,7 @@ test('every step the tool ever says is a step of the source (sweep over all inpu
     for (const s of stepsIn(r.text)) assert.ok(ALL_STEPS.has(s), JSON.stringify(a) + ' invented: ' + s);
     assert.ok(!/uselai|l-?ai\b|\b[0-9a-f]{8}\b/i.test(JSON.stringify([r.text, r.data])), JSON.stringify(a) + ' hands on the old brand or a build id');
     assert.match(r.text, /These steps are for the person to do themselves on their own computer/); assert.match(r.text, /do not run anything for them/);    // every answer says it, not only the description
-    for (const e of r.data.entries ?? []) assert.ok(!('last_checked' in e) && !('see_source' in e), 'internal notes handed on');
+    for (const e of r.data.entries ?? []) assert.ok(!('last_checked' in e) && !('see_source' in e) && !('image' in e), 'internal notes or the help picture handed on');
     assert.ok(titleLines(r.text).length <= 3 || r.data.found === 'topics', JSON.stringify(a));
   }
 });
@@ -252,7 +252,7 @@ test('the source itself: the shape every entry must have, the fallback entry exi
     assert.ok(SOURCE.topics.includes(e.topic), e.id); assert.ok(['windows', 'mac', 'both'].includes(e.platform), e.id); assert.ok(['steps', 'if-you-see'].includes(e.kind), e.id);
     assert.ok(e.steps.length >= 1 && e.steps.every((s) => typeof s === 'string' && s.trim()), e.id);
     if (e.kind === 'if-you-see') assert.ok(e.see.length >= 1, e.id);
-    const { last_checked, see_source, ...said } = e;                                                   // the writers' own notes may name internal builds; they are never handed on
+    const { last_checked, see_source, image, ...said } = e;                                             // the writers' own notes and the help picture's capture notes (image.on names the build it was captured from) may name internal builds; none of them is handed on (the test above proves get_help leaves them out)
     assert.ok(!/uselai|l-?ai\b/i.test(JSON.stringify(said)), e.id + ' carries the old brand');
   }
   assert.ok(ids.has('still-stuck'));
