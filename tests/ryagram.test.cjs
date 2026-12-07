@@ -596,6 +596,11 @@ test('with reduced motion nothing autoplays and the browser controls appear', ()
   for (const v of [...r.loops, r.walk]) assert.deepEqual([v.attrs.autoplay, v.controls, v.paused], [undefined, true, 1]);
   assert.equal(r.observed.length, 0);
 });
+test('the showcase script leaves the film tiles alone: it asks only for loops that are not tile loops (ryagram-tile-loops.js drives those; GAMES 12-07 fault runner)', () => {
+  const asked = [];
+  vm.runInNewContext(loopsCode, { document: { querySelectorAll: sel => (asked.push(sel), []), querySelector: () => null }, matchMedia: () => ({ matches: false }) });
+  assert.deepEqual(asked, ['video.rg-loop:not(.rg-tile-loop)']);
+});
 test('without IntersectionObserver the loops simply play; a refused play never throws', () => {
   const r = runLoops({ observer: false });
   assert.deepEqual(r.loops.map(v => v.played), [1, 1]);
