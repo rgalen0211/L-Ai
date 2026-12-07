@@ -25,6 +25,10 @@ FIX = core.ROOT / "migrations" / "20261017000800_dataset_shapes.sql"
 # Q291 (2026-10-27): the state income index, priced the same way by its own migration.
 INCOME = "bea_sainc1_state_income_index"
 FIX_INCOME = core.ROOT / "migrations" / "20261027000700_bea_income_shape.sql"
+# Q696 (2026-12-07): the cities population series, priced the same way by its own migration (GAMES 07:50 gap).
+CITY = "census_city_population"
+FIX_CITY = core.ROOT / "migrations" / "20261206000700_city_population_shape.sql"
+UNDO_CITY = core.ROOT / "rollbacks" / "20261206000700_city_population_shape_rollback.sql"
 
 
 def setUpModule():
@@ -77,6 +81,26 @@ class Shapes(unittest.TestCase):
         self.assertEqual(self.quote(INCOME), standard)
 
 
+    def test_city_population_fresh_live_order_undo_and_must_fail(self):
+        self.grant(100)
+        standard = self.quote("test_standard")
+        self.assertEqual(self.admin("select shape from credit_dataset_shapes where dataset = %s", CITY), "standard")
+        self.assertEqual(self.quote(CITY), standard)
+        self.admin("delete from credit_dataset_shapes where dataset = %s returning 1", CITY)     # as live is today
+        with self.assertRaises(psycopg.Error):
+            self.quote(CITY)                                                                   # must-fail: refused
+        for _ in range(2):
+            self.db.as_(None).c.execute(FIX_CITY.read_text(encoding="utf-8"))
+        self.assertEqual(self.admin("select count(*) from credit_dataset_shapes where dataset = %s and shape = 'standard'",
+                                    CITY), 1)
+        self.assertEqual(self.quote(CITY), standard)
+        n_other = self.admin("select count(*) from credit_dataset_shapes where dataset <> %s", CITY)
+        self.db.as_(None).c.execute(UNDO_CITY.read_text(encoding="utf-8"))                   # the undo removes only its row
+        self.assertEqual(self.admin("select count(*) from credit_dataset_shapes where dataset = %s", CITY), 0)
+        self.assertEqual(self.admin("select count(*) from credit_dataset_shapes where dataset <> %s", CITY), n_other)
+        with self.assertRaises(psycopg.Error):
+            self.quote(CITY)
+
 class NoLedger(unittest.TestCase):
     def test_the_migration_is_a_no_op_without_the_ledger(self):
         with psycopg.connect(credits._server.get_uri(), autocommit=True) as c:
@@ -86,6 +110,7 @@ class NoLedger(unittest.TestCase):
             c.execute("drop table public.credit_dataset_shapes cascade")
             c.execute(FIX.read_text(encoding="utf-8"))           # must not raise
             c.execute(FIX_INCOME.read_text(encoding="utf-8"))    # must not raise
+            c.execute(FIX_CITY.read_text(encoding="utf-8"))      # must not raise
             self.assertIsNone(c.execute("select to_regclass('public.credit_dataset_shapes')").fetchone()[0])
 
 

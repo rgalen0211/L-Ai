@@ -141,6 +141,10 @@ insert into public.credit_dataset_shapes (dataset, shape, noted_by) values
 -- migrations/20261027000700_bea_income_shape.sql, for a database where this file was applied before it.
 insert into public.credit_dataset_shapes (dataset, shape, noted_by) values
   ('bea_sainc1_state_income_index', 'standard', 'Q291 2026-10-27: DatasetSpec.shape areas');
+-- The cities population series (Q696, 2026-12-07; GAMES' 'Then vs now' cities start): DatasetSpec.shape 'areas', so 'standard'.
+-- Also in migrations/20261206000700_city_population_shape.sql, for a database where this file was applied before it.
+insert into public.credit_dataset_shapes (dataset, shape, noted_by) values
+  ('census_city_population', 'standard', 'Q696 2026-12-07: DatasetSpec.shape areas');
 
 -- Free-preview allowance, tunable without code.
 create table public.credit_rules (
