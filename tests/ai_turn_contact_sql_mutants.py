@@ -17,6 +17,22 @@ W.TEST = "supabase/tests/test_ai_turn_contact_1206.py"
 W.SCRATCH = W.ROOT / ".mut-ai-turn-contact"
 W.RUN_TMP = W.base.BASE_TEMP / f"ai-turn-contact-mut-{os.getpid()}"
 
+# The SQL test reads tests/contact-address.json (the repo root's tests/), but the shared harness copies only supabase/ into its scratch and
+# leaves tests/ empty, so the unmutated test could not find it (CC2 12-07 10:19: BASELINE FAILED). Copy it in after the harness copies
+# supabase/, without changing the shared harness for every other runner.
+import shutil  # noqa: E402
+import types  # noqa: E402
+
+
+def _copytree_and_contact(src, dst, **kw):
+    out = shutil.copytree(src, dst, **kw)
+    (W.SCRATCH / "tests").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(W.ROOT / "tests" / "contact-address.json", W.SCRATCH / "tests" / "contact-address.json")
+    return out
+
+
+W.shutil = types.SimpleNamespace(rmtree=shutil.rmtree, copytree=_copytree_and_contact)
+
 W.MUTANTS[:] = [
     ("the cap message names a wrong address", "or write to hello@ryagram.com.'",
      "or write to hello@ryagram.co.'"),
