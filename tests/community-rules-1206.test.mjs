@@ -117,6 +117,7 @@ const FAULTS = [
   ['a long base64 run', l => { l.recipe.slots[0].label = 'A'.repeat(150); }, ['base64']],
   ['a web address in the summary', l => { l.summary = 'See https' + '://example.test/x for the original idea here.'; }, ['web']],
   ['a file address', l => { l.recipe.name = 'file:///c/x'; }, ['path']],
+  ['a file address with no slashes (only the file: rule sees it; tests/community_rules_mutants.mjs)', l => { l.recipe.name = 'file:notes'; }, ['path']],
   ['an e-mail address', l => { l.summary = 'Write to zed' + U(64) + 'example.test about this recipe please.'; }, ['email']],
   ['a drive path', l => { l.recipe.slots[0].label = 'D:' + U(92) + 'films'; }, ['path']],
   ['a folder path', l => { l.recipe.slots[0].label = 'from /home/zed/films'; }, ['path']],
@@ -231,4 +232,13 @@ test('MUST-FAIL: a server copy that drifts from the page file (one rule changed 
 // CC2 15:31: the licence list is Ryan's legal pick (addendum item 10a), so it is pinned exactly: a third licence added by hand fails here.
 test('the recipe licences are exactly the two Ryan is asked about, in order', () => {
   assert.deepEqual([...CR.LICENCES], ['CC0-1.0', 'CC-BY-4.0']);
+});
+
+// tests/community_rules_mutants.mjs: the preview kinds and the declaration version are part of Ryan's legal pick too (addendum items 10a and 10c),
+// so they are pinned exactly: a third preview kind, or a new declaration version without its new words, fails here.
+test('the preview kinds are exactly public domain and a Ryagram sample', () => {
+  assert.deepEqual([...CR.PREVIEW_KINDS], ['public_domain', 'ryagram_sample']);
+});
+test('the declaration a listing ticks is version 1206a (new words need a new version, and a new version needs this line changed)', () => {
+  assert.equal(CR.DECLARATION, '1206a');
 });
