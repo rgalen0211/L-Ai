@@ -467,3 +467,9 @@ test('builder wiring: the start screen replaces the first step when on; ready-ma
   assert.match(bld, /describeOn\(\) \? \[' · ', h\('a', \{ href: '#\/build\/ready', 'data-ready-link': '' \}, 'Ready-made films'\)\] : null/);
   assert.match(lib, /builderOn\(\) && describeOn\(\) && hash === '#\/build\/ready'\) view = await builderUi\(\)\.builderView\(onStop, \{ ready: true \}\)/);
 });
+
+test('the start screen and Describe your film never throw on a failed invited check: no answer means no Ask your AI (CC2 sweep 12-07)', () => {
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  assert.match(lib, /aiInvited: describeOn\(\) && startOn\(\) \? await connectAllowed\(data\)\.catch\(\(\) => false\) : false,/, 'the start screen');
+  assert.match(lib, /aiInvited: async \(\) => \(startOn\(\) \? connectAllowed\(data\)\.catch\(\(\) => false\) : false\)/, 'Describe your film');
+});

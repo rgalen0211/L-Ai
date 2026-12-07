@@ -71,6 +71,8 @@ const MUTANTS = [
   ['globe can be picked', D, "const OFF_PLACES = ['world', 'city'];", "const OFF_PLACES = ['city'];", 'WHERE has The world'],
   ['globe missing', D, "[['world', 'The world (3D globe), coming soon'], ", "[", 'WHERE has The world'],
   ['globe without coming soon', D, "'The world (3D globe), coming soon'", "'The world (3D globe)'", 'WHERE has The world'],
+  ['start screen invited check throws', L, 'aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false,', 'aiInvited: describeOn() && startOn() ? await connectAllowed(data) : false,', 'the start screen and Describe your film never throw'],
+  ['describe invited check throws', L, 'aiInvited: async () => (startOn() ? connectAllowed(data).catch(() => false) : false)', 'aiInvited: async () => (startOn() ? connectAllowed(data) : false)', 'the start screen and Describe your film never throw'],
   ['text years ignored', D, "  function match(catalog, ask) {\n    ask = withTextYears(ask);\n", "  function match(catalog, ask) {\n", 'years written in the description'],
   ['text years ignored by the film', D, "  function startFor(d, a) {\n    a = withTextYears(a);\n", "  function startFor(d, a) {\n", 'years written in the description'],
   ['text years beat the boxes', D, "return { ...a, from: a.from || t.from, to: a.to || t.to };", "return { ...a, from: t.from || a.from, to: t.to || a.to };", 'years written in the description'],
