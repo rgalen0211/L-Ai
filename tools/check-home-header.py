@@ -1,4 +1,4 @@
-"""The Home page (index.html) header at 861 to 1199 px (BUILDER's public walk 11-20: at 1000-1100 px the padded nav links pushed 'Book 15 minutes' 18-57 px off the screen),
+"""The L'Ai consulting page (consulting/index.html, the old Home page, moved there when / became the Ryagram page) header at 861 to 1199 px (BUILDER's public walk 11-20: at 1000-1100 px the padded nav links pushed 'Book 15 minutes' 18-57 px off the screen),
 real Chrome, LOCAL server only (127.0.0.1). At 870, 1000, 1024 and 1080 px: scrollWidth equals the page width (no sideways scroll) and the header stays one row from 1000 px (from 861 to 999 px the nav links wrap onto extra rows by the page's own earlier rule, which this fix does not touch).
 Planted fault: the same page with the 861-1199 px rule removed must FAIL this check (proves it can see the fault). Needs Chrome.
 
@@ -36,9 +36,9 @@ def serve(plant):
             pass
 
         def do_GET(self):
-            if plant and self.path.split('?')[0] in ('/', '/index.html'):
-                html = (ROOT / 'index.html').read_bytes().decode('utf-8')
-                assert RULE in html, 'the 861-1199 px rule is not in index.html'
+            if plant and self.path.split('?')[0] in ('/consulting/', '/consulting/index.html'):
+                html = (ROOT / 'consulting' / 'index.html').read_bytes().decode('utf-8')
+                assert RULE in html, 'the 861-1199 px rule is not in consulting/index.html'
                 body = html.replace(RULE, '').encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -58,7 +58,7 @@ def serve(plant):
 
 def run(pw, plant, shots):
     srv = serve(plant)
-    base = f'http://127.0.0.1:{srv.server_address[1]}/'
+    base = f'http://127.0.0.1:{srv.server_address[1]}/consulting/'
     bad = []
     b = pw.chromium.launch(channel='chrome')
     for w in WIDTHS:

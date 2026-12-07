@@ -1,4 +1,4 @@
-"""The home page's CRM preview video is fetched only when it is about to be seen (local, real Chrome): the first screen loads the poster picture and no video bytes; scrolling to the section starts the
+"""The consulting page's (consulting/index.html, the old Home page) CRM preview video is fetched only when it is about to be seen (local, real Chrome): the first screen loads the poster picture and no video bytes; scrolling to the section starts the
 video; with 'reduce motion' set it never starts by itself and shows its own controls. Also reports how many bytes the home page costs before and after scrolling.
 
     python tools/check-home-lazy-video.py
@@ -53,13 +53,13 @@ def main():
                 page.on('request', lambda r: urls.append(r.url))
                 errors = []
                 page.on('pageerror', lambda e: errors.append(str(e)))
-                page.goto(f'{BASE}/', wait_until='load')
+                page.goto(f'{BASE}/consulting/', wait_until='load')
                 page.wait_for_timeout(800)
                 video_requests = [u for u in urls if u.endswith('.webm') or u.endswith('.mp4')]
                 check(not [u for u in video_requests if 'crm-room-preview' in u], 'the first screen requests no CRM video bytes')
                 check(any(u.endswith('crm-room-preview-poster.jpg') for u in urls), 'the poster picture is fetched, as a JPEG')
                 v = page.locator('video[data-lazy-video]')
-                check(v.count() == 1 and v.get_attribute('poster') == 'assets/crm-room-preview-poster.jpg', 'the video shows its poster picture first')
+                check(v.count() == 1 and v.get_attribute('poster') == '/assets/crm-room-preview-poster.jpg', 'the video shows its poster picture first')
                 page.locator('#crm-room').scroll_into_view_if_needed()
                 page.wait_for_timeout(1500)
                 requested = [u for u in urls if 'crm-room-preview.webm' in u]
