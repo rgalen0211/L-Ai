@@ -292,7 +292,7 @@ def validate_plan(plan) -> dict:
             # WORKER 12-07 (a slow-song walk; ENGINE engine-heldnote-1207): a long note on a short clip is slowed to the limit and its last
             # picture held for held_s seconds (0 to 600). The stretch has no top here: the page has already shown an older engine's long one as held.
             if w.get("held_s") is not None and not (_num(w["held_s"]) and 0 <= w["held_s"] <= HELD_MAX_S):
-                raise Problem(f"The word “{w['w']}” holds its last picture for a time that is not valid.")
+                raise Problem(f"The word \"{w['w']}\" holds its last picture for a time that is not valid.")
             if w["status"] != "whole":
                 pcs = w.get("pieces")
                 if not isinstance(pcs, list) or len(pcs) < 2:
