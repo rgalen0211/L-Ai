@@ -71,8 +71,8 @@ def main():
                     p.on('pageerror', lambda e: errors.append(str(e)))
                     p.goto(f'{base}/app/?mock#/', wait_until='load')
                     p.wait_for_selector('#first-film', timeout=20000)
-                    check(p.get_attribute('#first-film', 'href') == '#/describe' and p.inner_text('#first-film').strip() == 'Describe your film', 'the Start card opens Describe your film')
-                    p.click('#first-film')
+                    check(p.get_attribute('#first-film', 'href') == '#/build' and p.inner_text('#first-film').strip() == 'Describe your film', 'the Start card opens Describe your film')
+                    p.goto(f'{base}/app/?mock#/describe', wait_until='load')          # the standalone form (the Review's Back to data, shared results addresses); the Start card opens the one start screen, walked below
                     p.wait_for_selector('h1:has-text("Describe your film")', timeout=15000)
                     check(p.locator('a.describe-learn[href="#/build"]').count() == 1, 'the tutorial is a small "Learn how (tutorial)" link')
                     check(p.locator('input[name="dsc-place"][value="city"]').is_disabled(), 'a city is greyed (not yet)')

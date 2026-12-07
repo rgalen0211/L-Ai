@@ -239,7 +239,7 @@ test('wiring: the route, the front door, the builder hook, the script before the
   const bld = fs.readFileSync(new URL('../assets/app-builder.js', import.meta.url), 'utf8');
   const html = fs.readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   assert.match(lib, /builderOn\(\) && describeOn\(\) && \(m = window\.ryagramDescribe\.parse\(hash\)\)/);
-  assert.match(lib, /describeOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: window\.ryagramDescribe\.HASH \}, 'Describe your film'\)/);
+  assert.match(lib, /describeOn\(\) \? h\('a', \{ class: 'button primary', id: 'first-film', href: '#\/build' \}, 'Describe your film'\)/);      // the ONE start screen (Ryan 13:00), not the standalone form
   assert.match(bld, /let from = !sample && opts\.from && opts\.from\.start \? opts\.from : null;/);
   assert.match(bld, /if \(from\) \{ try \{ await applyStart\(from\.start\); s\.step = STEPS\.length - 1;/);
   assert.ok(html.indexOf('/assets/app-describe.js?v=') > 0 && html.indexOf('/assets/app-describe.js?v=') < html.indexOf('/assets/app-library.js?v='));
