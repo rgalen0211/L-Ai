@@ -328,9 +328,22 @@ test('Use my own data opens only where uploads are: name the film, then its page
   const fn = lib.slice(lib.indexOf('function ownDataView()'), lib.indexOf('// --- #/  all projects'));
   assert.ok(fn.length > 100, 'ownDataView is there');
   assert.match(fn, /data\.createProject\(input\.value\)/);
-  assert.match(fn, /location\.hash = `#\/v\/\$\{version\.id\}\?section=advanced`/);      // the rights tick and the keep choice stay in the upload panel there
+  assert.match(fn, /location\.hash = `#\/v\/\$\{version\.id\}\?section=advanced&from=own`/);      // the rights tick and the keep choice stay in the upload panel there
   assert.match(fn, /h\('h1', \{ tabindex: '-1' \}, 'Use my own data'\)/);
   assert.match(fn, /required: true, maxlength: '200'/);
+});
+
+test('the own-data landing: the router takes the marker once, the Advanced lead says what it is for, and the marker leaves the address', () => {
+  const lib = fs.readFileSync(new URL('../assets/app-library.js', import.meta.url), 'utf8');
+  assert.ok(lib.includes('`^#/v/${UUID}(?:\\\\?section=[a-z0-9_-]+(?:&from=own)?)?$`'), 'the version route accepts ?section=<id>&from=own and nothing else new');
+  assert.match(lib, /const OWN_DATA_LEAD = 'Add your spreadsheet here to make a film from your own data\.';/);
+  const at = lib.indexOf("if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {");
+  assert.ok(at > 0, 'the lead changes only when uploads are on and the marker is there');
+  const block = lib.slice(at, lib.indexOf('advanced = advancedEl;', at));
+  assert.match(block, /advancedEl\.dataset\.fromOwn = '';/);
+  assert.match(block, /advancedEl\.querySelector\('\.form-note'\)\.textContent = OWN_DATA_LEAD;/);
+  assert.match(block, /history\.replaceState\(null, '', location\.hash\.replace\(\/&from=own\(\?=&\|\$\)\/, ''\)\)/);      // a flip rewrites ?section=, so a kept marker would make the address unreadable on reload
+  assert.ok(lib.indexOf("'Most films start from a ready-made film. Use these if you want to bring your own spreadsheet or edit the story file directly.'") > 0, 'opening Advanced by yourself keeps today’s lead');
 });
 
 test('the welcome card: shown to a new person, gone after Not now or a finished tutorial, then only the small Tutorial link', () => {

@@ -69,6 +69,6 @@ test('wiring: the router sends all three addresses to the view, the chips are li
   const lib = read('assets/app-library.js'), html = read('app/index.html'), css = read('assets/app-site.css');
   assert.match(lib, /filmsView\(onStop, window\.ryagramFilms\.kindFromHash\(hash\)\)/);
   assert.match(read('assets/app-films.js'), /'aria-current': 'page'/);
-  assert.match(html, /app-films\.js\?v=20261206tr1/); assert.match(html, /app-library\.js\?v=20261206do1/); assert.match(html, /app-site\.css\?v=20261204mf1/);
+  assert.match(html, /app-films\.js\?v=20261206tr1/); assert.match(html, /app-library\.js\?v=20261206do2/); assert.match(html, /app-site\.css\?v=20261204mf1/);
   assert.match(css, /\.films-chip\{[^}]*min-height:44px/);
 });

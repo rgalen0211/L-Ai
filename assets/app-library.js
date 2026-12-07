@@ -53,6 +53,7 @@
   const byodGuideOn = () => (window.ryagramConfig?.uploads === true && window.ryagramConfig?.byodGuide === true) || !!window.ryagramMock;
   const uploadsOn = () => window.ryagramConfig?.uploads === true || !!window.ryagramMock;
   const OWN_DATA = '#/own-data';      // "Use my own data" from the one start screen (GAMES 12-06, Ryan 13:00): open only where uploads are
+  const OWN_DATA_LEAD = 'Add your spreadsheet here to make a film from your own data.';      // WEB 17:54, PROPOSED words (GAMES paper section 7): the Advanced lead right after "Use my own data"; waits on Ryan's yes
   const accountToolsOn = () => window.ryagramConfig?.accountTools === true || !!window.ryagramMock;
   // The delayed-rendering notice and the help form show once SQL 20261010000100 is applied (opsTools: true), or in mock mode.
   // The guided builder (#/build) shows once the guided-builder function is deployed (guidedBuilder: true), or in mock mode.
@@ -187,7 +188,7 @@
         // The plain library address goes to the door only for an invited account with no AI connected and no 'Not now' in the last 7 days; any failure shows the library.
         else if ((hash === '' || hash === '#/') && startOn() && await startUi().shouldLandOnDoor()) { if (mine === token) location.replace('#/start'); return; }
         else if ((m = hash.match(new RegExp(`^#/p/${UUID}$`)))) view = await projectView(m[1]);
-        else if ((m = hash.match(new RegExp(`^#/v/${UUID}(?:\\?section=[a-z0-9_-]+)?$`)))) view = await versionView(m[1], onStop);
+        else if ((m = hash.match(new RegExp(`^#/v/${UUID}(?:\\?section=[a-z0-9_-]+(?:&from=own)?)?$`)))) view = await versionView(m[1], onStop);      // &from=own: just made from "Use my own data" (read once by the page, then dropped from the address)
         else if ((m = hash.match(/^#\/account(?:\?connect=(claude|chatgpt))?$/))) view = await accountView(m[1] || '');
         else if (startOn() && hash === '#/start') view = await startUi().startView(onStop, libraryView);
         else if (liveEditorOn() && (m = hash.match(/^#\/editor\/(data|compilation)(?:\/([0-9a-fA-F-]{36}))?$/))) view = editorUi().editorView(m[1], onStop, m[2] || null);
@@ -433,7 +434,7 @@
         await busy(create, 'Creating…', async () => {
           try {
             const { version } = await data.createProject(input.value);
-            location.hash = `#/v/${version.id}?section=advanced`;
+            location.hash = `#/v/${version.id}?section=advanced&from=own`;
           } catch (err) { showError(error, err); }
         });
       } }, h('label', { for: 'od-title' }, 'Name your film'), h('div', { class: 'inline-row' }, input, create), error);
@@ -1353,6 +1354,13 @@
       if (!uploads) {      // uploads off: the tab holds only the story file, so it promises no 'own data' or spreadsheet (BUILDER 11-23)
         advancedEl.querySelector('h2').textContent = 'Advanced: the story file';
         advancedEl.querySelector('.form-note').textContent = 'Most films start from a ready-made film. Use this if you want to edit the story file directly.';
+      }
+      // Just made from "Use my own data" (GAMES 12-06): the lead says what this tab is for. The marker leaves the address at once, so a flip
+      // (which rewrites ?section=) or a reload never carries it; someone who opens Advanced by themselves keeps today's lead.
+      if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {
+        advancedEl.dataset.fromOwn = '';
+        advancedEl.querySelector('.form-note').textContent = OWN_DATA_LEAD;
+        try { history.replaceState(null, '', location.hash.replace(/&from=own(?=&|$)/, '')); } catch { /* the address keeps the marker; the page is the same */ }
       }
       advanced = advancedEl;
       let flip = null;
