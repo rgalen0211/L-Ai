@@ -12,15 +12,15 @@
 <body>
 <main>
   <h1 id="vm-title"></h1>
-  <p id="vm-intro"></p>
+  <p id="vm-intro" class="lede"></p>
   <p id="vm-rights" class="note"></p>
   <p id="vm-beta" class="note"></p>
-  <section class="vm-row" aria-label="Your recording"><span id="vm-mine-label" class="vm-label"></span> <span id="vm-mine-name" class="vm-name"></span> <button type="button" id="vm-mine-btn">Choose a file</button></section>
-  <section class="vm-row" aria-label="Reference clip"><span id="vm-ref-label" class="vm-label"></span> <span id="vm-ref-name" class="vm-name"></span> <button type="button" id="vm-ref-btn">Choose a file</button></section>
-  <p><button type="button" id="vm-go" class="primary" disabled>Compare</button></p>
+  <section class="vm-row" aria-label="Your recording"><span id="vm-mine-label" class="vm-label"></span> <span id="vm-mine-name" class="vm-name"></span> <button type="button" class="button secondary" id="vm-mine-btn">Choose a file</button></section>
+  <section class="vm-row" aria-label="Reference clip"><span id="vm-ref-label" class="vm-label"></span> <span id="vm-ref-name" class="vm-name"></span> <button type="button" class="button secondary" id="vm-ref-btn">Choose a file</button></section>
+  <p><button type="button" id="vm-go" class="button primary" disabled>Compare</button></p>
   <p id="vm-msg" class="msg" role="alert"></p>
   <section id="vm-result" class="panel" aria-label="Result" aria-live="polite" hidden></section>
-  <p><a id="vm-back" href="/">Back</a></p>
+  <p><a id="vm-back" class="button secondary" href="/">Back</a></p>
 </main>
 <script src="voicematch.js"></script>
 </body>

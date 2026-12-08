@@ -1,13 +1,9 @@
-body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #fff; color: #111; }
-@media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
-main { max-width: 40rem; margin: 0 auto; }
-.note { opacity: 0.8; font-size: 0.9rem; }
-.vm-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 0.6rem 0; }
+@import url("/maker.css");      /* the maker's house style first (served by desktop_maker.py; FACES 12-08: same tokens and buttons as the Karaoke page) */
+/* Voice Match page: /maker.css gives colours, type, buttons and panels; this adds only the page's own layout. No words are set here. */
+.vm-row { display: flex; gap: var(--s3, 12px); align-items: center; flex-wrap: wrap; margin: var(--s3, 12px) 0; padding: var(--s3, 12px) var(--s4, 16px); border: 1px solid var(--line, #444); border-radius: var(--radius-sm, 12px); background: var(--surface, transparent); }
 .vm-label { font-weight: 600; min-width: 9rem; }
-.vm-name { flex: 1 1 8rem; overflow-wrap: anywhere; }
-button { font: inherit; padding: 0.45rem 0.9rem; }
-button.primary { font-weight: 600; }
-.msg { min-height: 1.4em; }
-.panel { border: 1px solid currentColor; border-radius: 0.5rem; padding: 0.8rem 1rem; margin: 1rem 0; }
+.vm-name { flex: 1 1 8rem; overflow-wrap: anywhere; color: var(--ink-2, inherit); }
+.msg { min-height: 1.4em; font-weight: 600; }
 .panel p { margin: 0.4rem 0; }
 .vm-band { font-size: 1.15rem; font-weight: 700; }
+.lede { font-size: 1.05rem; max-width: 42rem; }
