@@ -213,7 +213,7 @@ try:
         # ---- the log line on Home (a first-time person sees it before the first step)
         lnote = pg.locator("#home-log-note")
         ltext = lnote.inner_text() if lnote.count() == 1 else ""
-        check("keeps a short log on this computer" in ltext and "Nothing is sent anywhere" in ltext, f"Home says in one plain line that a short log is kept on this computer and that nothing is sent ({ltext!r})")
+        check("keeps a short log on this computer" in ltext and "The log is never sent anywhere" in ltext, f"Home says in one plain line that a short log is kept on this computer and that the log is never sent ({ltext!r})")
         if lnote.count() == 1:
             pg.locator("#home-log-link").click()
             wait(pg, "() => location.hash === '#settings' && !document.getElementById('view-settings').hidden")
