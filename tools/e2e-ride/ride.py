@@ -52,9 +52,6 @@ CLEAN_NA = ("clean cuts are COVERED-not-available: this engine has no clean-cuts
             "`clean_cuts`; ENGINE 4c1faf34 not landed), so the ride does not ask for them and the workspace needs no control for them yet")
 SPEAKER_NA = ("the speaker step is COVERED-not-available: the maker and the workspace have no speaker route yet (tools/maker_edit.py and tools/maker-edit/ "
               "never mention a speaker), and it is not on Thursday's list (CC1 12-07 23:20); the ride checks it by itself once a route lands")
-LINK_NA = ("the private link is COVERED-not-available: the database has no public.node_compilation_begin (it is only in "
-           "supabase/connect-drafts/compilation_delivery_draft.sql, no migration), and private links are not on Thursday's list (CC1 12-07 23:20); "
-           "the ride checks it by itself once the migration lands")
 RESULTS = []                        # (n, title, status, seconds, reason)
 CTX = {}
 FAKES = ["the speech model (known word times, no model download)", "the website's Approve (done in SQL as the person)", "invite redemption (an admin sets the tester flag)",
@@ -451,8 +448,6 @@ def s11_private_link():
     app = CTX.get("app")
     if app is None:
         raise Fail("step 1 did not run, so this computer is not signed in")
-    if e.State.admin_conn.execute("select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'node_compilation_begin'").fetchone()[0] == 0:
-        raise Covered(LINK_NA)
     sys.path.insert(0, str(APP_REPO / "tools"))
     import ryagram_links as RL
     folder = CTX["appfolder"]
