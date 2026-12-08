@@ -70,6 +70,19 @@ AMV_ENGINE_FILES = ("ryagram/amv/song.py", "ryagram/amv/cutter.py", "ryagram/loc
 AMV_ENTRY = "ryagram/local/amv_build.py"
 
 
+def amv_import_problems(out: Path, python=None) -> list:
+    """WORKER 12-07: the built folder's own Python imports the AMV entries (tools/check_amv_bundle.py, CC2 GREEN 3b5ee7b3); [] when it can make an AMV,
+    else plain sentences. kit_import_gaps reads Ryagram's own imports only; this also sees numpy, scipy and any other library the bundle does not ship."""
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("check_amv_bundle", Path(__file__).resolve().parent / "check_amv_bundle.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        return mod.problems(out, python)
+    except OSError as e:
+        return [f"the bundle's own Python did not start ({type(e).__name__}), so the AMV code could not be tried."]
+
+
 def kit_import_gaps(kit: Path, entry: str) -> list:
     """WORKER 12-06: every Ryagram module reached from `entry` by its imports (at the top or inside a function) that the kit does not hold, as
     kit paths, sorted. An import inside a try that catches ImportError is optional and not followed. A missing entry is itself the gap. The
@@ -990,6 +1003,17 @@ def build(a) -> dict:
         bpl = build_path_lines(out)
         if bpl:
             raise Refused("A build path is left in a file this bundle ships (file and line; fix it at its source):\n  " + "\n  ".join(bpl[:20]))
+        amv_check = None
+        if "maker-amv" in pages_:
+            # WORKER 12-07: the AMV page needs the AMV code to load with THIS folder's Python (it ships numpy, no scipy). A Mac folder's Python cannot run on the PC
+            # that builds it, so there the check is said as not run and is left to the Mac walk.
+            if platform == "macos":
+                amv_check = "not run: a Mac build's Python cannot run here; run tools/check_amv_bundle.py on the Mac"
+            else:
+                why = amv_import_problems(out, getattr(a, "amv_check_python", None))   # None = the bundle's own Python; tests whose python.exe is a stand-in name a real one
+                if why:
+                    raise Refused("The built app cannot make an AMV, which this app's AMV page needs: " + why[0])
+                amv_check = "passed: the AMV code loads with the bundle's own Python"
         # the manifest: small files by hash (SHA256SUMS.txt), big files by size AND hash (the start check uses the size; --deep the hash)
         sums, large = {}, {}
         for p in list_files(out):
@@ -1023,7 +1047,7 @@ def build(a) -> dict:
         raise
     result = {"out": str(out), "seconds": round(time.time() - t0, 1), "files_copied_from_libraries": n_files, "large_files": len(large), "bytes": sum(f.stat().st_size for f in list_files(out)), "notices": notices,
               "internal_paths_neutralised": neutralised, "customer_words": {w: {"files": len(f), "hits": sum(f.values()), "where": sorted(f, key=lambda r: -f[r])[:8]} for w, f in words.items()},
-              "tools_shipped": len(tools_), "page_folders_shipped": list(pages_)}
+              "tools_shipped": len(tools_), "page_folders_shipped": list(pages_), **({"amv_import_check": amv_check} if amv_check else {})}
     if a.zip:
         zp = out.with_name(out.name + ".zip")
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:

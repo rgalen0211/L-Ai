@@ -38,10 +38,14 @@ MUTANTS = [
     ("the folder name is written without escaping non-ASCII letters", I, "make_app_installer.py", "else if (C < 32) or (C > 126) then", "else if (C < 32) then"),
     ("the setup's longest films folder differs from the app's", I, "make_app_installer.py", "FILES_FOLDER_MAX = 120 ", "FILES_FOLDER_MAX = 130 "),
     ("the films folder survives uninstall without the never-uninstall flag", I, "make_app_installer.py", 'Name: "{code:FilesFolder}\\films"; Flags: uninsneveruninstall', 'Name: "{code:FilesFolder}\\films"'),
-    ("the builder no longer refuses a kit that cannot run Game night (setup i2c, Ryan's walk 4)", B, "make_app_bundle.py", "        if gone:", "        if False:"),
+    ("the builder no longer refuses a kit that cannot run Game night (setup i2c, Ryan's walk 4)", B, "make_app_bundle.py", "        gone = [f for f in GAME_NIGHT_ENGINE_FILES if not (kit / f).is_file()]\n        if gone:", "        gone = [f for f in GAME_NIGHT_ENGINE_FILES if not (kit / f).is_file()]\n        if False:"),   # WORKER 12-07: re-aimed, the AMV gate added two more 'if gone:' lines
     ("the Game night engine file list forgets one_video.py", B, "check_game_night_bundle.py", 'GAME_NIGHT_ENGINE_FILES = ("ryagram/games/one_video.py", ', "GAME_NIGHT_ENGINE_FILES = ("),
     ("the Game night check on a built bundle does not look for the engine files", B, "check_game_night_bundle.py", "    if missing:", "    if False:"),
     ("the Game night check on a built bundle does not try to load the engine", B, "check_game_night_bundle.py", '    if r.returncode != 0 or "READY" not in r.stdout.split() or "NOTREADY" in r.stdout:', "    if False:"),
+    ('an --amv build never runs the AMV import check (WORKER 12-07)', B, 'make_app_bundle.py', '        if "maker-amv" in pages_:\n            # WORKER 12-07: the AMV page needs', '        if False:\n            # WORKER 12-07: the AMV page needs'),
+    ('an --amv build whose AMV code does not load is not refused', B, 'make_app_bundle.py', '                if why:\n                    raise Refused("The built app cannot make an AMV', '                if False:\n                    raise Refused("The built app cannot make an AMV'),
+    ('a bundle Python that cannot start crashes the build instead of a sentence', B, 'make_app_bundle.py', '    except OSError as e:\n        return [f"the bundle', '    except ValueError as e:\n        return [f"the bundle'),
+    ("the AMV import check runs the build PC's Python, not the bundle's own", B, 'make_app_bundle.py', 'amv_import_problems(out, getattr(a, "amv_check_python", None))', 'amv_import_problems(out, sys.executable)'),
 ]
 
 
