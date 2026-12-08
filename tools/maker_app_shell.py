@@ -104,7 +104,7 @@ def tiles(song_on: bool, kar_on: bool) -> str:
     return "".join(t)
 
 
-LOG_NOTE = "Ryagram keeps a short log on this computer unless you turn it off. Nothing is sent anywhere."
+LOG_NOTE = "Ryagram keeps a short log on this computer unless you turn it off. The log is never sent anywhere."
 
 
 def log_note_line() -> str:
