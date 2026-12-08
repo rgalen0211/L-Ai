@@ -163,7 +163,7 @@ try:
         check("Karaoke" not in pg.inner_text(".app-tiles").replace("and Karaoke", ""), "no tile is Karaoke")
         check(pg.locator("#tile-ai-d").inner_text() == "2 waiting", f"the AI tile says how many are waiting ({pg.locator('#tile-ai-d').inner_text()!r})")
         check(pg.locator("#tile-ai").get_attribute("href") == "#compilations", "the AI tile goes to Compilations")
-        check(pg.locator("#song-link").get_attribute("href").startswith("/song?t=tok"), "the Make a song tile is the song link and carries the token")
+        check(pg.locator("#song-link").get_attribute("href") == "#mode=song", "the Make a song tile is the song link: it opens the song mode of the Compilations view (12-08 restack: the song page is a mode there, so no token goes in the address)")
         # hover and the whole card
         tile = pg.locator("#tile-compilations")
         before = tile.evaluate("e => getComputedStyle(e).borderColor")

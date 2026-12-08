@@ -139,7 +139,7 @@ strip3 = section(PAGE_BOTH, "modes") or ""
 check(strip3.count('role="radio"') == 3 and strip3.index(dm.MODE_COMPILATION) < strip3.index(dm.MODE_SONG) < strip3.index(dm.MODE_AMV) and strip3.count('class="beta-tag"') == 2, "with --song and --amv the strip has three choices, in that order")
 amv = section(PAGE_AMV, "mode-amv") or ""
 check(PAGE_AMV.count(dm.MODE_AMV_BETA_LINE) == 1 and dm.MODE_AMV_BETA_LINE in amv and 'id="amv-board"' in amv and " hidden" in amv[:amv.index(">") + 1], "the Beta line is in the AMV section only, once; the section starts hidden")
-check(PAGE_AMV.index("<h1>") < PAGE_AMV.index('id="modes"') < PAGE_AMV.index('id="mode-comp-a"') < PAGE_AMV.index('id="mode-amv"'), "the strip is at the top, under the name and above every card; the AMV section comes after the cards")
+check(PAGE_AMV.index('<h1 tabindex="-1">Compilations</h1>') < PAGE_AMV.index('id="modes"') < PAGE_AMV.index('id="mode-comp-a"') < PAGE_AMV.index('id="mode-amv"'), "the strip is at the top, under the name and above every card; the AMV section comes after the cards")
 check('id="airq"' in PAGE_AMV and PAGE_AMV.index('id="mode-comp-a"') < PAGE_AMV.index('id="airq"') < PAGE_AMV.index('id="mode-comp-b"'), "the AI's request card is still outside both wrappers: it shows in every mode")
 tags = re.findall(r"<script\b[^>]*>", PAGE_AMV)
 check(tags == ['<script src="/amv-model.js">', '<script src="/amv.js">', '<script src="/maker.js">'], f"scripts: the model and the board first, the page script last, none inline ({tags})")

@@ -108,7 +108,7 @@ check(dm.MODE_SONG_BETA_LINE == "Beta: early, expect rough results." and dm.MODE
 NEW = [dm.MODE_COMPILATION, dm.MODE_SONG, dm.MODE_SONG_BETA_LINE, dm.MODE_STRIP_LABEL]
 check(all(s.isascii() and not re.search(r"[A-Za-z]:\\|/|\.(mkv|mp4)", s) for s in NEW) and "Ryan" not in " ".join(NEW), "every new sentence is plain ASCII, holds no path and no name")
 check(dm.MODE_AMV == "Make an AMV" and "AMV" not in PAGE_ON and "amv" not in PAGE_ON.lower() and "AMV" not in JS, "without the AMV switch nothing of the AMV mode is built or shown")
-check("Sing a line to your music" not in PAGE_ON and "Sing a line to your music" not in JS and not hasattr(dm, "SONG_LINK") and 'id="song-link"' not in PAGE_ON, "the old link is gone from the page, the script and the module")
+check("Sing a line to your music" not in PAGE_ON and "Sing a line to your music" not in JS and not hasattr(dm, "SONG_LINK") and re.search(r'<a class="button[^>]*id="song-link"', PAGE_ON) is None and PAGE_ON.count('id="song-link"') == 1 and 'id="song-link" href="#mode=song"' in PAGE_ON, "the old link is gone from the page, the script and the module; id song-link is now only the Make a song tile on Home (12-08, app shell), pointing at the song mode")
 check(dm.SONG_MODE_HASH == "#mode=song" and dm.MODE_STRIP_SIGNED_OUT is True, "the old address lands on #mode=song; the strip shows signed out (one constant: the owner's answer is pending)")
 
 # ---------------------------------------------------------------------------------------------------- B  the page
@@ -119,11 +119,11 @@ check('role="radiogroup"' in strip and dm.MODE_STRIP_LABEL in strip, "with the s
 check(strip.count('role="radio"') == 2 and dm.MODE_COMPILATION in strip and dm.MODE_SONG in strip, "two choices, named as the constants say")
 check(re.search(r'id="mode-btn-compilation"[^>]*aria-checked="true"', strip) is not None and re.search(r'id="mode-btn-song"[^>]*aria-checked="false"', strip) is not None, "the compilation choice is the one chosen when the page opens")
 check(strip.count('class="beta-tag"') == 1 and strip.index(dm.MODE_SONG) < strip.index("beta-tag") and "beta-tag" not in strip[:strip.index('id="mode-btn-song"')], "Beta sits on the song choice only")
-check(PAGE_ON.index("<h1>") < PAGE_ON.index('id="modes"') < PAGE_ON.index('id="mode-comp-a"'), "the strip is at the top, under the name and above every card")
+check(PAGE_ON.index('<h1 tabindex="-1">Compilations</h1>') < PAGE_ON.index('id="modes"') < PAGE_ON.index('id="mode-comp-a"'), "the strip is at the top, under the name and above every card")
 song = section(PAGE_ON, "mode-song") or ""
 check(PAGE_ON.count(dm.MODE_SONG_BETA_LINE) == 1 and dm.MODE_SONG_BETA_LINE in song and 'id="song-board"' in song and " hidden" in song[:song.index(">") + 1], "the Beta line is in the song section only, once; the section starts hidden")
 ca, cb = section(PAGE_ON, "mode-comp-a") or "", section(PAGE_ON, "mode-comp-b") or ""
-check('id="signin"' in ca and 'id="gamenight"' in ca and 'id="newreq"' in cb and 'id="manual"' in cb and 'id="links"' in cb, "the compilation cards sit in two wrappers: sign-in, Game night and notes above; the new compilation form, the link and the by-hand recipe below")
+check('id="mode-comp-a"' in PAGE_ON and 'id="newreq"' in cb and 'id="manual"' in cb and all(i not in ca and i not in cb for i in ('id="signin"', 'id="gamenight"', 'id="links"', 'id="play-card"')) and all(PAGE_ON.index('id="view-' + v + '"') > PAGE_ON.index('id="mode-comp-b"') for v in ('games', 'films', 'settings')), "12-08 (app shell): the compilation flow keeps two wrappers (the strip's links above; the new compilation form and the by-hand recipe below); sign-in, Game night, your film and the private link now sit in their own views (Settings, Game night, My films), after the song and AMV sections, so the mode strip never hides them")
 check('id="airq"' not in ca and 'id="airq"' not in cb and PAGE_ON.index('id="mode-comp-a"') < PAGE_ON.index('id="airq"') < PAGE_ON.index('id="mode-comp-b"'), "the AI's request card (song requests too) is outside both wrappers: it shows in both modes")
 check("songBlock" in JS and "request-song" in JS and JS.count("data-song-card") >= 1, "the song request card is still drawn by the page script")
 modeblock = JS[JS.index(BLOCK_START):JS.index(BLOCK_END)]
