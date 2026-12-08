@@ -58,7 +58,8 @@
   // Appends children the way h() does: a null, undefined or false is skipped (the browser's own append() would write the WORD 'null' for a null).
   const put = (el, ...kids) => { for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k))); return el; };
   const say = t => { const l = $('live'); if (l) l.textContent = t || ''; };
-  const err = t => { const m = $('msg'); if (m) m.textContent = t || ''; if (t) say(t); };
+  const err = t => { const m = $('msg'); if (m) { m.textContent = t || ''; m.setAttribute('role', 'alert'); m.removeAttribute('data-kind'); } if (t) say(t); };
+  const stopped = t => { const m = $('msg'); if (m) { m.textContent = t || ''; m.setAttribute('role', 'status'); m.setAttribute('data-kind', 'stopped'); } if (t) say(t); };   // a Stop is not a failure
   const setText = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 
   function skeleton(root) {
@@ -88,16 +89,16 @@
     if (!st.plan) { box.hidden = true; return; }
     box.hidden = false;
     const fx = M.effectsLine(st.plan);
-    put(box, h('h3', {}, W.planTitle), h('p', { class: 'note' }, W.planHint), h('ul', { class: 'plan', id: 'plan-lines' }, M.planLines(st.plan).map(t => h('li', {}, t)), fx ? h('li', {}, fx) : null,
-      (st.plan.parts || []).map(t => h('li', {}, t))), (st.plan.warnings || []).length ? h('ul', { class: 'warns', id: 'plan-warns' }, st.plan.warnings.map(t => h('li', {}, t))) : null);
+    put(box, h('h3', {}, W.planTitle), h('p', { class: 'note' }, W.planHint), h('ul', { class: 'plan', id: 'plan-lines' }, M.planLines(st.plan).map(t => h('li', {}, t)), fx ? h('li', {}, fx) : null),
+      (st.plan.warnings || []).length ? h('ul', { class: 'warns', id: 'plan-warns' }, st.plan.warnings.map(t => h('li', {}, t))) : null);
   }
   function drawFilm(st) {
     const box = $('s-film');
-    if (st.state === 'building') {                                  // the progress card: the stage, the clip, a bar, and Stop beside it
+    if (st.state === 'building' || st.state === 'planning') {       // the progress card: the stage, the clip, a bar, and Stop beside it
       ST.filmFor = null; box.hidden = false; box.replaceChildren();
-      const pr = st.progress, bar = h('progress', { 'aria-label': W.working });
-      if (pr && typeof pr.clip === 'number' && typeof pr.of === 'number' && pr.of > 0) { bar.setAttribute('max', String(pr.of)); bar.setAttribute('value', String(pr.clip)); }
-      put(box, h('div', { id: 'progress', class: 'progress-card', role: 'group', 'aria-label': W.working }, h('strong', {}, st.stopping ? W.stopping : W.working), bar, h('p', { id: 'progress-line', class: 'note' }, M.progressLine(pr))));
+      const pr = st.progress, bar = h('progress', { 'aria-label': W.working }), pb = M.progressBar(pr);
+      if (pb) { bar.setAttribute('max', String(pb.max)); bar.setAttribute('value', String(pb.value)); }
+      put(box, h('div', { id: 'progress', class: 'progress-card', role: 'group', 'aria-label': W.working }, h('strong', {}, st.stopping ? W.stopping : (st.state === 'planning' ? W.looking : W.working)), bar, h('p', { id: 'progress-line', class: 'note' }, M.progressLine(pr))));
       return;
     }
     if (st.state === 'done' && st.film) {
@@ -123,7 +124,7 @@
     const lbl = $('pick-music'); if (lbl) lbl.textContent = st.song ? W.pickMusicAgain : W.pickMusic;
     const fl = $('pick-folder'); if (fl) fl.textContent = st.folder ? W.pickFolderAgain : W.pickFolder;
     drawPlan(st); drawFilm(st);
-    if (st.message && (st.state === 'failed' || st.state === 'cancelled')) err(st.message); else if (st.state === 'done') say(st.message);
+    if (st.message && st.state === 'failed') err(st.message); else if (st.state === 'cancelled') stopped(st.message); else if (st.state === 'done') say(st.message);
   }
   async function refresh(show) { try { const st = await host.status(); draw(st); } catch (e) { if (show !== false) err(e.message); } }
   function schedule() {

@@ -70,9 +70,11 @@ WORDS = {
     "no_film": "Make a film first.",
     "unwritable": "The AMV could not write its files on this computer. Nothing was made.",
 }
-STAGE_WORDS = {"reading": "Reading your videos", "listening": "Listening to your music", "planning": "Planning the cuts", "cutting": "Cutting the clips", "joining": "Joining the clips",
-               "encoding": "Making the film", "finishing": "Finishing the film"}
+STAGE_WORDS = {"footage": "Reading your videos"}          # the one stage the engine reports today (ENGINE 8626f905: {"stage": "footage", "clip": k, "of": n, "name": file name}); k counts from 0
 STAGE_DEFAULT = "Working on it"
+STAGE_START = "Getting ready"                            # nothing written yet: the progress file may not exist before the first clip
+STAGE_MAKING = "Making your film"                        # the build phase: the progress file has stopped changing
+PROGRESS_STALE_S = 4.0                                   # seconds without a change in the progress file before a build counts as past the reading
 METRIC_KEYS = ("cuts", "planned_ms", "song_ms", "shots_used", "shots_total", "clips_read", "clips_left_out")
 _PATHY = re.compile(r"[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(=])~?/[\w.-]+/|(?:^|\s)\.\.?[\\/]|Traceback|\bFile \"|\bline \d+\b|\.py\b|\b\w+(?:Error|Exception)\b|--[a-z]|\bryagram[._]|[{}\[\]]|[\x00-\x08\x0b-\x1f]")
 _ID = re.compile(r"[0-9A-Za-z_-]{6,80}")
@@ -136,8 +138,52 @@ def _count(v):
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v < 1e12 else None
 
 
+_FX_WORDS = (("freeze_flash", "Freeze frame and flash on {n} hit", "Freeze frame and flash on {n} hits"), ("punch_in_zoom", "Punch-in zoom on {n} hit", "Punch-in zoom on {n} hits"),
+             ("speed_ramp", "Speed ramp on {n} shot", "Speed ramp on {n} shots"), ("impact_shots", "{n} impact shot", "{n} impact shots"))
+_FX_FLAGS = (("real_ending", "A real ending"), ("crossfades", "Crossfades"))
+
+
+def _effects(fx) -> list:
+    """The engine's effects are a dict of COUNTS (freeze_flash, punch_in_zoom, speed_ramp, impact_shots) and two on/off flags (real_ending, crossfades): each one that is on is named in plain words."""
+    out = []
+    if not isinstance(fx, dict):
+        return out
+    for key, one, many in _FX_WORDS:
+        n = _count(fx.get(key))
+        if n:
+            out.append((one if n == 1 else many).format(n=n))
+    for key, words in _FX_FLAGS:
+        if fx.get(key) is True or _count(fx.get(key)):
+            out.append(words)
+    return out
+
+
+def _parts(parts) -> dict:
+    """The engine's parts are dicts with a `label` (often None) and a `kind` (loud or calm): the page gets the two counts and the labels that are plain text."""
+    loud = calm = 0
+    labels = []
+    for x in parts if isinstance(parts, list) else []:
+        if not isinstance(x, dict):
+            continue
+        loud += x.get("kind") == "loud"
+        calm += x.get("kind") == "calm"
+        t = clean_text(x.get("label"), 40)
+        if t and len(labels) < 12:
+            labels.append(t)
+    return {"loud": loud, "calm": calm, "labels": labels}
+
+
+def _beats(b):
+    """beats_per_cut is a dict (histogram, min, max, mean): only min and max are kept, and only when they make sense."""
+    if not isinstance(b, dict):
+        return None
+    lo, hi = _count(b.get("min")), _count(b.get("max"))
+    return {"min": lo, "max": hi} if lo is not None and hi is not None and 1 <= hi < 1000 and lo <= hi else None
+
+
 def plan_view(ans) -> dict:
-    """What the page shows of the engine's plan answer (keys of ENGINE 8626f905). A Problem (a plain sentence) when it is a refusal or not a plan we can read."""
+    """What the page shows of the engine's plan answer (the REAL keys of ENGINE 8626f905: amv_request._answer_plan). A Problem (a plain sentence) when it is a refusal or not a plan we can read.
+    The engine's own `summary` (five lines, with the plan id in it) is never shown: the page builds its plain summary from the metrics. Any key that is missing is left out quietly."""
     if not isinstance(ans, dict):
         raise Problem(WORDS["no_answer"])
     if ans.get("ok") is not True:
@@ -148,11 +194,11 @@ def plan_view(ans) -> dict:
     if _count(ans.get("network_attempts")):
         raise Problem(WORDS["network"])
     mt = ans.get("metrics") if isinstance(ans.get("metrics"), dict) else {}
+    sf = clean_text(ans.get("shortfall"))
     view = {"plan_id": pid, "metrics": {k: _count(mt.get(k)) for k in METRIC_KEYS if _count(mt.get(k)) is not None},
-            "summary": clean_text(ans.get("summary")), "shortfall": clean_text(ans.get("shortfall")), "short": ans.get("short") is True,
-            "effects": _strings(ans.get("effects")), "parts": _strings(ans.get("parts")), "warnings": _strings(ans.get("warnings")),
-            "beats_per_cut": ans.get("beats_per_cut") if isinstance(ans.get("beats_per_cut"), (int, float)) and not isinstance(ans.get("beats_per_cut"), bool) and 0 < ans.get("beats_per_cut") < 1000 else None,
-            "buildable": ans.get("buildable") is not False}
+            "shortfall": sf, "short": ans.get("short") is True,
+            "effects": _effects(ans.get("effects")), "parts": _parts(ans.get("parts")), "warnings": [w for w in _strings(ans.get("warnings")) if w != sf],
+            "beats_per_cut": _beats(ans.get("beats_per_cut")), "buildable": ans.get("buildable") is not False}
     if not view["metrics"].get("cuts"):
         raise Problem(WORDS["bad_plan"])
     return view
@@ -174,7 +220,11 @@ def engine_call(kind: str, arg: Path) -> dict | None:
     try:
         out, _err = proc.communicate(timeout=ENGINE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        proc.kill()
+        _dm._plat().kill_tree(proc)                          # the engine AND what it started, by PID, like every other engine run here (never by name)
+        try:
+            proc.communicate(timeout=10)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
         return None
     finally:
         if kind != "cancel":
@@ -249,14 +299,24 @@ def _release() -> None:
     S()["busy"] = False
 
 
+def _clear_cancel() -> None:
+    """The engine never clears its own stop flag (amv_request.clear_cancel is for the caller): it is deleted when a run ends and before the next one starts, so a Stop never stops the next run at once."""
+    flag = S().get("cancel_flag")
+    if flag is not None:
+        try:
+            Path(flag).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _own_files() -> None:
     st = S()
     st["work"] = _dm.STATE["work"] / "amv"
     st["work"].mkdir(parents=True, exist_ok=True)
     st["progress_file"] = st["work"] / "progress.json"
     st["cancel_flag"] = st["work"] / "cancel.flag"
-    for f in (st["progress_file"], st["cancel_flag"]):
-        f.unlink(missing_ok=True)
+    st["progress_file"].unlink(missing_ok=True)
+    _clear_cancel()
     (st["work"] / "plan").mkdir(parents=True, exist_ok=True)
     st["stop_asked"] = False
 
@@ -343,6 +403,7 @@ def set_rights(body: dict) -> dict:
 def _done(**kw) -> None:
     st = S()
     st.update(kw)
+    _clear_cancel()
     _release()
 
 
@@ -374,7 +435,7 @@ def _plan_job(rf: Path, sig) -> None:
         ans = engine_call("plan", rf)
         if ans is None:
             raise Problem(WORDS["no_answer"])
-        if ans.get("cancelled") is True or (S()["stop_asked"] and ans.get("ok") is not True):
+        if ans.get("cancelled") is True:                     # a stop ends as an ANSWER with the cancelled flag (ok false): the flag is read, never the words
             _done(plan=None, plan_sig=None, state="cancelled", message=WORDS["stopped"])
             return
         view = plan_view(ans)
@@ -435,7 +496,7 @@ def _build_job(rf: Path, out: Path) -> None:
         if ans is None:
             _drop_partial(out)
             raise Problem(WORDS["no_answer"] if not st["stop_asked"] else WORDS["stopped"])
-        if ans.get("cancelled") is True or (st["stop_asked"] and ans.get("ok") is not True):
+        if ans.get("cancelled") is True:
             _drop_partial(out)
             _done(state="cancelled", message=WORDS["stopped"])
             return
@@ -446,7 +507,10 @@ def _build_job(rf: Path, out: Path) -> None:
             _drop_partial(out)
             raise Problem(WORDS["network"])
         try:
-            made = _dm.film_inside(out, _dm.STATE["out"])
+            name = ans.get("film")                           # the engine answers the film's file NAME only; it is joined to the films folder here, and it must be the film asked for
+            if name is not None and name != out.name:
+                raise ValueError("another film")
+            made = _dm.film_inside(Path(_dm.STATE["out"]) / out.name, _dm.STATE["out"])
         except Exception:  # noqa: BLE001  the film is not there, or not inside the films folder
             _drop_partial(out)
             raise Problem(WORDS["build_failed"]) from None
@@ -479,15 +543,23 @@ def progress() -> dict | None:
     st = S()
     if not st["busy"] or st["progress_file"] is None:
         return None
+    pf, raw, age = Path(st["progress_file"]), None, None
     try:
-        raw = json.loads(Path(st["progress_file"]).read_text(encoding="utf-8"))
+        age = max(0.0, time.time() - pf.stat().st_mtime)
+        raw = json.loads(pf.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    if not isinstance(raw, dict):
-        return None
+        raw = None
+    if not isinstance(raw, dict):                            # before the first clip the file may not exist yet
+        return {"phase": "start", "stage": STAGE_START, "clip": None, "of": None, "name": ""}
     name = raw.get("name")
     name = re.sub(r"[\x00-\x1f]", "", str(name).replace("\\", "/").rsplit("/", 1)[-1])[:80] if isinstance(name, str) else ""
-    return {"stage": STAGE_WORDS.get(str(raw.get("stage")), STAGE_DEFAULT), "clip": _count(raw.get("clip")), "of": _count(raw.get("of")), "name": name}
+    n, k = _count(raw.get("of")), _count(raw.get("clip"))
+    clip = min(k + 1, n) if (k is not None and n) else None       # the engine counts clips from 0 and writes it BEFORE it reads that clip
+    phase = "reading" if str(raw.get("stage")) in STAGE_WORDS else "working"
+    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S:
+        phase, clip = "making", n                            # the file has stopped changing: the clips are read, the film is being made
+    stage = {"reading": STAGE_WORDS.get(str(raw.get("stage"))), "making": STAGE_MAKING, "working": STAGE_DEFAULT}[phase]
+    return {"phase": phase, "stage": stage, "clip": clip, "of": n, "name": name}
 
 
 def status() -> dict:

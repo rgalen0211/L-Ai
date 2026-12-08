@@ -110,7 +110,7 @@ def section(html, sid):
 
 # ---------------------------------------------------------------------------------------------------- A  the words
 print("A  the words")
-NEW = [dm.MODE_AMV, dm.MODE_AMV_BETA_LINE, *ma.WORDS.values(), *ma.STAGE_WORDS.values(), ma.STAGE_DEFAULT]
+NEW = [dm.MODE_AMV, dm.MODE_AMV_BETA_LINE, *ma.WORDS.values(), *ma.STAGE_WORDS.values(), ma.STAGE_DEFAULT, ma.STAGE_START, ma.STAGE_MAKING, *[w for t in ma._FX_WORDS for w in t[1:]], *[w for _k, w in ma._FX_FLAGS]]
 MODEL_WORDS = None
 if NODE:
     p = subprocess.run([NODE, "-e", "global.window={};require(process.argv[1]);const M=window.ryagramAmvModel;console.log(JSON.stringify([M.WORDS,M.SHOW_NOTICE,M.NOTICE_DRAFT]))", str(TOOLS / "maker-amv" / "amv-model.js")], capture_output=True, text=True, encoding="utf-8")
@@ -152,20 +152,36 @@ check("airq" not in modeblock and "newreq" not in modeblock and "signin" not in 
 # ---------------------------------------------------------------------------------------------------- C and D  the real server and the stand-in engine
 print("C  the real server with the stand-in engine")
 STANDIN = r'''
-import hashlib, json, os, pathlib, sys, time
+import hashlib, json, os, pathlib, subprocess, sys, time
 kind, arg = sys.argv[1], sys.argv[2]
 LOG = os.environ.get("STANDIN_LOG") or str(pathlib.Path(__file__).with_name("calls.log"))
+SCHEMA = "ryagram.amv-answer/0"
+STOPPED = "Stopped after 7 of 400 clips were read. Nothing was cut and nothing was made; every clip already read is kept, so a second run carries on."
+SHORT = "Your footage lasts 1.0 of the 1.1 minutes of your song, so the film would stop early (at 1:01 of the song's 1:04)."
 def log(x):
     with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps(x) + "\n")
+def refuse(text, cancelled=False):
+    # the REAL refusal (amv_request._refusal): ok false, kind amv, cancelled bool, error (words), warnings [error]; the exit code is 2 and stdout still holds the JSON
+    print(json.dumps({"schema": SCHEMA, "ok": False, "kind": "amv", "cancelled": cancelled, "error": text, "warnings": [text]}))
+    sys.exit(2)
 if kind == "cancel":
     pathlib.Path(arg).write_text("stop")
     log({"kind": "cancel", "flag": arg})
-    print(json.dumps({"ok": True}))
+    print(json.dumps({"ok": True, "cancel_flag": arg}))
     sys.exit(0)
 req = json.load(open(arg, encoding="utf-8"))
 log({"kind": kind, "req": req})
 name = pathlib.Path(req["song"]).name
+flag = pathlib.Path(req["cancel_flag"])
+def progress(k, n):
+    # the REAL progress: one small JSON, the only stage today is footage, clip counts from 0 and is written BEFORE that clip is read, name is the video file's own name
+    pathlib.Path(req["progress_file"]).write_text(json.dumps({"stage": "footage", "clip": k, "of": n, "name": "scene" + str(k + 1) + ".mkv"}))
+if "hang" in name:
+    child = subprocess.Popen([sys.executable, "-I", "-B", "-c", "import time; time.sleep(25)"])
+    pathlib.Path(LOG).with_name("child.pid").write_text(str(child.pid))
+    time.sleep(25)
+    sys.exit(0)
 if "traceback" in name:
     print('Traceback (most recent call last):\n  File "C:\\Users\\someone\\engine\\amv.py", line 3, in plan\nValueError: bad C:\\Users\\someone\\secret.mp4')
     sys.exit(1)
@@ -175,39 +191,52 @@ if "chatter" in name:
 if "crash" in name:
     sys.exit(3)
 if "pathrefuse" in name:
-    print(json.dumps({"ok": False, "error": "Could not read C:\\Users\\someone\\secret\\clip.mp4 here"}))
-    sys.exit(0)
+    refuse("Could not read C:\\Users\\someone\\secret\\clip.mp4 here")
 if "plainrefuse" in name:
-    print(json.dumps({"ok": False, "error": "There is not enough footage for this music."}))
-    sys.exit(0)
+    refuse("There is not enough footage for this music.")
 if "net" in name and kind == "plan":
-    d = {"ok": True, "plan_id": "plan00net1", "metrics": {"cuts": 4}, "network_attempts": 2}
-    print(json.dumps(d))
+    print(json.dumps({"ok": True, "plan_id": "plan00net1", "metrics": {"cuts": 4}, "network_attempts": 2}))
     sys.exit(0)
-pid = "plan" + hashlib.sha1((name + pathlib.Path(req["folder"]).name).encode()).hexdigest()[:8]
+pid = "amvplan-" + hashlib.sha256((name + pathlib.Path(req["folder"]).name).encode()).hexdigest()     # the real plan id is long: 72 characters
 if kind == "plan":
-    print(json.dumps({"ok": True, "plan_id": pid, "warnings": ["One video was too dark to use.", "see C:\\Users\\someone\\x.log for more"],
+    if flag.exists():
+        refuse(STOPPED, True)                    # a stop flag that was not cleared would stop THIS run at once
+    if "cancelplan" in name:
+        refuse("Halted at your request (code zzz). Nothing was made.", True)
+    for k in range(3):
+        progress(k, 3)
+        time.sleep(0.03)
+    summary = ("AMV plan " + pid + " for " + name + ": nothing has been encoded.\n  42 cuts, 1:01 of a 1:04 song; 1 to 4 beats per cut (mean 2.1).\n"
+               "  2 loud and 3 calm part(s); the drop is at 0:31.\n  40 of 55 shots used, from 6 video(s) (1 left out).\n"
+               "  effects on: speed ramps, freeze + flash, punch-in zoom, a real ending.\n  " + SHORT)
+    parts = [{"start_ms": 0, "end_ms": 9000, "label": None, "kind": "calm", "cuts": 3, "beats": 6}, {"start_ms": 9000, "end_ms": 30000, "label": None, "kind": "loud", "cuts": 20, "beats": 40},
+             {"start_ms": 30000, "end_ms": 45000, "label": "Chorus", "kind": "loud", "cuts": 14, "beats": 30}, {"start_ms": 45000, "end_ms": 55000, "label": None, "kind": "calm", "cuts": 3, "beats": 6},
+             {"start_ms": 55000, "end_ms": 64000, "label": None, "kind": "calm", "cuts": 2, "beats": 4}]
+    print(json.dumps({"schema": SCHEMA, "ok": True, "kind": "amv", "plan_id": pid, "buildable": True, "warnings": [SHORT, "One video was too dark to use.", "see C:\\Users\\someone\\x.log for more"],
                       "metrics": {"cuts": 42, "planned_ms": 61000, "song_ms": 64000, "shots_used": 40, "shots_total": 55, "clips_read": 6, "clips_left_out": 1},
-                      "summary": "A cut on every second beat, 42 cuts.", "shortfall": "The footage runs out 3 seconds before the music ends.", "short": True,
-                      "effects": ["flash on the drop", "slow zoom"], "parts": ["Verse", "Chorus"], "beats_per_cut": 2, "buildable": True, "kind": "amv-plan", "network_attempts": 0}))
+                      "shortfall": SHORT, "short": True,
+                      "effects": {"freeze_flash": 2, "punch_in_zoom": 1, "speed_ramp": 2, "impact_shots": 0, "real_ending": True, "crossfades": False},
+                      "parts": parts, "beats_per_cut": {"histogram": {"1": 3, "2": 30, "4": 9}, "min": 1, "max": 4, "mean": 2.1}, "summary": summary, "network_attempts": 0}))
     sys.exit(0)
 if req.get("plan_id") != pid:
-    print(json.dumps({"ok": False, "error": "That plan is not the one that was made."}))
-    sys.exit(0)
+    refuse("That plan is not the one that was made.")
 slow = "slow" in name
-for i in range(1, (400 if slow else 3) + 1):
-    if slow and i == 1:
+n = 400 if slow else 3
+for i in range(n):
+    if slow and i == 0:
         pathlib.Path(req["out"]).write_bytes(b"PART")
-    pathlib.Path(req["progress_file"]).write_text(json.dumps({"stage": "cutting", "clip": i, "of": 400 if slow else 3, "name": "C:\\clips\\scene" + str(i) + ".mp4"}))
-    if pathlib.Path(req["cancel_flag"]).exists():
-        print(json.dumps({"ok": False, "cancelled": True}))
-        sys.exit(0)
+    progress(i, n)
+    if flag.exists():
+        refuse("There is not enough footage for this music." if "failstop" in name else STOPPED, "failstop" not in name)
     time.sleep(0.05)
+if not slow:
+    time.sleep(0.8)                              # the reading is over: the progress file stops changing while the film is made
+film = pathlib.Path(req["out"])
 if "nofilm" in name:
-    print(json.dumps({"ok": True}))
+    print(json.dumps({"schema": SCHEMA, "ok": True, "kind": "amv", "plan_id": pid, "film": film.name, "cuts": 42, "seconds": 61.0, "warnings": [], "network_attempts": 0}))
     sys.exit(0)
-pathlib.Path(req["out"]).write_bytes(b"INVENTED-FILM-BYTES-" * 2000)
-print(json.dumps({"ok": True, "kind": "amv-build", "network_attempts": 0}))
+film.write_bytes(b"INVENTED-FILM-BYTES-" * 2000)
+print(json.dumps({"schema": SCHEMA, "ok": True, "kind": "amv", "plan_id": pid, "film": "someother.mp4" if "otherfilm" in name else film.name, "cuts": 42, "seconds": 61.0, "warnings": [], "network_attempts": 0}))
 '''
 SECRETS = ("someone", "secret", "Traceback", "engine\\\\", "C:\\\\Users")
 if not (ENGINE / "ryagram" / "local" / "engine.py").is_file():
@@ -220,6 +249,7 @@ else:
     LOG = tmp / "calls.log"
     os.environ["STANDIN_LOG"] = str(LOG)
     ma.ENGINE_CMD = [sys.executable, "-I", "-B", str(tmp / "standin.py")]
+    ma.PROGRESS_STALE_S = 0.3                                    # the stand-in's build pauses 0.8 s after its last clip: that is "the file stopped changing"
     TOK = "tok-A_b.9"
     srv = dm.make_server(ENGINE, tmp / "rec", tmp / "work", tmp / "films", port=0, token=TOK)
     dm.STATE["amv_on"] = False                                    # the first answers are the ones of a maker started without --amv
@@ -321,10 +351,14 @@ else:
         st2, v2 = J("POST", "/api/amv/plan", {})
         check(st2 == 400 and v2["error"] == ma.WORDS["busy"], "a second Look first while one runs: refused in one sentence")
         v = settle()
-        pl = (v and v["plan"]) or {"plan_id": "", "metrics": {}, "summary": None, "shortfall": "", "warnings": [], "effects": [], "parts": []}
-        check(v is not None and v["state"] == "planned" and pl["plan_id"].startswith("plan") and pl["metrics"].get("cuts") == 42 and pl["metrics"].get("song_ms") == 64000 and pl.get("short") is True and pl["effects"] == ["flash on the drop", "slow zoom"] and pl["parts"] == ["Verse", "Chorus"] and pl.get("beats_per_cut") == 2 and pl.get("buildable") is True,
-              "the plan the page gets: id, metrics, shortfall, effects, parts, beats per cut")
-        check(pl["summary"] == "A cut on every second beat, 42 cuts." and pl["shortfall"].startswith("The footage runs out") and pl["warnings"] == ["One video was too dark to use."], "the engine's plain sentences come through; a warning with a path in it is dropped, never shown")
+        pl = (v and v["plan"]) or {"plan_id": "", "metrics": {}, "shortfall": "", "warnings": [], "effects": [], "parts": {}, "beats_per_cut": None}
+        check(v is not None and v["state"] == "planned" and len(pl["plan_id"]) == 72 and pl["metrics"].get("cuts") == 42 and pl["metrics"].get("song_ms") == 64000 and pl["metrics"].get("shots_total") == 55 and pl.get("short") is True and pl.get("buildable") is True,
+              "the plan the page gets from the engine's REAL shape (a 72-character plan id): id, metrics, short, buildable")
+        check(pl["effects"] == ["Freeze frame and flash on 2 hits", "Punch-in zoom on 1 hit", "Speed ramp on 2 shots", "A real ending"], f"CC2 2  the effects dict of counts is named in plain words, only the ones that are on ({pl['effects']})")
+        check(pl["beats_per_cut"] == {"min": 1, "max": 4}, "CC2 3  beats per cut: the dict becomes its min and max")
+        check(pl["parts"] == {"loud": 2, "calm": 3, "labels": ["Chorus"]}, f"CC2 3  parts with a label that is None: the loud and calm counts, and the labelled one by its label ({pl['parts']})")
+        check("summary" not in pl and "nothing has been encoded" not in json.dumps(v) and "AMV plan" not in json.dumps(v), "CC2 1  the engine's five-line summary is never shown or passed on: the page builds its own summary from the metrics")
+        check(pl["shortfall"].startswith("Your footage lasts") and pl["warnings"] == ["One video was too dark to use."], "the engine's plain sentences come through; a warning with a path in it is dropped, never shown; the shortfall is not said twice")
         check(not any(x in json.dumps(v) for x in SECRETS) and str(tmp) not in json.dumps({k: x for k, x in (v or {}).items() if k != "path"}), "no path and no engine text is in the whole status")
         # the request the engine got
         c = ([x for x in calls() if x["kind"] == "plan"] or [{"req": {}}])[-1]["req"]
@@ -358,7 +392,10 @@ else:
                 break
             time.sleep(0.02)
         check(v["state"] == "done" and v["film"] and v["film"].endswith(".mp4") and v["path"] and Path(v["path"]).resolve().is_relative_to((tmp / "films").resolve()) and Path(v["path"]).is_file(), "the build finishes: the film is in the films folder, its name and its printed path are in the answer")
-        check(seen and all(p["stage"] == "Cutting the clips" and p["name"].startswith("scene") and "\\" not in p["name"] and "/" not in p["name"] for p in seen) and seen[-1]["of"] == 3, f"progress: a plain stage word, the clip number, a bare file name ({len(seen)} readings)")
+        ph = [p["phase"] for p in seen]
+        rd = [p for p in seen if p["phase"] == "reading"]
+        check("reading" in ph and "making" in ph and ph.index("reading") < len(ph) - 1 - ph[::-1].index("making") and ph[-1] == "making", f"CC2 4  progress: the clips are read, then the file stops changing and the page says it is making the film ({sorted(set(ph))})")
+        check(rd and all(p["stage"] == "Reading your videos" and p["name"].startswith("scene") and p["name"].endswith(".mkv") and "\\" not in p["name"] and "/" not in p["name"] and 1 <= p["clip"] <= 3 and p["of"] == 3 for p in rd) and rd[-1]["clip"] == 3 and all(p["stage"] == "Making your film" and p["clip"] == 3 for p in seen if p["phase"] == "making"), f"CC2 4  progress: clip k of n (the engine counts from 0, the page from 1), a bare file name ({len(seen)} readings)")
         b = ([x for x in calls() if x["kind"] == "build"] or [{"req": {}}])[-1]["req"]
         check(b.get("plan_id") == pl["plan_id"] and Path(b.get("out") or "/nowhere").resolve().parent == (tmp / "films").resolve() and b.get("song") == c.get("song") and b.get("folder") == c.get("folder"), "D  the engine got the plan id that was shown and a film path inside the films folder")
         film = Path(v["path"])
@@ -395,6 +432,84 @@ else:
         check(v is not None and v["state"] == "cancelled" and v["message"] == ma.WORDS["stopped"] and v["film"] is None and len(cc) == 1 and Path(cc[0]["flag"]).resolve().is_relative_to((tmp / "work").resolve()), "Stop reaches the engine as a flag file in the work folder; the build ends as stopped, no film")
         check(not [p for p in (tmp / "films").iterdir() if p.name.startswith("amv-") and p.stat().st_size == 0] and len([p for p in (tmp / "films").glob("amv-*.mp4")]) == 1, "a stopped build leaves no film behind (only the first one is there)")
         check(J("POST", "/api/amv/cancel", {})[1].get("error") == ma.WORDS["nothing_running"], "Stop when nothing runs: one plain sentence")
+        # --- CC2 5: a stop ends as an ANSWER with cancelled true (ok false); the page reads the FLAG, never the words, and clears the stop flag
+        flagf = Path(cc[0]["flag"]) if cc else None
+        check(flagf is not None and not flagf.exists(), "CC2 5  the stop flag is deleted when the run ends (the engine never clears its own)")
+        choose(song="afterstop-music.mp3")
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/plan", {})
+        v = settle()
+        check(v is not None and v["state"] == "planned" and v["plan"] is not None, "CC2 5  the next run after a Stop is not stopped at once (the flag was cleared)")
+        choose(song="cancelplan-music.mp3")
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/plan", {})
+        v = settle()
+        check(v is not None and v["state"] == "cancelled" and v["message"] == ma.WORDS["stopped"] and v["plan"] is None and "zzz" not in json.dumps(v), "CC2 5  a plan that ends as an answer with cancelled true is Stopped (state cancelled), whatever words came with it")
+        choose(song="failstop-slow-music.mp3")
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/plan", {})
+        pl = settle()["plan"]
+        J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
+        time.sleep(0.4)
+        J("POST", "/api/amv/cancel", {})
+        v = settle(secs=30)
+        check(v is not None and v["state"] == "failed" and v["message"] == "There is not enough footage for this music.", "CC2 5  Stop was pressed but the engine answered a refusal that is not cancelled: it is a failure, the flag decides, not the press")
+        # --- the engine timeout ends the engine AND what it started (GAMES note b): by PID through the platform helper, like every other engine run
+        choose(song="hang-music.mp3")
+        rfh = tmp / "work" / "request-hang.json"
+        rfh.write_text(json.dumps({"song": str(dm.STATE["amv"]["song"]), "folder": str(dm.STATE["amv"]["folder"]), "progress_file": str(tmp / "work" / "amv" / "p.json"), "cancel_flag": str(tmp / "work" / "amv" / "c.flag")}), encoding="utf-8")
+        plat = dm._plat()
+        real_kill, kills = plat.kill_tree, []
+        plat.kill_tree = lambda p, **k: (kills.append(p.pid), real_kill(p, **k))[1]
+        was_t, ma.ENGINE_TIMEOUT_S = ma.ENGINE_TIMEOUT_S, 3
+        try:
+            got = ma.engine_call("plan", rfh)
+        finally:
+            ma.ENGINE_TIMEOUT_S = was_t
+            plat.kill_tree = real_kill
+        cpid = int((tmp / "child.pid").read_text()) if (tmp / "child.pid").is_file() else 0
+
+        def alive(pid):
+            if not pid:
+                return False
+            if os.name == "nt":
+                return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+            try:
+                os.kill(pid, 0)
+                return True
+            except OSError:
+                return False
+        time.sleep(0.5)
+        still = alive(cpid)
+        if still:
+            subprocess.run(["taskkill", "/PID", str(cpid), "/F"], capture_output=True) if os.name == "nt" else os.kill(cpid, 9)       # my own stand-in's child, by PID
+        check(got is None and len(kills) == 1 and cpid > 0 and not still, f"the engine timeout ends the engine and what it started, through the platform's kill_tree (kills {len(kills)}, child still alive: {still})")
+        # --- the progress file, read the way the engine writes it (CC2 4): not there yet, fresh, stale, a stage we do not know, garbage
+        stp = dm.STATE["amv"]
+        keep_p = {k: stp[k] for k in ("busy", "state", "progress_file")}
+        pf_ = tmp / "work" / "amv" / "prog-unit.json"
+        stp.update(busy=True, state="building", progress_file=pf_)
+        pf_.unlink(missing_ok=True)
+        p0 = ma.progress()
+        check(p0 is not None and p0["phase"] == "start" and p0["stage"] == "Getting ready" and p0["clip"] is None, "CC2 4  before the first clip the progress file does not exist: the page is told it is getting ready")
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 1, "of": 3, "name": "C:\\clips\\x\\scene2.mkv"}))
+        p1 = ma.progress()
+        check(p1["phase"] == "reading" and p1["clip"] == 2 and p1["of"] == 3 and p1["name"] == "scene2.mkv" and p1["stage"] == "Reading your videos", "CC2 4  clip 1 (from 0) of 3 is read as clip 2 of 3, with the bare file name")
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 9, "of": 3, "name": "a.mkv"}))
+        check(ma.progress()["clip"] == 3, "CC2 4  a clip number past the end is held at the last one")
+        old = time.time() - 60
+        os.utime(pf_, (old, old))
+        p2 = ma.progress()
+        check(p2["phase"] == "making" and p2["stage"] == "Making your film" and p2["clip"] == 3 and p2["of"] == 3, "CC2 4  a build whose progress file has stopped changing is making the film")
+        stp["state"] = "planning"
+        check(ma.progress()["phase"] == "reading", "CC2 4  a plan has no film to make: an old progress file there still means reading")
+        stp["state"] = "building"
+        pf_.write_text(json.dumps({"stage": "something-new", "clip": 1, "of": 3, "name": "a.mkv"}))
+        check(ma.progress()["phase"] == "working" and ma.progress()["stage"] == "Working on it", "a stage we do not know is just Working on it")
+        pf_.write_text("{not json")
+        check(ma.progress()["phase"] == "start", "a progress file that cannot be read is treated as not there yet")
+        pf_.unlink(missing_ok=True)
+        stp.update(keep_p)
         # --- refusals say one plain sentence, whatever the engine did
         cases = [("traceback-music.mp3", ma.WORDS["no_answer"]), ("chatter-music.mp3", ma.WORDS["no_answer"]), ("crash-music.mp3", ma.WORDS["no_answer"]), ("pathrefuse-music.mp3", ma.WORDS["plan_failed"]),
                  ("plainrefuse-music.mp3", "There is not enough footage for this music."), ("net-music.mp3", ma.WORDS["network"])]
@@ -413,14 +528,14 @@ else:
         check(J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})[1].get("error") == ma.WORDS["need_rights"], "choosing again clears the tick: Make it needs the tick again")
         J("POST", "/api/amv/rights", {"ok": True})
         check(J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})[1].get("error") == ma.WORDS["need_plan"], "choosing again also clears the plan: Make it needs a new look first")
-        for song in ("nofilm-music.mp3",):
+        for song, said in (("nofilm-music.mp3", "an engine that says ok but made no film"), ("otherfilm-music.mp3", "an engine that names another film than the one asked for")):
             choose(song=song)
             J("POST", "/api/amv/rights", {"ok": True})
             J("POST", "/api/amv/plan", {})
             pl = settle()["plan"]
             J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
             v = settle()
-            check(v["state"] == "failed" and v["message"] == ma.WORDS["build_failed"] and v["film"] is None and not any(x in json.dumps(v) for x in SECRETS), "an engine that says ok but made no film: one plain sentence, no film")
+            check(v["state"] == "failed" and v["message"] == ma.WORDS["build_failed"] and v["film"] is None and not any(x in json.dumps(v) for x in SECRETS), said + ": one plain sentence, no film left in the films folder")
         # --- the paths guard (unit)
         st_ = dm.STATE["amv"]
         good = {"song": str(st_["song"]), "folder": str(st_["folder"]), "plan_dir": str(tmp / "work" / "amv" / "plan"), "progress_file": str(tmp / "work" / "amv" / "p.json"), "cancel_flag": str(tmp / "work" / "amv" / "c.flag")}
@@ -607,14 +722,14 @@ const settle = async () => { for (let i = 0; i < 30; i++) await tick(); };
 // a made-up maker: the same answers the real routes give, kept by the test
 const SECRET_TEXT = 'Traceback C:\\Users\\someone\\engine.py';
 const m = { st: { state: 'idle', busy: false, song: null, folder: null, rights: false, plan: null, progress: null, message: '', stopping: false, film: null, path: null }, calls: [] };
-const PLAN = { plan_id: 'plan00aa11bb', metrics: { cuts: 42, planned_ms: 61000, song_ms: 64000, shots_used: 40, shots_total: 55, clips_read: 6, clips_left_out: 1 }, summary: 'A cut on every second beat.', shortfall: 'The footage runs out 3 seconds before the music ends.', short: true, effects: ['slow zoom'], parts: ['Verse'], warnings: ['One video was too dark to use.'], beats_per_cut: 2, buildable: true };
+const PLAN = { plan_id: 'amvplan-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', metrics: { cuts: 42, planned_ms: 61000, song_ms: 64000, shots_used: 40, shots_total: 55, clips_read: 6, clips_left_out: 1 }, shortfall: 'The footage runs out 3 seconds before the music ends.', short: true, effects: ['Speed ramp on 2 shots', 'A real ending'], parts: { loud: 2, calm: 3, labels: ['Chorus'] }, warnings: ['One video was too dark to use.'], beats_per_cut: { min: 1, max: 4 }, buildable: true, summary: 'AMV plan amvplan-0123 for song.mp3: nothing has been encoded. THE ENGINE SUMMARY' };
 const host = {
   status: async () => JSON.parse(JSON.stringify(m.st)),
   pickSong: async () => { m.calls.push('song'); Object.assign(m.st, { song: 'my-music.mp3', rights: false, plan: null }); return JSON.parse(JSON.stringify(m.st)); },
   pickFolder: async () => { m.calls.push('folder'); Object.assign(m.st, { folder: 'clips', rights: false, plan: null }); return JSON.parse(JSON.stringify(m.st)); },
   rights: async ok => { m.calls.push('rights:' + ok); m.st.rights = !!ok; return JSON.parse(JSON.stringify(m.st)); },
-  plan: async () => { m.calls.push('plan'); if (m.failNext) { const t = m.failNext; m.failNext = null; throw new Error(t); } m.st.plan = PLAN; m.st.state = 'planned'; return JSON.parse(JSON.stringify(m.st)); },
-  build: async id => { m.calls.push('build:' + id); Object.assign(m.st, { state: 'building', busy: true, progress: { stage: 'Cutting the clips', clip: 2, of: 3, name: 'scene2.mp4' } }); return JSON.parse(JSON.stringify(m.st)); },
+  plan: async () => { m.calls.push('plan'); if (m.failNext) { const t = m.failNext; m.failNext = null; throw new Error(t); } if (m.cancelNext) { m.cancelNext = false; Object.assign(m.st, { plan: null, state: 'cancelled', busy: false, stopping: false, message: 'Stopped. Nothing was kept.' }); return JSON.parse(JSON.stringify(m.st)); } if (m.planningNext) { m.planningNext = false; Object.assign(m.st, { plan: null, state: 'planning', busy: true, progress: { phase: 'reading', stage: 'Reading your videos', clip: 1, of: 3, name: 'scene1.mkv' } }); return JSON.parse(JSON.stringify(m.st)); } m.st.plan = PLAN; m.st.state = 'planned'; m.st.busy = false; m.st.progress = null; m.st.message = ''; return JSON.parse(JSON.stringify(m.st)); },
+  build: async id => { m.calls.push('build:' + id); Object.assign(m.st, { state: 'building', busy: true, progress: { phase: 'reading', stage: 'Reading your videos', clip: 2, of: 3, name: 'scene2.mkv' } }); return JSON.parse(JSON.stringify(m.st)); },
   cancel: async () => { m.calls.push('cancel'); m.st.stopping = true; return JSON.parse(JSON.stringify(m.st)); },
   openFolder: async () => { m.calls.push('open'); return { opened: true }; },
   film: async () => ({ url: 'blob:film1' }),
@@ -648,6 +763,9 @@ const dis = id => document.getElementById(id).disabled;
   await click('amv-make'); await settle();
   O.building = { stop: dis('amv-stop'), make: dis('amv-make'), look: dis('amv-look'), pick: dis('amv-pick-music'), tick: dis('amv-tick'), card: !!document.getElementById('amv-progress'), line: textOf(document.getElementById('amv-progress-line')),
     bar: document.getElementById('amv-progress') && (function () { let b = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'progress') b = n; }); return b ? b.attrs.value + '/' + b.attrs.max : null; })() };
+  m.st.progress = { phase: 'making', stage: 'Making your film', clip: 3, of: 3, name: '' };
+  await new Promise(r => setTimeout(r, 40)); await settle();
+  O.making = { line: textOf(document.getElementById('amv-progress-line')), bar: (function () { let b = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'progress') b = n; }); return b ? b.attrs.value + '/' + b.attrs.max : null; })() };
   await click('amv-stop'); await settle();
   O.stopping = { text: textOf(document.getElementById('amv-progress')), stop: dis('amv-stop') };
   // the maker says the build is done
@@ -660,6 +778,17 @@ const dis = id => document.getElementById(id).disabled;
   m.failNext = 'The film could not be made. Nothing was kept.';
   await click('amv-look'); await settle();
   O.failed = textOf(document.getElementById('amv-msg'));
+  O.failedAttrs = { role: document.getElementById('amv-msg').attrs.role, kind: document.getElementById('amv-msg').attrs['data-kind'] || null };
+  m.cancelNext = true;                                             // the engine ended the run as an answer with cancelled true: the maker's state is cancelled
+  await click('amv-look'); await settle();
+  O.cancelled = { text: textOf(document.getElementById('amv-msg')), role: document.getElementById('amv-msg').attrs.role, kind: document.getElementById('amv-msg').attrs['data-kind'] || null, live: textOf(document.getElementById('amv-live')) };
+  m.planningNext = true;                                           // a plan that is still being read: the card is drawn for it too
+  await click('amv-look'); await settle();
+  const pc = document.getElementById('amv-progress');
+  O.planning = { text: pc ? textOf(pc) : null, line: pc ? textOf(document.getElementById('amv-progress-line')) : null, bar: pc ? (function () { let b = null; walk(pc, n => { if (n.tag === 'progress') b = n; }); return b ? b.attrs.value + '/' + b.attrs.max : null; })() : null, stop: dis('amv-stop') };
+  Object.assign(m.st, { state: 'planned', busy: false, progress: null, plan: PLAN, message: '' });
+  await new Promise(r => setTimeout(r, 40)); await settle();
+  O.planAgain = !!document.getElementById('amv-plan-lines');
   O.calls = m.calls;
   O.idsAll = idsOf();
   O.buttons = (() => { const a = []; walk(root, e => { if (e.tag === 'button') a.push(textOf(e)); }); return a; })();
@@ -685,13 +814,18 @@ if NODE:
             check(F["afterMusic"]["tick"] is True and F["afterMusic"]["look"] is True and "my-music.mp3" in F["afterMusic"]["name"] and F["afterFolder"]["tick"] is False and F["afterFolder"]["look"] is True and F["afterFolder"]["make"] is True, "the tick can be ticked only once the music AND the folder are chosen; Look first still waits for the tick")
             check(F["afterTick"] == {"look": False, "make": True, "checked": True}, "ticked: Look first works; Make it still waits for a plan")
             check(F["scriptPress"] is True, "a press that is not a person's (a script's click) does nothing")
-            check(F["planned"]["make"] is False and F["planned"]["hidden"] is False and "Length: 1:01 (the music is 1:04)." in F["planned"]["lines"] and "Cuts: 42." in F["planned"]["lines"] and "runs out 3 seconds" in F["planned"]["lines"] and "Effects on: slow zoom." in F["planned"]["lines"] and "too dark" in F["planned"]["warns"], "the plan view: length, cuts, the shortfall line, the effects, the warning; Make it works")
-            check(F["building"]["stop"] is False and F["building"]["make"] is True and F["building"]["look"] is True and F["building"]["pick"] is True and F["building"]["tick"] is True and F["building"]["card"] is True and F["building"]["bar"] == "2/3" and F["building"]["line"] == "Cutting the clips, clip 2 of 3: scene2.mp4", "while it builds: only Stop works, the progress card shows the stage, the clip and a bar")
-            check("build:plan00aa11bb" in F["calls"] and F["calls"].count("plan") == 2, "Make it sends the plan id the page was shown")
+            check(F["planned"]["make"] is False and F["planned"]["hidden"] is False and "Length: 1:01 (the music is 1:04)." in F["planned"]["lines"] and "Cuts: 42." in F["planned"]["lines"] and "runs out 3 seconds" in F["planned"]["lines"] and "Effects on: Speed ramp on 2 shots, A real ending." in F["planned"]["lines"] and "too dark" in F["planned"]["warns"], "the plan view: length, cuts, the shortfall line, the effects, the warning; Make it works")
+            check("Shots used: 40 of 55." in F["planned"]["lines"] and "Videos read: 6, left out: 1." in F["planned"]["lines"] and "Cuts last 1 to 4 beats." in F["planned"]["lines"] and "Parts: 2 loud, 3 calm." in F["planned"]["lines"] and "Named parts: Chorus." in F["planned"]["lines"], "CC2 1  the plan summary is built on the page from the metrics: the shots, the videos, the beats a cut lasts, the loud and calm parts and the named ones")
+            check("THE ENGINE SUMMARY" not in F["all"] and "nothing has been encoded" not in F["all"] and "AMV plan" not in F["all"] and "amvplan-" not in F["all"], "CC2 1  the engine's own summary (and the plan id in it) is nowhere on the board")
+            check(F["building"]["stop"] is False and F["building"]["make"] is True and F["building"]["look"] is True and F["building"]["pick"] is True and F["building"]["tick"] is True and F["building"]["card"] is True and F["building"]["bar"] == "1/3" and F["building"]["line"] == "Reading clip 2 of 3: scene2.mkv", "while it builds: only Stop works, the progress card shows the stage, the clip and a bar")
+            check(F["making"] == {"line": "Making your film", "bar": "3/3"}, "CC2 4  once the clips are read the card says Making your film, with the bar full")
+            check(F["planning"]["text"] is not None and "Looking at your videos" in F["planning"]["text"] and F["planning"]["line"] == "Reading clip 1 of 3: scene1.mkv" and F["planning"]["bar"] == "0/3" and F["planning"]["stop"] is False and F["planAgain"] is True, "CC2 4  a plan that is being read draws the card too (Looking at your videos, the clip, Stop works), and the plan comes back after it")
+            check("build:amvplan-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" in F["calls"] and F["calls"].count("plan") == 4, "Make it sends the plan id the page was shown")
             check("cancel" in F["calls"] and "Stopping..." in F["stopping"]["text"] and F["stopping"]["stop"] is True, "Stop is wired: it asks the maker to cancel and the card says it is stopping")
             check(F["done"]["path"] == "Your film is at: FILMS/amv-1.mp4" and "Your film is ready" in F["done"]["msg"] and F["done"]["src"] == "blob:film1" and F["done"]["cardGone"] is True, "when it is done: the printed path, the film inline, the progress card gone")
             check("open" in F["calls"] and F["opened"] == "Opened the folder.", "Open the folder asks the maker and says it did")
-            check(F["failed"] == "The film could not be made. Nothing was kept.", "a failure shows only the sentence the maker gave")
+            check(F["failed"] == "The film could not be made. Nothing was kept." and F["failedAttrs"] == {"role": "alert", "kind": None}, "a failure shows only the sentence the maker gave, as an alert")
+            check(F["cancelled"] == {"text": "Stopped. Nothing was kept.", "role": "status", "kind": "stopped", "live": "Stopped. Nothing was kept."}, "CC2 5  the state cancelled is drawn as Stopped (a quiet status, not an alert, not a failure)")
             check(F["headings"] and "h1" not in F["headings"] and "Back to Plan" not in F["buttons"] and F["all"].count("for your own use") == 0, "no heading of its own, no back button, and the DRAFT notice is not on the board")
             check(not any(x in F["all"] for x in ("Traceback", "someone", "C:\\")), "nothing raw is on the board")
     finally:

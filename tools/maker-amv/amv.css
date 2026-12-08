@@ -13,7 +13,7 @@
 .amv-mount h3{font-size:1.05rem;margin:8px 0}
 .amv-mount .plan{list-style:none;margin:8px 0;padding:0}.amv-mount .plan li{padding:4px 0}
 .amv-mount .warns{margin:12px 0;padding:0;list-style:none}.amv-mount .warns li{color:var(--a-warn);padding:4px 0}
-.amv-mount .msg{color:var(--a-bad);min-height:1.5em}.amv-mount .note{color:var(--a-muted);font-size:.9rem}
+.amv-mount .msg{color:var(--a-bad);min-height:1.5em}.amv-mount .msg[data-kind=stopped]{color:var(--a-muted)}.amv-mount .note{color:var(--a-muted);font-size:.9rem}
 .amv-mount .vh{position:absolute;left:-9999px}
 .amv-mount [hidden]{display:none!important}
 .amv-mount .make-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid var(--a-line)}
