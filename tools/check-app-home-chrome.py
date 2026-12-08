@@ -306,6 +306,7 @@ try:
         for f in sorted((HERE).glob("maker-*/*.html")):
             m = re.search(r"<title>([^<]*)</title>", f.read_text(encoding="utf-8"))
             titles[f.parent.name + "/" + f.name] = m.group(1) if m else ""
+        titles.pop("maker-live/live.html", None)   # the live editor page is WEB's standalone page behind a byte pin (tools/maker-live/PIN): its tab title is changed only by a WEB re-pin, so the title rule does not read it (CC2 and WEB 12-08)
         generic = {"", "Ryagram", "Desktop maker", "Ryagram &middot; Ryagram"}
         check(titles and all(t.endswith(" &middot; Ryagram") and t not in generic for t in titles.values()), f"every separate page has a '<Page> &middot; Ryagram' title ({titles})")
         check(len(set(titles.values())) == len(titles), "and each of them is different from the others")
