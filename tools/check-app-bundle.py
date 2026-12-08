@@ -684,8 +684,22 @@ check(good and "ryagram/local/amv_repeats.py" in why and "npdsp" not in why, "  
 (w["kit"] / "ryagram" / "local" / "amv_request.py").write_text("from . import amv_build" + chr(10), encoding="utf-8")   # WORKER 12-07: the page calls the request entry
 # WORKER 12-07: the built folder's own Python must load the AMV code (tools/check_amv_bundle.py). This world's python.exe is a stand-in that cannot start, so
 # by default the build is refused in words; with this PC's Python named instead, AMV code that imports scipy (the bundle ships none) is refused.
-good, why = refused(w, "did not start", maker_extra="--amv")
+try:                                    # CC2 12-08: crash-safe, a crash here is a FAIL line of its own
+    good, why = refused(w, "did not start", maker_extra="--amv")
+except Exception as e:  # noqa: BLE001
+    good, why = False, f"CRASHED {type(e).__name__}: {str(e)[:150]}"
 check(good and not w["out"].exists(), "MUST-FAIL: the AMV import check runs the BUILT folder's own Python by default (here a stand-in that cannot start), refused in words, nothing left behind: " + why)
+_real_run = subprocess.run
+def _hung(*a, **k):                     # CC2 12-08: a hung AMV import ends at the checker's time limit
+    raise subprocess.TimeoutExpired(a[0] if a else "python", 180)
+subprocess.run = _hung
+try:
+    hung = mab.amv_import_problems(w["kit"], sys.executable)     # the kit holds the AMV files, so the checker reaches its Python
+except Exception as e:  # noqa: BLE001
+    hung = [f"CRASHED {type(e).__name__}"]
+finally:
+    subprocess.run = _real_run
+check(len(hung) == 1 and "did not finish loading the AMV code in time" in hung[0], f"MUST-FAIL: a hung AMV import (time limit reached) is a plain sentence, not a traceback ({hung})")
 (w["kit"] / "ryagram" / "local" / "amv_request.py").write_text("from . import amv_build" + chr(10) + "import scipy" + chr(10), encoding="utf-8")
 good, why = refused(w, "cannot make an AMV", maker_extra="--amv", amv_check_python=sys.executable)
 check(good and not w["out"].exists() and "scipy" in why and "built app" in why,

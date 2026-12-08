@@ -45,6 +45,7 @@ MUTANTS = [
     ('an --amv build never runs the AMV import check (WORKER 12-07)', B, 'make_app_bundle.py', '        if "maker-amv" in pages_:\n            # WORKER 12-07: the AMV page needs', '        if False:\n            # WORKER 12-07: the AMV page needs'),
     ('an --amv build whose AMV code does not load is not refused', B, 'make_app_bundle.py', '                if why:\n                    raise Refused("The built app cannot make an AMV', '                if False:\n                    raise Refused("The built app cannot make an AMV'),
     ('a bundle Python that cannot start crashes the build instead of a sentence', B, 'make_app_bundle.py', '    except OSError as e:\n        return [f"the bundle', '    except ValueError as e:\n        return [f"the bundle'),
+    ("a hung AMV import stops the build with a traceback (CC2 12-08)", B, "make_app_bundle.py", "    except subprocess.SubprocessError as e:", "    except ValueError as e:"),
     ("the AMV import check runs the build PC's Python, not the bundle's own", B, 'make_app_bundle.py', 'amv_import_problems(out, getattr(a, "amv_check_python", None))', 'amv_import_problems(out, sys.executable)'),
 ]
 

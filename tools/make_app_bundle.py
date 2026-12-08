@@ -81,6 +81,8 @@ def amv_import_problems(out: Path, python=None) -> list:
         return mod.problems(out, python)
     except OSError as e:
         return [f"the bundle's own Python did not start ({type(e).__name__}), so the AMV code could not be tried."]
+    except subprocess.SubprocessError as e:          # CC2 12-08: a hung import ends at the checker's time limit
+        return [f"the bundle's own Python did not finish loading the AMV code in time ({type(e).__name__}), so it could not be tried."]
 
 
 def kit_import_gaps(kit: Path, entry: str) -> list:
