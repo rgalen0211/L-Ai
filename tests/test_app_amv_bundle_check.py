@@ -2,7 +2,8 @@
 sentence, each way that can go wrong? Invented folders only, in a new temporary folder; nothing is downloaded, no dialog, no network.
 
   A  the checker itself on invented engine folders (this PC's Python stands in for the bundle's; numpy must be installed here, as it is for the bundle builder)
-  B  OPTIONAL, real: AMV_ENGINE_TREE=<a Ryagram tree or kit with the AMV code> and AMV_BUNDLE_PYTHON=<a built bundle's python.exe>; said NOT RUN when unset
+  B  OPTIONAL, real: AMV_ENGINE_TREE=<a Ryagram tree or kit with the AMV code> and AMV_BUNDLE_PYTHON=<a built bundle's python.exe>; and/or
+     AMV_BUNDLE_APP=<a built app folder: ryagram/ and python/ side by side>; each said NOT RUN when unset
 
     py -I -B tests/test_app_amv_bundle_check.py          (CHECK_AMV_TOOL=<a copy of the tool> tests that copy instead: the fault runner uses it)
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -106,6 +108,44 @@ mac = folder(tmp, "mac-default")
 check(C.default_python(mac) == mac / "python" / "bin" / "python3", "a Mac folder's own Python is found at python/bin/python3")
 check(C.main(["x"]) == 2, "main() with no folder answers 2 (usage)")
 
+here = os.getcwd()
+try:
+    os.chdir(tmp)
+    got = P("good", PY)
+finally:
+    os.chdir(here)
+check(got == [], f"a folder named by a relative path is found (the probe runs inside the folder) ({got})")
+
+# A built app: the Python and its standard library sit INSIDE the checked folder (python/Lib). A junction python/ -> this PC's Python makes that shape
+# without copying a Python; the test unlinks its own junction at the end (os.rmdir removes the link only, never what it points at).
+links = []
+if os.name == "nt":
+    sitepkg = {"ryagram/local/amv_build.py": "import json\nimport pip\nfrom ryagram.amv import npdsp\n"}
+    for name, extra in (("app-shaped", None), ("app-shaped-extra", other), ("app-shaped-sitepkg", sitepkg)):
+        app = folder(tmp, name, extra)
+        link = app / "python"
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), sys.base_prefix], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if r.returncode == 0 and link.is_junction():
+            links.append(link)
+    try:
+        if len(links) == 3:
+            got = P(tmp / "app-shaped")
+            check(got == [], f"a built-app-shaped folder (its own Python inside, found by default) passes: that Python's standard library is not outside ({got})")
+            got = P(tmp / "app-shaped-extra")
+            check(len(got) == 1 and "does not ship for it: handyextras" in got[0],
+                  f"MUST-FAIL: in a built-app-shaped folder a library loose beside ryagram/ is still named ({got})")
+            got = P(tmp / "app-shaped-sitepkg")
+            check(len(got) == 1 and "does not ship for it: pip" in got[0],
+                  f"MUST-FAIL: in a built-app-shaped folder a library from that Python's own site-packages (pip) is still named ({got})")
+        else:
+            check(False, "could not make the app-shaped folders (mklink /J)")
+    finally:
+        for link in links:
+            if link.is_junction():
+                os.rmdir(link)
+else:
+    print("  NOT RUN  the app-shaped folder (it is made with a Windows junction)")
+
 print("B  OPTIONAL, real engine code with a real bundle Python")
 tree, bpy = os.environ.get("AMV_ENGINE_TREE", ""), os.environ.get("AMV_BUNDLE_PYTHON", "")
 if tree and bpy:
@@ -113,6 +153,12 @@ if tree and bpy:
     check(got == [], f"the real AMV code imports with that bundle's Python, numpy only, no scipy ({got})")
 else:
     print("  NOT RUN  part B: set AMV_ENGINE_TREE and AMV_BUNDLE_PYTHON to run it")
+app = os.environ.get("AMV_BUNDLE_APP", "")
+if app:
+    got = P(app)
+    check(got == [], f"a real built app folder runs the AMV code with its own Python ({got})")
+else:
+    print("  NOT RUN  part B app: set AMV_BUNDLE_APP to a built app folder to run it")
 
 print("RESULT:", "PASS" if not FAILS else f"FAIL ({len(FAILS)})")
 print("left for the owner's tidy:", tmp)

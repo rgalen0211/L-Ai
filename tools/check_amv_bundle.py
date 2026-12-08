@@ -29,6 +29,7 @@ for e in entries:
 # (built in, or in its standard library, private ones such as _wmi included) are not. Judged by where the file is, not by a list of names.
 top = os.path.normcase(os.path.abspath(root))
 own = os.path.join(top, "ryagram")
+pyhome = os.path.normcase(os.path.abspath(sys.base_prefix))
 outside = set()
 for name in set(sys.modules) - before:
     f = getattr(sys.modules[name], "__file__", None)
@@ -38,6 +39,8 @@ for name in set(sys.modules) - before:
     parts = f.replace("\\", "/").split("/")
     if f.startswith(own + os.sep):
         continue
+    if f.startswith(pyhome + os.sep) and "site-packages" not in parts:
+        continue                                  # the Python's own standard library, even when that Python sits inside the checked folder (a built app)
     if "site-packages" in parts or "dist-packages" in parts or f.startswith(top + os.sep):
         outside.add(name.split(".")[0])
 outside = sorted(outside - shipped)
@@ -53,7 +56,7 @@ def default_python(root: Path) -> Path:
 
 def problems(root, python=None) -> list:
     """[] when the AMV code can run from this folder, else one plain sentence per thing that is wrong."""
-    root = Path(root)
+    root = Path(root).resolve()                       # the probe runs with the folder as cwd, so a relative path would point nowhere
     py = Path(python) if python else default_python(root)
     missing = [f for f in AMV_ENGINE_FILES if not (root / f).is_file()]
     if missing:

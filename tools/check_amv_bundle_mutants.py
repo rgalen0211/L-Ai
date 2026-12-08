@@ -35,6 +35,9 @@ FAULTS = [
     ("a failed import is not seen", "    if r.returncode != 0 or not r.stdout.strip():\n", "    if False:\n"),
     ("a Mac folder's Python is not found", "    return win if win.is_file() or not mac.is_file() else mac\n", "    return win\n"),
     ("a missing Python is not said", "    if not py.is_file():\n", "    if False:\n"),
+    ("the Python's own standard library counts as outside", "    if f.startswith(pyhome + os.sep) and \"site-packages\" not in parts:\n", "    if False:\n"),
+    ("everything under the Python's folder is skipped, site-packages too", " and \"site-packages\" not in parts:\n", ":\n"),
+    ("a relative folder path is not resolved", "    root = Path(root).resolve()", "    root = Path(root)"),
     ("main answers 0 when something is wrong", "        return 1\n    print(\"The AMV maker can run", "        return 0\n    print(\"The AMV maker can run"),
 ]
 
@@ -43,6 +46,7 @@ def run(tool: Path) -> tuple:
     env = {**os.environ, "CHECK_AMV_TOOL": str(tool), "PYTHONDONTWRITEBYTECODE": "1", "RYAGRAM_NO_DIALOGS": "1"}
     env.pop("AMV_ENGINE_TREE", None)
     env.pop("AMV_BUNDLE_PYTHON", None)
+    env.pop("AMV_BUNDLE_APP", None)
     r = subprocess.run([sys.executable, "-I", "-B", str(TEST)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
                        stdin=subprocess.DEVNULL, timeout=600)
     out = r.stdout + r.stderr
