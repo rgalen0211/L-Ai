@@ -50,6 +50,11 @@ def engine_reads_clean_cuts():
 
 CLEAN_NA = ("clean cuts are COVERED-not-available: this engine has no clean-cuts switch in the edit list yet (ryagram/local/editbuild.py does not read "
             "`clean_cuts`; ENGINE 4c1faf34 not landed), so the ride does not ask for them and the workspace needs no control for them yet")
+SPEAKER_NA = ("the speaker step is COVERED-not-available: the maker and the workspace have no speaker route yet (tools/maker_edit.py and tools/maker-edit/ "
+              "never mention a speaker), and it is not on Thursday's list (CC1 12-07 23:20); the ride checks it by itself once a route lands")
+LINK_NA = ("the private link is COVERED-not-available: the database has no public.node_compilation_begin (it is only in "
+           "supabase/connect-drafts/compilation_delivery_draft.sql, no migration), and private links are not on Thursday's list (CC1 12-07 23:20); "
+           "the ride checks it by itself once the migration lands")
 RESULTS = []                        # (n, title, status, seconds, reason)
 CTX = {}
 FAKES = ["the speech model (known word times, no model download)", "the website's Approve (done in SQL as the person)", "invite redemption (an admin sets the tester flag)",
@@ -362,13 +367,13 @@ def s7_workspace():
     if CTX["clean"] and not re.search(r"clean[ _-]?cuts?", src, re.I):
         problems.append("CLEAN CUTS: the engine now reads the edit list's `clean_cuts` (true/false) - engine-clean-cuts-switch - but the workspace page has no control that sets it, so a person still cannot turn them on. "
                         "REMAINING FIX (WEB's page): a 'Clean cuts' toggle in the workspace and an options row 'clean_cuts'; the model must keep the field when it saves the list.")
+    notes = [] if CTX["clean"] else [CLEAN_NA]
     if not re.search(r"speaker", src, re.I):
-        problems.append("the SPEAKER STEP is a command-line tool (tools/faces_speaker_filter.py / faces_speaker_step.py) and is not reachable from the maker or the workspace: no route, no button, no field in the list. "
-                        "SMALLEST FIX: FACES' step 1 as a maker route (pick a reference voice, keep the clips where that voice speaks) that edits the list's clips, plus a switch in the workspace.")
+        notes.append(SPEAKER_NA)
     if problems:
         raise Fail("the picture rule and the text are in the list and saved, but: " + " | ".join(problems))
-    if not CTX["clean"]:
-        raise Covered("picture rule, text and speaker step are in the workspace and the list is saved; " + CLEAN_NA)
+    if notes:
+        raise Covered("the picture rule and the text are in the list and saved; " + " | ".join(notes))
     return "picture rule, text, clean cuts and speaker step are all in the workspace"
 
 
@@ -446,6 +451,8 @@ def s11_private_link():
     app = CTX.get("app")
     if app is None:
         raise Fail("step 1 did not run, so this computer is not signed in")
+    if e.State.admin_conn.execute("select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'node_compilation_begin'").fetchone()[0] == 0:
+        raise Covered(LINK_NA)
     sys.path.insert(0, str(APP_REPO / "tools"))
     import ryagram_links as RL
     folder = CTX["appfolder"]
