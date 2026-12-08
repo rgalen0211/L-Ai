@@ -118,6 +118,8 @@ def make_handler(state):
 
         def _who(self):
             a = self.headers.get("Authorization") or ""
+            if self.headers.get("apikey") == KEY:            # node/storage.ts since 5c3aebd2 (10-26) sends a non-JWT upload key on apikey only, as real Storage takes it
+                return "key"
             return "key" if a == f"Bearer {KEY}" else "node_token" if a.startswith("Bearer rgn_") else "other" if a else "none"
 
         def _go(self, method):
