@@ -217,9 +217,12 @@ def schema_files(core):
     migration (20261021000100_r9_render_node.sql) is among the migrations and must go AFTER the credits ledger, which is live before r9 and which it builds on. Never both."""
     migrations = list(core.MIGRATIONS)
     late = [m for m in migrations if "r9_render_node" in Path(m).name]
-    early = [m for m in migrations if m not in late]
     draft = core.ROOT / "r9-drafts" / "r9_node_draft.sql"
-    return [*early, core.ROOT / "phase-2b" / "credits_ledger.sql", *late, *([draft] if draft.is_file() and not late else [])]
+    ledger = core.ROOT / "phase-2b" / "credits_ledger.sql"
+    if not late:
+        return [*migrations, ledger, *([draft] if draft.is_file() else [])]
+    k = migrations.index(late[0])        # CC2 12-07: keep NAME order; later migrations (20261026000400 and on) grant to node_runner, which r9 makes
+    return [*migrations[:k], ledger, *migrations[k:]]
 
 
 def main():
