@@ -35,6 +35,21 @@ import e2e  # noqa: E402  (prints and checks the heads under test; refuses a dir
 import numpy as np  # noqa: E402
 
 APP_REPO, ENGINE = e2e.APP_REPO, e2e.ENGINE
+
+
+def engine_reads_clean_cuts():
+    """True when the engine under test reads `clean_cuts` from the edit LIST (engine-clean-cuts-switch, ENGINE 4c1faf34). Until that lands the
+    switch does not exist, so clean cuts are COVERED-not-available: the ride neither asks for them nor fails on them, and says so in the report."""
+    f = Path(ENGINE) / "ryagram" / "local" / "editbuild.py"
+    try:
+        src = f.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return re.search(r"""\.get\(\s*["']clean_cuts["']""", src) is not None
+
+
+CLEAN_NA = ("clean cuts are COVERED-not-available: this engine has no clean-cuts switch in the edit list yet (ryagram/local/editbuild.py does not read "
+            "`clean_cuts`; ENGINE 4c1faf34 not landed), so the ride does not ask for them and the workspace needs no control for them yet")
 RESULTS = []                        # (n, title, status, seconds, reason)
 CTX = {}
 FAKES = ["the speech model (known word times, no model download)", "the website's Approve (done in SQL as the person)", "invite redemption (an admin sets the tester flag)",
@@ -335,14 +350,16 @@ def s7_workspace():
     edit["images"] = [{**img, "rights_ticked": True}]
     edit["rules"] = [{"id": "r1", "phrase": PHRASE, "image_id": img["id"], "seconds": 0.5, "mode": "full", "fade_s": 0.1}]
     edit["texts"] = [{"id": "t1", "text": "Great news, everyone", "start_s": 0.0, "length_s": 1.0, "position": "bottom", "size": "large"}]
-    edit["clean_cuts"] = True                                                                  # the engine's own field (117: engine-clean-cuts-switch); the ride asks for clean cuts through the LIST, as a workspace control would
+    CTX["clean"] = engine_reads_clean_cuts()
+    if CTX["clean"]:
+        edit["clean_cuts"] = True                                                              # the engine's own field (117: engine-clean-cuts-switch); the ride asks for clean cuts through the LIST, as a workspace control would
     st, r = jpost(base, "/api/edit", {"edit": edit}, tok)
     if st != 200:
         raise Fail(f"the list was not saved ({st} {r})")
     CTX["edit"] = edit
     problems = []
     src = " ".join((APP_REPO / "tools" / f).read_text(encoding="utf-8", errors="replace") for f in ("maker_edit.py",)) + " ".join(p.read_text(encoding="utf-8", errors="replace") for p in (APP_REPO / "tools" / "maker-edit").glob("*.js"))
-    if not re.search(r"clean[ _-]?cuts?", src, re.I):
+    if CTX["clean"] and not re.search(r"clean[ _-]?cuts?", src, re.I):
         problems.append("CLEAN CUTS: the engine now reads the edit list's `clean_cuts` (true/false) - engine-clean-cuts-switch - but the workspace page has no control that sets it, so a person still cannot turn them on. "
                         "REMAINING FIX (WEB's page): a 'Clean cuts' toggle in the workspace and an options row 'clean_cuts'; the model must keep the field when it saves the list.")
     if not re.search(r"speaker", src, re.I):
@@ -350,6 +367,8 @@ def s7_workspace():
                         "SMALLEST FIX: FACES' step 1 as a maker route (pick a reference voice, keep the clips where that voice speaks) that edits the list's clips, plus a switch in the workspace.")
     if problems:
         raise Fail("the picture rule and the text are in the list and saved, but: " + " | ".join(problems))
+    if not CTX["clean"]:
+        raise Covered("picture rule, text and speaker step are in the workspace and the list is saved; " + CLEAN_NA)
     return "picture rule, text, clean cuts and speaker step are all in the workspace"
 
 
@@ -385,14 +404,19 @@ def s9_build():
         raise Fail(f"the film was not built ({st} {r})")
     rc = json.loads(film.with_suffix(".receipt.json").read_text(encoding="utf-8"))
     occ = rc["overlays"]["rules"][0]
-    if rc.get("clean_cuts") is not True:
+    clean = CTX.get("clean", True)
+    if clean and rc.get("clean_cuts") is not True:
         raise Fail(f"the list asked for clean cuts and the engine did not use them (receipt clean_cuts = {rc.get('clean_cuts')})")
+    if not clean and rc.get("clean_cuts") is True:
+        raise Fail("the list did not ask for clean cuts, yet the receipt says they were used")
     if occ["times"] < 3 or not frame_magenta(film, occ["at"][0]["start_s"] + 0.25):
         raise Fail(f"the picture is not on the decoded film at the phrase ({occ['times']} times found)")
     if str(CTX["media"]) in json.dumps(rc):
         raise Fail("the receipt holds a place on this computer")
     CTX["film"] = film
-    return (f"{r['message']} The phrase was found {occ['times']} times; the picture is on the decoded frame; clean cuts were used because the LIST said so (no environment variable); the receipt has names only.")
+    cuts = ("clean cuts were used because the LIST said so (no environment variable)" if clean else
+            "clean cuts not asked for (" + CLEAN_NA.split(": ", 1)[1].split(", so")[0] + ")")
+    return (f"{r['message']} The phrase was found {occ['times']} times; the picture is on the decoded frame; {cuts}; the receipt has names only.")
 
 
 @step(10, "the film stays on the person's PC, and nothing is uploaded or made on the site unless they ask for a private link")
