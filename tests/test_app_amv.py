@@ -444,6 +444,27 @@ else:
         dm.STATE["amv"]["busy"] = True
         check(dm.clip_film_running() is True, "the page's own one-at-a-time check sees the AMV run")
         dm.STATE["amv"]["busy"] = False
+        # the door is shut from BOTH sides (GAMES 12-07): a song film cannot start while an AMV run is busy, and an AMV run cannot start while the song maker is busy
+        import maker_song as _ms0
+        _ms0.attach(dm)
+        dm.STATE["amv"]["busy"] = True
+        try:
+            _ms0._claim()
+            check(False, "the song maker refuses to start while an AMV run is busy")
+        except _ms0.Problem:
+            check(True, "the song maker refuses to start while an AMV run is busy")
+        dm.STATE["amv"]["busy"] = False
+        was_song_on = dm.STATE.get("song_on")
+        dm.STATE["song_on"] = True
+        _ms0.S()["busy"] = True
+        try:
+            ma._claim()
+            check(False, "an AMV run refuses to start while the song maker is busy")
+        except ma.Problem:
+            check(True, "an AMV run refuses to start while the song maker is busy")
+        _ms0.S()["busy"] = False
+        dm.STATE["song_on"] = was_song_on
+        ma._release()
     finally:
         srv.shutdown()
         shutil.rmtree(tmp, ignore_errors=True)

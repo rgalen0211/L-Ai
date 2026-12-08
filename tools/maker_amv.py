@@ -236,8 +236,8 @@ def _claim() -> None:
             ms = _dm._song_mod()
             sp = ms.S().get("proc") if ms is not None else None
         except Exception:                                    # noqa: BLE001  no song maker here
-            sp = None
-        if sp is not None and sp.poll() is None:
+            ms, sp = None, None
+        if (sp is not None and sp.poll() is None) or (ms is not None and ms.S().get("busy")):
             raise Problem(WORDS["busy"])
         room = _dm.clip_room_problem()
         if room:

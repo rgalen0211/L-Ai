@@ -93,6 +93,8 @@ m("M46", AC, (".amv-mount{--a-ink:var(--ink,#14201d);", ".amv-mount{--a-ink:#142
 # the bundle
 m("M47", MB, ("    if not amv:\n        drop |= set(AMV_TOOLS)", "    if False:\n        drop |= set(AMV_TOOLS)"), "a build without --amv carries neither maker_amv.py")
 m("M48", MB, ('("maker-amv", amv)) if on)', '("maker-amv", True)) if on)'), "a build without --amv carries neither maker_amv.py")
+m("M49", "tools/maker_song.py", ('S()["busy"] or _dm._amv_running():', 'S()["busy"]:'), "the song maker refuses to start while an AMV run is busy")
+m("M50", MA, ('or (ms is not None and ms.S().get("busy")):', ':'), "an AMV run refuses to start while the song maker is busy")
 
 
 def apply(path: Path, edits):
