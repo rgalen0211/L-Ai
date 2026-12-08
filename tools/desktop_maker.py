@@ -414,6 +414,8 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     rr = STATE.get("runner")
     if (rr is not None and rr.busy()) or (STATE.get("songrunner") is not None and STATE["songrunner"].busy()):
         raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
+    if _amv_running():
+        raise Problem("Something is already running here. Cancel it or wait for it to finish.")
     room = clip_room_problem()                      # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
         raise Problem(room)
@@ -857,7 +859,9 @@ MODE_SONG_BETA_LINE = "Beta: early, expect rough results."
 MODE_STRIP_LABEL = "Choose what to make"
 MODE_BETA_WORD = "Beta"                                  # the tag on the song choice (the same word the other Beta cards carry)
 MODE_STRIP_SIGNED_OUT = True                             # the owner's answer is pending: True = the strip shows to a person who is not signed in (compilation mode then shows the sign-in line or the by-hand recipe as before, song mode works); False = the strip shows only while signed in
-MODE_AMV = None                                          # a later 'Make an AMV' slot: NOT built, NOT shown
+MODE_AMV = "Make an AMV"                                 # the third choice (tools/maker-amv), shown ONLY when the app runs with --amv (off by default)
+MODE_AMV_BETA_LINE = "Beta: early, expect rough results."   # the same sentence as the song choice carries
+AMV_MODE_HASH = "#mode=amv"
 SONG_MODE_HASH = "#mode=song"                            # where the old /song address now lands
 MODES_HTML = (
     '<div class="modes" id="modes" role="radiogroup" aria-label="' + MODE_STRIP_LABEL + '">'
@@ -866,6 +870,23 @@ MODES_HTML = (
 SONG_MODE_HTML = (
     '<section class="song-mode" id="mode-song" aria-labelledby="h-song" hidden><h2 id="h-song">' + MODE_SONG + '</h2>'
     '<p class="note" id="song-beta">' + MODE_SONG_BETA_LINE + '</p><div id="song-board"></div></section>')
+MODE_AMV_BTN = '<button type="button" role="radio" id="mode-btn-amv" data-mode="amv" aria-checked="false" tabindex="-1" class="button secondary">' + MODE_AMV + ' <span class="beta-tag">' + MODE_BETA_WORD + '</span></button>'
+AMV_MODE_HTML = (
+    '<section class="song-mode" id="mode-amv" aria-labelledby="h-amv" hidden><h2 id="h-amv">' + MODE_AMV + '</h2>'
+    '<p class="note" id="amv-beta">' + MODE_AMV_BETA_LINE + '</p><div id="amv-board"></div></section>')
+AMV_HEAD = '<link rel="stylesheet" href="/amv.css">'
+AMV_SCRIPTS = '<script src="/amv-model.js"></script><script src="/amv.js"></script>'
+
+
+def modes_html(song: bool, amv: bool) -> str:
+    """The strip as the page carries it: the compilation choice always, the song choice with --song, the AMV choice with --amv; "" when neither switch is on."""
+    if not (song or amv):
+        return ""
+    head = MODES_HTML.split('<button type="button" role="radio" id="mode-btn-song"')[0]
+    strip = MODES_HTML if song else head + "</div>"
+    return strip.replace("</button></div>", "</button>" + MODE_AMV_BTN + "</div>") if amv else strip
+
+
 SONG_HEAD = '<link rel="stylesheet" href="/song.css">'
 SONG_SCRIPTS = '<script src="/song-model.js"></script><script src="/song.js"></script>'
 VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
@@ -941,6 +962,15 @@ def _edit_mod():
     return maker_edit
 
 
+def _amv_mod():
+    """tools/maker_amv.py when the maker was started with --amv, else None (the routes then do not exist)."""
+    if not STATE.get("amv_on"):
+        return None
+    _tools_on_path()
+    import maker_amv  # noqa: PLC0415
+    return maker_amv
+
+
 def _live_mod():
     """tools/maker_live.py when the maker was started with --live, else None (the routes then do not exist)."""
     if not STATE.get("live_on"):
@@ -980,9 +1010,12 @@ def _kar_mod():
 def page_html() -> str:
     page = PAGE.replace('<section class="logbox" id="airq"', (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else "") + '<section class="logbox" id="airq"', 1)     # the card sits with the other account cards, below the recipe, not above it
     song = bool(STATE.get("song_on"))
-    page = page.replace("<!--MODES-->", MODES_HTML if song else "").replace("<!--SONGMODE-->", SONG_MODE_HTML if song else "")
+    amv = bool(STATE.get("amv_on"))
+    page = page.replace("<!--MODES-->", modes_html(song, amv)).replace("<!--SONGMODE-->", (SONG_MODE_HTML if song else "") + (AMV_MODE_HTML if amv else ""))
     if song:                                                  # the song board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
+    if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
+        page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + AMV_HEAD, 1).replace('<script src="/maker.js">', AMV_SCRIPTS + '<script src="/maker.js">', 1)
     return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (KAR_LINK if STATE.get("kar_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace("__SUPPORT__", support())
 
 
@@ -1540,18 +1573,24 @@ JS = r"""(function () {
   // ---- FACES 12-07: the mode strip. One page, two modes: the compilation flow (everything below the strip, as it was) and the song board (tools/maker-song, mounted once, kept while you switch back and forth).
   // The strip is there only when the song switch is on. Signed out: the strip still shows (MODE_STRIP_SIGNED_OUT) and compilation mode shows the sign-in line or the by-hand recipe as it always did; song mode needs no sign-in.
   const STRIP_WHEN_SIGNED_OUT = '__MODE_STRIP_SIGNED_OUT__' === 'yes';
-  let mode = 'compilation', songMounted = false, signedIn = false;
+  let mode = 'compilation', songMounted = false, amvMounted = false, signedIn = false;
   const modeBtns = () => [...document.querySelectorAll('#modes [role=radio]')];
   function setMode(m, fromPerson) {
-    if (m !== 'song' || !$('mode-song')) m = 'compilation';
+    if (!(m === 'song' && $('mode-song')) && !(m === 'amv' && $('mode-amv'))) m = 'compilation';
     if (m === 'song' && !STRIP_WHEN_SIGNED_OUT && !signedIn) m = 'compilation';
+    if (m === 'amv' && !STRIP_WHEN_SIGNED_OUT && !signedIn) m = 'compilation';
     mode = m;
-    if ($('mode-comp-a')) { $('mode-comp-a').hidden = m === 'song'; $('mode-comp-b').hidden = m === 'song'; }
+    if ($('mode-comp-a')) { $('mode-comp-a').hidden = m !== 'compilation'; $('mode-comp-b').hidden = m !== 'compilation'; }
     if ($('mode-song')) $('mode-song').hidden = m !== 'song';
+    if ($('mode-amv')) $('mode-amv').hidden = m !== 'amv';
     for (const b of modeBtns()) { const on = b.dataset.mode === m; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle('primary', on); b.classList.toggle('secondary', !on); }
     if (m === 'song' && !songMounted && window.ryagramSongMount && window.ryagramSongApiHost) {     // the board gets the page's own token and its own way back: the compilation mode
       songMounted = true;
       window.ryagramSongMount($('song-board'), window.ryagramSongApiHost({ token: T, back: () => { setMode('compilation', true); return true; } }), { idPrefix: 'song-', heading: false, noBack: true });
+    }
+    if (m === 'amv' && !amvMounted && window.ryagramAmvMount && window.ryagramAmvApiHost) {     // the amv board gets the page's own token, the amv- id prefix and no way of its own back
+      amvMounted = true;
+      window.ryagramAmvMount($('amv-board'), window.ryagramAmvApiHost({ token: T }), { idPrefix: 'amv-' });
     }
     if (fromPerson) { try { history.replaceState(null, '', location.pathname + location.search + '#mode=' + m); } catch (e) { /* the mode still changes */ } }
   }
@@ -1561,14 +1600,14 @@ JS = r"""(function () {
     if (!strip) return;
     const show = STRIP_WHEN_SIGNED_OUT || signedIn;
     strip.hidden = !show;
-    if (!show && mode === 'song') setMode('compilation', false);
+    if (!show && mode !== 'compilation') setMode('compilation', false);
   }
   if ($('modes')) {
     for (const b of modeBtns()) {
       b.addEventListener('click', () => setMode(b.dataset.mode, true));
       b.addEventListener('keydown', e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; const all = modeBtns(), k = (all.indexOf(b) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length; e.preventDefault(); all[k].focus(); setMode(all[k].dataset.mode, true); });
     }
-    setMode(/^#mode=song$/.test(location.hash) ? 'song' : 'compilation', false);
+    setMode(/^#mode=song$/.test(location.hash) ? 'song' : /^#mode=amv$/.test(location.hash) ? 'amv' : 'compilation', false);
   }
   if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
@@ -2601,7 +2640,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             if not self._head:
-                _song_mod().copy_chunks(fh, self.wfile.write, size)
+                (_song_mod() or _amv_mod()).copy_chunks(fh, self.wfile.write, size)
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -2649,6 +2688,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if mk.get(path, u.query, self._send, self._json, self._auth, self._host_ok):
                 return
+        if path.startswith(("/api/amv", "/amv")):
+            ma = _amv_mod()
+            if ma is None:
+                self._json(404, {"error": "Not found."})
+                return
+            if path == "/amv":                                   # the address lands in the AMV mode of this page (the token, if it came in the address, goes along; a wrong one is refused, with no Location)
+                if self._auth(query_ok=True):
+                    t = (parse_qs(u.query).get("t") or [""])[0]
+                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])
+                return
+            if ma.get(path, u.query, self._send, self._json, self._auth, self._host_ok, self._send_file):
+                return
         if path.startswith(("/api/song", "/song")):
             ms = _song_mod()
             if ms is None:
@@ -2666,7 +2717,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self._auth(query_ok=True):
                 act("page_opened")
-                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8", CSP_SONG_MODE if STATE.get("song_on") else None)
+                self._send(200, page_html().encode("utf-8"), "text/html; charset=utf-8", CSP_SONG_MODE if (STATE.get("song_on") or STATE.get("amv_on")) else None)
         elif path == "/api/log":
             if self._auth():
                 a = STATE["activity"]
@@ -2936,6 +2987,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(404, {"error": "Not found."})
                     return
                 if mk.post(path, body, self._json):
+                    return
+            if path.startswith("/api/amv"):
+                ma = _amv_mod()
+                if ma is None:
+                    self._json(404, {"error": "Not found."})
+                    return
+                if ma.post(path, body, self._json):
                     return
             if path.startswith("/api/song"):
                 ms = _song_mod()
@@ -4030,6 +4088,15 @@ def _gpu_room():
     return gpu_room
 
 
+def _amv_running() -> bool:
+    """The AMV maker is planning or making a film here (only with --amv)."""
+    try:
+        ma = _amv_mod()
+        return bool(ma is not None and ma.S().get("busy"))
+    except Exception:                                   # noqa: BLE001  no AMV maker here, or its state not set up yet
+        return False
+
+
 def clip_film_running() -> bool:
     """One of the person's own clip films is being planned or built here: the maker's job, or the song maker's run (NEXT-WORKER 76)."""
     job = STATE.get("job")
@@ -4040,6 +4107,8 @@ def clip_film_running() -> bool:
         proc = ms.S().get("proc") if ms is not None else None
     except Exception:                                   # noqa: BLE001  no song maker here, or its state not set up yet
         proc = None
+    if proc is None and _amv_running():
+        return True
     return proc is not None and proc.poll() is None
 
 
@@ -4180,6 +4249,7 @@ def main(argv=None) -> int:
     ap.add_argument("--edit", action="store_true", help="TEST: serve the edit page (reorder, trim, slides, pictures, captions, text, then render); off by default")
     ap.add_argument("--live", action="store_true", help="TEST: serve the live editor page (the same editor as the website, offline, on your own videos); needs --edit; off by default")
     ap.add_argument("--data", action="store_true", help="TEST: accept download plans from your AI (each waits for your press; needs the computer signed in); off by default")
+    ap.add_argument("--amv", action="store_true", help="TEST (Beta): the third mode, Make an AMV (cuts your own videos to your own music); off by default")
     ap.add_argument("--song-forge", action="store_true", help="TEST, with --song: build a word nobody says from the sounds of words your videos do say, when the alignment model is on this PC (it is never downloaded by the maker)")
     ap.add_argument("--no-activity-log", action="store_true", help="start with the local activity log turned off (the page also has a switch)")
     ap.add_argument("--open", action="store_true", help="open the page in this computer's browser once the server is ready")
@@ -4217,6 +4287,11 @@ def main(argv=None) -> int:
         _tools_on_path()
         import maker_song  # noqa: PLC0415
         maker_song.attach(sys.modules[__name__])
+    if a.amv or os.environ.get("RYAGRAM_MAKER_AMV") == "1":
+        STATE["amv_on"] = True
+        _tools_on_path()
+        import maker_amv  # noqa: PLC0415
+        maker_amv.attach(sys.modules[__name__])
     if a.voice_match or os.environ.get("RYAGRAM_MAKER_VOICEMATCH") == "1":
         STATE["vm_on"] = True
         _tools_on_path()

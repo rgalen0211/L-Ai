@@ -107,7 +107,7 @@ check(dm.MODE_COMPILATION == "Every time someone says..." and dm.MODE_SONG == "M
 check(dm.MODE_SONG_BETA_LINE == "Beta: early, expect rough results." and dm.MODE_BETA_WORD == "Beta", "the Beta line is one sentence, in a constant")
 NEW = [dm.MODE_COMPILATION, dm.MODE_SONG, dm.MODE_SONG_BETA_LINE, dm.MODE_STRIP_LABEL]
 check(all(s.isascii() and not re.search(r"[A-Za-z]:\\|/|\.(mkv|mp4)", s) for s in NEW) and "Ryan" not in " ".join(NEW), "every new sentence is plain ASCII, holds no path and no name")
-check(dm.MODE_AMV is None and "AMV" not in PAGE_ON and "amv" not in PAGE_ON.lower() and "AMV" not in JS, "nothing for a later AMV mode is built or shown")
+check(dm.MODE_AMV == "Make an AMV" and "AMV" not in PAGE_ON and "amv" not in PAGE_ON.lower() and "AMV" not in JS, "without the AMV switch nothing of the AMV mode is built or shown")
 check("Sing a line to your music" not in PAGE_ON and "Sing a line to your music" not in JS and not hasattr(dm, "SONG_LINK") and 'id="song-link"' not in PAGE_ON, "the old link is gone from the page, the script and the module")
 check(dm.SONG_MODE_HASH == "#mode=song" and dm.MODE_STRIP_SIGNED_OUT is True, "the old address lands on #mode=song; the strip shows signed out (one constant: the owner's answer is pending)")
 
