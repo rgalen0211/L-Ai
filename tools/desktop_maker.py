@@ -1409,14 +1409,14 @@ CSS = """/* RYAGRAM HOUSE STYLE FOR THE DESKTOP APP PAGE (WEB, 2026-11-27).
 :root{
   color-scheme:dark;
   /* colour (site: ryagram-ds.css 11-17) */
-  --bg:#0b0c11;--bg-2:#10121a;--paper:#12141c;--soft:#1a1c26;
-  --ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--faint:#85858f;
+  --bg:#14141a;--bg-2:#10121a;--paper:#1b1b23;--soft:#23232d;
+  --ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--faint:#8f8f99;
   --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--line-strong:rgba(255,255,255,.28);
   --accent:#ff8a3d;--accent-2:#ffb27a;--accent-ink:#1a1008;--glow:rgba(255,138,61,.28);
-  --link:#9cc0f2;--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;
+  --link:#8fb6ea;--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;--header-bg:rgba(20,20,26,.92);
   /* spacing, 8 pt scale (site line 19) */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;
-  /* type (site 23-25): the site's serif for headings, system sans for text */
+  /* type (site 23-25): headings and text in the system sans (12-08 house look); the serif stays for the wordmark only */
   --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
@@ -1443,10 +1443,10 @@ a{color:var(--link);text-underline-offset:.15em}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* ---- type */
-h1{font:600 var(--t-h1)/1.1 var(--serif);letter-spacing:-.02em;margin:var(--s3) 0 var(--s4)}
+h1{font:800 var(--t-h1)/1.1 var(--sans);letter-spacing:-.03em;text-wrap:balance;margin:var(--s3) 0 var(--s4)}
 .brand-mark{width:40px;height:40px;vertical-align:middle;margin-right:var(--s2)}
-h2{font:600 var(--t-h2)/1.2 var(--serif);letter-spacing:-.015em;margin:var(--s6) 0 var(--s3)}
-h3{font:650 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
+h2{font:800 var(--t-h2)/1.2 var(--sans);letter-spacing:-.03em;text-wrap:balance;margin:var(--s6) 0 var(--s3)}
+h3{font:700 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
 .intro,.lede{font-size:1.125rem;line-height:1.6;color:var(--ink-2);max-width:42em}
 .note,.small,.meta{font-size:var(--t-small);color:var(--muted);margin:var(--s2) 0}
 .eyebrow{font-size:var(--t-caption);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-2);margin:0 0 var(--s3);font-weight:600}
@@ -2719,6 +2719,24 @@ CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'sel
 CSP_SONG_MODE = CSP.replace("media-src 'self'", "media-src 'self' blob:")      # the song board plays the sound of a line and its film from a blob: address: only a page with the song switch on allows it
 
 
+# FACES 12-08: a browser that opens a refused or unknown address gets one small page in the app's look (same tokens as /maker.css); a fetch or an /api/ call keeps the JSON answer.
+# Self-contained on purpose (the refused host or token may not be allowed to load /maker.css): its own content policy allows only its inline style. No path, no token, no engine text on it.
+ERROR_PAGE_403 = "This page is not available."
+ERROR_PAGE_404 = "That address is not found."
+ERROR_PAGE_SAYS = ("No film has been built yet.", "This film is not on this computer. A film plays only on the computer that made it.")   # two fixed, plain sentences the app already says
+ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+ERROR_PAGE_CSS = ("html{background:#14141a;color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;color:#f4f3ef;font:400 1rem/1.6 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;"
+                  "background:radial-gradient(1200px 600px at 20% -10%,rgba(255,138,61,.08),transparent 60%),#14141a}"
+                  "main{max-width:32rem;padding:32px;border-radius:20px;border:1px solid rgba(255,255,255,.09);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));box-shadow:0 8px 24px rgba(0,0,0,.35)}"
+                  "p.name{margin:0 0 12px;font:600 1.6rem/1 Iowan Old Style,Palatino Linotype,Palatino,Georgia,serif;letter-spacing:-.01em}"
+                  "h1{margin:0;font:800 clamp(1.5rem,4vw,2rem)/1.2 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:-.03em;text-wrap:balance}")
+
+
+def error_page_html(say: str) -> str:
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            f'<title>Ryagram</title><style>{ERROR_PAGE_CSS}</style></head><body><main><p class="name">Ryagram</p><h1>{say}</h1></main></body></html>')
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "DesktopMaker"
 
@@ -2760,7 +2778,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self._head:
                 (_song_mod() or _amv_mod()).copy_chunks(fh, self.wfile.write, size)
 
+    def _wants_html(self) -> bool:
+        """A browser navigation (the Accept header names text/html) to a page address, never an /api/ call and never a fetch (a fetch sends no text/html)."""
+        return "text/html" in (self.headers.get("Accept") or "").lower() and not urlparse(self.path).path.startswith("/api/")
+
     def _json(self, code: int, obj):
+        if code in (403, 404) and self._wants_html():
+            err = obj.get("error") if isinstance(obj, dict) else None
+            say = err if err in ERROR_PAGE_SAYS else (ERROR_PAGE_403 if code == 403 else ERROR_PAGE_404)
+            self._send(code, error_page_html(say).encode("utf-8"), "text/html; charset=utf-8", csp=ERROR_PAGE_CSP)
+            return
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
 
     def _auth(self, *, query_ok=False) -> bool:

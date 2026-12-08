@@ -2191,7 +2191,7 @@ if D is not None:
     old = ("#175c52", "#6fd1bd", "var(--brand)", "#1f2a2a", "#fff3cd", "border-radius:999px;border:1px solid var(--brand)")
     check("v9 9 the old look is gone: no teal or green brand colour, no outlined green pill, no yellow banner, in the page's CSS", not [x for x in old if x in css], [x for x in old if x in css])
     check("v9 9 the house primary button rule is there: orange gradient, the soft low glow, no hard-edged shadow", ".button.primary{background-color:#ff8a3c;background-image:linear-gradient(180deg,#ffa05c,#ff7a26)" in css and "0 10px 30px var(--glow)" in css and "--glow:rgba(255,138,61,.28)" in css and "0 0 0 " not in css.split(".button.primary{")[1].split("}")[0], css.split(".button.primary{")[1][:300] if ".button.primary{" in css else "no rule")
-    check("v9 9 dark theme like the site: --bg #0b0c11, --ink #f4f3ef, the site's sans stack, system fonts only", "--bg:#0b0c11" in css and "--ink:#f4f3ef" in css and "ui-sans-serif,system-ui" in css and "color-scheme:dark" in css, None)
+    check("v9 9 dark theme like the site (12-08 house values): --bg #14141a, --ink #f4f3ef, the site's sans stack, system fonts only", "--bg:#14141a" in css and "--ink:#f4f3ef" in css and "ui-sans-serif,system-ui" in css and "color-scheme:dark" in css, None)
     check("v9 9 self-contained: no @import, no url(), no web address, no font file in the CSS", not re.search(r"@import|url\(|https?://|\.woff|@font-face", css), re.findall(r"@import|url\(|https?://|\.woff|@font-face", css))
     check("v9 9 the focus ring is visible (3 px orange) and the buttons are at least 44 px high", "\n:focus-visible{outline:3px solid var(--accent);outline-offset:3px" in css and "min-height:48px" in css.split(".button{")[1].split("}")[0] and "min-height:44px" in css.split(".button.small{")[1].split("}")[0], None)
     check("v9 9 the spinner stops under prefers-reduced-motion (a still ring), and the bar stops animating", "@media (prefers-reduced-motion:reduce)" in css and ".spinner{animation:none" in css.split("prefers-reduced-motion")[1], None)
@@ -2204,8 +2204,8 @@ if D is not None:
     def ratio(a, b):
         la, lb = sorted((lum(a), lum(b)), reverse=True)
         return (la + 0.05) / (lb + 0.05)
-    pairs = {"ink on bg": ("#f4f3ef", "#0b0c11"), "ink-2 on paper": ("#c9c8c2", "#12141c"), "muted on bg": ("#9a99a3", "#0b0c11"), "muted on soft": ("#9a99a3", "#1a1c26"), "primary button text on its light end": ("#1a1008", "#ffa05c"),
-             "primary button text on its dark end": ("#1a1008", "#ff7a26"), "link on bg": ("#9cc0f2", "#0b0c11"), "accent-2 on bg": ("#ffb27a", "#0b0c11"), "bad on bg": ("#ffb4a8", "#0b0c11"), "ok on bg": ("#8fe3cf", "#0b0c11")}
+    pairs = {"ink on bg": ("#f4f3ef", "#14141a"), "ink-2 on paper": ("#c9c8c2", "#1b1b23"), "muted on bg": ("#9a99a3", "#14141a"), "muted on soft": ("#9a99a3", "#23232d"), "primary button text on its light end": ("#1a1008", "#ffa05c"),
+             "primary button text on its dark end": ("#1a1008", "#ff7a26"), "link on bg": ("#8fb6ea", "#14141a"), "accent-2 on bg": ("#ffb27a", "#14141a"), "bad on bg": ("#ffb4a8", "#14141a"), "ok on bg": ("#8fe3cf", "#14141a")}
     low = {k: round(ratio(*v), 2) for k, v in pairs.items() if ratio(*v) < 4.5}
     check("v9 9 every text colour the page uses reads at 4.5:1 or better on its ground", not low, low)
     check("v9 9 the page's script draws nothing the page's own security policy (style-src 'self') would block: no inline style attribute, no innerHTML", "setAttribute('style'" not in js and ".innerHTML" not in js and ".style.cssText" not in js, None)

@@ -11,7 +11,7 @@ VIEWS = (("home", "Home", "Home"), ("compilations", "Compilations", "Compilation
 TITLE_SUFFIX = " &middot; Ryagram"
 
 APP_SHELL_CSS = r"""/* The app's shell. A top bar, a home of tiles, Settings. Uses maker.css's tokens; no inline style, no script, no external file. */
-.app-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s5);min-height:64px;background:rgba(11,12,17,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.app-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s5);min-height:64px;background:var(--header-bg);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line-2)}
 .app-brand{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);text-decoration:none;font:600 1.6rem/1 var(--serif);letter-spacing:-.01em;margin-right:var(--s3)}
 .app-brand img{display:block;width:32px;height:32px}
 .app-nav{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
