@@ -38,10 +38,11 @@ DEFAULT = dm.SUPPORT_DEFAULT
 
 print("A. the page a customer opens")
 dm.STATE.pop("support", None)
-for flags in ({}, {"live_on": True, "edit_on": True, "data_on": True, "song_on": True}):
+for flags in ({}, {"live_on": True, "edit_on": True, "data_on": True, "song_on": True, "amv_on": True}):
     saved = {k: dm.STATE.get(k) for k in flags}
     dm.STATE.update(flags)
     page = dm.page_html() + dm.maker_js()
+    page += "".join((ROOT / "tools" / "maker-amv" / f).read_text(encoding="utf-8") for f in ("amv.js", "amv-model.js")) if flags else ""     # FACES 12-07: the AMV board's own words (the page names no AMV with the switch off)
     check(not BAD.findall(page), f"MUST-FAIL: the page and its script ({'every card on' if flags else 'plain'}) say neither 'Ryan' nor 'INTERNAL PROTOTYPE': {sorted(set(BAD.findall(page)))}")
     check("__SUPPORT__" not in page and f"send it to {DEFAULT}." in page, "the stopped-build note names the default support line, never the placeholder")
     dm.STATE.update(saved)
