@@ -1,10 +1,20 @@
-body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #fff; color: #111; font-size: 1.1rem; }
-@media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
+/* Karaoke phone page: the app's house look (FACES 12-08; same tokens and button shapes as /maker.css). Self-contained on purpose: karaoke_phone.py serves only its own files
+   under style-src 'self', so no style import. Dark only. Touch targets 44 px or more; wraps at 360 px and at large text. Styling only: no words are set here. */
+:root{color-scheme:dark;--bg:#14141a;--paper:#1b1b23;--soft:#23232d;--ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--line-strong:rgba(255,255,255,.28);--accent:#ff8a3d;--accent-2:#ffb27a;--accent-ink:#1a1008;--glow:rgba(255,138,61,.28);--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;--brand:var(--accent);--brand-ink:var(--accent-ink);--focus:var(--accent);--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--radius:20px;--radius-sm:12px;--radius-xs:8px;--shadow-1:0 1px 0 rgba(255,255,255,.05) inset,0 8px 24px rgba(0,0,0,.35);--surface:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));--surface-2:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));--ease:cubic-bezier(.2,.7,.2,1);--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+body { margin: 0; min-height: 100vh; padding: var(--s4); color: var(--ink); font: 400 1.1rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; background: radial-gradient(900px 500px at 20% -10%, rgba(255,138,61,.08), transparent 60%), var(--bg); }
 main { max-width: 32rem; margin: 0 auto; }
-input#code { font-size: 1.6rem; letter-spacing: 0.2em; text-transform: uppercase; padding: 0.3rem 0.5rem; }
-meter#level { width: 12rem; vertical-align: middle; }
-.button, button { display: inline-block; font: inherit; font-weight: 600; padding: 0.8rem 1.4rem; border: 2px solid currentColor; border-radius: 0.6rem; background: transparent; color: inherit; cursor: pointer; }
-button:disabled { opacity: 0.45; }
-.note { opacity: 0.8; font-size: 0.95rem; }
-#msg { min-height: 1.4em; font-weight: 600; }
-canvas#wave { display: block; width: 100%; max-width: 20rem; height: 3.75rem; border: 1px solid currentColor; border-radius: 0.4rem; margin-top: 0.3rem; }
+h1 { font: 800 1.5rem/1.2 var(--sans); letter-spacing: -.02em; margin: 0 0 var(--s3); }
+li { margin-bottom: var(--s2); }
+label { font-weight: 600; color: var(--ink-2); }
+input#code { max-width: 100%; min-height: 44px; font: inherit; font-size: 1.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink); background: rgba(0,0,0,.28); border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 0.3rem 0.5rem; }
+meter#level { width: min(12rem, 100%); vertical-align: middle; }
+.button, button { display: inline-block; max-width: 100%; min-height: 44px; font: 600 1rem/1.2 var(--sans); padding: 0.8rem 1.4rem; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 999px; box-shadow: var(--shadow-1); cursor: pointer; transition: transform .25s var(--ease), border-color .25s var(--ease); }
+button#rec, button#send { background-color: #ff8a3c; background-image: linear-gradient(180deg, #ffa05c, #ff7a26); color: var(--accent-ink); border-color: rgba(255,200,150,.55); font-weight: 700; box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 10px 30px var(--glow); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.note { color: var(--muted); font-size: 0.95rem; }
+#msg { min-height: 1.4em; font-weight: 600; color: var(--bad); }
+canvas#wave { display: block; width: 100%; max-width: 20rem; height: 3.75rem; border: 1px solid var(--line-2); border-radius: var(--radius-xs); background: rgba(0,0,0,.28); margin-top: 0.3rem; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
