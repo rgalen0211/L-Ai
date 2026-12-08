@@ -108,8 +108,8 @@ m("M58", MA, ('"parts": _parts(ans.get("parts"))', '"parts": {"loud": 0, "calm":
 m("M59", MA, ('        t = clean_text(x.get("label"), 40)', '        t = str(x.get("label"))'), "CC2 3  parts with a label that is None")
 m("M60", MA, ("    clip = min(k + 1, n) if", "    clip = k if"), "CC2 4  clip 1 (from 0) of 3")
 m("M61", MA, ('        return {"phase": "start", "stage": STAGE_START, "clip": None, "of": None, "name": ""}', '        return None'), "CC2 4  before the first clip")
-m("M62", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S:', '    if False:'), "CC2 4  progress: the clips are read")
-m("M63", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S:', '    if age is not None and age >= PROGRESS_STALE_S:'), "CC2 4  a plan has no film to make")
+m("M62", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:', '    if False:'), "CC2 4  progress: the clips are read")
+m("M63", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:', '    if age is not None and age >= PROGRESS_STALE_S and last:'), "CC2 4  a plan has no film to make")
 m("M64", AM, ("    if (pr.phase === 'reading' && typeof pr.clip", "    if (typeof pr.clip"), "CC2 4  once the clips are read")
 m("M65", AJ, ("    if (st.state === 'building' || st.state === 'planning') {", "    if (st.state === 'building') {"), "CC2 4  a plan that is being read")
 m("M66", AJ, ("else if (st.state === 'cancelled') stopped(st.message);", "else if (st.state === 'cancelled') err(st.message);"), "CC2 5  the state cancelled is drawn as Stopped")
@@ -119,9 +119,15 @@ m("M69", MA, ('            Path(flag).unlink(missing_ok=True)', '            pas
 m("M70", MA, ("        _dm._plat().kill_tree(proc)", "        proc.kill()"), "the engine timeout ends the engine and what it started")
 m("M71", MA, ('            if name is not None and name != out.name:', '            if False:'), "an engine that names another film")
 m("M72", MA, ('"warnings": [w for w in _strings(ans.get("warnings")) if w != sf]', '"warnings": _strings(ans.get("warnings"))'), "the shortfall is not said twice")
-m("M73", MA, ('_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")', '_ID = re.compile(r"[0-9A-Za-z_-]{6,40}")'), "REAL shape (a 72-character plan id)")
+m("M73", MA, ('_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")', '_ID = re.compile(r"[0-9A-Za-z_-]{6,40}")'), "the engine's shape (a long plan id")
 m("M74", AM, ("value: pr.phase === 'making' ? pr.of : Math.max(0, Math.min(pr.of, pr.clip - 1))", "value: Math.max(0, Math.min(pr.of, pr.clip - 1))"), "CC2 4  once the clips are read")
 m("M75", MA, ('        loud += x.get("kind") == "loud"\n', '        loud += x.get("kind") == "calm"\n'), "CC2 3  parts with a label that is None")
+
+# the REAL run of 12-08 (recorded answers, tests/fixtures/amv_real)
+m("M76", MA, ('and age >= PROGRESS_STALE_S and last:', 'and age >= PROGRESS_STALE_S:'), "is NOT said to be making the film")
+m("M77", MA, ('_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")', '_ID = re.compile(r"[0-9A-Za-z_-]{20,80}")'), "REAL  the engine's own plan answer")
+m("M78", MA, ('|--[a-z]|\\bryagram[._]', '|\\bryagram[._]'), "REAL  a real sentence that names a program switch")
+m("M79", AM, ("if (pt && (pt.loud || pt.calm)) out.push", "if (pt) out.push"), "draws no 'Parts: 0 loud, 0 calm' line")
 
 
 def apply(path: Path, edits):
@@ -147,6 +153,7 @@ def fresh(name: str) -> Path:
     (d / "tests").mkdir(parents=True)
     shutil.copytree(SRC / "tools", d / "tools", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(SRC / TEST, d / TEST)
+    shutil.copytree(SRC / "tests" / "fixtures" / "amv_real", d / "tests" / "fixtures" / "amv_real")      # the recorded real answers of part I
     return d
 
 

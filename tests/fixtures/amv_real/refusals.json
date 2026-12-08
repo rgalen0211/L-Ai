@@ -1,0 +1,52 @@
+{
+ "engine_missing_song": {
+  "schema": "ryagram.amv-answer/0",
+  "ok": false,
+  "kind": "amv",
+  "cancelled": false,
+  "error": "The song was not found. Choose it again.",
+  "warnings": [
+   "The song was not found. Choose it again."
+  ]
+ },
+ "engine_missing_folder": {
+  "schema": "ryagram.amv-answer/0",
+  "ok": false,
+  "kind": "amv",
+  "cancelled": false,
+  "error": "The show folder was not found. Choose it again.",
+  "warnings": [
+   "The show folder was not found. Choose it again."
+  ]
+ },
+ "engine_empty_folder": {
+  "schema": "ryagram.amv-answer/0",
+  "ok": false,
+  "kind": "amv",
+  "cancelled": false,
+  "error": "There are no videos I can read in the show folder: found 1 .jsonl file, a kind I cannot read (maker-activity-log.jsonl: ffmpeg cannot read it: Invalid data found when processing input). It reads any video ffmpeg can open; still pictures are not clips.",
+  "warnings": [
+   "There are no videos I can read in the show folder: found 1 .jsonl file, a kind I cannot read (maker-activity-log.jsonl: ffmpeg cannot read it: Invalid data found when processing input). It reads any video ffmpeg can open; still pictures are not clips."
+  ]
+ },
+ "engine_build_bad_plan": {
+  "schema": "ryagram.amv-answer/0",
+  "ok": false,
+  "kind": "amv",
+  "cancelled": false,
+  "error": "The plan changed since you looked at it (different song, videos or settings). Plan again, check it, then build that plan. Nothing was read or made.",
+  "warnings": [
+   "The plan changed since you looked at it (different song, videos or settings). Plan again, check it, then build that plan. Nothing was read or made."
+  ]
+ },
+ "engine_no_tick": {
+  "schema": "ryagram.amv-answer/0",
+  "ok": false,
+  "kind": "amv",
+  "cancelled": false,
+  "error": "Tick that the song is your own or that you have the right to use it (--my-song). Nothing was read or cut.",
+  "warnings": [
+   "Tick that the song is your own or that you have the right to use it (--my-song). Nothing was read or cut."
+  ]
+ }
+}

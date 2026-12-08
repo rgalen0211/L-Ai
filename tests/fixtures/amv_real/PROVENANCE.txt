@@ -1,0 +1,1 @@
+Real answers of the AMV engine entry (python -m ryagram.local.amv_request, ENGINE commit 8626f905) run through the page's own engine_call on 12-08, on INVENTED media only (12 generated clips, one 60 s 120 bpm click song). Exit codes seen: plan ok 0, build ok 0, refusals and a stopped plan 2, cancel 0.

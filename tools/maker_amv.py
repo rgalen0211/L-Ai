@@ -556,7 +556,8 @@ def progress() -> dict | None:
     n, k = _count(raw.get("of")), _count(raw.get("clip"))
     clip = min(k + 1, n) if (k is not None and n) else None       # the engine counts clips from 0 and writes it BEFORE it reads that clip
     phase = "reading" if str(raw.get("stage")) in STAGE_WORDS else "working"
-    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S:
+    last = k is not None and bool(n) and k + 1 >= n          # only once the LAST clip has been announced can the film be being made: one long clip earlier on also leaves the file unchanged for minutes
+    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:
         phase, clip = "making", n                            # the file has stopped changing: the clips are read, the film is being made
     stage = {"reading": STAGE_WORDS.get(str(raw.get("stage"))), "making": STAGE_MAKING, "working": STAGE_DEFAULT}[phase]
     return {"phase": phase, "stage": stage, "clip": clip, "of": n, "name": name}

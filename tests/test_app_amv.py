@@ -353,7 +353,7 @@ else:
         v = settle()
         pl = (v and v["plan"]) or {"plan_id": "", "metrics": {}, "shortfall": "", "warnings": [], "effects": [], "parts": {}, "beats_per_cut": None}
         check(v is not None and v["state"] == "planned" and len(pl["plan_id"]) == 72 and pl["metrics"].get("cuts") == 42 and pl["metrics"].get("song_ms") == 64000 and pl["metrics"].get("shots_total") == 55 and pl.get("short") is True and pl.get("buildable") is True,
-              "the plan the page gets from the engine's REAL shape (a 72-character plan id): id, metrics, short, buildable")
+              "the plan the page gets from the engine's shape (a long plan id: this stand-in's is 72 characters, the real one is 16, see part I): id, metrics, short, buildable")
         check(pl["effects"] == ["Freeze frame and flash on 2 hits", "Punch-in zoom on 1 hit", "Speed ramp on 2 shots", "A real ending"], f"CC2 2  the effects dict of counts is named in plain words, only the ones that are on ({pl['effects']})")
         check(pl["beats_per_cut"] == {"min": 1, "max": 4}, "CC2 3  beats per cut: the dict becomes its min and max")
         check(pl["parts"] == {"loud": 2, "calm": 3, "labels": ["Chorus"]}, f"CC2 3  parts with a label that is None: the loud and calm counts, and the labelled one by its label ({pl['parts']})")
@@ -424,7 +424,9 @@ else:
         pl = settle()["plan"]
         n2 = len(calls())
         J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
-        time.sleep(0.4)
+        t_up = time.time()
+        while time.time() < t_up + 30 and not ((J("GET", "/api/amv/status")[1] or {}).get("progress") or {}).get("clip"):      # wait until the build is really reading (a fixed sleep was a timing flake on a busy computer)
+            time.sleep(0.05)
         st, v = J("POST", "/api/amv/cancel", {})
         check(st == 200 and v["stopping"] is True and v["busy"] is True, "Stop is wired: it answers at once that it is stopping")
         v = settle(secs=30)
@@ -874,6 +876,68 @@ check("maker_amv.py" not in t_none and "maker-amv" not in p_none and "maker_amv.
 check("maker_amv.py" in t_amv and "maker-amv" in p_amv and "maker_song.py" in t_amv and "maker-song" not in p_amv and "maker_amv.py" in t_both and {"maker-amv", "maker-song"} <= set(p_both), "a build with --amv carries both; the song page folder only with --song")
 check((TOOLS / "maker_amv.py").is_file() and all((TOOLS / "maker-amv" / f).is_file() for f in ("amv.js", "amv-model.js", "amv.css")) and not (TOOLS / "maker-amv" / "fixture.js").exists(), "the files the build names are there (and no test fixture beside the page)")
 check("--amv" in mab.MAKER_EXTRA_ALLOWED and 'add_argument("--amv"' in (TOOLS / "desktop_maker.py").read_text(encoding="utf-8"), "the start file may pass --amv and the maker knows the switch (the build checks for it)")
+
+# ---------------------------------------------------------------------------------------------------- I  the REAL engine's answers (recorded 12-08 on invented media)
+print("I  the real answers of the engine entry, recorded (tests/fixtures/amv_real)")
+REAL = TOOLS.parent / "tests" / "fixtures" / "amv_real"
+real_plan = json.loads((REAL / "plan-ok.json").read_text(encoding="utf-8"))
+real_build = json.loads((REAL / "build-ok.json").read_text(encoding="utf-8"))
+real_stop = json.loads((REAL / "plan-cancelled.json").read_text(encoding="utf-8"))
+real_prog = json.loads((REAL / "progress.json").read_text(encoding="utf-8"))
+real_refusals = json.loads((REAL / "refusals.json").read_text(encoding="utf-8"))
+try:
+    rv = ma.plan_view(real_plan)
+except ma.Problem as e_:
+    rv = {"refused": str(e_)}
+check(rv == {"plan_id": "c0df552a114d4021", "metrics": {"cuts": 30, "planned_ms": 59749, "song_ms": 60000, "shots_used": 30, "shots_total": 39, "clips_read": 12, "clips_left_out": 0}, "shortfall": None, "short": False,
+              "effects": ["A real ending"], "parts": {"loud": 0, "calm": 0, "labels": ["intro"]}, "warnings": [], "beats_per_cut": {"min": 4, "max": 4}, "buildable": True},
+      "REAL  the engine's own plan answer (a 16-character plan id, a part with kind null, a null shortfall, effects all zero but the ending) becomes the plan the page shows")
+check("summary" not in json.dumps(rv) and "nothing has been encoded" not in json.dumps(rv), "REAL  none of the engine's summary text is passed on")
+if NODE:
+    pn = subprocess.run([NODE, "-e", "global.window={};require(process.argv[1]);const M=window.ryagramAmvModel;console.log(JSON.stringify(M.planLines(JSON.parse(process.argv[2]))))", str(TOOLS / "maker-amv" / "amv-model.js"), json.dumps(rv)], capture_output=True, text=True, encoding="utf-8")
+    check(pn.returncode == 0 and json.loads(pn.stdout.strip().splitlines()[-1]) == ["Length: 1:00 (the music is 1:00).", "Cuts: 30.", "Shots used: 30 of 39.", "Videos read: 12.", "Cuts last 4 beats.", "Named parts: intro."],
+          "REAL  the board's plan lines for that plan (a part with no loud or calm count draws no 'Parts: 0 loud, 0 calm' line)")
+check(real_build["ok"] is True and real_build["film"].endswith(".mp4") and "/" not in real_build["film"] and "\\" not in real_build["film"] and real_build["network_attempts"] == 0 and real_build["plan_id"] == real_plan["plan_id"] and real_build["cuts"] == 30,
+      "REAL  the build answer holds the film's bare file name, the plan id that was shown, and no network use (the page joins the name to the films folder)")
+check(real_stop["ok"] is False and real_stop["cancelled"] is True and ma.clean_text(real_stop["error"]) is not None, "REAL  a stopped plan is an answer with ok false and cancelled true (the page reads the flag, not the words)")
+try:
+    ma.plan_view(real_stop)
+    stop_view = None
+except ma.Problem as e:
+    stop_view = str(e)
+check(stop_view is not None and ma.clean_text(stop_view) == stop_view and "Traceback" not in stop_view, "REAL  a stopped answer is never taken for a plan")
+said = {}
+for k, ans in real_refusals.items():
+    try:
+        ma.plan_view(ans)
+        said[k] = None
+    except ma.Problem as e:
+        said[k] = str(e)
+check(all(s and ma.clean_text(s) == s for s in said.values()), f"REAL  every real refusal reaches the person as one plain sentence ({len(said)} answers)")
+check(said["engine_missing_song"] == "The song was not found. Choose it again." and said["engine_missing_folder"] == "The show folder was not found. Choose it again.", "REAL  the engine's own plain sentences for a missing song and a missing folder are shown as they are")
+check(said["engine_no_tick"] == ma.WORDS["plan_failed"] and "--my-song" in real_refusals["engine_no_tick"]["error"], "REAL  a real sentence that names a program switch is replaced by the page's own fixed sentence")
+check(ma.refusal(real_refusals["engine_build_bad_plan"], ma.WORDS["build_failed"]).startswith("The plan changed since you looked at it"), "REAL  a build refused for a plan that changed says so in the engine's plain words")
+# the real progress file, read by the page's own progress()
+ma.attach(dm)
+stp = dm.STATE["amv"]
+keep_r = {k: stp[k] for k in ("busy", "state", "progress_file")}
+rtmp = Path(tempfile.mkdtemp(prefix="amv-real-"))
+rpf = rtmp / "progress.json"
+rpf.write_text(json.dumps(real_prog), encoding="utf-8")
+stp.update(busy=True, state="planning", progress_file=rpf)
+pr = ma.progress()
+check(pr == {"phase": "reading", "stage": "Reading your videos", "clip": 1, "of": 12, "name": "scene01.mp4"}, "REAL  the engine's own progress file (clip 0 of 12, stage footage) is read as clip 1 of 12")
+stp["state"] = "building"
+old_t = time.time() - 60
+os.utime(rpf, (old_t, old_t))
+pr = ma.progress()
+check(pr["phase"] == "reading" and pr["stage"] == "Reading your videos" and pr["clip"] == 1, "REAL  a build whose file is old while clip 1 of 12 is still being read is NOT said to be making the film (a long clip leaves the file unchanged)")
+rpf.write_text(json.dumps(dict(real_prog, clip=11, name="scene12.mp4")), encoding="utf-8")
+os.utime(rpf, (old_t, old_t))
+pr = ma.progress()
+check(pr["phase"] == "making" and pr["stage"] == "Making your film" and pr["clip"] == 12 and pr["of"] == 12, "REAL  once the last clip (12 of 12) has been announced and the file stops changing, the page is making the film")
+stp.update(keep_r)
+shutil.rmtree(rtmp, ignore_errors=True)
 
 # ---------------------------------------------------------------------------------------------------- no dialog
 print("the end: no dialog was reached")

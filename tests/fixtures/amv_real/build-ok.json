@@ -1,0 +1,11 @@
+{
+ "schema": "ryagram.amv-answer/0",
+ "ok": true,
+ "kind": "amv",
+ "plan_id": "c0df552a114d4021",
+ "film": "amv-20261208-084802-934f.mp4",
+ "cuts": 30,
+ "seconds": 59.78,
+ "warnings": [],
+ "network_attempts": 0
+}
