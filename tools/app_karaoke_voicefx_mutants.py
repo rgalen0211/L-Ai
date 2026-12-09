@@ -38,7 +38,7 @@ FAULTS = {
     "V12 the time limit is not sent": (VF, 'max_seconds=MAX_SECONDS, **params', '**params', "C2 the engine got the recording"),
     "V13 the engine's own sentence is passed on": (VF, 'raise Refused(refusal_words(ans.get("error") if isinstance(ans, dict) else None))', 'raise Refused(str(ans.get("error")))', "D1 every engine refusal becomes one of the app's own sentences"),
     "V14 no steady voice is no longer told in words": (VF, '"no steady singing voice" in t', '"no steady singing voicex" in t', "D1 every engine refusal becomes one of the app's own sentences"),
-    "V15 a fixed engine path is built in": (VF, '    return d or None', '    return d or "D:/Ryagram-scratch/FACES/voicefx-engine"', "E4 the module names no fixed drive"),
+    "V15 a fixed engine path is built in": (VF, '    return d or None', '    return d or "D:/voicefx-engine"', "E4 the module names no fixed drive"),
     "V16 a second press runs while one is running": (VF, 'if self._busy:\n                raise Refused(W_BUSY)', 'if False:\n                raise Refused(W_BUSY)', "F4 a second press while one effect is being made"),
     "V17 the busy flag is never cleared": (VF, 'finally:\n            with self._lock:\n                self._busy = False', 'finally:\n            pass', "F4 a second press while one effect is being made"),
     "V18 Tune it maps to the wrong engine effect": (VF, '"tune": ("pitch_correct", ', '"tune": ("pitch_shift", ', "C5 every effect id maps to the engine's effect"),
