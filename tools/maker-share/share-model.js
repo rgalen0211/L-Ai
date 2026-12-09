@@ -13,8 +13,8 @@
     copyFail: 'Could not copy the caption. Select it below and copy it yourself.', phoneApp: 'On a computer, {PLACE} may ask you to use its phone app.',
     caption: 'Caption', copy: 'Copy', copied: 'Copied', close: 'Done', madeWithTick: 'Add Made with Ryagram', madeWithLine: 'Made with Ryagram',
     preparing: 'Getting the film ready...',
-    tooBig: 'This film is too big to share from here (over 200 MB). Use Open the folder.',
-    noRead: 'The film could not be read. It is still in your films folder.', folderOpened: 'Opened the folder.',
+    tooBig: 'This film is too big to share from here (over 200 MB). Use Open the folder instead.',
+    noRead: 'The film could not be read. It is still in your films folder.', urlFail: 'The caption could not be put in the address. Paste it on the page that opens.', folderOpened: 'Opened the folder.',
     fallbackTitle: 'My film', amvTitle: 'My AMV', songTitle: 'My song film',
     legal: LEGAL_LINE,
   };
@@ -22,7 +22,10 @@
   const TITLE_MAX = 100, X_MAX = 240;
   const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'facebook', 'x', 'whatsapp', 'email'];
   const PLATFORM_NAMES = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', x: 'X', whatsapp: 'WhatsApp', email: 'Email' };
-  const PLAIN = { youtube: 'https://www.youtube.com/upload', tiktok: 'https://www.tiktok.com/upload', instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/' };
+  // ONE table of the https hosts a platform button may open; every address is built from it (a test pins that each address starts with https:// and uses a host from this table).
+  const HOSTS = { youtube: 'www.youtube.com', tiktok: 'www.tiktok.com', instagram: 'www.instagram.com', facebook: 'www.facebook.com', x: 'twitter.com', whatsapp: 'wa.me' };
+  const PLAIN = { youtube: '/upload', tiktok: '/upload', instagram: '/', facebook: '/' };      // the page after the host: nothing else rides in these four
+  const web = (id, rest) => 'https://' + HOSTS[id] + rest;
 
   const oneLine = s => String(s === null || s === undefined ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   // A path or a drive letter never goes into a caption: a name that holds one is not used at all.
@@ -36,7 +39,8 @@
     if (/^song$/i.test(n)) return WORDS.songTitle;
     n = oneLine(n.replace(/[-_]+/g, ' '));
     if (!n || looksLikePath(n)) return WORDS.fallbackTitle;
-    return n.length > TITLE_MAX ? n.slice(0, TITLE_MAX).trim() : n;
+    const cps = Array.from(n);      // cut by code point: a slice by code unit could split an emoji into a lone surrogate
+    return cps.length > TITLE_MAX ? cps.slice(0, TITLE_MAX).join('').trim() : n;
   }
   // The caption the person starts from (they edit it before copying): the title, then the film's own one-line description when the page has one (a path or drive letter in it is dropped).
   // 'Made with Ryagram' is added only when the person ticks the box (withMade), never by default. Nothing from inside the film, no path, no folder name.
@@ -47,19 +51,22 @@
     const lines = [title].concat(d ? [d] : [], withMade ? [WORDS.madeWithLine] : []);
     return { title, description: d, text: lines.join('\n') };
   }
-  const cut = (s, n) => (s.length > n ? s.slice(0, n - 3).trim() + '...' : s);
+  const cut = (s, n) => { const c = Array.from(s); return c.length > n ? c.slice(0, n - 3).join('').trim() + '...' : s; };      // by code point
+  const wellFormed = s => s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');      // a lone surrogate would make encodeURIComponent throw
   // The address a platform button opens. Only well-known public pages; the caption rides in the address only where the platform takes it (x, whatsapp, email). Every other platform gets the caption on the clipboard.
   // email has no new tab (a mailto link). cap = true when the address itself carries the caption.
   function platformUrl(id, cap) {
     cap = cap || {};
     const text = String(cap.text === undefined ? '' : cap.text), title = oneLine(cap.title === undefined ? text.split('\n')[0] : cap.title);
-    if (Object.prototype.hasOwnProperty.call(PLAIN, id)) return { href: PLAIN[id], newTab: true, inUrl: false };
-    if (id === 'x') return { href: 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(cut(text, X_MAX)), newTab: true, inUrl: true };
-    if (id === 'whatsapp') return { href: 'https://wa.me/?text=' + encodeURIComponent(text), newTab: true, inUrl: true };
-    if (id === 'email') return { href: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(text), newTab: false, inUrl: true };
+    if (Object.prototype.hasOwnProperty.call(PLAIN, id)) return { href: web(id, PLAIN[id]), newTab: true, inUrl: false };
+    try {
+      if (id === 'x') return { href: web(id, '/intent/tweet?text=' + encodeURIComponent(wellFormed(cut(text, X_MAX)))), newTab: true, inUrl: true };
+      if (id === 'whatsapp') return { href: web(id, '/?text=' + encodeURIComponent(wellFormed(text))), newTab: true, inUrl: true };
+      if (id === 'email') return { href: 'mailto:?subject=' + encodeURIComponent(wellFormed(title)) + '&body=' + encodeURIComponent(wellFormed(text).replace(/\r?\n/g, '\r\n')), newTab: false, inUrl: true };    // a mail program wants CRLF line breaks (%0D%0A)
+    } catch (e) { return { href: null, newTab: id !== 'email', inUrl: false, failed: true }; }      // the address could not be built: the caption is still copied, and the page says so
     return null;
   }
-  const sizeOk = n => typeof n === 'number' && isFinite(n) && n >= 0 && n <= SHARE_FILE_MAX;
+  const sizeOk = n => typeof n === 'number' && isFinite(n) && n > 0 && n <= SHARE_FILE_MAX;      // an empty film (0 bytes) is not shared
   // Feature detection for the computer's own share sheet with a FILE: the browser must have share() and canShare(), and say yes to a small stand-in file of the same kind.
   function canShareFiles(nav, FileCtor) {
     try {
@@ -68,7 +75,7 @@
     } catch (e) { return false; }
   }
   const canCopy = nav => !!(nav && nav.clipboard && typeof nav.clipboard.writeText === 'function');
-  const api = { LEGAL_LINE, WORDS, SHARE_FILE_MAX, X_MAX, PLATFORMS, PLATFORM_NAMES, oneLine, looksLikePath, titleFromName, captionFor, platformUrl, sizeOk, canShareFiles, canCopy };
+  const api = { LEGAL_LINE, HOSTS, WORDS, SHARE_FILE_MAX, X_MAX, PLATFORMS, PLATFORM_NAMES, oneLine, looksLikePath, titleFromName, captionFor, platformUrl, sizeOk, canShareFiles, canCopy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ryagramShareModel = api;
 }(typeof window !== 'undefined' ? window : globalThis));

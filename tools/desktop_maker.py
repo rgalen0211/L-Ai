@@ -2888,7 +2888,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"on": a.enabled, "path": str(a.path)})
         elif path in SHARE_ASSETS:                                     # FACES 12-09: the Share box's own three files, by fixed name
             if self._host_ok():
-                self._send(200, (SHARE_DIR / SHARE_ASSETS[path][0]).read_bytes(), SHARE_ASSETS[path][1])
+                try:
+                    body = (SHARE_DIR / SHARE_ASSETS[path][0]).read_bytes()
+                except OSError:                                        # the folder is not there (a copy without it): the house 404, not a crash
+                    self._json(404, {"error": "Not found."})
+                else:
+                    self._send(200, body, SHARE_ASSETS[path][1])
             else:
                 self._json(403, {"error": "no"})
         elif path == "/api/share-film":

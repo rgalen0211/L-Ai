@@ -31,6 +31,7 @@
     const len = Number(res.headers.get('content-length'));
     if (isFinite(len) && len > 0 && !M.sizeOk(len)) { try { await res.body.cancel(); } catch (e) { /* nothing to cancel */ } const e = new Error(W.tooBig); e.big = true; throw e; }
     const blob = await res.blob();
+    if (blob.size === 0) throw new Error(W.noRead);      // an empty film is not shared
     if (!M.sizeOk(blob.size)) { const e = new Error(W.tooBig); e.big = true; throw e; }
     return new File([blob], (M.titleFromName(name).replace(/[^A-Za-z0-9 ._()-]/g, '').trim() || 'film') + '.mp4', { type: 'video/mp4' });
   }
@@ -72,10 +73,11 @@
       a.addEventListener('click', async e => {
         if (!person(e)) { e.preventDefault(); return; }
         const text = area.value, p = M.platformUrl(id, { text, title: M.oneLine(text.split('\n')[0]) });
-        a.setAttribute('href', p.href);                             // the address carries the caption only where the platform takes it (x, whatsapp, email): set before the browser follows the link
+        if (p.href) a.setAttribute('href', p.href);                             // the address carries the caption only where the platform takes it (x, whatsapp, email): set before the browser follows the link
         const ok = await copyText(text, area);
         const place = M.PLATFORM_NAMES[id];
         if (!ok) note(d, W.copyFail, true);
+        else if (p.failed) note(d, W.urlFail, true);
         else note(d, (id === 'email' ? W.copiedNoteEmail : W.copiedNote.replace('{PLACE}', place)) + ((id === 'tiktok' || id === 'instagram') ? ' ' + W.phoneApp.replace('{PLACE}', place) : ''));
       });
       links.append(a);

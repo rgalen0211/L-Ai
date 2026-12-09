@@ -130,6 +130,7 @@ function fresh(c) {
   vm.createContext(ctx);
   vm.runInContext(rd(modelPath), ctx);
   vm.runInContext(rd(sharePath), ctx);
+  if (cfg.encFail) vm.runInContext('encodeURIComponent = function () { throw new URIError("x"); }', ctx);
   return ctx.window;
 }
 const press = (el, trusted) => { const ev = { isTrusted: trusted !== false, prevented: false, preventDefault() { this.prevented = true; } }; for (const f of el.on.click || []) f(ev); return ev; };
@@ -182,6 +183,11 @@ const text = el => el.textContent;
   R.noNav = { fetches: calls.fetch.length, mode: d2.querySelector('#share-sheet').getAttribute('data-mode'), anchors: d2.find('a').length };
   w = fresh({}); b2 = w.ryagramShare.button({ name: 'film.mp4' }); press(b2, true); await wait(20); d2 = body.querySelector('.share-dialog');
   R.noSource = { fetches: calls.fetch.length, mode: d2.querySelector('#share-sheet').getAttribute('data-mode'), hidden: d2.querySelector('#share-sheet').hidden };
+  w = fresh({ size: 0, noLen: true }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
+  R.zero = { mode: d2.querySelector('#share-sheet').getAttribute('data-mode'), status: text(d2.querySelector('.share-status')), shared: calls.share.length };
+  w = fresh({ encFail: true }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
+  const xa2 = d2.find('a').find(a => a.attrs['data-platform'] === 'x'), href0 = xa2.attrs.href; press(xa2, true); await wait(20);
+  R.encFail = { copies: calls.copy.length, same: xa2.attrs.href === href0, status: text(d2.querySelector('.share-status')) };
   console.log(JSON.stringify(R));
 })().catch(e => { console.log(JSON.stringify({ crash: String((e && e.stack) || e) })); });
 """
@@ -200,6 +206,21 @@ out.size = [0, 1, M.SHARE_FILE_MAX - 1, M.SHARE_FILE_MAX, M.SHARE_FILE_MAX + 1, 
 const mk = c => ({ share() {}, canShare: c });
 out.detect = [M.canShareFiles(mk(() => true), File), M.canShareFiles(mk(() => false), File), M.canShareFiles({ share() {} }, File), M.canShareFiles({ canShare: () => true }, File), M.canShareFiles(null, File), M.canShareFiles(mk(() => { throw new Error('x'); }), File), M.canShareFiles(mk(() => true), null), M.canShareFiles(mk(() => 'yes'), File)];
 out.copy = [M.canCopy({ clipboard: { writeText() {} } }), M.canCopy({}), M.canCopy(null)];
+const valid = h => { try { decodeURIComponent(h.split('?')[1] || ''); return true; } catch (e) { return false; } };
+const lone = s => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+const E = String.fromCodePoint(0x1F600);
+const tt = M.titleFromName('a'.repeat(99) + E + 'b'.repeat(8) + '.mp4');
+out.emoji = { titleLen: Array.from(tt).length, titleEndsEmoji: tt.endsWith(E), titleLone: lone(tt) };
+out.emojiX = [236, 237, 238, 239, 240].map(k => { const h = M.platformUrl('x', { text: 'a'.repeat(k) + E + 'b'.repeat(20) }).href; const t = decodeURIComponent(h.split('text=')[1]); return [valid(h), lone(t) || t.includes('\uFFFD'), Array.from(t).length <= 240]; });
+out.emojiX2 = [237, 238, 239].map(k => { const h = M.platformUrl('x', { text: 'a'.repeat(k) + E.repeat(5) }).href; const t = decodeURIComponent(h.split('text=')[1]); return [lone(t) || t.includes('\uFFFD'), Array.from(t).length <= 240]; });
+const sf = f => { try { return f(); } catch (e) { return { href: '', failed: true }; } };
+const ls = sf(() => M.platformUrl('x', { text: 'x\uD83Dy' })), lw = sf(() => M.platformUrl('whatsapp', { text: 'x\uD83Dy' })), le = sf(() => M.platformUrl('email', { text: 'x\uDE00y', title: 'a\uD83D' }));
+out.lone = [(ls.href || '').includes('x%EF%BF%BDy'), (lw.href || '').includes('x%EF%BF%BDy'), (le.href || '').includes('x%EF%BF%BDy'), !ls.failed && !lw.failed && !le.failed];
+out.hostTable = M.HOSTS;
+out.allUrls = M.PLATFORMS.map(id => M.platformUrl(id, { text: 'T', title: 'T' }).href);
+const encSave = global.encodeURIComponent; global.encodeURIComponent = () => { throw new URIError('x'); };
+out.encFail = ['x', 'whatsapp', 'email', 'youtube'].map(id => { try { const r = M.platformUrl(id, { text: 'T', title: 'T' }); return [!!r.failed, r.href === null]; } catch (e) { return ['threw']; } });
+global.encodeURIComponent = encSave;
 out.max = M.SHARE_FILE_MAX; out.legal = M.LEGAL_LINE; out.words = M.WORDS;
 console.log(JSON.stringify(out));
 """
@@ -232,7 +253,7 @@ try:
             caps = D["captions"]
             check(all(not re.search(r"[A-Za-z]:|[\\/]|Users|bob", c) for c in caps) and all(c == t[k] for k, c in enumerate(caps)), "S1 the caption is the film's own title (and its own one-line description when the page has one), and never holds a path, a drive letter or a folder name")
             check(D["capDesc"] == ["My AMV\nA short film.", "My AMV", "My AMV\nMade with Ryagram", "My AMV"], f"S1 Made with Ryagram is added only when ticked, and a description that holds a path is dropped ({D['capDesc']})")
-            WORDS_GAMES = {"share": "Share", "heading": "Share your film", "shareVideo": "Share this video", "shareHint": "Opens your computer's share menu with the video file.", "openFolder": "Open the folder", "folderHint": "Opens the folder with your video, so you can drag it where you want it.", "postOn": "Or post it on", "rowHint": "Each one opens in a new tab and copies your caption. Then add the video from your films folder.", "copiedNote": "Caption copied. {PLACE} is open in a new tab.", "copyFail": "Could not copy the caption. Select it below and copy it yourself.", "phoneApp": "On a computer, {PLACE} may ask you to use its phone app.", "caption": "Caption", "copy": "Copy", "copied": "Copied", "close": "Done", "madeWithTick": "Add Made with Ryagram", "madeWithLine": "Made with Ryagram"}
+            WORDS_GAMES = {"share": "Share", "heading": "Share your film", "shareVideo": "Share this video", "shareHint": "Opens your computer's share menu with the video file.", "openFolder": "Open the folder", "folderHint": "Opens the folder with your video, so you can drag it where you want it.", "postOn": "Or post it on", "rowHint": "Each one opens in a new tab and copies your caption. Then add the video from your films folder.", "copiedNote": "Caption copied. {PLACE} is open in a new tab.", "copyFail": "Could not copy the caption. Select it below and copy it yourself.", "phoneApp": "On a computer, {PLACE} may ask you to use its phone app.", "caption": "Caption", "copy": "Copy", "copied": "Copied", "close": "Done", "madeWithTick": "Add Made with Ryagram", "madeWithLine": "Made with Ryagram", "tooBig": "This film is too big to share from here (over 200 MB). Use Open the folder instead."}
             check(all(D["words"].get(k) == v for k, v in WORDS_GAMES.items()), "S1 GAMES' dialog words are in the model letter for letter")
             check(not re.search(r"\b(Posted|Uploaded|Shared)\b|Connect your", " ".join(D["words"].values())) and not re.search(r"accept", " ".join(D["words"].values()), re.I), "S1 no word says Ryagram posted, uploaded or shared, promises a platform will accept the film, or asks to connect an account")
             check(D["legal"] == LEGAL and D["words"]["legal"] == LEGAL, "S1 LEGAL: the line is GAMES' words, exactly")
@@ -240,9 +261,15 @@ try:
             check(u["youtube"]["href"] == "https://www.youtube.com/upload" and u["tiktok"]["href"] == "https://www.tiktok.com/upload" and u["instagram"]["href"] == "https://www.instagram.com/" and u["facebook"]["href"] == "https://www.facebook.com/", "S2 YouTube, TikTok, Instagram and Facebook open their own public page, with nothing in the address")
             check(not any(u[k]["inUrl"] or "?" in u[k]["href"] for k in ("youtube", "tiktok", "instagram", "facebook")) and all(u[k]["newTab"] for k in ("youtube", "tiktok", "instagram", "facebook", "x", "whatsapp")), "S2 those four carry no caption in the address, and every web page opens in a new tab")
             check(u["x"]["href"] == "https://twitter.com/intent/tweet?text=Hi%20%26%20bye%3F%0A%0ATwo" and u["whatsapp"]["href"] == "https://wa.me/?text=Hi%20%26%20bye%3F%0A%0ATwo", "S2 X and WhatsApp take the caption, encoded with encodeURIComponent (an & or ? cannot leak into the address)")
-            check(u["email"]["href"] == "mailto:?subject=Hi%20%26%20bye%3F&body=Hi%20%26%20bye%3F%0A%0ATwo" and u["email"]["newTab"] is False, "S2 Email takes the subject and body, encoded, and is a plain mailto link (no new tab)")
+            check(u["email"]["href"] == "mailto:?subject=Hi%20%26%20bye%3F&body=Hi%20%26%20bye%3F%0D%0A%0D%0ATwo" and u["email"]["newTab"] is False, "S2 Email takes the subject and body, encoded, and is a plain mailto link (no new tab)")
             check(D["xLong"] < 400 and D["unknown"] is None, "S2 a long caption is cut for X, and an unknown platform gets no address")
-            check(D["max"] == 200000000 and D["size"] == [True, True, True, True, False, False, False, False, False, False], f"S3 the size guard (200 MB): at the limit yes, one byte over no, and not a number is no ({D['size']})")
+            check(D["emoji"] == {"titleLen": 100, "titleEndsEmoji": True, "titleLone": False}, f"S1 the title is cut by code point: an emoji at character 100 stays whole ({D['emoji']})")
+            check(all(v == [True, False, True] for v in D["emojiX"]) and all(v == [False, True] for v in D["emojiX2"]), f"S2 the cut for X is by code point: an emoji at characters 237 to 241 is never split and the address always decodes ({D['emojiX']}, {D['emojiX2']})")
+            check(D["lone"] == [True, True, True, True], f"S2 a lone surrogate in an edited caption becomes a replacement character: no error, the address is still built ({D['lone']})")
+            check(D["encFail"] == [[True, True], [True, True], [True, True], [False, False]], f"S2 if the address cannot be encoded the answer says so (no throw); the four plain pages are not affected ({D['encFail']})")
+            hs = set(D["hostTable"].values())
+            check(hs == ALLOWED_HOSTS and all(re.match(r"https://([A-Za-z0-9.-]+)", x) and re.match(r"https://([A-Za-z0-9.-]+)", x).group(1) in hs for x in D["allUrls"][:6]) and D["allUrls"][6].startswith("mailto:"), f"S2 one table of https hosts: every platform address starts with https:// and uses a host from the table ({sorted(hs)})")
+            check(D["max"] == 200000000 and D["size"] == [False, True, True, True, False, False, False, False, False, False], f"S3 the size guard (200 MB): at the limit yes, one byte over no, and not a number is no ({D['size']})")
             check(D["detect"] == [True, False, False, False, False, False, False, False], f"S3 the share sheet only when the browser has share and canShare and canShare says yes ({D['detect']})")
             check(D["copy"] == [True, False, False], "S3 the clipboard is used only where the browser has it")
         print("S4  the box (node)")
@@ -268,6 +295,8 @@ try:
             check(R["igNote"] == "Caption copied. Instagram is open in a new tab. On a computer, Instagram may ask you to use its phone app." and R["emailNote"] == "Caption copied. Email is open." and R["copyFail"] == "Could not copy the caption. Select it below and copy it yourself.", f"S4 after a platform press the note names the place (the phone-app line for Instagram and TikTok), and a failed copy says so ({R['igNote']!r})")
             check(R["big"]["blobRead"] == 0 and R["big"]["cancelled"] is True and R["big"]["mode"] == "folder" and R["big"]["label"] == "Open the folder" and R["big"]["hint"] == "Opens the folder with your video, so you can drag it where you want it." and "too big" in R["big"]["status"] and R["bigOpened"] == 1 and R["bigShare"] == 0, f"S3 a film over the guard is never read: the first button becomes Open the folder (one press opens it), one plain sentence ({R['big']})")
             check(R["atLimit"] == {"blobRead": 1, "shareEnabled": True}, "S3 a film exactly at the guard is allowed")
+            check(R["zero"]["mode"] == "folder" and "could not be read" in R["zero"]["status"] and R["zero"]["shared"] == 0, f"S3 a film of zero bytes is not offered to the share sheet and the page says it could not be read ({R['zero']})")
+            check(R["encFail"] == {"copies": 1, "same": True, "status": "The caption could not be put in the address. Paste it on the page that opens."}, f"S4 if the address cannot be built, a press on X still copies the caption and says so in plain words ({R['encFail']})")
             check(R["noSheet"]["fetches"] == 0 and R["noSheet"]["mode"] == "folder" and R["noSheet"]["label"] == "Open the folder" and R["noSheet"]["hint"].startswith("Opens the folder with your video") and R["noSheet"]["anchors"] == 7 and R["noSheet"]["legal"] is True, "S3 a browser whose canShare says no: the film is not read, the first button is Open the folder with its hint, the platforms and the legal line stay")
             check(R["noNav"]["fetches"] == 0 and R["noNav"]["mode"] == "folder" and R["noNav"]["anchors"] == 7, "S3 a browser with no share or clipboard at all still shows the box")
             check(R["noSource"]["fetches"] == 0 and R["noSource"]["mode"] == "none" and R["noSource"]["hidden"] is True, "S4 a board with no film source and no folder door reads nothing and shows no first button")
@@ -314,6 +343,18 @@ else:
         check(not re.search(r"<script\b(?![^>]*\bsrc=)", html) and "<style" not in html and not re.search(r"\bon[a-z]+=\"", html.split("</head>")[1]), "S5 no inline script, no inline style, no inline handler in the page")
         outside = [u for u in re.findall(r"""<(?:script|img|iframe|source|video|audio|link)[^>]*?(?:src|href)=["']([^"']+)["']""", html) if u.startswith(("http:", "https:", "//"))]
         check(not outside, f"S6 the page loads no script, style or image from outside ({outside[:3]})")
+        _keep = dm.SHARE_DIR
+        dm.SHARE_DIR = tmp / "no-such-folder"
+        try:
+            def safe(p):
+                try:
+                    return req(p, token=False)
+                except Exception:                      # a dropped connection is a crash of the handler
+                    return (0, {}, b"{}")
+            r404 = [safe(p) for p in ("/share.js", "/share-model.js", "/share.css")]
+        finally:
+            dm.SHARE_DIR = _keep
+        check(all(r[0] == 404 and json.loads(r[2]) == {"error": "Not found."} for r in r404) and req("/share.js", token=False)[0] == 200, "S5 a copy with no Share folder answers the house 404 (no crash) and the server keeps answering")
         check(req("/api/share-film", token=False)[0] == 403, "S5 the film's name is not given without the token")
         st, h, b = req("/api/share-film")
         check(st == 200 and json.loads(b) == {"film": None}, "S5 with no film made, My films has nothing to share")
@@ -344,7 +385,7 @@ allj = MODEL_JS + SHARE_JS
 check(not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|\.src\s*=|importScripts|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|document\.cookie", allj), "S6 no innerHTML, eval, script or image address set, beacon, socket, storage or cookie in the Share box")
 check(len(re.findall(r"\bfetch\(", allj)) == 1 and "fetch(source.url" in SHARE_JS and not re.search(r"https?://", SHARE_JS), "S6 share.js makes ONE kind of request: the film from the maker's own door (a relative address); it names no web address")
 hosts = set(re.findall(r"https?://([A-Za-z0-9.-]+)", MODEL_JS))
-check(hosts == ALLOWED_HOSTS and "noopener noreferrer" in SHARE_JS and "'_blank'" in SHARE_JS, f"S6 the only web addresses in the model are the well-known public pages ({sorted(hosts)})")
+check(hosts == set() and "https://" in MODEL_JS and "noopener noreferrer" in SHARE_JS and "'_blank'" in SHARE_JS, f"S6 the only web addresses in the model are the well-known public pages ({sorted(hosts)})")
 check(not re.search(r"https?://|<link|@import|url\(", SHARE_CSS), "S6 the style loads nothing from outside")
 check("share-dialog" in SHARE_JS and "showModal" in SHARE_JS and "isTrusted" in SHARE_JS and "AbortController" in SHARE_JS, "S6 the box is a modal dialog, acts only on a person's press, and stops its read when it closes")
 PAPER = ROOT / "proposals" / "FACES-SHARE-FILM-1209.md"
@@ -373,7 +414,7 @@ check(not bad and len(re.findall(r"var\(--", SHARE_CSS)) > 10, f"S7 every fallba
 check(re.search(r"\.share-btn\{[^}]*min-height:44px", SHARE_CSS) is not None and ":focus-visible" in SHARE_CSS, "S7 the buttons are at least 44 px tall and show focus")
 check((MODEL_JS + SHARE_JS + SHARE_CSS).isascii(), "S7 the Share box's three files are ASCII only")
 import make_app_bundle as mab  # noqa: E402
-check("maker-share" in mab.ALWAYS_PAGE_DIRS and (SHARE / "share.js").is_file() and not (SHARE / "fixture.js").exists(), "S7 the bundle builder names the Share folder as always shipped, and the folder holds no test fixture")
+check(mab.SHARE_FILES == ("share-model.js", "share.js", "share.css") and "maker-share" in mab.ALWAYS_PAGE_DIRS and (SHARE / "share.js").is_file() and not (SHARE / "fixture.js").exists(), "S7 the bundle builder names the Share folder as always shipped, and the folder holds no test fixture")
 check(not any(re.search(r"Ryagram-scratch|C:/Users|D:/", f.read_text(encoding="utf-8")) for f in SHARE.iterdir()), "S7 no scratch folder or drive path in the Share files")
 
 print("the end: no dialog was reached")

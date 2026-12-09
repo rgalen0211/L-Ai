@@ -111,3 +111,9 @@ Verdict: buildable today. 1 step for the pages that share the merged page (all f
 - Pages covered (5): AMV film box (amv.js), song board film (song.js), compilation request film card, first-run results (both in desktop_maker.py page script), My films (new Share card, route GET /api/share-film = name and size only). NOT covered: live editor/Edit page (byte-pinned, text line only), Karaoke/Voice Match (no finished film shown).
 - Pins re-aimed (2): tests/test_app_amv.py script-tag list, tests/test_app_merged_page.py script-tag list. tools/make_app_bundle.py got ALWAYS_PAGE_DIRS (maker-share, only if the app repo has it); RUNTIME_PAGE_DIRS and tools/check-app-bundle.py untouched. tools/maker-live/PIN untouched.
 - Tests: tests/test_app_share.py 69 ok; tools/app_share_mutants.py 42 faults, all caught (38 in the first run, the 4 weak ones re-aimed and re-run: 5 caught of 5).
+
+## 13. RENDERER fixes (12-09, one commit after 4941b7fd)
+- Cuts by code point (title 100, X 240); lone surrogates repaired before encodeURIComponent; if an address still cannot be built the press copies the caption and says so ("The caption could not be put in the address. Paste it on the page that opens." - our own word, owner to confirm).
+- A zero-byte film is not offered to the share sheet ("could not be read"). The mail body uses CRLF (%0D%0A). One table of https hosts (HOSTS) builds every platform address.
+- A copy with no maker-share folder answers the house 404. The bundle builder REFUSES an app that serves the Share box when tools/maker-share lacks share-model.js, share.js or share.css, and checks the built folder (tools/check-app-bundle.py: 3 new checks incl. a must-fail).
+- GAMES word: "This film is too big to share from here (over 200 MB). Use Open the folder instead." (pinned).
