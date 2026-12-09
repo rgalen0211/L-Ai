@@ -67,6 +67,7 @@ RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-karaoke",)              # WORKER
 AMV_TOOLS = ("maker_amv.py",)
 RUNTIME_TOOLS = RUNTIME_TOOLS + AMV_TOOLS       # WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta), off unless --amv; desktop_maker imports it only when the switch is on
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-amv",)                  # WORKER 12-06: the AMV page (html, js, css only)
+ALWAYS_PAGE_DIRS = ("maker-share",)                                      # FACES 12-09: the Share box (js, css) on every finished film: no switch, so it travels in every build whose app has it (an older app has no such folder and needs none)
 AMV_ENGINE_FILES = ("ryagram/amv/song.py", "ryagram/amv/cutter.py", "ryagram/local/amv_build.py")   # WORKER 12-06: a kit without these cannot make an AMV (the lean kit of n1g2 had none of them)
 AMV_ENTRY = "ryagram/local/amv_build.py"
 
@@ -975,7 +976,7 @@ def build(a) -> dict:
         (out / "tools").mkdir()
         for t in tools_:
             shutil.copy2(app_repo / "tools" / t, out / "tools" / t)
-        for d in pages_:
+        for d in pages_ + tuple(x for x in ALWAYS_PAGE_DIRS if (app_repo / "tools" / x).is_dir()):
             shutil.copytree(app_repo / "tools" / d, out / "tools" / d, ignore=shutil.ignore_patterns("fixture.js"))
         (out / "models").mkdir()
         if model:

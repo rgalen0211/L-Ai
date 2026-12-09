@@ -142,7 +142,7 @@ check(PAGE_AMV.count(dm.MODE_AMV_BETA_LINE) == 1 and dm.MODE_AMV_BETA_LINE in am
 check(PAGE_AMV.index('<h1 tabindex="-1">Compilations</h1>') < PAGE_AMV.index('id="modes"') < PAGE_AMV.index('id="mode-comp-a"') < PAGE_AMV.index('id="mode-amv"'), "the strip is at the top, under the name and above every card; the AMV section comes after the cards")
 check('id="airq"' in PAGE_AMV and PAGE_AMV.index('id="mode-comp-a"') < PAGE_AMV.index('id="airq"') < PAGE_AMV.index('id="mode-comp-b"'), "the AI's request card is still outside both wrappers: it shows in every mode")
 tags = re.findall(r"<script\b[^>]*>", PAGE_AMV)
-check(tags == ['<script src="/amv-model.js">', '<script src="/amv.js">', '<script src="/maker.js">'], f"scripts: the model and the board first, the page script last, none inline ({tags})")
+check(tags == ['<script src="/share-model.js">', '<script src="/share.js">', '<script src="/amv-model.js">', '<script src="/amv.js">', '<script src="/maker.js">'], f"scripts: the Share box's two (FACES 12-09), the model and the board, then the page script last, none inline ({tags})")
 check(not re.search(r"<style|\sstyle=|\son[a-z]+=", PAGE_BOTH) and '<link rel="stylesheet" href="/amv.css">' in PAGE_AMV and PAGE_AMV.index("/maker.css") < PAGE_AMV.index("/amv.css"), "no inline style or handler; the board's style loads after the page's own")
 ids = re.findall(r'\bid="([^"]+)"', PAGE_BOTH)
 check(len(ids) == len(set(ids)), "no id is used twice on the page with every switch on")

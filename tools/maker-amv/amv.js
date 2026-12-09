@@ -26,6 +26,7 @@
       build: planId => call('/api/amv/build', { plan_id: planId }),
       cancel: () => call('/api/amv/cancel', {}),
       openFolder: () => call('/api/amv/open-folder', {}),
+      filmSource: () => ({ url: '/api/amv/film', headers: { 'X-Maker-Token': token } }),      // the Share box reads the film from the maker's own door when the browser can share a file
       async film() {                                                // fetched with the token in a header and played from a blob: address (no token in an address)
         const res = await fetch('/api/amv/film', { headers: { 'X-Maker-Token': token } });
         if (!res.ok) throw new Error(W.noPlay);
@@ -106,7 +107,8 @@
       ST.filmFor = st.film; box.hidden = false; box.replaceChildren(); ST.openedNote = '';
       const v = h('video', { id: 'film', controls: true, preload: 'metadata', 'aria-label': 'Your finished film' }), note = h('span', { class: 'note', id: 'folder-note', role: 'status' });
       put(box, h('h3', {}, W.filmTitle), h('p', { id: 'film-msg' }, st.message || ''), st.path ? h('p', { id: 'film-path' }, W.filmPath, h('code', {}, st.path)) : null, v,
-        h('div', { class: 'row' }, h('button', { type: 'button', id: 'open-folder', 'data-key': 'open-folder', onclick: async () => { try { await host.openFolder(); note.textContent = W.folderOpened; } catch (e) { note.textContent = e.message; } } }, W.openFolder), note));
+        h('div', { class: 'row' }, h('button', { type: 'button', id: 'open-folder', 'data-key': 'open-folder', onclick: async () => { try { await host.openFolder(); note.textContent = W.folderOpened; } catch (e) { note.textContent = e.message; } } }, W.openFolder),
+          window.ryagramShare ? window.ryagramShare.button({ name: st.film, source: typeof host.filmSource === 'function' ? host.filmSource() : null, openFolder: () => host.openFolder() }) : null, note));
       const name = st.film;
       host.film().then(f => { if (ST.filmFor === name) v.src = f.url; }).catch(() => { v.remove(); put(box, h('p', { class: 'note', id: 'film-noplay' }, W.noPlay)); });
       return;

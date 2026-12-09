@@ -45,6 +45,7 @@
         lastFilm = URL.createObjectURL(await res.blob());
         return { url: lastFilm };
       },
+      filmSource: () => ({ url: '/api/song/film', headers: { 'X-Maker-Token': token } }),      // the Share box reads the film from the maker's own door when the browser can share a file
       async openFolder() { return call('/api/open-folder', {}); },    // the maker's own route: it shows the last film it made, the page names no path
       back() { if (typeof o.back === 'function') return o.back(); location.href = '/?t=' + encodeURIComponent(token); return true; },
     };
@@ -285,7 +286,8 @@
     put(box, h('h2', {}, FILM_TITLE), h('p', { id: 'film-msg' }, r.message || ''), path ? h('p', { id: 'film-path' }, FILM_PATH_LABEL, h('code', {}, path)) : null);
     if (!made) return;
     const v = h('video', { id: 'film', controls: true, preload: 'metadata', 'aria-label': 'Your finished film' }), note = h('span', { class: 'note', id: 'folder-note', role: 'status' });
-    put(box, v, h('div', { class: 'row' }, typeof host.openFolder === 'function' ? h('button', { type: 'button', id: 'open-folder', 'data-key': 'open-folder', onclick: async () => { try { await host.openFolder(); note.textContent = FOLDER_OPENED_WORDS; } catch (e) { note.textContent = e.message; } } }, OPEN_FOLDER_BTN) : null, note));
+    put(box, v, h('div', { class: 'row' }, typeof host.openFolder === 'function' ? h('button', { type: 'button', id: 'open-folder', 'data-key': 'open-folder', onclick: async () => { try { await host.openFolder(); note.textContent = FOLDER_OPENED_WORDS; } catch (e) { note.textContent = e.message; } } }, OPEN_FOLDER_BTN) : null,
+      window.ryagramShare ? window.ryagramShare.button({ name: made, source: typeof host.filmSource === 'function' ? host.filmSource() : null, openFolder: typeof host.openFolder === 'function' ? () => host.openFolder() : null }) : null, note));
     try { if (typeof host.film !== 'function') throw new Error('no film'); const f = await host.film(); if (S.film && S.film.name === made) v.src = f.url; } catch (e) { v.remove(); put(box, h('p', { class: 'note', id: 'film-noplay' }, FILM_NOPLAY_WORDS)); }
   }
   function draw() { drawWords(); drawVideos(); drawMusic(); drawBoard(); drawStatus(); }

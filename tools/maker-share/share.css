@@ -1,0 +1,19 @@
+/* The Share box (tools/maker-share/share.js). EVERY rule starts with .share-: the box is added to the page's body and its button sits inside other boards and must not restyle them.
+   The colours come from the page's own tokens (--ink, --muted, --line-2, --accent ...) with the same plain fallbacks as the house :root in desktop_maker.py. */
+.share-btn{font:inherit;color:var(--ink,#f4f3ef);background:var(--surface-2,linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03)));border:1px solid var(--line-2,rgba(255,255,255,.16));border-radius:999px;min-height:44px;min-width:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
+.share-btn:disabled{opacity:.55;cursor:not-allowed}
+.share-btn.share-primary{background:var(--accent,#ff8a3d);color:var(--accent-ink,#1a1008);border-color:var(--accent,#ff8a3d);font-weight:700}
+.share-btn:focus-visible,.share-caption:focus-visible{outline:3px solid var(--accent-2,#ffb27a);outline-offset:2px}
+.share-dialog{box-sizing:border-box;width:min(92vw,34rem);max-height:90vh;overflow:auto;padding:var(--s5,24px);border:1px solid var(--line-2,rgba(255,255,255,.16));border-radius:var(--radius,20px);background:var(--paper,#1b1b23);color:var(--ink,#f4f3ef)}
+.share-dialog::backdrop{background:rgba(0,0,0,.6)}
+.share-dialog *{box-sizing:border-box}
+.share-h{font-size:var(--t-h3,1.25rem);margin:0 0 var(--s3,12px)}
+.share-row,.share-links{display:flex;flex-wrap:wrap;gap:var(--s2,8px);align-items:center;margin:var(--s3,12px) 0}
+.share-note{color:var(--muted,#9a99a3);font-size:var(--t-small,.875rem);margin:var(--s3,12px) 0 0}
+.share-label{display:block;margin:var(--s3,12px) 0 var(--s1,4px)}
+.share-caption{display:block;width:100%;min-height:6rem;font:inherit;color:var(--ink,#f4f3ef);background:var(--soft,#23232d);border:1px solid var(--line-2,rgba(255,255,255,.16));border-radius:var(--radius-sm,12px);padding:var(--s3,12px)}
+.share-status{min-height:1.5em;color:var(--ink-2,#c9c8c2);margin:var(--s2,8px) 0}
+.share-legal{color:var(--muted,#9a99a3);font-size:var(--t-small,.875rem);margin:var(--s3,12px) 0 0}
+.share-dialog [hidden]{display:none!important}
+.share-tick{display:flex;gap:var(--s2,8px);align-items:center;min-height:44px;margin:var(--s2,8px) 0}
+.share-check{width:22px;height:22px}

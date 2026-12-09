@@ -877,6 +877,11 @@ AMV_MODE_HTML = (
     '<p class="note" id="amv-beta">' + MODE_AMV_BETA_LINE + '</p><div id="amv-board"></div></section>')
 AMV_HEAD = '<link rel="stylesheet" href="/amv.css">'
 AMV_SCRIPTS = '<script src="/amv-model.js"></script><script src="/amv.js"></script>'
+# FACES 12-09: the Share box on every finished film (tools/maker-share). Loaded on every page (the compilation card and My films have no switch); it uploads nothing: the person posts the film themselves.
+SHARE_HEAD = '<link rel="stylesheet" href="/share.css">'
+SHARE_SCRIPTS = '<script src="/share-model.js"></script><script src="/share.js"></script>'
+SHARE_DIR = Path(__file__).resolve().parent / "maker-share"
+SHARE_ASSETS = {"/share-model.js": ("share-model.js", "text/javascript; charset=utf-8"), "/share.js": ("share.js", "text/javascript; charset=utf-8"), "/share.css": ("share.css", "text/css; charset=utf-8")}      # fixed names, read only from the folder above
 
 
 def modes_html(song: bool, amv: bool) -> str:
@@ -1022,6 +1027,7 @@ def page_html() -> str:
     song = bool(STATE.get("song_on"))
     amv = bool(STATE.get("amv_on"))
     page = page.replace("<!--MODES-->", modes_html(song, amv)).replace("<!--SONGMODE-->", (SONG_MODE_HTML if song else "") + (AMV_MODE_HTML if amv else ""))
+    page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SHARE_HEAD, 1).replace('<script src="/maker.js">', SHARE_SCRIPTS + '<script src="/maker.js">', 1)      # FACES 12-09: the Share box, before the boards and the page script
     if song:                                                  # the song board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
     if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
@@ -1376,6 +1382,7 @@ PAGE = """<!doctype html>
 <h1 tabindex="-1">My films</h1>
 <p class="note" id="films-note">Films made on this computer.</p>
 <section class="logbox" id="play-card" aria-labelledby="h-play" hidden><h2 id="h-play">Your film</h2><div id="play-body"></div></section>
+<section class="logbox" id="film-share" aria-labelledby="h-fshare" hidden><h2 id="h-fshare">Share your film</h2><p id="film-share-name" class="note"></p><div id="film-share-body"></div></section>
 <section class="logbox" id="links" aria-labelledby="h-links" hidden><h2 id="h-links">A private link to your finished film</h2>
 <p id="links-what" class="note">Your film stays on this computer. If you press the button, this one finished film is sent to Ryagram and kept for 30 days, private: only you can open it. Your original videos are never sent.</p>
 <p id="links-film" class="note"></p>
@@ -1668,6 +1675,7 @@ JS = r"""(function () {
     document.title = VIEW_TITLES[v] + ' \u00b7 Ryagram';
     if (location.hash === '#manual' && $('manual')) { $('manual').scrollIntoView(); return; }      // the by-hand section itself is opened by the line below, at load
     if ($('modes') && moved) { const mm = /^#mode=(song|amv)$/.exec(location.hash); if (mm) setMode(mm[1], false); else if (location.hash === '#compilations') setMode('compilation', false); }      // a tile or a bar link picks the mode too
+    if (v === 'films' && typeof refreshFilmShare === 'function') refreshFilmShare();
     window.scrollTo(0, 0);
     const h1 = document.querySelector('#view-' + v + ' > h1');
     if (moved && h1) h1.focus({ preventScroll: true });
@@ -2227,7 +2235,7 @@ JS = r"""(function () {
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
       const fp = filmPlayer(x.project_id);
       const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn), fp.node) : null;
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn, window.ryagramShare ? window.ryagramShare.button({ name: run.film, source: { url: '/api/film-play?project=' + encodeURIComponent(x.project_id) + '&t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/request-open-folder', { project_id: x.project_id }) }) : null), fp.node) : null;
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
       const hole = r.hole && r.hole.available ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
@@ -2342,6 +2350,17 @@ JS = r"""(function () {
   }
   async function refreshRequests() { try { const r = await api('/api/ai-requests'); drawAiTile(r); drawRequests(r); } catch (e) { /* the card keeps what it had */ } }
   setInterval(refreshRequests, 60000);
+  // FACES 12-09: My films: the Share button for the last film (its name only; the film is read from /film when the person opens the Share box and the browser can share a file)
+  async function refreshFilmShare() {
+    const box = $('film-share'); if (!box) return;
+    try {
+      const r = await api('/api/share-film');
+      if (!r.film || !window.ryagramShare) { box.hidden = true; return; }
+      box.hidden = false; $('film-share-name').textContent = 'Film: ' + r.film;
+      $('film-share-body').replaceChildren(window.ryagramShare.button({ name: r.film, source: { url: '/film?t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/open-folder', {}) }));
+    } catch (e) { box.hidden = true; }
+  }
+  refreshFilmShare();
   async function refreshLinks() { try { drawLinks(await api('/api/links')); } catch (e) { /* the card keeps what it had */ } }
   $('links-go').addEventListener('click', async ev3 => {
     const b = ev3.currentTarget; b.disabled = true;
@@ -2587,7 +2606,7 @@ JS = r"""(function () {
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'button secondary', 'aria-label': 'Open the folder that holds the film', onclick: async ev => {
         const btn = ev.currentTarget; btn.disabled = true;
         try { const r = await api('/api/open-folder', {}); note.textContent = `Opened ${r.folder}`; } catch (e) { note.textContent = e.message; } finally { btn.disabled = false; }
-      } }, 'Open folder')),
+      } }, 'Open folder'), window.ryagramShare ? window.ryagramShare.button({ name: j.film, source: { url: j.film_url + '?t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/open-folder', {}) }) : null),
       el('h3', {}, 'A few questions about your first run'),
       el('p', { class: 'note' }, 'A few words each is fine. Your answers are saved in a text file next to the film, on this computer. Nothing is sent.'),
       el('form', { id: 'answers-form', onsubmit: async ev => {
@@ -2867,6 +2886,14 @@ class Handler(BaseHTTPRequestHandler):
             if self._auth():
                 a = STATE["activity"]
                 self._json(200, {"on": a.enabled, "path": str(a.path)})
+        elif path in SHARE_ASSETS:                                     # FACES 12-09: the Share box's own three files, by fixed name
+            if self._host_ok():
+                self._send(200, (SHARE_DIR / SHARE_ASSETS[path][0]).read_bytes(), SHARE_ASSETS[path][1])
+            else:
+                self._json(403, {"error": "no"})
+        elif path == "/api/share-film":
+            if self._auth():
+                self._json(200, share_film())
         elif path == "/maker.js":
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/maker.css":
@@ -4101,6 +4128,17 @@ def downloads_post(action: str, body: dict) -> dict:
     except maker_fetch.FetchError as e:
         raise Problem(str(e)) from None
     raise Problem("Not found.")
+
+
+def share_film() -> dict:
+    """FACES 12-09: what the Share box on My films needs: the last film's NAME and size, never a path. The film itself is read from /film, as the player does."""
+    f = last_film()
+    if f is None:
+        return {"film": None}
+    try:
+        return {"film": f.name, "size": f.stat().st_size}
+    except OSError:
+        return {"film": None}
 
 
 def links_status() -> dict:
