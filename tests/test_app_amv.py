@@ -195,6 +195,20 @@ if "chatter" in name:
     sys.exit(0)
 if "crash" in name:
     sys.exit(3)
+if "silent" in name:
+    sys.exit(0)
+if "stopmid" in name and kind == "plan":
+    progress(2, 12)
+    sys.exit(1)
+if "noerr" in name:
+    print(json.dumps({"schema": SCHEMA, "ok": False, "kind": "amv", "cancelled": False}))
+    sys.exit(2)
+if "unknownans" in name:
+    print(json.dumps({"schema": SCHEMA, "result": "something new"}))
+    sys.exit(0)
+if "buildmid" in name and kind == "build":
+    progress(1, 3)
+    sys.exit(1)
 if "pathrefuse" in name:
     refuse("Could not read C:\\Users\\someone\\secret\\clip.mp4 here")
 if "plainrefuse" in name:
@@ -314,10 +328,12 @@ else:
     opened = []
     dm.open_in_folder = lambda f: opened.append(str(f))
 
-    def choose(song="my-music.mp3", folder="clips"):
+    def choose(song="my-music.mp3", folder="clips", inside="a.mp4"):
         f = tmp / "music" / song
         f.write_bytes(b"INVENTED-SOUND")
-        (tmp / folder / "a.mp4").write_bytes(b"x")
+        (tmp / folder).mkdir(exist_ok=True)
+        if inside:
+            (tmp / folder / inside).write_bytes(b"x")
         picks["song"], picks["folder"] = str(f), str(tmp / folder)
         a = J("POST", "/api/amv/song", {})
         b = J("POST", "/api/amv/folder", {})
@@ -605,9 +621,17 @@ else:
         pf_.unlink(missing_ok=True)
         stp.update(keep_p)
         # --- refusals say one plain sentence, whatever the engine did
-        cases = [("traceback-music.mp3", ma.WORDS["no_answer"]), ("chatter-music.mp3", ma.WORDS["no_answer"]), ("crash-music.mp3", ma.WORDS["no_answer"]), ("pathrefuse-music.mp3", ma.WORDS["plan_failed"]),
+        ONE = "Your folder has 1 file that looks like a video (its subfolders were looked at too)."      # the stand-in's folder holds a.mp4 only
+        W0 = "It stopped before the first video was read. " + ONE + " Nothing was made."
+        cases = [("traceback-music.mp3", "The AMV maker answered with something this page cannot read. " + W0), ("chatter-music.mp3", "The AMV maker answered with something this page cannot read. " + W0),
+                 ("crash-music.mp3", "The AMV maker ended without an answer (exit code 3). " + W0),
+                 ("pathrefuse-music.mp3", "The AMV could not be planned. The AMV maker gave a reason that cannot be shown here. " + W0),
                  ("plainrefuse-music.mp3", "There is not enough footage for this music."), ("net-music.mp3", ma.WORDS["network"]),
-                 ("bigrefuse-music.mp3", BIG_EXPECT), ("hugerefuse-music.mp3", ma.WORDS["plan_failed"])]
+                 ("silent-music.mp3", "The AMV maker ended without an answer (exit code 0). " + W0),
+                 ("noerr-music.mp3", "The AMV could not be planned. The AMV maker did not say why. " + W0),
+                 ("unknownans-music.mp3", "The AMV maker answered something this page does not know. " + W0),
+                 ("bigrefuse-music.mp3", BIG_EXPECT), ("hugerefuse-music.mp3", "The AMV could not be planned. The AMV maker gave a reason that cannot be shown here. " + W0),
+                 ("stopmid-music.mp3", "The AMV maker ended without an answer (exit code 1). It stopped while reading clip 3 of 12. Nothing was made.")]
         for song, want in cases:
             choose(song=song)
             J("POST", "/api/amv/rights", {"ok": True})
@@ -644,6 +668,32 @@ else:
             J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
             v = settle()
             check(v["state"] == "failed" and v["message"] == ma.WORDS["build_failed"] and v["film"] is None and not any(x in json.dumps(v) for x in SECRETS), said + ": one plain sentence, no film left in the films folder")
+        for song, want in (("buildmid-music.mp3", "The AMV maker ended without an answer (exit code 1). It stopped while reading clip 2 of 3. Nothing was kept."),):
+            choose(song=song)
+            J("POST", "/api/amv/rights", {"ok": True})
+            J("POST", "/api/amv/plan", {})
+            pl = settle()["plan"]
+            J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
+            v = settle()
+            check(v["state"] == "failed" and v["message"] == want and v["film"] is None and not any(x in json.dumps(v) for x in SECRETS), f"W3  a build that failed for {song.split('-')[0]} says what it knows: how the engine ended and where it had got to, no path")
+        # --- the folder words: only names are looked at, and only when the run gave no clip
+        for inside, folder, want in (("notes.txt", "f-txt", "Your folder has 1 file, and it does not look like a video (its subfolders were looked at too)."), (None, "f-empty", "Your folder is empty.")):
+            choose(song="silent-music.mp3", folder=folder, inside=inside)
+            J("POST", "/api/amv/rights", {"ok": True})
+            J("POST", "/api/amv/plan", {})
+            v = settle()
+            check(v["state"] == "failed" and v["message"] == "The AMV maker ended without an answer (exit code 0). It stopped before the first video was read. " + want + " Nothing was made.", f"W4  the folder holds {'only a text file' if inside else 'nothing'}: the page says so in its own count, not as the cause")
+        (tmp / "f-deep").mkdir(exist_ok=True)
+        (tmp / "f-deep" / "s1").mkdir(exist_ok=True)
+        (tmp / "f-deep" / "s1" / "ep1.mkv").write_bytes(b"x")
+        (tmp / "f-deep" / "s1" / "ep2.MKV").write_bytes(b"x")
+        choose(song="silent-music.mp3", folder="f-deep", inside=None)
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/plan", {})
+        v = settle()
+        check("Your folder has 2 files that look like videos (its subfolders were looked at too)." in v["message"], "W4  episodes inside a subfolder are counted (the engine reads subfolders too)")
+        engine_log = (tmp / "work" / "amv" / "engine-last.log")
+        check(engine_log.is_file() and "silent" in engine_log.read_text(encoding="utf-8") and "engine-last" not in json.dumps(v) and str(tmp) not in json.dumps(v), "W5  how the engine ended is kept in a log inside the app's own work folder (for finding the cause), and never shown on the page")
         # --- the paths guard (unit)
         st_ = dm.STATE["amv"]
         good = {"song": str(st_["song"]), "folder": str(st_["folder"]), "plan_dir": str(tmp / "work" / "amv" / "plan"), "progress_file": str(tmp / "work" / "amv" / "p.json"), "cancel_flag": str(tmp / "work" / "amv" / "c.flag")}
@@ -986,12 +1036,13 @@ def rules(text):
 css = re.sub(r"/\*.*?\*/", "", AMV_CSS, flags=re.S)
 bad = []
 for head, inner in rules(css):
-    group = [h2 for h2, _ in rules(inner)] if head.startswith(chr(64) + "media") else [head]
+    group = [h2 for h2, _ in rules(inner)] if head.startswith(chr(64) + "media") else ([] if head.startswith(chr(64) + "keyframes amv-") else [head])      # a keyframes block (its own amv- name) holds no selector
     for sel_list in group:
         for sel in sel_list.split(","):
             if not sel.strip().startswith(".amv-mount"):
                 bad.append(sel.strip())
 check(not bad and len(rules(css)) > 15, f"every selector of amv.css starts with .amv-mount, so it cannot restyle the page it sits in ({bad[:3]})")
+check(re.search(r"progress:not\(\[value\]\)\{background:repeating-linear-gradient", css) is not None and "animation:amv-wait" in css and "@keyframes amv-wait" in css and "prefers-reduced-motion" in css, "W10  a bar with no value is drawn as moving stripes on an empty track (still stripes for reduced motion), never a fill")
 check(":root" not in css and "body" not in css and "html" not in css and "{*" not in css.replace(" ", "") and "\n*" not in css, "no :root, body, html or bare * rule")
 check(".amv-mount{--a-ink:var(--ink," in css, "its own colours are variables of .amv-mount that read the page's, with plain fallbacks")
 
@@ -1047,7 +1098,7 @@ check(all(s and ma.clean_text(s) == s for s in said.values()), f"REAL  every rea
 check(said["engine_missing_song"] == "The song was not found. Choose it again." and said["engine_missing_folder"] == "Your folder was not found. Choose it again.", "REAL  the engine's own plain sentences for a missing song and a missing folder are shown, the show folder in the page's words (your folder)")
 check(ma.clean_text("There are no videos in the show folder: it has no files.") == "There are no videos in your folder: it has no files." and ma.clean_text("Add videos to the show folder, or choose a shorter song.") == "Add videos to your folder, or choose a shorter song." and ma.clean_text("Your show folder is empty.") == "Your folder is empty." and "show folder" not in " ".join(said.values()), "F2  the words show folder are said as your folder (folder), in every engine sentence the page shows")
 check(ma.clean_text(BIG_TEXT) is None and ma.clean_text(BIG_TEXT, ma.REFUSAL_LIMIT) == BIG_EXPECT and ma.refusal({"error": BIG_TEXT}, "x") == BIG_EXPECT and ma.refusal({"error": BIG_TEXT + " " + BIG_TEXT}, "fallback") == "fallback" and ma.refusal({"error": "C:\\a\\b show folder " + BIG_TEXT[:100]}, "fallback") == "fallback", "F2  a refusal keeps its reason up to 600 characters (the other sentences keep 300); longer, or with a path in it, is the fixed sentence")
-check(said["engine_no_tick"] == ma.WORDS["plan_failed"] and "--my-song" in real_refusals["engine_no_tick"]["error"], "REAL  a real sentence that names a program switch is replaced by the page's own fixed sentence")
+check(said["engine_no_tick"] == "The AMV could not be planned. The AMV maker gave a reason that cannot be shown here. Nothing was made." and "--my-song" in real_refusals["engine_no_tick"]["error"], "REAL  a real sentence that names a program switch is replaced by the page's own sentence (a reason it cannot show, and what it knows)")
 check(ma.refusal(real_refusals["engine_build_bad_plan"], ma.WORDS["build_failed"]).startswith("The plan changed since you looked at it"), "REAL  a build refused for a plan that changed says so in the engine's plain words")
 # the real progress file, read by the page's own progress()
 ma.attach(dm)

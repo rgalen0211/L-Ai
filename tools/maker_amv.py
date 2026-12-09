@@ -73,7 +73,24 @@ WORDS = {
     "cannot_stop": "The film is being made now and cannot be stopped. Wait for it to finish.",
     "cannot_stop_unsure": "The film may be being made now, and then it cannot be stopped. Wait for it to finish.",
     "late_film": "Stop came too late, the film was finished: here it is.",
+    # why a run failed, when the engine gave no plain sentence of its own (FACES 12-09: the page says what it KNOWS, never a guessed cause)
+    "end_start": "The AMV maker could not be started on this computer.",
+    "end_timeout": "The AMV maker took too long and was stopped.",
+    "end_silent": "The AMV maker ended without an answer (exit code {code}).",
+    "end_text": "The AMV maker answered with something this page cannot read.",
+    "end_unknown": "The AMV maker answered something this page does not know.",
+    "no_reason": "The AMV maker did not say why.",
+    "reason_hidden": "The AMV maker gave a reason that cannot be shown here.",
+    "where_none": "It stopped before the first video was read.",
+    "where_clip": "It stopped while reading clip {k} of {n}.",
+    "folder_empty": "Your folder is empty.",
+    "folder_none": "Your folder has {total} files, and none of them looks like a video (its subfolders were looked at too).",
+    "folder_none_one": "Your folder has 1 file, and it does not look like a video (its subfolders were looked at too).",
+    "folder_some": "Your folder has {n} files that look like videos (its subfolders were looked at too).",
+    "folder_one": "Your folder has 1 file that looks like a video (its subfolders were looked at too).",
 }
+VIDEO_EXTS = (".mkv", ".mp4", ".avi", ".mov", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts", ".rmvb", ".rm", ".ogv", ".3gp", ".vob")
+FOLDER_LOOK_MAX = 20000                                  # names looked at at most: a bigger folder is not described (no guess)
 STAGE_WORDS = {"footage": "Reading your videos"}          # the one stage the engine reports today (ENGINE 8626f905: {"stage": "footage", "clip": k, "of": n, "name": file name}); k counts from 0
 STAGE_DEFAULT = "Working on it"
 STAGE_START = "Getting ready"                            # nothing written yet: the progress file may not exist before the first clip
@@ -89,6 +106,14 @@ _ID = re.compile(r"[0-9A-Za-z_-]{6,80}")
 
 class Problem(ValueError):
     """A sentence for the person (the maker turns it into a 400 with {"error": sentence})."""
+
+
+class Vague(Problem):
+    """A failure the page can only describe by what it knows: `lead` says what is known, `tail` the outcome. The job adds where it stopped (or what the folder holds) between them; str() is lead + tail alone."""
+
+    def __init__(self, lead: str, tail: str):
+        super().__init__(lead + " " + tail)
+        self.lead, self.tail = lead, tail
 
 
 def attach(dm) -> None:
@@ -132,6 +157,15 @@ def refusal(ans, fallback: str) -> str:
     """The sentence for a refusal: the engine's own sentence when it is plain, else the fixed one. Never raw text."""
     t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None
     return t or fallback
+
+
+def refusal_problem(ans, lead: str, tail: str) -> Problem:
+    """A refusal as a Problem: the engine's plain sentence when it has one; else what is KNOWN (it gave no reason, or one that cannot be shown), never a guessed cause."""
+    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None
+    if t:
+        return Problem(t)
+    said = isinstance(ans, dict) and ans.get("error") not in (None, "", [])
+    return Vague(lead + " " + WORDS["reason_hidden" if said else "no_reason"], tail)
 
 
 def _strings(seq, limit: int = 12) -> list:
@@ -199,8 +233,10 @@ def plan_view(ans) -> dict:
     The engine's own `summary` (five lines, with the plan id in it) is never shown: the page builds its plain summary from the metrics. Any key that is missing is left out quietly."""
     if not isinstance(ans, dict):
         raise Problem(WORDS["no_answer"])
+    if "ok" not in ans:
+        raise Vague(WORDS["end_unknown"], "Nothing was made.")
     if ans.get("ok") is not True:
-        raise Problem(refusal(ans, WORDS["plan_failed"]))
+        raise refusal_problem(ans, "The AMV could not be planned.", "Nothing was made.")
     pid = ans.get("plan_id")
     if not isinstance(pid, str) or not _ID.fullmatch(pid):
         raise Problem(WORDS["bad_plan"])
@@ -223,10 +259,13 @@ def engine_call(kind: str, arg: Path) -> dict | None:
     for anything else (no output, text, a traceback, a crash): the caller turns None into a plain sentence and shows nothing the engine said."""
     base = list(ENGINE_CMD) if ENGINE_CMD else [sys.executable, "-m", "ryagram.local.amv_request"]
     env = WC.child_env(_dm.STATE["engine"], _dm.STATE.get("work"))
+    if kind != "cancel":
+        S()["end"] = None                                    # how the engine ended when it gave no answer: (what, exit code); the job turns it into words
     try:
         proc = subprocess.Popen(base + [kind, str(arg)], cwd=str(_dm.STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                                 **_dm._plat().popen_group_kwargs())
     except OSError:
+        _ended(kind, ("start", None), "")
         return None
     if kind != "cancel":
         S()["proc"] = proc
@@ -238,6 +277,7 @@ def engine_call(kind: str, arg: Path) -> dict | None:
             proc.communicate(timeout=10)
         except (subprocess.TimeoutExpired, OSError, ValueError):
             pass
+        _ended(kind, ("timeout", None), "")
         return None
     finally:
         if kind != "cancel":
@@ -246,8 +286,88 @@ def engine_call(kind: str, arg: Path) -> dict | None:
     try:
         ans = json.loads(lines[-1]) if lines else None
     except ValueError:
+        _ended(kind, ("text", proc.returncode), _err)
         return None
-    return ans if isinstance(ans, dict) else None
+    if isinstance(ans, dict):
+        return ans
+    _ended(kind, ("silent" if ans is None else "text", proc.returncode), _err)
+    return None
+
+
+def _ended(kind: str, how: tuple, err) -> None:
+    """Keeps how the engine ended (for the words) and writes what it said on its error channel to a log inside the app's own work folder (never shown on the page): the way to find the real cause afterwards."""
+    if kind == "cancel":
+        return
+    S()["end"] = how
+    try:
+        work = S().get("work")
+        if work is not None and Path(work).is_dir():
+            body = f"{kind}: {how[0]}, exit code {how[1]}\n" + (err or "")[-4000:]
+            (Path(work) / "engine-last.log").write_text(body, encoding="utf-8", errors="replace")
+    except OSError:
+        pass
+
+
+def end_words() -> str:
+    """The sentence for an engine that gave no answer, from how it ended (known), nothing else."""
+    how = S().get("end") or ("silent", None)
+    if how[0] == "start":
+        return WORDS["end_start"]
+    if how[0] == "timeout":
+        return WORDS["end_timeout"]
+    if how[0] == "text":
+        return WORDS["end_text"]
+    return WORDS["end_silent"].format(code=how[1] if isinstance(how[1], int) else "unknown")
+
+
+def where_words(kind: str) -> str:
+    """Where the run had got to, from the engine's own progress file (it may be gone or half written): the clip it was reading, or making. Empty when the file says something this page does not know."""
+    pf = S().get("progress_file")
+    raw = None
+    try:
+        raw = json.loads(Path(pf).read_text(encoding="utf-8")) if pf is not None else None
+    except (OSError, ValueError):
+        raw = None
+    if not isinstance(raw, dict):
+        return WORDS["where_none"]
+    n, k = _count(raw.get("of")), _count(raw.get("clip"))
+    stage = str(raw.get("stage"))
+    if stage in STAGE_WORDS and n and k is not None:
+        return WORDS["where_clip"].format(k=min(k + 1, n), n=n)
+    return ""
+
+
+def folder_words() -> str:
+    """What the chosen folder holds, by file NAMES only (no file is opened), when the run gave no clip at all: the page's own count, never a cause."""
+    folder = S().get("folder")
+    total = vids = 0
+    try:
+        for _root, dirs, files in os.walk(folder, followlinks=False):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for f in files:
+                if f.startswith("."):
+                    continue
+                total += 1
+                vids += f.lower().endswith(VIDEO_EXTS)
+                if total > FOLDER_LOOK_MAX:
+                    return ""
+    except (OSError, TypeError):
+        return ""
+    if not total:
+        return WORDS["folder_empty"]
+    if vids:
+        return WORDS["folder_one"] if vids == 1 else WORDS["folder_some"].format(n=vids)
+    return WORDS["folder_none_one"] if total == 1 else WORDS["folder_none"].format(total=total)
+
+
+def fail_words(e: "Problem", kind: str) -> str:
+    """The sentence for a failure. A plain sentence of the engine's (or a fixed one of the page) is said as it is; a Vague one gets where the run stopped, or else what the folder holds, between what is known and the outcome."""
+    if not isinstance(e, Vague):
+        return str(e)
+    mid = where_words(kind)
+    if not mid or mid == WORDS["where_none"]:
+        mid = " ".join(x for x in (mid, folder_words()) if x)
+    return " ".join(x for x in (e.lead, mid, e.tail) if x)
 
 
 # ----------------------------------------------------------------------------------------------------- what the engine may be given
@@ -447,16 +567,16 @@ def _plan_job(rf: Path, sig) -> None:
     try:
         ans = engine_call("plan", rf)
         if ans is None:
-            raise Problem(WORDS["no_answer"])
+            raise Vague(end_words(), "Nothing was made.")
         if ans.get("cancelled") is True:                     # a stop ends as an ANSWER with the cancelled flag (ok false): the flag is read, never the words
             _done(plan=None, plan_sig=None, state="cancelled", message=WORDS["stopped"])
             return
         view = plan_view(ans)
         _done(plan=view, plan_sig=sig, state="planned", message="")
     except Problem as e:
-        _done(plan=None, plan_sig=None, state="failed", message=str(e))
+        _done(plan=None, plan_sig=None, state="failed", message=fail_words(e, "plan"))
     except Exception:  # noqa: BLE001  never an exception text for the person
-        _done(plan=None, plan_sig=None, state="failed", message=WORDS["plan_failed"])
+        _done(plan=None, plan_sig=None, state="failed", message=fail_words(Vague("The AMV could not be planned.", "Nothing was made."), "plan"))
 
 
 def start_build(body: dict) -> dict:
@@ -508,14 +628,14 @@ def _build_job(rf: Path, out: Path) -> None:
         ans = engine_call("build", rf)
         if ans is None:
             _drop_partial(out)
-            raise Problem(WORDS["no_answer"] if not st["stop_asked"] else WORDS["stopped"])
+            raise Vague(end_words(), "Nothing was kept.") if not st["stop_asked"] else Problem(WORDS["stopped"])
         if ans.get("cancelled") is True:
             _drop_partial(out)
             _done(state="cancelled", message=WORDS["stopped"])
             return
         if ans.get("ok") is not True:
             _drop_partial(out)
-            raise Problem(refusal(ans, WORDS["build_failed"]))
+            raise refusal_problem(ans, "The film could not be made.", "Nothing was kept.")
         if _count(ans.get("network_attempts")):
             _drop_partial(out)
             raise Problem(WORDS["network"])
@@ -533,10 +653,10 @@ def _build_job(rf: Path, out: Path) -> None:
         else:
             _done(state="done", film=made, message=f"Your film is ready: {made.name}, in {made.parent.name}.")
     except Problem as e:
-        _done(state="failed", message=str(e))
+        _done(state="failed", message=fail_words(e, "build"))
     except Exception:  # noqa: BLE001
         _drop_partial(out)
-        _done(state="failed", message=WORDS["build_failed"])
+        _done(state="failed", message=fail_words(Vague("The film could not be made.", "Nothing was kept."), "build"))
 
 
 def cancel(body: dict) -> dict:
