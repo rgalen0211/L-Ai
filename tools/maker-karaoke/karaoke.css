@@ -21,5 +21,7 @@
 .kar-fx h2 { margin: 0 0 var(--s2, 8px); font-size: 1.15rem; }
 .kar-fx-field { display: flex; gap: var(--s3, 12px); align-items: center; flex-wrap: wrap; margin: var(--s3, 12px) 0; }
 .kar-fx-field label { font-weight: 600; min-width: 9rem; }
+.kar-fx-own { display: flex; gap: var(--s3, 12px); align-items: center; min-height: 44px; margin: var(--s3, 12px) 0; }
+.kar-fx-own input { width: 24px; height: 24px; flex: none; }
 .kar-fx select { min-height: 44px; padding: 0 var(--s3, 12px); border: 1px solid var(--line-2, #666); border-radius: var(--radius-sm, 12px); background: var(--surface-2, transparent); color: inherit; font: inherit; }
 .kar-fx [hidden] { display: none !important; }

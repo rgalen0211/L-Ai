@@ -48,3 +48,26 @@ Refusals: "Choose an effect first." / "Your recording is not chosen yet. Press C
 2. Yes to Karaoke writing a new file next to the recording (the old Karaoke promise said nothing is written). Alternative: a save dialog (needs a new real-dialog row; none was opened here).
 3. Where the engine file should come from in a real build (a folder named by `RYAGRAM_VOICEFX_ENGINE`, or the maker's engine folder once ENGINE's commit f9721b3c is in the train).
 4. Whether the card should show for the Sing page's own microphone take once it can be converted to wav.
+
+## 6. Review fixes (WORKER HOLD, 12-09, second round)
+
+- Consent (the face and voice consent rule). The request now carries `my_voice`, the same name and meaning as ENGINE's request entry (`voice_fx_request`, commit 149eb7b3): it must be exactly `true`. Missing, false, the word "true", or 1 is refused in words, before the recording is looked at and before the engine is called; nothing is written. `run_effect` refuses the same way, so a second door cannot skip it. Nothing is remembered on the server: every request must carry the tick. On the page the box is unticked when the control is built and each time a take is chosen (the Karaoke script tells the control with an event), so the tick belongs to one take. It stays ticked for more effects on the same take.
+- Refusal words (low). The engine's text holds file names. The take's name and path, and the temporary name and path, are now taken out of the text before any word is matched, so a take called "too short demo.wav" is told "too short" only when the engine said so.
+- Older engine (low). An engine file that loads but has no `apply`, takes other arguments (no time limit or no keyword settings), or has another schema string now gets its own sentence ("older version"); a missing or unloadable file still gets "not installed".
+- Unused names removed: the module-side switch (`ENV_FLAG`, `on()`, `enable()`) and `JS_PATH`. Nothing used them (the Karaoke side has its own switch and `FX_JS`); one check that read `on()` now reads the Karaoke side only.
+- Write to a temporary name, then move; a silent take is refused (see section 7).
+
+New visible words, all NOT final, for the owner (list):
+1. Tick label next to the box: "This recording is my own voice, or I have the singer's OK to change it."  (LEGAL: Ryan/lawyer. Keep as short as it is, or replace it.)
+2. Refusal when the box is not ticked: "Tick the box that says this recording is your own voice, or that you have the singer's OK. Then try again."  (LEGAL: Ryan/lawyer)
+3. Silent take: "Your recording is silent, so there is nothing to change. Record again with the sound on, then try again."
+4. Older engine: "Voice effects cannot run here: the effects part on this computer is a different (older) version than this app needs. Update it, then try again."
+Unchanged: "not installed" sentence (section 3).
+
+## 7. Contract with ENGINE
+
+ENGINE's request entry (`voice_fx_request`, commit 149eb7b3) takes `strength` only (no key or scale for Tune it), writes in a folder other than the take's with a silent-take refusal, and writes under a temporary name then moves. The app calls `voice_fx.apply` directly, because it needs key and scale. FACES will switch to the request entry once it takes key and scale. Until then the app:
+(a) requires `my_voice` true on every request (same name and meaning as ENGINE's);
+(b) writes to a temporary name next to the new file (`<name> - <tag>.part<pid>.wav`) and moves it to its real name only when the result is whole and the real name is still free; if the move fails or the engine stops, the temporary file is removed. A process killed in the middle can still leave one `.part` file (the same as ENGINE's entry); it never has the real name and is never picked up as a result;
+(c) refuses a silent take in words before the engine is called (loudest sample under 0.001, the same figure as ENGINE's), and a silent result is refused and not kept. A recording that cannot be read as a plain 16-bit wav is left to the engine to judge.
+Differences kept on purpose: the app writes NEXT TO the take (the page promises that); ENGINE's entry demands another folder. If ENGINE keeps that rule when the switch happens, the owner decides where copies go.

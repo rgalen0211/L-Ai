@@ -17,21 +17,26 @@ All words below are FOR RYAN'S YES."""
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import os
 import sys
 import threading
+import wave
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from maker_karaoke import Refused  # noqa: E402  the same plain-sentence error the Karaoke doors already answer with a 400
 
-ENV_FLAG = "RYAGRAM_MAKER_KARAOKE_VOICEFX"
 ENV_ENGINE = "RYAGRAM_VOICEFX_ENGINE"
 ENGINE_FILE = ("ryagram", "local", "voice_fx.py")
 ENGINE_SCHEMA = "ryagram.voice-fx/0"
 MAX_SECONDS = 120.0
 MAX_NAMES = 99
-JS_PATH = "/karaoke-voicefx.js"
+SILENT_PEAK = 0.001            # a take whose loudest sample is under this (about -60 dB) is silence (same figure as ENGINE's request entry)
+MAX_PEEK_BYTES = 200 * 1024 * 1024
+ENGINE_ARGS = ("in_wav", "out_wav", "effect", "max_seconds")
 
 # the app's effect ids -> (engine effect, label for the page, tag in the new file's name, does the effect add a tail)
 EFFECTS = {
@@ -52,11 +57,15 @@ W_BETA = "Beta: this was tried on invented test sounds only, not on real singing
 W_KEY = "Key of the song"
 W_SCALE = "Scale"
 W_BUTTON = "Make a copy with the effect"
+W_MY_VOICE = "This recording is my own voice, or I have the singer's OK to change it."   # LEGAL: Ryan/lawyer (the whole sentence; keep it minimal)
 W_EFFECT = "Effect"
 W_BAD = "Bad request."
 W_NEED_TAKE = "Your recording is not chosen yet. Press Choose a file next to Your recording, then try again."
 W_NEED_EFFECT = "Choose an effect first."
 W_NEED_WAV = "Voice effects need a wav recording. Save or convert your recording as a wav file, choose it again, then try again."
+W_NEED_VOICE = "Tick the box that says this recording is your own voice, or that you have the singer's OK. Then try again."   # LEGAL: Ryan/lawyer
+W_SILENT = "Your recording is silent, so there is nothing to change. Record again with the sound on, then try again."
+W_OLD = "Voice effects cannot run here: the effects part on this computer is a different (older) version than this app needs. Update it, then try again."
 W_BUSY = "An effect is already being made. Wait for it to finish."
 W_FAILED = "The effect stopped part way and nothing was kept. Try again. If it stops again, try a shorter recording."
 W_NOT_HERE = "Voice effects are not available on this computer yet: the effects part is not installed."
@@ -75,17 +84,6 @@ W_TAIL = "The new file is a little longer than your recording, because the effec
 
 def w_done(name):
     return "Done. The new file %s is saved next to your recording." % name
-
-
-_FLAG = {"on": False}
-
-
-def on() -> bool:
-    return bool(os.environ.get(ENV_FLAG) == "1" or _FLAG["on"])
-
-
-def enable() -> None:
-    _FLAG["on"] = True
 
 
 # ---------------------------------------------------------------------------------------------- the engine door (the ONE adapter)
@@ -116,15 +114,36 @@ def load_engine(folder):
         spec.loader.exec_module(mod)
     except Exception:  # noqa: BLE001
         raise Refused(W_NOT_HERE) from None
-    if getattr(mod, "SCHEMA", None) != ENGINE_SCHEMA or not callable(getattr(mod, "apply", None)):
-        raise Refused(W_NOT_HERE)
+    if not engine_is_current(mod):
+        raise Refused(W_OLD)
     _ENGINE[key] = mod
     return mod
 
 
-def refusal_words(engine_text) -> str:
-    """One of the app's own sentences for an engine refusal. The engine's text holds file names and is never passed on."""
-    t = str(engine_text or "").lower()
+def engine_is_current(mod) -> bool:
+    """The module is the version this app was built for: the schema string, an apply door, and a signature that takes the four named arguments and the keyword settings."""
+    fn = getattr(mod, "apply", None)
+    if getattr(mod, "SCHEMA", None) != ENGINE_SCHEMA or not callable(fn):
+        return False
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return all(n in ps for n in ENGINE_ARGS) and any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values())
+
+
+def without_names(engine_text, names) -> str:
+    """The engine's text with every file name and path in NAMES taken out, so a file called 'too short demo.wav' cannot read as a refusal word."""
+    t = str(engine_text or "")
+    for n in sorted({str(x) for x in names if x}, key=len, reverse=True):
+        for v in {n, n.replace("\\", "/"), n.replace("/", "\\")}:
+            t = t.replace(v, " ").replace(v.lower(), " ")
+    return t
+
+
+def refusal_words(engine_text, names=()) -> str:
+    """One of the app's own sentences for an engine refusal. The engine's text holds file names; they are taken out before any word is matched, and never passed on."""
+    t = without_names(engine_text, names).lower()
     if "no steady singing voice" in t:
         return W_NO_VOICE
     if "too short" in t:
@@ -173,8 +192,39 @@ def free_name(take_path, tag):
     raise Refused(W_NO_NAME)
 
 
-def run_effect(take_path, effect_id, key=None, scale=None, folder=None, loader=None) -> dict:
-    """The ONE call into the engine. Returns {"words": [sentences], "file": new file NAME}; raises Refused with a sentence. loader(folder) -> module is the door the tests replace."""
+def take_peak(path):
+    """The loudest sample (0..1) of a plain 16-bit wav, or None when it cannot be read that way (the engine then decides what to say)."""
+    try:
+        if os.path.getsize(path) > MAX_PEEK_BYTES:
+            return None
+        peak = 0
+        with wave.open(str(path), "rb") as w:
+            if w.getcomptype() != "NONE" or w.getsampwidth() != 2:
+                return None
+            while True:
+                raw = w.readframes(65536)
+                if not raw:
+                    break
+                x = np.frombuffer(raw[: len(raw) - len(raw) % 2], dtype="<i2")
+                if x.size:
+                    peak = max(peak, int(np.abs(x.astype(np.int32)).max()))
+        return peak / 32768.0
+    except (wave.Error, EOFError, OSError, RuntimeError, ValueError):   # a broken header can raise any of these
+        return None
+
+
+def drop(path) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def run_effect(take_path, effect_id, key=None, scale=None, my_voice=False, folder=None, loader=None) -> dict:
+    """The ONE call into the engine. Returns {"words": [sentences], "file": new file NAME}; raises Refused with a sentence. loader(folder) -> module is the door the tests replace.
+    my_voice must be True (the person's tick for THIS take); without it nothing is read and the engine is not called."""
+    if my_voice is not True:
+        raise Refused(W_NEED_VOICE)
     params = check_settings(effect_id, key, scale)
     if not str(take_path).lower().endswith(".wav"):
         raise Refused(W_NEED_WAV)
@@ -183,16 +233,34 @@ def run_effect(take_path, effect_id, key=None, scale=None, folder=None, loader=N
     eng, _label, tag, tail = EFFECTS[effect_id]
     mod = (loader or load_engine)(folder if folder is not None else engine_dir())
     out = free_name(take_path, tag)
+    tmp = out.with_name("%s.part%d.wav" % (out.stem, os.getpid()))       # written here first, moved to its real name only when whole
+    peak = take_peak(take_path)
+    if peak is not None and peak < SILENT_PEAK:
+        raise Refused(W_SILENT)
     try:
-        ans = mod.apply(str(take_path), str(out), eng, max_seconds=MAX_SECONDS, **params)
+        ans = mod.apply(str(take_path), str(tmp), eng, max_seconds=MAX_SECONDS, **params)
     except MemoryError:
+        drop(tmp)
         raise Refused(W_MEMORY) from None
     except Exception:  # noqa: BLE001
+        drop(tmp)
         raise Refused(W_FAILED) from None
     if not isinstance(ans, dict) or ans.get("ok") is not True:
-        raise Refused(refusal_words(ans.get("error") if isinstance(ans, dict) else None))
-    if not out.is_file():
+        drop(tmp)
+        raise Refused(refusal_words(ans.get("error") if isinstance(ans, dict) else None, (take_path, str(tmp), str(out), Path(take_path).name, tmp.name, out.name)))
+    if not tmp.is_file():
         raise Refused(W_FAILED)
+    made = take_peak(tmp)
+    if made is not None and made < SILENT_PEAK:
+        drop(tmp)
+        raise Refused(W_SILENT)
+    try:
+        if out.exists():
+            raise OSError("name taken")
+        os.rename(tmp, out)
+    except OSError:
+        drop(tmp)
+        raise Refused(W_NO_SAVE) from None
     words = [w_done(out.name)]
     if tail:
         words.append(W_TAIL)
@@ -213,17 +281,19 @@ class VoiceFx:
         self._busy = False
 
     def view(self) -> dict:
-        return {"title": W_TITLE, "intro": W_INTRO, "beta": W_BETA, "effect_label": W_EFFECT, "key_label": W_KEY, "scale_label": W_SCALE, "button": W_BUTTON,
+        return {"title": W_TITLE, "intro": W_INTRO, "beta": W_BETA, "effect_label": W_EFFECT, "key_label": W_KEY, "scale_label": W_SCALE, "button": W_BUTTON, "my_voice_label": W_MY_VOICE,
                 "effects": [{"id": k, "label": v[1]} for k, v in EFFECTS.items()], "keys": list(KEYS),
                 "scales": [{"id": k, "label": v} for k, v in SCALES.items()], "default_key": DEFAULT_KEY, "default_scale": DEFAULT_SCALE, "busy": self._busy}
 
     def make(self, body: dict) -> dict:
-        if not isinstance(body, dict) or "effect" not in body or not set(body) <= {"effect", "key", "scale"}:
+        if not isinstance(body, dict) or "effect" not in body or not set(body) <= {"effect", "key", "scale", "my_voice"}:
             raise Refused(W_BAD)
         eid, key, scale = body["effect"], body.get("key"), body.get("scale")
         for v in (eid, key, scale):
             if v is not None and not isinstance(v, str):
                 raise Refused(W_BAD)
+        if body.get("my_voice") is not True:
+            raise Refused(W_NEED_VOICE)
         take = self._take()
         if not take:
             raise Refused(W_NEED_TAKE)
@@ -233,7 +303,7 @@ class VoiceFx:
             self._busy = True
         try:
             try:
-                res = self._run(take, eid, key, scale)
+                res = self._run(take, eid, key, scale, my_voice=True)
             except Refused:
                 raise
             except Exception:  # noqa: BLE001
