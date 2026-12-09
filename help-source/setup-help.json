@@ -13,9 +13,9 @@
       "title": "Get Ryagram for Windows",
       "steps": [
         "Sign in on https://ryagram.com and open Compilations or your Account page.",
-        "Press Download Ryagram for Windows. The file is Ryagram-Setup-0.1-beta.exe.",
+        "Press Download Ryagram for Windows. The file is Ryagram-Setup-0.2-beta.exe.",
         "Make sure you have about 1.5 GB free.",
-        "If you want to check the file, the page shows its SHA-256. You can compare it in PowerShell with: Get-FileHash Ryagram-Setup-0.1-beta.exe -Algorithm SHA256"
+        "If you want to check the file, the page shows its SHA-256. You can compare it in PowerShell with: Get-FileHash Ryagram-Setup-0.2-beta.exe -Algorithm SHA256"
       ],
       "see": [],
       "match": [],
@@ -45,7 +45,7 @@
       "kind": "if-you-see",
       "title": "Windows warns about the setup file",
       "steps": [
-        "Check that the file name is Ryagram-Setup-0.1-beta.exe.",
+        "Check that the file name is Ryagram-Setup-0.2-beta.exe.",
         "In the grey box, press Run.",
         "In the blue box, press More info. It says Publisher: Unknown publisher. Then press Run anyway.",
         "Windows asks because Ryagram is not signed yet.",

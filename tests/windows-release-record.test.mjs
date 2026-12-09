@@ -98,20 +98,20 @@ test('the committed record is either empty (all null) or fully agrees with its c
   assert.deepEqual(problems(rec, pins, process.env.RYAGRAM_RELEASE_ZIP), []);
 });
 
-test('THE COMMITTED RECORD IS THE FROZEN BETA SETUP (WEB 12-03): download.ryagram.com address ending in the file name, .exe, 194,187,072 bytes (185.2 MB), the frozen SHA-256; the pins say the same', () => {
-  assert.equal(rec.fileName, 'Ryagram-Setup-0.1-beta.exe');
+test('THE COMMITTED RECORD IS THE FROZEN BETA SETUP (WEB 12-03): download.ryagram.com address ending in the file name, .exe, 194,827,134 bytes (185.8 MB), the frozen SHA-256; the pins say the same', () => {
+  assert.equal(rec.fileName, 'Ryagram-Setup-0.2-beta.exe');
   assert.ok(rec.fileName.endsWith('.exe'));
-  assert.equal(rec.url, 'https://download.ryagram.com/Ryagram-Setup-0.1-beta.exe');
+  assert.equal(rec.url, 'https://download.ryagram.com/Ryagram-Setup-0.2-beta.exe');
   assert.ok(rec.url.endsWith('/' + rec.fileName), 'the address ends in the file name');
-  assert.equal(rec.sizeBytes, 194187072);
-  assert.equal((rec.sizeBytes / 1048576).toFixed(1), '185.2');
-  assert.equal(rec.sizeMb, 185);
+  assert.equal(rec.sizeBytes, 194827134);
+  assert.equal((rec.sizeBytes / 1048576).toFixed(1), '185.8');
+  assert.equal(rec.sizeMb, 186);
   assert.equal(rec.unpackedMb, null);
-  assert.equal(rec.sha256, '114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7');
-  assert.deepEqual(pins, { fileName: 'Ryagram-Setup-0.1-beta.exe', sizeBytes: 194187072, sha256: '114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7' });
+  assert.equal(rec.sha256, '0c779586caa0e9661da40c609a30541945c848e36954e9f8cc1c0f50c9829189');
+  assert.deepEqual(pins, { fileName: 'Ryagram-Setup-0.2-beta.exe', sizeBytes: 194827134, sha256: '0c779586caa0e9661da40c609a30541945c848e36954e9f8cc1c0f50c9829189' });
   assert.ok(!/github\.com|supabase/.test(rec.url), 'no GitHub or function address');
   assert.deepEqual(problems(rec, pins, null), []);
-  assert.ok(problems({ ...rec, url: 'https://download.ryagram.com.evil.test/Ryagram-Setup-0.1-beta.exe' }, pins, null).some((p) => /address/.test(p)), 'MUST-FAIL: another host');
+  assert.ok(problems({ ...rec, url: 'https://download.ryagram.com.evil.test/Ryagram-Setup-0.2-beta.exe' }, pins, null).some((p) => /address/.test(p)), 'MUST-FAIL: another host');
   assert.ok(problems({ ...rec, url: 'https://download.ryagram.com/other.exe' }, pins, null).some((p) => /address/.test(p)), 'MUST-FAIL: an address that does not end in the file name');
   assert.ok(problems({ ...rec, sizeBytes: 194187073 }, pins, null).some((p) => /byte count/.test(p)), 'MUST-FAIL: a different byte count');
 });

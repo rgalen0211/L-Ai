@@ -51,18 +51,18 @@ test('BEFORE A FILE IS HOSTED (an empty record): the button is off and says Not 
   assert.match(text(c), /shown here when the file is ready/);
 });
 
-test('THE COMMITTED RECORD IS THE BETA SETUP (WEB 12-03): the plain https address on download.ryagram.com, the exact file name, size (185.2 MB = 194,187,072 bytes) and SHA-256 of Ryagram-Setup-0.1-beta.exe; a tester card shows a link to it with the name, size and hash on screen', async () => {
+test('THE COMMITTED RECORD IS THE BETA SETUP (WEB 12-03): the plain https address on download.ryagram.com, the exact file name, size (185.8 MB = 194,827,134 bytes) and SHA-256 of Ryagram-Setup-0.2-beta.exe; a tester card shows a link to it with the name, size and hash on screen', async () => {
   const w2 = {}; vm.runInNewContext(read('assets/windows-release.js'), { window: w2 });
   const rel = JSON.parse(JSON.stringify(w2.ryagramWindowsApp));
-  assert.deepEqual(rel, { url: 'https://download.ryagram.com/Ryagram-Setup-0.1-beta.exe', fileName: 'Ryagram-Setup-0.1-beta.exe', sizeMb: 185, sizeBytes: 194187072, unpackedMb: null, sha256: '114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7', personalUseNotice: null });
+  assert.deepEqual(rel, { url: 'https://download.ryagram.com/Ryagram-Setup-0.2-beta.exe', fileName: 'Ryagram-Setup-0.2-beta.exe', sizeMb: 186, sizeBytes: 194827134, unpackedMb: null, sha256: '0c779586caa0e9661da40c609a30541945c848e36954e9f8cc1c0f50c9829189', personalUseNotice: null });
   assert.equal(D.windowsReady(rel), true);
   assert.equal(D.viaDownloadFunction(rel), false, 'a plain https address, not the invite-only function');
   const c = await card(TESTER, rel);
   const links = all(c, n => n.tag === 'a' && n.attrs.href === rel.url);
   assert.equal(links.length, 1, 'one link to the file');
   assert.equal(text(links[0]), 'Download Ryagram for Windows');
-  assert.ok(text(c).includes('Ryagram-Setup-0.1-beta.exe') && text(c).includes(rel.sha256), 'the file name and SHA-256 are on screen');
-  assert.ok(text(c).includes('185.2 MB (194,187,072 bytes)'), 'the exact size is on screen');
+  assert.ok(text(c).includes('Ryagram-Setup-0.2-beta.exe') && text(c).includes(rel.sha256), 'the file name and SHA-256 are on screen');
+  assert.ok(text(c).includes('185.8 MB (194,827,134 bytes)'), 'the exact size is on screen');
 });
 
 test('A READY CARD: one https link with the file name, the name and SHA-256 on screen, and the size in plain words', async () => {

@@ -104,9 +104,9 @@ test('the file record is filled only from a setup exe record, from the same reco
   // the committed record (WEB 12-03): the real file's facts, with the exact byte count
   const win = {}; vm.runInNewContext(read('assets/windows-release.js'), { window: win });
   const real = run(win.ryagramWindowsApp);
-  assert.equal(real.file.child.textContent, 'Ryagram-Setup-0.1-beta.exe'); assert.equal(real.size.textContent, '185.2 MB (194,187,072 bytes)');
-  assert.equal(real.sha256.child.textContent, '114d3d5ba027d4b5f3e61cccdb32bbf16262dbdae03d78e81ab03822682121d7');
-  assert.equal(real.hashline.textContent, 'Get-FileHash Ryagram-Setup-0.1-beta.exe -Algorithm SHA256');
+  assert.equal(real.file.child.textContent, 'Ryagram-Setup-0.2-beta.exe'); assert.equal(real.size.textContent, '185.8 MB (194,827,134 bytes)');
+  assert.equal(real.sha256.child.textContent, '0c779586caa0e9661da40c609a30541945c848e36954e9f8cc1c0f50c9829189');
+  assert.equal(real.hashline.textContent, 'Get-FileHash Ryagram-Setup-0.2-beta.exe -Algorithm SHA256');
 });
 
 test("Ryan's 11-29 changes: the SHA check is optional and the last step, no D: drive, no Chrome/5 GB line, no email or domain written, go-back sentence present", () => {
