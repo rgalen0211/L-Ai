@@ -61,7 +61,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
 NODE = shutil.which("node")
-ENGINE = Path(os.environ.get("MERGED_PAGE_ENGINE", "D:/Ryagram-scratch/CONNECT/Ryagram-songreq-1206"))     # read only: the server imports its recipe and local-build modules
+ENGINE = Path(os.environ.get("MERGED_PAGE_ENGINE", "MERGED_PAGE_ENGINE-is-not-set"))     # read only: the server imports its recipe and local-build modules
 FAILS = []
 
 

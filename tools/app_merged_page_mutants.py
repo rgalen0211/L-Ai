@@ -2,7 +2,7 @@
 time, on a fresh scratch copy of tools/ and the test, BASELINE FIRST on an unplanted copy. A fault is CAUGHT when a FAIL line of the test contains the text named for it; otherwise MISSED. A run that died
 with no FAIL line is a CRASH and a fault whose target text is gone is BADPATTERN (stale: re-aim it); neither is a catch. Each run makes its own folder under RYAGRAM_MUT_WORK (a folder of your own inside
 D:\\Ryagram-scratch\\<session>\\) and removes THAT folder (and only that one, made by this run) right after its result is recorded, so at most one copy exists at a time. py -I -B everywhere; the real dialog
-is never shown (the test guards tkinter and subprocess). The test reads a read-only engine folder (MERGED_PAGE_ENGINE, default D:\\Ryagram-scratch\\CONNECT\\Ryagram-songreq-1206).
+is never shown (the test guards tkinter and subprocess). The test reads a read-only engine folder (MERGED_PAGE_ENGINE: set it to the folder of an engine copy; unset, part C of the test reports DID NOT RUN).
 Usage: py -I -B tools/app_merged_page_mutants.py [id ...]   (exit 0 only when the baseline is green and every fault is CAUGHT)"""
 import json
 import os
