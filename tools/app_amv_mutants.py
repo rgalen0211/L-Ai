@@ -2,7 +2,7 @@
 time, on a fresh scratch copy of tools/ and the test, BASELINE FIRST on an unplanted copy. A fault is CAUGHT when a FAIL line of the test contains the text named for it; otherwise MISSED. A run that died
 with no FAIL line is a CRASH and a fault whose target text is gone is BADPATTERN (stale: re-aim it); neither is a catch. Each run makes its own folder under RYAGRAM_MUT_WORK (a folder of your own inside
 D:\\Ryagram-scratch\\<session>\\) and removes THAT folder (and only that one, made by this run) right after its result is recorded, so at most one copy exists at a time. py -I -B everywhere; the real dialog
-is never shown (the test guards tkinter and subprocess). The test reads a read-only engine folder (AMV_TEST_ENGINE, default D:\\Ryagram-scratch\\CONNECT\\Ryagram-songreq-1206) and runs a stand-in AMV engine of its own (no real media).
+is never shown (the test guards tkinter and subprocess). The test reads a read-only engine folder (AMV_TEST_ENGINE, no default: set it to a read-only copy of the engine, e.g. the CONNECT one) and runs a stand-in AMV engine of its own (no real media).
 Usage: py -I -B tools/app_amv_mutants.py [id ...]   (exit 0 only when the baseline is green and every fault is CAUGHT)"""
 import json
 import os
