@@ -59,11 +59,17 @@ FAULTS = {
     "V32 an older engine is said to be not installed": (VF, '    if engine_list(mod) is None:\n        raise Refused(W_OLD)\n', '    if engine_list(mod) is None:\n        raise Refused(W_NOT_HERE)\n', "K1 an engine without the request entry"),
     "V33 the entry's schema strings are not checked": (VF, 'if getattr(mod, "REQUEST_SCHEMA", None) != REQUEST_SCHEMA or getattr(mod, "ANSWER_SCHEMA", None) != ANSWER_SCHEMA or not callable(fn):', 'if not callable(fn):', "K1 an engine without the request entry"),
     "V34 the engine writes straight next to the take": (VF, '"out": str(made_file), "my_voice": True', '"out": str(out), "my_voice": True', "C1 echo: the engine is called once"),
-    "V35 the temporary file stays when the move fails": (VF, '        except OSError:\n            drop(part)\n            raise Refused(W_NO_SAVE) from None', '        except OSError:\n            raise Refused(W_NO_SAVE) from None', "L2 if the real name got taken"),
+    "V35 the temporary file stays when the move fails": (VF, '            if part is not None:\n                drop(part)\n            raise Refused(W_NO_SAVE) from None', '            raise Refused(W_NO_SAVE) from None', "L2 if the real name got taken"),
     "V36 the move overwrites a taken name": (VF, '            if out.exists():\n                raise OSError("name taken")\n            os.rename(part, out)', '            os.replace(part, out)', "L2 if the real name got taken"),
     "V37 a silent take goes to the engine": (VF, 'if peak is not None and peak < SILENT_PEAK:', 'if False:', "L4 a silent take is refused"),
     "V38 a silent result is kept": (VF, 'if made is not None and made < SILENT_PEAK:', 'if False:', "L5 a result that came out silent"),
     "V39 the staged file stays after an engine stop": (VF, '        drop(made_file)\n        try:\n            os.rmdir(stage)', '        try:\n            os.rmdir(stage)', "C2 the engine got what apply"),
+    "V53 an unrelated file with the temporary name is overwritten": (VF, 'f = open(cand, "xb")', 'f = open(cand, "wb")', "L6 an unrelated file with exactly the temporary name"),
+    "V54 the temporary name is not made to be free (the one name is always used)": (VF, 'for n in range(1, MAX_NAMES + 1):\n        cand = out.with_name("%s.part', 'for n in range(1, 2):\n        cand = out.with_name("%s.part', "L6 an unrelated file with exactly the temporary name"),
+    "V55 an unrelated file with the temporary name is removed when the move fails": (VF, '            if part is not None:\n                drop(part)', '            drop(out.with_name("%s.part%d.wav" % (out.stem, os.getpid())))', "L6b when the real name gets taken"),
+    "V56 a staging folder that fails to go is tried only once": (VF, 'for n in range(CLEAN_TRIES):', 'for n in range(1):', "L7 a staging folder that fails to go twice"),
+    "V57 a staging folder that fails to go raises": (VF, '        except OSError:\n            if n + 1 < CLEAN_TRIES:', '        except OSError:\n            raise\n            if n + 1 < CLEAN_TRIES:', "L7 a staging folder that fails to go twice"),
+    "V58 the removal is tried far more often than the bound": (VF, 'CLEAN_TRIES = 5 ', 'CLEAN_TRIES = 50 ', "L8 a staging folder that can never be removed"),
     "V40 the view has no label for the tick": (VF, ' "my_voice_label": W_MY_VOICE,', '', "I4 the view carries the label for the tick"),
     "V41 the page never sends my_voice": (FJ, "    body.my_voice = $('kar-fx-myvoice').checked === true;\n", "", "G8 the page has the tick"),
     "V42 the tick stays across takes": (FJ, "c.checked = false;", "c.checked = c.checked;", "G8 the page has the tick"),
@@ -94,7 +100,9 @@ def fresh():
 
 
 def run():
-    env = dict(os.environ, RYAGRAM_NO_DIALOGS="1", PYTHONDONTWRITEBYTECODE="1")
+    scratch_tmp = WORK / "tmp"                                   # the test and its planted faults stage in a temp folder of the runner's own: it goes with the copy, so no ryagram-vfx-* folder is left in the computer's temp
+    scratch_tmp.mkdir(exist_ok=True)
+    env = dict(os.environ, RYAGRAM_NO_DIALOGS="1", PYTHONDONTWRITEBYTECODE="1", TEMP=str(scratch_tmp), TMP=str(scratch_tmp), TMPDIR=str(scratch_tmp))
     r = subprocess.run([sys.executable, "-I", "-B", str(WORK / "tests" / "test_app_karaoke_voicefx.py")], capture_output=True, text=True, timeout=300, env=env)
     return r.returncode, r.stdout + r.stderr
 

@@ -27,6 +27,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import types
 import wave
 from pathlib import Path
@@ -42,6 +43,8 @@ OLD_ENGINE_FILE = ("ryagram", "local", "voice_fx.py")          # the older engin
 REQUEST_SCHEMA = "ryagram.voicefx-request/0"
 ANSWER_SCHEMA = "ryagram.voicefx-answer/0"
 MAX_NAMES = 99
+CLEAN_TRIES = 5      # how often the removal of the staging folder is tried (bounded)
+CLEAN_WAIT = 0.05    # seconds between those tries
 SILENT_PEAK = 0.001            # a take whose loudest sample is under this (about -60 dB) is silence (same figure as ENGINE's request entry)
 MAX_PEEK_BYTES = 200 * 1024 * 1024
 MAX_MEANS = 200
@@ -318,6 +321,36 @@ def drop(path) -> None:
         pass
 
 
+def copy_new(src, out):
+    """Copies src next to out under '<out name>.part<pid>.wav' (or '-2', '-3' ... when that name is taken) and returns the path it made. The file is made with exclusive creation: a file that was already there is never opened, replaced or removed."""
+    for n in range(1, MAX_NAMES + 1):
+        cand = out.with_name("%s.part%d%s.wav" % (out.stem, os.getpid(), "" if n == 1 else "-%d" % n))
+        try:
+            f = open(cand, "xb")
+        except FileExistsError:
+            continue
+        try:
+            with f, open(src, "rb") as s:
+                shutil.copyfileobj(s, f)
+        except OSError:
+            drop(cand)
+            raise
+        return cand
+    raise OSError("no free temporary name")
+
+
+def clean_stage(stage, made_file):
+    """Removes the staged file and then the staging folder; tries a few times (bounded), never raises. If the folder still cannot be removed an empty folder may remain in the temp folder; the file never does."""
+    for n in range(CLEAN_TRIES):
+        drop(made_file)
+        try:
+            os.rmdir(stage)
+            return
+        except OSError:
+            if n + 1 < CLEAN_TRIES:
+                time.sleep(CLEAN_WAIT)
+
+
 def used_words(echo, spec):
     """'Key D, Scale Minor, ...' from the entry's echo of the settings it really used (only settings this app knows from the list); [] when there is nothing to say."""
     if not isinstance(echo, dict):
@@ -360,7 +393,7 @@ def run_effect(take_path, effect_id, settings=None, my_voice=False, folder=None,
     except OSError:
         raise Refused(W_NO_SAVE) from None
     made_file = stage / "effect.wav"
-    part = out.with_name("%s.part%d.wav" % (out.stem, os.getpid()))   # written next to the new file under this name first, moved to its real name only when whole
+    part = None                                                       # written next to the new file under a temporary name first, moved to its real name only when whole
     try:
         try:
             ans = mod.run({"schema": REQUEST_SCHEMA, "what": "apply", "take": str(take_path), "effect": eng, "settings": params, "out": str(made_file), "my_voice": True})
@@ -376,19 +409,16 @@ def run_effect(take_path, effect_id, settings=None, my_voice=False, folder=None,
         if made is not None and made < SILENT_PEAK:
             raise Refused(W_SILENT)
         try:
-            shutil.copyfile(made_file, part)
+            part = copy_new(made_file, out)
             if out.exists():
                 raise OSError("name taken")
             os.rename(part, out)
         except OSError:
-            drop(part)
+            if part is not None:
+                drop(part)
             raise Refused(W_NO_SAVE) from None
     finally:
-        drop(made_file)
-        try:
-            os.rmdir(stage)
-        except OSError:
-            pass
+        clean_stage(stage, made_file)
     words = [w_done(out.name)]
     used = used_words(ans.get("settings"), lst[effect_id])
     if used:

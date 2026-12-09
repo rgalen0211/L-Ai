@@ -28,6 +28,7 @@ _sp0.run = _no_dialog_run0
 # ---- end guard
 import hashlib  # noqa: E402
 import json  # noqa: E402
+import os  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
 import sys  # noqa: E402
@@ -456,6 +457,55 @@ check(e_ is None and (T / "moved take - chipmunk.wav").is_file() and not seen_ou
 fl2 = FakeRealOut(also=T / "moved take - echo.wav")
 _, e_ = attempt(RUNFX, str(tl), "echo", folder="E", loader=lambda f: fl2)
 check(e_ == VFX.W_NO_SAVE and not list(T.glob("moved take*.part*")) and (T / "moved take - echo.wav").read_bytes() == b"RIFFsomeone-else", "L2 if the real name got taken while the effect was made, nothing is overwritten, the temporary file is removed and the sentence says it could not be saved")
+# L6 (r4) an unrelated file with exactly the temporary name is never replaced or removed
+tp = tone_take("part take.wav")
+unrelated = T / ("part take - echo.part%d.wav" % os.getpid())
+unrelated.write_bytes(b"RIFFnot-made-by-the-app")
+u_sha = sha(unrelated)
+_, e_ = attempt(RUNFX, str(tp), "echo", folder="E", loader=lambda f: FakeRealOut())
+check(e_ is None and (T / "part take - echo.wav").is_file() and unrelated.is_file() and sha(unrelated) == u_sha and VFX.take_peak(str(T / "part take - echo.wav")) > 0.2 and sorted(p.name for p in T.glob("part take*.part*")) == [unrelated.name],
+      "L6 an unrelated file with exactly the temporary name stays byte for byte as it was, the effect still works under another temporary name, and no temporary file of the app is left")
+unrelated2 = T / ("part take - echo (2).part%d.wav" % os.getpid())
+unrelated2.write_bytes(b"RIFFalso-not-made-by-the-app")
+u2_sha = sha(unrelated2)
+_, e_ = attempt(RUNFX, str(tp), "echo", folder="E", loader=lambda f: FakeRealOut(also=T / "part take - echo (2).wav"))
+check(e_ == VFX.W_NO_SAVE and (T / "part take - echo (2).wav").read_bytes() == b"RIFFsomeone-else" and unrelated2.is_file() and sha(unrelated2) == u2_sha and sorted(p.name for p in T.glob("part take*.part*")) == sorted([unrelated.name, unrelated2.name]),
+      "L6b when the real name gets taken and an unrelated file has exactly the temporary name, only the app's own temporary file is removed: the unrelated file stays byte for byte")
+def attempt_any(fn, *a, **k):
+    try:
+        return fn(*a, **k), None
+    except Exception as e:  # noqa: BLE001
+        return None, "%s: %s" % (type(e).__name__, e)
+# L7 (r4) a staging folder that cannot be removed: retried a few times, never raises, the staged file is still removed
+_real_rmdir, _stage_seen = VFX.os.rmdir, []
+def _flaky(n_fail):
+    left = [n_fail]
+    def f(p, *a, **k):
+        _stage_seen.append(p)
+        if left[0] > 0:
+            left[0] -= 1
+            raise PermissionError("in use")
+        return _real_rmdir(p, *a, **k)
+    return f
+VFX.CLEAN_WAIT = 0
+try:
+    VFX.os.rmdir = _flaky(2)
+    fr = FakeRealOut()
+    _, e_ = attempt_any(RUNFX, str(tp), "deep", folder="E", loader=lambda f: fr)
+    st1 = Path(fr.calls[0]["out"]).parent
+    check(e_ is None and (T / "part take - deep.wav").is_file() and not st1.exists() and len(_stage_seen) == 3, "L7 a staging folder that fails to go twice is removed on a later try (%d tries)" % len(_stage_seen))
+    VFX.os.rmdir = _flaky(10 ** 6)
+    _stage_seen.clear()
+    fr2 = FakeRealOut()
+    _, e_ = attempt_any(RUNFX, str(tp), "chipmunk", folder="E", loader=lambda f: fr2)
+    st2 = Path(fr2.calls[0]["out"]).parent
+    check(e_ is None and (T / "part take - chipmunk.wav").is_file() and st2.is_dir() and not (st2 / "effect.wav").exists() and 1 < len(_stage_seen) <= 5,
+          "L8 a staging folder that can never be removed: no error and no new words for the person, the staged file is gone, the tries are bounded (%d); an empty folder may remain" % len(_stage_seen))
+finally:
+    VFX.os.rmdir = _real_rmdir
+    VFX.CLEAN_WAIT = 0.05
+if locals().get("st2") is not None and st2.is_dir() and not list(st2.iterdir()):
+    _real_rmdir(st2)                                                    # this check's own empty folder, removed by the check itself
 class FakeHalf(Fake):
     def run(self, req):
         if req.get("what") == "list":
@@ -502,7 +552,7 @@ check(len(rules) >= 5 and not bare and any("var(--s4" in body and "var(--radius"
       "G4 the control's styles use only the house tokens (any colour is only the fallback inside var()), and the house style is still loaded first")
 check("min-height: 44px" in css[css.find(".kar-fx select"):] and 'input[type="number"]' in css[css.find(".kar-fx select"):] and "[hidden]" in css[css.find(".kar-fx [hidden]"):], "G5 the control's choice box is at least 44 px tall and hidden parts stay hidden")
 check(all(p.read_bytes().isascii() for p in (tools / "maker_karaoke_voicefx.py", tools / "maker-karaoke" / "voicefx.js", tools / "maker-karaoke" / "karaoke.css", Path(__file__))), "G6 the new module, script, styles and this test are ASCII only")
-check(not re.search(r"^\s*(import|from)\s+(urllib|http|socket|requests|ssl|ftplib|smtplib|subprocess)", src, re.M) and src.count("mod.run(") == 1 and src.count(".apply(") == 0 and src.count("shutil.copyfile(") == 1 and not re.search(r"open\([^)]*['\"][wa]b?['\"]|write_bytes|write_text", src),
+check(not re.search(r"^\s*(import|from)\s+(urllib|http|socket|requests|ssl|ftplib|smtplib|subprocess)", src, re.M) and src.count("mod.run(") == 1 and src.count(".apply(") == 0 and src.count("shutil.copyfileobj(") == 1 and src.count("shutil.copyfile(") == 0 and not re.search(r"open\([^)]*['\"][wa]b?['\"]|write_bytes|write_text", src),
       "G7 the module imports no network library and starts no process, calls the engine's apply in exactly one place, and writes the one new file only by copying the engine's staged result")
 
 # ---------------------------------------------------------------------------------------------- H  the REAL engine on INVENTED sounds (needs RYAGRAM_VOICEFX_ENGINE)
