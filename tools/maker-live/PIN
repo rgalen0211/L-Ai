@@ -15,5 +15,6 @@ live.html from 34376ac: its own title, unchanged), NEXT-WEB 152, contract: docs/
 (node tools/build-maker-live.mjs) from the website's own editor files, so the PC's page cannot drift from the site's. Replace them by copying WEB's three files and changing the hashes in this
 file in the same commit; tools/check-maker-live-page.py fails when a hash here is not the file's.
 live.html 637 bytes sha256 6277e70c0c6c453e48562578d94b9cc832489d8aca9da339a91bd1cfff8442e8
-live.css 14582 bytes sha256 ac4f86b6ba44183138dc2fe4448fcd27b253db37896f83c009cdb5303ff848a1
-live.js 158919 bytes sha256 3e3dac897819dcea45d9cbe48a282f424d7a2b969282a7aed836ceba39cd3b40
+live.css 15471 bytes sha256 b5735654f3e70a50f37d25983f6ebf8893dd85e79fd06fc226db8e2700ebe9a1
+live.js 171151 bytes sha256 633fc6ce16917362bd2b9c1ade785a0d6d21e108ab1b82026bc0c47c993252db
+REGENERATED 2026-12-08 on L-Ai branch web-live-look-1208 (WEB, FACES 22:33): live-base.css is the house look (orange brand, pill buttons, house ink and line colours) and the website editor's teal accents (scrub, meter, selected timeline outline, drawn film chip, free note) follow the house orange; the video clip dot stays a data colour. live.js re-pinned to what the generator writes from the site's editor files at this base.
