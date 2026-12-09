@@ -80,6 +80,9 @@ def check(ok, what):
 
 import desktop_maker as dm  # noqa: E402
 import maker_amv as ma  # noqa: E402
+import ryagram_folder_pick as FP  # noqa: E402
+
+GUESS_DEFAULT = ma.LAST_CLIP_GUESS_S                              # the real value, before any part of this test shortens it
 
 PAGE_OFF = dm.page_html()
 JS_OFF = dm.maker_js()
@@ -110,7 +113,7 @@ def section(html, sid):
 
 # ---------------------------------------------------------------------------------------------------- A  the words
 print("A  the words")
-NEW = [dm.MODE_AMV, dm.MODE_AMV_BETA_LINE, *ma.WORDS.values(), *ma.STAGE_WORDS.values(), ma.STAGE_DEFAULT, ma.STAGE_START, ma.STAGE_MAKING, *[w for t in ma._FX_WORDS for w in t[1:]], *[w for _k, w in ma._FX_FLAGS]]
+NEW = [dm.MODE_AMV, dm.MODE_AMV_BETA_LINE, *ma.WORDS.values(), *ma.STAGE_WORDS.values(), ma.STAGE_DEFAULT, ma.STAGE_START, ma.STAGE_MAKING, ma.STAGE_UNSURE, *[w for t in ma._FX_WORDS for w in t[1:]], *[w for _k, w in ma._FX_FLAGS]]
 MODEL_WORDS = None
 if NODE:
     p = subprocess.run([NODE, "-e", "global.window={};require(process.argv[1]);const M=window.ryagramAmvModel;console.log(JSON.stringify([M.WORDS,M.SHOW_NOTICE,M.NOTICE_DRAFT]))", str(TOOLS / "maker-amv" / "amv-model.js")], capture_output=True, text=True, encoding="utf-8")
@@ -157,6 +160,8 @@ kind, arg = sys.argv[1], sys.argv[2]
 LOG = os.environ.get("STANDIN_LOG") or str(pathlib.Path(__file__).with_name("calls.log"))
 SCHEMA = "ryagram.amv-answer/0"
 STOPPED = "Stopped after 7 of 400 clips were read. Nothing was cut and nothing was made; every clip already read is kept, so a second run carries on."
+BIG_REFUSAL = ("Not enough picture for this song, so nothing was cut: 12.3 s of CALM picture is missing (the song's calm parts need 40.0 s; the folder has 27.7 s); 8.1 s of BUSY picture is missing "
+               "(the song's loud parts need 30.0 s; the folder has 21.9 s); 6.0 s of picture is missing (the song needs 70.0 s; the folder has 64.0 s). Add videos to the show folder, or choose a shorter song.")
 SHORT = "Your footage lasts 1.0 of the 1.1 minutes of your song, so the film would stop early (at 1:01 of the song's 1:04)."
 def log(x):
     with open(LOG, "a", encoding="utf-8") as f:
@@ -194,6 +199,10 @@ if "pathrefuse" in name:
     refuse("Could not read C:\\Users\\someone\\secret\\clip.mp4 here")
 if "plainrefuse" in name:
     refuse("There is not enough footage for this music.")
+if "bigrefuse" in name:
+    refuse(BIG_REFUSAL)
+if "hugerefuse" in name:
+    refuse(BIG_REFUSAL + " " + BIG_REFUSAL)
 if "net" in name and kind == "plan":
     print(json.dumps({"ok": True, "plan_id": "plan00net1", "metrics": {"cuts": 4}, "network_attempts": 2}))
     sys.exit(0)
@@ -226,9 +235,11 @@ for i in range(n):
     if slow and i == 0:
         pathlib.Path(req["out"]).write_bytes(b"PART")
     progress(i, n)
-    if flag.exists():
+    if flag.exists() and "latestop" not in name:
         refuse("There is not enough footage for this music." if "failstop" in name else STOPPED, "failstop" not in name)
     time.sleep(0.05)
+if "makestage" in name:
+    pathlib.Path(req["progress_file"]).write_text(json.dumps({"stage": "making", "done": 2, "of": 3}))       # ENGINE ef7d5aee: the making stage, written when it starts
 if not slow:
     time.sleep(0.8)                              # the reading is over: the progress file stops changing while the film is made
 film = pathlib.Path(req["out"])
@@ -239,6 +250,9 @@ film.write_bytes(b"INVENTED-FILM-BYTES-" * 2000)
 print(json.dumps({"schema": SCHEMA, "ok": True, "kind": "amv", "plan_id": pid, "film": "someother.mp4" if "otherfilm" in name else film.name, "cuts": 42, "seconds": 61.0, "warnings": [], "network_attempts": 0}))
 '''
 SECRETS = ("someone", "secret", "Traceback", "engine\\\\", "C:\\\\Users")
+BIG_TEXT = ("Not enough picture for this song, so nothing was cut: 12.3 s of CALM picture is missing (the song's calm parts need 40.0 s; the folder has 27.7 s); 8.1 s of BUSY picture is missing "
+            "(the song's loud parts need 30.0 s; the folder has 21.9 s); 6.0 s of picture is missing (the song needs 70.0 s; the folder has 64.0 s). Add videos to the show folder, or choose a shorter song.")
+BIG_EXPECT = BIG_TEXT.replace("the show folder", "your folder")
 if not (ENGINE / "ryagram" / "local" / "engine.py").is_file():
     check(False, f"the read-only engine folder {ENGINE} is not here: parts C and D DID NOT RUN")
 else:
@@ -249,7 +263,7 @@ else:
     LOG = tmp / "calls.log"
     os.environ["STANDIN_LOG"] = str(LOG)
     ma.ENGINE_CMD = [sys.executable, "-I", "-B", str(tmp / "standin.py")]
-    ma.PROGRESS_STALE_S = 0.3                                    # the stand-in's build pauses 0.8 s after its last clip: that is "the file stopped changing"
+    ma.LAST_CLIP_GUESS_S = 0.3                                    # the stand-in's build pauses 0.8 s after its last clip: that is "the file stopped changing"
     TOK = "tok-A_b.9"
     srv = dm.make_server(ENGINE, tmp / "rec", tmp / "work", tmp / "films", port=0, token=TOK)
     dm.STATE["amv_on"] = False                                    # the first answers are the ones of a maker started without --amv
@@ -383,19 +397,25 @@ else:
         st, v = J("POST", "/api/amv/build", {"plan_id": pl["plan_id"]})
         check(st == 200 and v["state"] == "building" and v["busy"] is True, "Make it for the plan that was shown starts the build and answers at once")
         seen = []
+        n_cancel0 = len([x for x in calls() if x["kind"] == "cancel"])
+        late_stop = None
         t0 = time.time()
         while time.time() < t0 + 40:
             v = J("GET", "/api/amv/status")[1]
             if v["progress"]:
                 seen.append(v["progress"])
+                if v["progress"]["phase"] == "unsure" and late_stop is None:
+                    late_stop = J("POST", "/api/amv/cancel", {})        # F3: the page is not sure Stop still works: it refuses in words
             if not v["busy"]:
                 break
             time.sleep(0.02)
         check(v["state"] == "done" and v["film"] and v["film"].endswith(".mp4") and v["path"] and Path(v["path"]).resolve().is_relative_to((tmp / "films").resolve()) and Path(v["path"]).is_file(), "the build finishes: the film is in the films folder, its name and its printed path are in the answer")
         ph = [p["phase"] for p in seen]
         rd = [p for p in seen if p["phase"] == "reading"]
-        check("reading" in ph and "making" in ph and ph.index("reading") < len(ph) - 1 - ph[::-1].index("making") and ph[-1] == "making", f"CC2 4  progress: the clips are read, then the file stops changing and the page says it is making the film ({sorted(set(ph))})")
-        check(rd and all(p["stage"] == "Reading your videos" and p["name"].startswith("scene") and p["name"].endswith(".mkv") and "\\" not in p["name"] and "/" not in p["name"] and 1 <= p["clip"] <= 3 and p["of"] == 3 for p in rd) and rd[-1]["clip"] == 3 and all(p["stage"] == "Making your film" and p["clip"] == 3 for p in seen if p["phase"] == "making"), f"CC2 4  progress: clip k of n (the engine counts from 0, the page from 1), a bare file name ({len(seen)} readings)")
+        check("reading" in ph and "unsure" in ph and "making" not in ph and ph.index("reading") < len(ph) - 1 - ph[::-1].index("unsure") and ph[-1] == "unsure", f"F1  the engine at this base never says making: after the last clip and a long quiet the page says it is not sure, never Making your film ({sorted(set(ph))})")
+        check(all(p["stage"] == ma.STAGE_UNSURE and p["clip"] == 3 and p["of"] == 3 for p in seen if p["phase"] == "unsure") and ma.STAGE_UNSURE == "Working on it, still reading or making. This can take a while.", "F1  the unsure words are Working on it, still reading or making, with the last clip kept")
+        check(late_stop is not None and late_stop[0] == 400 and late_stop[1].get("error") == ma.WORDS["cannot_stop_unsure"] and len([x for x in calls() if x["kind"] == "cancel"]) == n_cancel0, "F3  Stop while the page is not sure it still works: refused in words, no flag is set, the engine is not asked")
+        check(rd and all(p["stage"] == "Reading your videos" and p["name"].startswith("scene") and p["name"].endswith(".mkv") and "\\" not in p["name"] and "/" not in p["name"] and 1 <= p["clip"] <= 3 and p["of"] == 3 for p in rd) and rd[-1]["clip"] == 3, f"CC2 4  progress: clip k of n (the engine counts from 0, the page from 1), a bare file name ({len(seen)} readings)")
         b = ([x for x in calls() if x["kind"] == "build"] or [{"req": {}}])[-1]["req"]
         check(b.get("plan_id") == pl["plan_id"] and Path(b.get("out") or "/nowhere").resolve().parent == (tmp / "films").resolve() and b.get("song") == c.get("song") and b.get("folder") == c.get("folder"), "D  the engine got the plan id that was shown and a film path inside the films folder")
         film = Path(v["path"])
@@ -417,7 +437,44 @@ else:
         dm.STATE["amv"]["film"] = keep
         st, v = J("POST", "/api/amv/open-folder", {})
         check(st == 200 and v == {"opened": True} and opened == [str(film)] and J("POST", "/api/amv/open-folder", {"path": "C:\\x"})[0] == 400, "Open the folder shows the film in the computer's own window and answers no path; a body with a path is refused")
+        # --- F1 + F3: only the engine's own making stage is called making; from there on Stop is refused in words
+        def build_for(song):
+            choose(song=song)
+            J("POST", "/api/amv/rights", {"ok": True})
+            J("POST", "/api/amv/plan", {})
+            plan_ = settle()["plan"]
+            J("POST", "/api/amv/build", {"plan_id": plan_["plan_id"]})
+        n3 = len([x for x in calls() if x["kind"] == "cancel"])
+        build_for("makestage-music.mp3")
+        seen2, refused, t0 = [], None, time.time()
+        while time.time() < t0 + 40:
+            v = J("GET", "/api/amv/status")[1]
+            if v["progress"]:
+                seen2.append(v["progress"])
+                if v["progress"]["phase"] == "making" and refused is None:
+                    refused = J("POST", "/api/amv/cancel", {})
+            if not v["busy"]:
+                break
+            time.sleep(0.02)
+        mk = [p for p in seen2 if p["phase"] == "making"]
+        check(mk and all(p["stage"] == "Making your film" and p["done"] == 2 and p["of"] == 3 and p["clip"] is None for p in mk) and not [p for p in seen2 if p["phase"] == "unsure"], f"F1  the engine's own making stage ({{stage making, done 2, of 3}}) is shown as making with done 2 of 3, and is never turned into unsure ({sorted(set(p['phase'] for p in seen2))})")
+        check(refused is not None and refused[0] == 400 and refused[1].get("error") == ma.WORDS["cannot_stop"] and len([x for x in calls() if x["kind"] == "cancel"]) == n3, "F3  Stop in the making stage: refused in words (the film is being made now and cannot be stopped), no flag is set, the engine is not asked")
+        check(v["state"] == "done" and v["message"].startswith("Your film is ready: amv-") and v["film"], "F3  a build nobody stopped ends with Your film is ready")
+        # a Stop that was accepted (during the reading) but the engine finished the film anyway: said honestly, never a plain ready
+        guess_keep, ma.LAST_CLIP_GUESS_S = ma.LAST_CLIP_GUESS_S, GUESS_DEFAULT
+        try:
+            build_for("latestop-music.mp3")
+            t_up = time.time()
+            while time.time() < t_up + 30 and not ((J("GET", "/api/amv/status")[1] or {}).get("progress") or {}).get("clip"):
+                time.sleep(0.02)
+            st, v = J("POST", "/api/amv/cancel", {})
+            late = settle(secs=40)
+        finally:
+            ma.LAST_CLIP_GUESS_S = guess_keep
+        check(not (tmp / "work" / "amv" / "cancel.flag").exists(), "CC2 5  the stop flag is deleted when a run that was stopped too late ends (the engine never clears its own)")
+        check(st == 200 and late is not None and late["state"] == "done" and late["message"].startswith(ma.WORDS["late_film"]) and "Your film is ready" not in late["message"] and late["film"] and Path(late["path"]).is_file(), f"F3  Stop pressed but the film was finished anyway: the page says Stop came too late and shows the film, never Your film is ready ({late and late['message']})")
         # --- Stop
+        n_films0 = len(list((tmp / "films").glob("amv-*.mp4")))
         a, b = choose(song="slow-music.mp3")
         J("POST", "/api/amv/rights", {"ok": True})
         J("POST", "/api/amv/plan", {})
@@ -428,11 +485,11 @@ else:
         while time.time() < t_up + 30 and not ((J("GET", "/api/amv/status")[1] or {}).get("progress") or {}).get("clip"):      # wait until the build is really reading (a fixed sleep was a timing flake on a busy computer)
             time.sleep(0.05)
         st, v = J("POST", "/api/amv/cancel", {})
-        check(st == 200 and v["stopping"] is True and v["busy"] is True, "Stop is wired: it answers at once that it is stopping")
+        check(st == 200 and ((v.get("stopping") is True and v.get("busy") is True) or v.get("state") == "cancelled"), f"Stop is wired: it answers at once that it is stopping ({st} {v.get('error') or v.get('state')})")
         v = settle(secs=30)
         cc = [x for x in calls()[n2:] if x["kind"] == "cancel"]
         check(v is not None and v["state"] == "cancelled" and v["message"] == ma.WORDS["stopped"] and v["film"] is None and len(cc) == 1 and Path(cc[0]["flag"]).resolve().is_relative_to((tmp / "work").resolve()), "Stop reaches the engine as a flag file in the work folder; the build ends as stopped, no film")
-        check(not [p for p in (tmp / "films").iterdir() if p.name.startswith("amv-") and p.stat().st_size == 0] and len([p for p in (tmp / "films").glob("amv-*.mp4")]) == 1, "a stopped build leaves no film behind (only the first one is there)")
+        check(not [p for p in (tmp / "films").iterdir() if p.name.startswith("amv-") and p.stat().st_size == 0] and len([p for p in (tmp / "films").glob("amv-*.mp4")]) == n_films0, "a stopped build leaves no film behind (only the films made before are there)")
         check(J("POST", "/api/amv/cancel", {})[1].get("error") == ma.WORDS["nothing_running"], "Stop when nothing runs: one plain sentence")
         # --- CC2 5: a stop ends as an ANSWER with cancelled true (ok false); the page reads the FLAG, never the words, and clears the stop flag
         flagf = Path(cc[0]["flag"]) if cc else None
@@ -499,13 +556,48 @@ else:
         check(p1["phase"] == "reading" and p1["clip"] == 2 and p1["of"] == 3 and p1["name"] == "scene2.mkv" and p1["stage"] == "Reading your videos", "CC2 4  clip 1 (from 0) of 3 is read as clip 2 of 3, with the bare file name")
         pf_.write_text(json.dumps({"stage": "footage", "clip": 9, "of": 3, "name": "a.mkv"}))
         check(ma.progress()["clip"] == 3, "CC2 4  a clip number past the end is held at the last one")
+        guess1, ma.LAST_CLIP_GUESS_S = ma.LAST_CLIP_GUESS_S, GUESS_DEFAULT
         old = time.time() - 60
         os.utime(pf_, (old, old))
         p2 = ma.progress()
-        check(p2["phase"] == "making" and p2["stage"] == "Making your film" and p2["clip"] == 3 and p2["of"] == 3, "CC2 4  a build whose progress file has stopped changing is making the film")
+        check(GUESS_DEFAULT == 1800.0, "F1  the guess is 30 minutes (1800 s) of quiet after the LAST clip was announced")
+        check(p2["phase"] == "reading" and p2["stage"] == "Reading your videos" and p2["clip"] == 3 and p2["of"] == 3 and p2["name"] == "a.mkv", "F1  the last clip announced a minute ago and nothing newer: still Reading clip 3 of 3 (a quiet file is not the making stage)")
+        old = time.time() - 1801
+        os.utime(pf_, (old, old))
+        p2u = ma.progress()
+        check(p2u["phase"] == "unsure" and p2u["stage"] == "Working on it, still reading or making. This can take a while." and p2u["clip"] == 3 and p2u["of"] == 3, "F1  after the guess (30 minutes of quiet after the LAST clip) the page says it is not sure, never Making your film")
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 1, "of": 3, "name": "a.mkv"}))
+        os.utime(pf_, (old, old))
+        check(ma.progress()["phase"] == "reading", "F1  a long quiet at clip 2 of 3 (not the last) is still reading, whatever its age")
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 9, "of": 3, "name": "a.mkv"}))
+        os.utime(pf_, (old, old))
         stp["state"] = "planning"
-        check(ma.progress()["phase"] == "reading", "CC2 4  a plan has no film to make: an old progress file there still means reading")
+        check(ma.progress()["phase"] == "reading", "CC2 4  a plan has no film to make: an old progress file there still means reading, however old")
         stp["state"] = "building"
+        pf_.write_text(json.dumps({"stage": "making", "done": 1, "of": 3}))
+        p5 = ma.progress()
+        check(p5 == {"phase": "making", "stage": "Making your film", "clip": None, "of": 3, "done": 1, "name": ""}, f"F1  the engine's own making stage ({{stage making, done 1, of 3}}) is the making state, with done 1 of 3 ({p5})")
+        pf_.write_text(json.dumps({"stage": "making", "of": 3}))
+        check(ma.progress()["phase"] == "making" and ma.progress()["done"] is None, "F1  a making stage with no count is still the making state, with no count")
+        stp["state"] = "planning"
+        check(ma.progress()["phase"] == "working", "F1  a making stage during a Look is not trusted: Working on it")
+        stp["state"] = "building"
+        ma.LAST_CLIP_GUESS_S = guess1
+        # a Stop the engine could not take: nothing was asked, so a film that is finished anyway is NOT called a late Stop
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 0, "of": 3, "name": "a.mkv"}))
+        keep_c = {k: stp.get(k) for k in ("cancel_flag", "stop_asked")}
+        keep_ec, ma.engine_call = ma.engine_call, (lambda kind, arg: None)
+        stp["cancel_flag"], stp["stop_asked"] = tmp / "work" / "amv" / "unit.flag", False
+        try:
+            ma.cancel({})
+            f3 = "no refusal"
+        except ma.Problem as e_:
+            f3 = str(e_)
+        finally:
+            ma.engine_call = keep_ec
+        check(f3 == ma.WORDS["stop_failed"] and stp["stop_asked"] is False, "F3  a Stop the engine could not take: refused in one sentence, and nothing counts as asked (a finished film is then not a late Stop)")
+        stp.update(keep_c)
+        pf_.write_text(json.dumps({"stage": "footage", "clip": 9, "of": 3, "name": "a.mkv"}))
         pf_.write_text(json.dumps({"stage": "something-new", "clip": 1, "of": 3, "name": "a.mkv"}))
         check(ma.progress()["phase"] == "working" and ma.progress()["stage"] == "Working on it", "a stage we do not know is just Working on it")
         pf_.write_text("{not json")
@@ -514,13 +606,27 @@ else:
         stp.update(keep_p)
         # --- refusals say one plain sentence, whatever the engine did
         cases = [("traceback-music.mp3", ma.WORDS["no_answer"]), ("chatter-music.mp3", ma.WORDS["no_answer"]), ("crash-music.mp3", ma.WORDS["no_answer"]), ("pathrefuse-music.mp3", ma.WORDS["plan_failed"]),
-                 ("plainrefuse-music.mp3", "There is not enough footage for this music."), ("net-music.mp3", ma.WORDS["network"])]
+                 ("plainrefuse-music.mp3", "There is not enough footage for this music."), ("net-music.mp3", ma.WORDS["network"]),
+                 ("bigrefuse-music.mp3", BIG_EXPECT), ("hugerefuse-music.mp3", ma.WORDS["plan_failed"])]
         for song, want in cases:
             choose(song=song)
             J("POST", "/api/amv/rights", {"ok": True})
             J("POST", "/api/amv/plan", {})
             v = settle()
             check(v is not None and v["state"] == "failed" and v["message"] == want and v["plan"] is None and not any(x in json.dumps(v) for x in SECRETS) and str(tmp) not in json.dumps(v), f"the engine's answer for {song.split('-')[0]}: one plain sentence, no raw text, no path")
+        check(len(BIG_TEXT) > 300 and BIG_EXPECT.startswith("Not enough picture for this song") and "show folder" not in BIG_EXPECT and BIG_EXPECT.endswith("Add videos to your folder, or choose a shorter song."), f"F2  the long Not enough picture refusal ({len(BIG_TEXT)} characters, three kinds short) is shown whole, in the page's words, not the generic line")
+        # F5: the folder dialog gives nothing usable: the AMV page's own sentence, the compilation page's sentence unchanged
+        pf_keep = ma.pick_folder_dialog
+
+        def _nothing():
+            raise FP.NothingChosen(FP.NOTHING_WORDS)
+        ma.pick_folder_dialog = _nothing
+        try:
+            f5 = J("POST", "/api/amv/folder", {})
+        finally:
+            ma.pick_folder_dialog = pf_keep
+        check(f5[0] == 400 and f5[1].get("error") == ma.WORDS["no_folder"] and "folder above" not in f5[1].get("error", "") and "Choose the folder of your videos" in f5[1].get("error", ""), "F5  the folder dialog gave nothing usable: the AMV page says its own sentence (press Choose the folder of your videos), not the one about the folder above")
+        check(FP.NOTHING_WORDS == "No folder was chosen. Open the folder you want and press Select Folder again, or pick it from the folder above.", "F5  the compilation page's sentence in ryagram_folder_pick is unchanged")
         # a build that fails the same way
         choose(song="okgood-music.mp3")
         J("POST", "/api/amv/rights", {"ok": True})
@@ -765,11 +871,30 @@ const dis = id => document.getElementById(id).disabled;
   await click('amv-make'); await settle();
   O.building = { stop: dis('amv-stop'), make: dis('amv-make'), look: dis('amv-look'), pick: dis('amv-pick-music'), tick: dis('amv-tick'), card: !!document.getElementById('amv-progress'), line: textOf(document.getElementById('amv-progress-line')),
     bar: document.getElementById('amv-progress') && (function () { let b = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'progress') b = n; }); return b ? b.attrs.value + '/' + b.attrs.max : null; })() };
-  m.st.progress = { phase: 'making', stage: 'Making your film', clip: 3, of: 3, name: '' };
-  await new Promise(r => setTimeout(r, 40)); await settle();
-  O.making = { line: textOf(document.getElementById('amv-progress-line')), bar: (function () { let b = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'progress') b = n; }); return b ? b.attrs.value + '/' + b.attrs.max : null; })() };
+  const heading = () => { let s = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'strong' && !s) s = textOf(n); }); return s; };
+  const barOf = () => { let b = null; walk(document.getElementById('amv-progress'), n => { if (n.tag === 'progress') b = n; }); return b ? (b.attrs.value === undefined ? 'indeterminate' : b.attrs.value + '/' + b.attrs.max) : null; };
+  const settleCard = async () => { await new Promise(r => setTimeout(r, 40)); await settle(); };
+  O.buildingHead = heading();                                       // F1/F4: neutral until the engine says it is making the film
+  m.st.progress = { phase: 'reading', stage: 'Reading your videos', clip: 3, of: 3, name: 'scene3.mkv' };      // the LAST clip is being read
+  await settleCard();
+  O.lastClip = { head: heading(), line: textOf(document.getElementById('amv-progress-line')), bar: barOf(), stop: dis('amv-stop'), note: !!document.getElementById('amv-stop-note') };
+  m.st.progress = { phase: 'working', stage: 'Working on it', clip: 2, of: 3, name: 'scene2.mkv' };           // a stage the page does not know
+  await settleCard();
+  O.unknown = { head: heading(), line: textOf(document.getElementById('amv-progress-line')), bar: barOf() };
+  m.st.progress = { phase: 'unsure', stage: 'Working on it, still reading or making. This can take a while.', clip: 3, of: 3, name: 'scene3.mkv' };
+  await settleCard();
+  O.unsure = { head: heading(), line: textOf(document.getElementById('amv-progress-line')), bar: barOf(), stop: dis('amv-stop'), note: (e => e ? textOf(e) : null)(document.getElementById('amv-stop-note')) };
+  m.st.progress = { phase: 'making', stage: 'Making your film', clip: null, of: 3, done: 2, name: '' };       // the engine's own making stage
+  await settleCard();
+  O.making = { head: heading(), line: textOf(document.getElementById('amv-progress-line')), bar: barOf(), stop: dis('amv-stop'), note: (e => e ? textOf(e) : null)(document.getElementById('amv-stop-note')) };
+  m.st.progress = { phase: 'making', stage: 'Making your film', clip: null, of: 3, done: null, name: '' };    // making, no count
+  await settleCard();
+  O.makingNoCount = { line: textOf(document.getElementById('amv-progress-line')), bar: barOf() };
+  m.st.progress = { phase: 'reading', stage: 'Reading your videos', clip: 2, of: 3, name: 'scene2.mkv' };
+  await settleCard();
   await click('amv-stop'); await settle();
   O.stopping = { text: textOf(document.getElementById('amv-progress')), stop: dis('amv-stop') };
+  m.st.stopping = false;
   // the maker says the build is done
   Object.assign(m.st, { state: 'done', busy: false, stopping: false, progress: null, film: 'amv-1.mp4', path: 'FILMS/amv-1.mp4', message: 'Your film is ready: amv-1.mp4, in films.' });
   await new Promise(r => setTimeout(r, 40)); await settle();
@@ -820,7 +945,12 @@ if NODE:
             check("Shots used: 40 of 55." in F["planned"]["lines"] and "Videos read: 6, left out: 1." in F["planned"]["lines"] and "Cuts last 1 to 4 beats." in F["planned"]["lines"] and "Parts: 2 loud, 3 calm." in F["planned"]["lines"] and "Named parts: Chorus." in F["planned"]["lines"], "CC2 1  the plan summary is built on the page from the metrics: the shots, the videos, the beats a cut lasts, the loud and calm parts and the named ones")
             check("THE ENGINE SUMMARY" not in F["all"] and "nothing has been encoded" not in F["all"] and "AMV plan" not in F["all"] and "amvplan-" not in F["all"], "CC2 1  the engine's own summary (and the plan id in it) is nowhere on the board")
             check(F["building"]["stop"] is False and F["building"]["make"] is True and F["building"]["look"] is True and F["building"]["pick"] is True and F["building"]["tick"] is True and F["building"]["card"] is True and F["building"]["bar"] == "1/3" and F["building"]["line"] == "Reading clip 2 of 3: scene2.mkv", "while it builds: only Stop works, the progress card shows the stage, the clip and a bar")
-            check(F["making"] == {"line": "Making your film", "bar": "3/3"}, "CC2 4  once the clips are read the card says Making your film, with the bar full")
+            check(F["buildingHead"] == "Working on your film", "F1/F4  the card is headed Working on your film while it reads, not Making your film from the first second")
+            check(F["lastClip"] == {"head": "Working on your film", "line": "Reading clip 3 of 3: scene3.mkv", "bar": "2/3", "stop": False, "note": False}, f"F1/F4  at the LAST clip the card still says Reading clip 3 of 3, the bar counts the finished clips (2 of 3, never full), Stop works ({F['lastClip']})")
+            check(F["unknown"] == {"head": "Working on your film", "line": "Working on it", "bar": "indeterminate"}, "F4  a stage the page does not know says Working on it with an indeterminate bar (no value)")
+            check(F["unsure"]["head"] == "Working on your film" and F["unsure"]["line"] == "Working on it, still reading or making. This can take a while." and F["unsure"]["bar"] == "indeterminate" and F["unsure"]["stop"] is True and F["unsure"]["note"] == "The film may be being made now, and then it cannot be stopped. Wait for it to finish.", f"F1/F3  the long quiet after the last clip: Working on it, still reading or making, an indeterminate bar, Stop off and the words say why ({F['unsure']})")
+            check(F["making"] == {"head": "Making your film", "line": "Making your film: 2 of 3 done", "bar": "2/3", "stop": True, "note": "The film is being made now and cannot be stopped. Wait for it to finish."}, f"F1/F3  only the engine's making stage heads the card Making your film, shows done 2 of 3 with the bar from done, and says Stop cannot work ({F['making']})")
+            check(F["makingNoCount"] == {"line": "Making your film", "bar": "indeterminate"}, f"F1  a making stage with no count: no invented progress, an indeterminate bar ({F['makingNoCount']})")
             check(F["planning"]["text"] is not None and "Looking at your videos" in F["planning"]["text"] and F["planning"]["line"] == "Reading clip 1 of 3: scene1.mkv" and F["planning"]["bar"] == "0/3" and F["planning"]["stop"] is False and F["planAgain"] is True, "CC2 4  a plan that is being read draws the card too (Looking at your videos, the clip, Stop works), and the plan comes back after it")
             check("build:amvplan-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" in F["calls"] and F["calls"].count("plan") == 4, "Make it sends the plan id the page was shown")
             check("cancel" in F["calls"] and "Stopping..." in F["stopping"]["text"] and F["stopping"]["stop"] is True, "Stop is wired: it asks the maker to cancel and the card says it is stopping")
@@ -914,11 +1044,14 @@ for k, ans in real_refusals.items():
     except ma.Problem as e:
         said[k] = str(e)
 check(all(s and ma.clean_text(s) == s for s in said.values()), f"REAL  every real refusal reaches the person as one plain sentence ({len(said)} answers)")
-check(said["engine_missing_song"] == "The song was not found. Choose it again." and said["engine_missing_folder"] == "The show folder was not found. Choose it again.", "REAL  the engine's own plain sentences for a missing song and a missing folder are shown as they are")
+check(said["engine_missing_song"] == "The song was not found. Choose it again." and said["engine_missing_folder"] == "Your folder was not found. Choose it again.", "REAL  the engine's own plain sentences for a missing song and a missing folder are shown, the show folder in the page's words (your folder)")
+check(ma.clean_text("There are no videos in the show folder: it has no files.") == "There are no videos in your folder: it has no files." and ma.clean_text("Add videos to the show folder, or choose a shorter song.") == "Add videos to your folder, or choose a shorter song." and ma.clean_text("Your show folder is empty.") == "Your folder is empty." and "show folder" not in " ".join(said.values()), "F2  the words show folder are said as your folder (folder), in every engine sentence the page shows")
+check(ma.clean_text(BIG_TEXT) is None and ma.clean_text(BIG_TEXT, ma.REFUSAL_LIMIT) == BIG_EXPECT and ma.refusal({"error": BIG_TEXT}, "x") == BIG_EXPECT and ma.refusal({"error": BIG_TEXT + " " + BIG_TEXT}, "fallback") == "fallback" and ma.refusal({"error": "C:\\a\\b show folder " + BIG_TEXT[:100]}, "fallback") == "fallback", "F2  a refusal keeps its reason up to 600 characters (the other sentences keep 300); longer, or with a path in it, is the fixed sentence")
 check(said["engine_no_tick"] == ma.WORDS["plan_failed"] and "--my-song" in real_refusals["engine_no_tick"]["error"], "REAL  a real sentence that names a program switch is replaced by the page's own fixed sentence")
 check(ma.refusal(real_refusals["engine_build_bad_plan"], ma.WORDS["build_failed"]).startswith("The plan changed since you looked at it"), "REAL  a build refused for a plan that changed says so in the engine's plain words")
 # the real progress file, read by the page's own progress()
 ma.attach(dm)
+ma.LAST_CLIP_GUESS_S = GUESS_DEFAULT                              # the real guess, whatever an earlier part set
 stp = dm.STATE["amv"]
 keep_r = {k: stp[k] for k in ("busy", "state", "progress_file")}
 rtmp = Path(tempfile.mkdtemp(prefix="amv-real-"))
@@ -935,7 +1068,11 @@ check(pr["phase"] == "reading" and pr["stage"] == "Reading your videos" and pr["
 rpf.write_text(json.dumps(dict(real_prog, clip=11, name="scene12.mp4")), encoding="utf-8")
 os.utime(rpf, (old_t, old_t))
 pr = ma.progress()
-check(pr["phase"] == "making" and pr["stage"] == "Making your film" and pr["clip"] == 12 and pr["of"] == 12, "REAL  once the last clip (12 of 12) has been announced and the file stops changing, the page is making the film")
+check(pr["phase"] == "reading" and pr["clip"] == 12 and pr["of"] == 12 and pr["stage"] == "Reading your videos", "REAL  the last clip (12 of 12) announced a minute ago and nothing since is still Reading clip 12 of 12, never Making your film")
+old_t = time.time() - 1801
+os.utime(rpf, (old_t, old_t))
+pr = ma.progress()
+check(pr["phase"] == "unsure" and pr["clip"] == 12 and pr["of"] == 12, "REAL  after half an hour of quiet at the last clip the page says it is not sure (Working on it, still reading or making)")
 stp.update(keep_r)
 shutil.rmtree(rtmp, ignore_errors=True)
 

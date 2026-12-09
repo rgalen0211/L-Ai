@@ -17,6 +17,11 @@ _work = os.environ.get("RYAGRAM_MUT_WORK", "")
 if not _work:
     sys.exit("Set RYAGRAM_MUT_WORK to your own scratch folder inside D:\\Ryagram-scratch\\<session>\\. Nothing was run.")
 WORK = Path(_work).resolve()
+MARK = ".app-amv-mutants-work"                  # written on the first run: a folder with other content and no mark is never used
+if WORK == SRC or WORK in SRC.parents or SRC in WORK.parents:
+    sys.exit("RYAGRAM_MUT_WORK must be its own scratch folder, not the repo, a parent of it, or inside it. Nothing was run.")
+if WORK.exists() and any(WORK.iterdir()) and not (WORK / MARK).exists():
+    sys.exit("RYAGRAM_MUT_WORK exists, is not empty and has no mark from this runner: point it at a new or empty folder. Nothing was run.")
 _scratch = Path(r"D:\Ryagram-scratch").resolve()
 if _scratch not in WORK.parents or len(WORK.relative_to(_scratch).parts) < 2 or WORK.is_symlink():
     sys.exit(f"RYAGRAM_MUT_WORK must be a folder inside D:\\Ryagram-scratch\\<session>\\, not {WORK}. Nothing was run.")
@@ -40,7 +45,7 @@ m("M04", MA, ('    if set(body) - {"ok"} or not isinstance(body.get("ok"), bool)
 m("M05", MA, ('    st["rights"] = False                                     # a new choice needs a new tick', '    pass'), "choosing other music needs a new tick")
 m("M06", AM, ("      look: idle && chosen && !!st.rights,", "      look: idle && chosen,"), "the tick can be ticked only once the music AND the folder are chosen")
 # nothing raw, no path
-m("M07", MA, ('    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None\n    return t or fallback', '    return str(ans.get("error")) if isinstance(ans, dict) and ans.get("error") else fallback'), "the engine's answer for pathrefuse")
+m("M07", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None\n    return t or fallback', '    return str(ans.get("error")) if isinstance(ans, dict) and ans.get("error") else fallback'), "the engine's answer for pathrefuse")
 m("M08", MA, ('    if not t or len(t) > limit or _PATHY.search(t):', '    if not t or len(t) > limit:'), "a warning with a path in it is dropped")
 m("M09", MA, ('    except ValueError:\n        return None\n    return ans if isinstance(ans, dict) else None', '    except ValueError:\n        return {"ok": False, "error": (out or "")[:200]}\n    return ans if isinstance(ans, dict) else None'), "the engine's answer for chatter")
 m("M10", MA, ('"song": st["song"].name if st["song"] else None', '"song": str(st["song"]) if st["song"] else None'), "no path is in either answer")
@@ -77,7 +82,7 @@ m("M33", MA, ('out = out_dir / f"amv-{time.strftime', 'out = st["folder"] / f"am
 # Stop
 m("M34", MA, ('    ans = engine_call("cancel", flag)\n    if not (isinstance(ans, dict) and ans.get("ok") is True):', '    ans = {"ok": True}\n    if not (isinstance(ans, dict) and ans.get("ok") is True):'), "Stop reaches the engine as a flag file")
 m("M35", AJ, ("act(() => host.cancel())", "act(() => host.status())"), "Stop is wired")
-m("M36", AM, ("      stop: !!st.busy && !st.stopping,", "      stop: false,"), "while it builds: only Stop works")
+m("M36", AM, ("      stop: !!st.busy && !st.stopping && !stopNote(st),", "      stop: false,"), "while it builds: only Stop works")
 m("M37", MA, ('            _drop_partial(out)\n            _done(state="cancelled", message=WORDS["stopped"])', '            _done(state="cancelled", message=WORDS["stopped"])'), "a stopped build leaves no film behind")
 m("M38", MA, ('    if not st["busy"] or st["cancel_flag"] is None:\n        raise Problem(WORDS["nothing_running"])', '    if st["cancel_flag"] is None:\n        raise Problem(WORDS["nothing_running"])'), "Stop when nothing runs")
 # the board
@@ -108,9 +113,9 @@ m("M58", MA, ('"parts": _parts(ans.get("parts"))', '"parts": {"loud": 0, "calm":
 m("M59", MA, ('        t = clean_text(x.get("label"), 40)', '        t = str(x.get("label"))'), "CC2 3  parts with a label that is None")
 m("M60", MA, ("    clip = min(k + 1, n) if", "    clip = k if"), "CC2 4  clip 1 (from 0) of 3")
 m("M61", MA, ('        return {"phase": "start", "stage": STAGE_START, "clip": None, "of": None, "name": ""}', '        return None'), "CC2 4  before the first clip")
-m("M62", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:', '    if False:'), "CC2 4  progress: the clips are read")
-m("M63", MA, ('    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:', '    if age is not None and age >= PROGRESS_STALE_S and last:'), "CC2 4  a plan has no film to make")
-m("M64", AM, ("    if (pr.phase === 'reading' && typeof pr.clip", "    if (typeof pr.clip"), "CC2 4  once the clips are read")
+m("M62", MA, ('    if phase == "reading" and st["state"] == "building" and age is not None and age >= LAST_CLIP_GUESS_S and last:', '    if False:'), "F1  after the guess (30 minutes")
+m("M63", MA, ('    if phase == "reading" and st["state"] == "building" and age is not None and age >= LAST_CLIP_GUESS_S and last:', '    if phase == "reading" and age is not None and age >= LAST_CLIP_GUESS_S and last:'), "CC2 4  a plan has no film to make")
+m("M64", AM, ("    if (pr.phase === 'reading' && isNum(pr.clip)", "    if (isNum(pr.clip)"), "F1/F3  the long quiet after the last clip")
 m("M65", AJ, ("    if (st.state === 'building' || st.state === 'planning') {", "    if (st.state === 'building') {"), "CC2 4  a plan that is being read")
 m("M66", AJ, ("else if (st.state === 'cancelled') stopped(st.message);", "else if (st.state === 'cancelled') err(st.message);"), "CC2 5  the state cancelled is drawn as Stopped")
 m("M67", MA, ('        if ans.get("cancelled") is True:                     # a stop ends', '        if "stop" in str(ans.get("error")).lower():          # a stop ends'), "CC2 5  a plan that ends as an answer with cancelled true")
@@ -120,14 +125,38 @@ m("M70", MA, ("        _dm._plat().kill_tree(proc)", "        proc.kill()"), "th
 m("M71", MA, ('            if name is not None and name != out.name:', '            if False:'), "an engine that names another film")
 m("M72", MA, ('"warnings": [w for w in _strings(ans.get("warnings")) if w != sf]', '"warnings": _strings(ans.get("warnings"))'), "the shortfall is not said twice")
 m("M73", MA, ('_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")', '_ID = re.compile(r"[0-9A-Za-z_-]{6,40}")'), "the engine's shape (a long plan id")
-m("M74", AM, ("value: pr.phase === 'making' ? pr.of : Math.max(0, Math.min(pr.of, pr.clip - 1))", "value: Math.max(0, Math.min(pr.of, pr.clip - 1))"), "CC2 4  once the clips are read")
+m("M74", AM, ("    return { max: pr.of, value: Math.max(0, Math.min(pr.of - 1, pr.clip - 1)) };", "    return { max: pr.of, value: Math.max(0, Math.min(pr.of, pr.clip)) };"), "F1/F4  at the LAST clip")
 m("M75", MA, ('        loud += x.get("kind") == "loud"\n', '        loud += x.get("kind") == "calm"\n'), "CC2 3  parts with a label that is None")
 
 # the REAL run of 12-08 (recorded answers, tests/fixtures/amv_real)
-m("M76", MA, ('and age >= PROGRESS_STALE_S and last:', 'and age >= PROGRESS_STALE_S:'), "is NOT said to be making the film")
+m("M76", MA, ('and age >= LAST_CLIP_GUESS_S and last:', 'and age >= LAST_CLIP_GUESS_S:'), "F1  a long quiet at clip 2 of 3 (not the last)")
 m("M77", MA, ('_ID = re.compile(r"[0-9A-Za-z_-]{6,80}")', '_ID = re.compile(r"[0-9A-Za-z_-]{20,80}")'), "REAL  the engine's own plan answer")
 m("M78", MA, ('|--[a-z]|\\bryagram[._]', '|\\bryagram[._]'), "REAL  a real sentence that names a program switch")
 m("M79", AM, ("if (pt && (pt.loud || pt.calm)) out.push", "if (pt) out.push"), "draws no 'Parts: 0 loud, 0 calm' line")
+
+# the five AMV page fixes of 12-09 (F1 and F4 honest stage words, F2 the refusal, F3 Stop, F5 the folder words)
+FPK = "tools/ryagram_folder_pick.py"
+m("M80", MA, ('STAGE_UNSURE = "Working on it, still reading or making. This can take a while."', 'STAGE_UNSURE = "Making your film"'), "F1  the unsure words are Working on it")
+m("M81", MA, ("LAST_CLIP_GUESS_S = 1800.0 ", "LAST_CLIP_GUESS_S = 4.0 "), "F1  the last clip announced a minute ago")
+m("M82", MA, ('    if stage_raw == "making" and st["state"] == "building":', '    if False:'), "F1  the engine's own making stage ({stage making, done 1")
+m("M83", MA, ('    if stage_raw == "making" and st["state"] == "building":', '    if stage_raw == "making":'), "F1  a making stage during a Look is not trusted")
+m("M84", AM, ("    return st.progress && st.progress.phase === 'making' ? WORDS.making : WORDS.working;", "    return WORDS.making;"), "F1/F4  the card is headed Working on your film")
+m("M85", AM, ("    if (pr.phase !== 'reading' || !isNum(pr.clip)) return null;", "    if (!isNum(pr.clip)) return null;"), "F4  a stage the page does not know says Working on it")
+m("M86", AM, ("isNum(pr.done) ? { max: pr.of, value: Math.max(0, Math.min(pr.of, pr.done)) } : null;", "{ max: pr.of, value: isNum(pr.done) ? pr.done : pr.of };"), "F1  a making stage with no count")
+m("M87", MA, ("REFUSAL_LIMIT = 600 ", "REFUSAL_LIMIT = 300 "), "F2  a refusal keeps its reason up to 600")
+m("M88", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None', '    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None'), "the engine's answer for bigrefuse")
+m("M89", MA, ("    return _own_words(t)\n", "    return t\n"), "F2  the words show folder are said as your folder")
+m("M90", MA, ('lambda m: "Your folder" if m.group(0)[0] == "T" else "your folder"', 'lambda m: "your folder"'), "REAL  the engine's own plain sentences")
+m("M91", MA, ("REFUSAL_LIMIT = 600 ", "REFUSAL_LIMIT = 6000 "), "F2  a refusal keeps its reason up to 600")
+m("M92", MA, ('        if phase == "making":\n            raise Problem(WORDS["cannot_stop"])', '        if False:\n            raise Problem(WORDS["cannot_stop"])'), "F3  Stop in the making stage")
+m("M93", MA, ('        if phase == "unsure":\n            raise Problem(WORDS["cannot_stop_unsure"])', '        if False:\n            raise Problem(WORDS["cannot_stop_unsure"])'), "F3  Stop while the page is not sure")
+m("M94", MA, ('        if st["stop_asked"]:                                 # a Stop was pressed and the film was finished anyway', '        if False:                                            # a Stop was pressed and the film was finished anyway'), "F3  Stop pressed but the film was finished anyway")
+m("M95", AM, ("      stop: !!st.busy && !st.stopping && !stopNote(st),", "      stop: !!st.busy && !st.stopping,"), "F1/F3  the long quiet after the last clip")
+m("M96", AJ, ("sn ? h('p', { id: 'stop-note', class: 'note' }, sn) : null", "null"), "F1/F3  only the engine's making stage")
+m("M97", MA, ('        st["stop_asked"] = False                             # the flag was not set: nothing was asked\n', ''), "F3  a Stop the engine could not take")
+m("M98", MA, ('    except FP.NothingChosen:\n        raise Problem(WORDS["no_folder"]) from None', '    except FP.NothingChosen as e:\n        raise Problem(str(e)) from None'), "F5  the folder dialog gave nothing usable")
+m("M99", FPK, ('again, or pick it from the folder above."', 'again."'), "F5  the compilation page's sentence")
+m("M100", MA, ('"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again.",', '"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again, or pick it from the folder above.",'), "F5  the folder dialog gave nothing usable")
 
 
 def apply(path: Path, edits):
@@ -164,6 +193,7 @@ def drop(d: Path):
 
 def main():
     WORK.mkdir(parents=True, exist_ok=True)
+    (WORK / MARK).write_text("mark", encoding="ascii")
     ids = sys.argv[1:]
     results = {}
     d = fresh("base")

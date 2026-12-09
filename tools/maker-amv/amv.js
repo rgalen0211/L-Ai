@@ -96,9 +96,9 @@
     const box = $('s-film');
     if (st.state === 'building' || st.state === 'planning') {       // the progress card: the stage, the clip, a bar, and Stop beside it
       ST.filmFor = null; box.hidden = false; box.replaceChildren();
-      const pr = st.progress, bar = h('progress', { 'aria-label': W.working }), pb = M.progressBar(pr);
-      if (pb) { bar.setAttribute('max', String(pb.max)); bar.setAttribute('value', String(pb.value)); }
-      put(box, h('div', { id: 'progress', class: 'progress-card', role: 'group', 'aria-label': W.working }, h('strong', {}, st.stopping ? W.stopping : (st.state === 'planning' ? W.looking : W.working)), bar, h('p', { id: 'progress-line', class: 'note' }, M.progressLine(pr))));
+      const pr = st.progress, head = M.cardHeading(st), bar = h('progress', { 'aria-label': head }), pb = M.progressBar(pr), sn = M.stopNote(st);
+      if (pb) { bar.setAttribute('max', String(pb.max)); bar.setAttribute('value', String(pb.value)); }       // no value = an indeterminate bar
+      put(box, h('div', { id: 'progress', class: 'progress-card', role: 'group', 'aria-label': head }, h('strong', {}, head), bar, h('p', { id: 'progress-line', class: 'note' }, M.progressLine(pr)), sn ? h('p', { id: 'stop-note', class: 'note' }, sn) : null));
       return;
     }
     if (st.state === 'done' && st.film) {

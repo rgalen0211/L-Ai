@@ -69,12 +69,19 @@ WORDS = {
     "gone": "That film is not there any more.",
     "no_film": "Make a film first.",
     "unwritable": "The AMV could not write its files on this computer. Nothing was made.",
+    "no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again.",     # the AMV page's own refusal (FP.NOTHING_WORDS points at a folder list this page does not have)
+    "cannot_stop": "The film is being made now and cannot be stopped. Wait for it to finish.",
+    "cannot_stop_unsure": "The film may be being made now, and then it cannot be stopped. Wait for it to finish.",
+    "late_film": "Stop came too late, the film was finished: here it is.",
 }
 STAGE_WORDS = {"footage": "Reading your videos"}          # the one stage the engine reports today (ENGINE 8626f905: {"stage": "footage", "clip": k, "of": n, "name": file name}); k counts from 0
 STAGE_DEFAULT = "Working on it"
 STAGE_START = "Getting ready"                            # nothing written yet: the progress file may not exist before the first clip
-STAGE_MAKING = "Making your film"                        # the build phase: the progress file has stopped changing
-PROGRESS_STALE_S = 4.0                                   # seconds without a change in the progress file before a build counts as past the reading
+STAGE_MAKING = "Making your film"                        # said ONLY when the engine says it (stage making: {"stage": "making", "done": k, "of": n}, ENGINE ef7d5aee)
+STAGE_UNSURE = "Working on it, still reading or making. This can take a while."     # the last clip was announced a long time ago and nothing newer came: the page cannot tell reading from making
+LAST_CLIP_GUESS_S = 1800.0                               # a guess: one clip of a long episode takes about 20 minutes on a CPU (the engine's own paper), so 30 minutes of quiet after the LAST clip was announced
+                                                         # is the point where the page stops saying "Reading clip n of n" and says it is not sure. It never says Making from a quiet file.
+REFUSAL_LIMIT = 600                                      # the engine's Not enough picture refusal names each kind that is short (about 380 characters with three); other sentences keep the 300 limit
 METRIC_KEYS = ("cuts", "planned_ms", "song_ms", "shots_used", "shots_total", "clips_read", "clips_left_out")
 _PATHY = re.compile(r"[A-Za-z]:[\\/]|\\\\|(?:^|[\s\"'(=])~?/[\w.-]+/|(?:^|\s)\.\.?[\\/]|Traceback|\bFile \"|\bline \d+\b|\.py\b|\b\w+(?:Error|Exception)\b|--[a-z]|\bryagram[._]|[{}\[\]]|[\x00-\x08\x0b-\x1f]")
 _ID = re.compile(r"[0-9A-Za-z_-]{6,80}")
@@ -105,6 +112,12 @@ def on() -> bool:
 
 
 # ----------------------------------------------------------------------------------------------------- words that come back
+def _own_words(t: str) -> str:
+    """The engine says "the show folder"; this page says "your folder" (the folder of your videos): the page's words for what the engine's sentence means."""
+    t = re.sub(r"\b[Tt]he show folder\b", lambda m: "Your folder" if m.group(0)[0] == "T" else "your folder", t)
+    return re.sub(r"\bshow folder\b", "folder", t)
+
+
 def clean_text(x, limit: int = 300) -> str | None:
     """A sentence from the engine, only when it is plain: text, not too long, and no path, no program words, no brackets. Anything else is None and is never shown."""
     if not isinstance(x, str):
@@ -112,12 +125,12 @@ def clean_text(x, limit: int = 300) -> str | None:
     t = " ".join(x.split())
     if not t or len(t) > limit or _PATHY.search(t):
         return None
-    return t
+    return _own_words(t)
 
 
 def refusal(ans, fallback: str) -> str:
     """The sentence for a refusal: the engine's own sentence when it is plain, else the fixed one. Never raw text."""
-    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None
+    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None
     return t or fallback
 
 
@@ -371,8 +384,8 @@ def pick_folder() -> dict:
         raise Problem(WORDS["busy"])
     try:
         got = pick_folder_dialog()
-    except FP.NothingChosen as e:
-        raise Problem(str(e)) from None
+    except FP.NothingChosen:
+        raise Problem(WORDS["no_folder"]) from None             # this page's own words, not the compilation page's (FP.NOTHING_WORDS is unchanged)
     if not got:
         return status()
     folder = Path(got)
@@ -515,7 +528,10 @@ def _build_job(rf: Path, out: Path) -> None:
             _drop_partial(out)
             raise Problem(WORDS["build_failed"]) from None
         _dm.STATE["last_film"] = str(made)
-        _done(state="done", film=made, message=f"Your film is ready: {made.name}, in {made.parent.name}.")
+        if st["stop_asked"]:                                 # a Stop was pressed and the film was finished anyway: say so, never a plain ready
+            _done(state="done", film=made, message=f"{WORDS['late_film']} {made.name}, in {made.parent.name}.")
+        else:
+            _done(state="done", film=made, message=f"Your film is ready: {made.name}, in {made.parent.name}.")
     except Problem as e:
         _done(state="failed", message=str(e))
     except Exception:  # noqa: BLE001
@@ -532,9 +548,16 @@ def cancel(body: dict) -> dict:
     flag = Path(st["cancel_flag"])
     if not _inside(flag, [_dm.STATE["work"] / "amv"]):
         raise Problem(WORDS["outside"])
+    if st["state"] == "building":                            # the engine looks at the flag only between clips and once before the cuts: from the making stage on, a Stop does nothing
+        phase = (progress() or {}).get("phase")
+        if phase == "making":
+            raise Problem(WORDS["cannot_stop"])
+        if phase == "unsure":
+            raise Problem(WORDS["cannot_stop_unsure"])
     st["stop_asked"] = True
     ans = engine_call("cancel", flag)
     if not (isinstance(ans, dict) and ans.get("ok") is True):
+        st["stop_asked"] = False                             # the flag was not set: nothing was asked
         raise Problem(WORDS["stop_failed"])
     return status()
 
@@ -554,21 +577,25 @@ def progress() -> dict | None:
     name = raw.get("name")
     name = re.sub(r"[\x00-\x1f]", "", str(name).replace("\\", "/").rsplit("/", 1)[-1])[:80] if isinstance(name, str) else ""
     n, k = _count(raw.get("of")), _count(raw.get("clip"))
+    stage_raw = str(raw.get("stage"))
+    if stage_raw == "making" and st["state"] == "building":  # the engine says it (ENGINE ef7d5aee: {"stage": "making", "done": k, "of": n}): the only thing that is called making
+        done = _count(raw.get("done"))
+        return {"phase": "making", "stage": STAGE_MAKING, "clip": None, "of": n, "done": min(done, n) if (done is not None and n) else None, "name": ""}
     clip = min(k + 1, n) if (k is not None and n) else None       # the engine counts clips from 0 and writes it BEFORE it reads that clip
-    phase = "reading" if str(raw.get("stage")) in STAGE_WORDS else "working"
+    phase = "reading" if stage_raw in STAGE_WORDS else "working"
     last = k is not None and bool(n) and k + 1 >= n          # only once the LAST clip has been announced can the film be being made: one long clip earlier on also leaves the file unchanged for minutes
-    if st["state"] == "building" and age is not None and age >= PROGRESS_STALE_S and last:
-        phase, clip = "making", n                            # the file has stopped changing: the clips are read, the film is being made
-    stage = {"reading": STAGE_WORDS.get(str(raw.get("stage"))), "making": STAGE_MAKING, "working": STAGE_DEFAULT}[phase]
+    if phase == "reading" and st["state"] == "building" and age is not None and age >= LAST_CLIP_GUESS_S and last:
+        phase = "unsure"                                     # a very long quiet after the last clip: still reading or already making, the page cannot tell
+    stage = {"reading": STAGE_WORDS.get(stage_raw), "unsure": STAGE_UNSURE, "working": STAGE_DEFAULT}[phase]
     return {"phase": phase, "stage": stage, "clip": clip, "of": n, "name": name}
 
 
 def status() -> dict:
     """What the page draws. Names only: the song and the folder by their own name, the film by its name; the one path in it is the film's, which the page prints (the person's own films folder)."""
     st = S()
-    film = st["film"]
-    return {"state": st["state"], "busy": bool(st["busy"]), "song": st["song"].name if st["song"] else None, "folder": st["folder"].name if st["folder"] else None, "rights": bool(st["rights"]),
-            "plan": st["plan"], "progress": progress(), "message": st["message"], "stopping": bool(st["stop_asked"] and st["busy"]),
+    film, busy, state, asked = st["film"], bool(st["busy"]), st["state"], bool(st["stop_asked"])      # read once, together: a run that ends while the answer is built must not give busy true with stopping false
+    return {"state": state, "busy": busy, "song": st["song"].name if st["song"] else None, "folder": st["folder"].name if st["folder"] else None, "rights": bool(st["rights"]),
+            "plan": st["plan"], "progress": progress(), "message": st["message"], "stopping": asked and busy,
             "film": film.name if film else None, "path": str(film) if film else None}
 
 

@@ -9,7 +9,8 @@
     rights: 'I have the right to use this music and these videos.',
     look: 'Look first', make: 'Make it', stop: 'Stop',
     planTitle: 'The plan', planHint: 'Nothing is made yet. Read this, then press Make it.',
-    working: 'Making your film', looking: 'Looking at your videos', stopping: 'Stopping...', readingClip: 'Reading clip',
+    working: 'Working on your film', making: 'Making your film', looking: 'Looking at your videos', stopping: 'Stopping...', readingClip: 'Reading clip',
+    cannotStop: 'The film is being made now and cannot be stopped. Wait for it to finish.', cannotStopUnsure: 'The film may be being made now, and then it cannot be stopped. Wait for it to finish.',
     filmTitle: 'Your film', filmPath: 'Your film is at: ', openFolder: 'Open the folder', folderOpened: 'Opened the folder.',
     noPlay: 'The film cannot be played here. Open the folder to watch it.',
     local: 'Nothing here is uploaded. Your music and videos stay on this computer.',
@@ -35,15 +36,31 @@
     return out;                                                         // the engine's own summary is never shown: this list is the plain summary, built from the metrics
   }
   const effectsLine = p => (p && p.effects && p.effects.length ? 'Effects on: ' + p.effects.join(', ') + '.' : '');
+  const isNum = v => typeof v === 'number' && v === v;
   function progressLine(pr) {
     if (!pr) return '';
-    if (pr.phase === 'reading' && typeof pr.clip === 'number' && typeof pr.of === 'number' && pr.of > 0) return WORDS.readingClip + ' ' + pr.clip + ' of ' + pr.of + (pr.name ? ': ' + pr.name : '');
+    if (pr.phase === 'reading' && isNum(pr.clip) && isNum(pr.of) && pr.of > 0) return WORDS.readingClip + ' ' + pr.clip + ' of ' + pr.of + (pr.name ? ': ' + pr.name : '');
+    if (pr.phase === 'making' && isNum(pr.done) && isNum(pr.of) && pr.of > 0) return WORDS.making + ': ' + pr.done + ' of ' + pr.of + ' done';
     return pr.stage || 'Working on it';
   }
-  // The bar: the clips read so far out of all of them (full once the film is being made); null when the count is not known.
+  // The bar: the clips FINISHED out of all of them while reading (so it is n-1 of n at the last clip, never full by a guess); once the engine says it is making the film, its own done of n.
+  // No bar value (an indeterminate bar) for a stage the page does not know, for the start and for the long quiet after the last clip.
   function progressBar(pr) {
-    if (!pr || typeof pr.of !== 'number' || pr.of <= 0 || typeof pr.clip !== 'number') return null;
-    return { max: pr.of, value: pr.phase === 'making' ? pr.of : Math.max(0, Math.min(pr.of, pr.clip - 1)) };
+    if (!pr || !isNum(pr.of) || pr.of <= 0) return null;
+    if (pr.phase === 'making') return isNum(pr.done) ? { max: pr.of, value: Math.max(0, Math.min(pr.of, pr.done)) } : null;
+    if (pr.phase !== 'reading' || !isNum(pr.clip)) return null;
+    return { max: pr.of, value: Math.max(0, Math.min(pr.of - 1, pr.clip - 1)) };
+  }
+  // The card's heading: neutral until the engine says it is making the film.
+  function cardHeading(st) {
+    if (st.stopping) return WORDS.stopping;
+    if (st.state === 'planning') return WORDS.looking;
+    return st.progress && st.progress.phase === 'making' ? WORDS.making : WORDS.working;
+  }
+  // From the making stage on (or when the page cannot tell any more) a Stop does nothing: the words say so, and Stop is off.
+  function stopNote(st) {
+    if (!st || st.state !== 'building' || !st.progress) return '';
+    return st.progress.phase === 'making' ? WORDS.cannotStop : st.progress.phase === 'unsure' ? WORDS.cannotStopUnsure : '';
   }
   // What each control may do, from the maker's own answer (the maker checks every one again).
   function can(st) {
@@ -54,8 +71,8 @@
       tick: idle && chosen,
       look: idle && chosen && !!st.rights,
       make: idle && chosen && !!st.rights && !!st.plan && st.plan.buildable !== false && ['planned', 'done', 'failed', 'cancelled'].includes(st.state),
-      stop: !!st.busy && !st.stopping,
+      stop: !!st.busy && !st.stopping && !stopNote(st),
     };
   }
-  window.ryagramAmvModel = { mmss, WORDS, SHOW_NOTICE, NOTICE_DRAFT, planLines, effectsLine, progressLine, progressBar, can };
+  window.ryagramAmvModel = { mmss, WORDS, SHOW_NOTICE, NOTICE_DRAFT, planLines, effectsLine, progressLine, progressBar, cardHeading, stopNote, can };
 }());
