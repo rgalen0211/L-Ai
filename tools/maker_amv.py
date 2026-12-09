@@ -6,6 +6,7 @@ The routes (all behind the maker's token, 127.0.0.1 only, nothing leaves this co
     GET  /api/amv/status                       where things stand: the names chosen, the tick, the plan, the progress, the film (names only, never a path)
     GET  /api/amv/film                         the film this page made, and only that one, in chunks, from inside the films folder
     POST /api/amv/song | /folder               the operating system's file dialog; only NAMES go back to the page (nothing is opened or read)
+    POST /api/amv/tempo                        the song's tempo, typed by the person (40 to 250 beats a minute), for the Look and the Make; null clears it
     POST /api/amv/rights                       the person's tick: they have the right to use this music and these videos
     POST /api/amv/plan                         "Look first": the engine plans, no film is made; refused until the tick is on
     POST /api/amv/build                        "Make it": only the plan that was shown (its id), refused if anything changed
@@ -71,7 +72,6 @@ WORDS = {
     "unwritable": "The AMV could not write its files on this computer. Nothing was made.",
     "no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again.",     # the AMV page's own refusal (FP.NOTHING_WORDS points at a folder list this page does not have)
     "cannot_stop": "The film is being made now and cannot be stopped. Wait for it to finish.",
-    "cannot_stop_unsure": "The film may be being made now, and then it cannot be stopped. Wait for it to finish.",
     "late_film": "Stop came too late, the film was finished: here it is.",
     # why a run failed, when the engine gave no plain sentence of its own (FACES 12-09: the page says what it KNOWS, never a guessed cause)
     "end_start": "The AMV maker could not be started on this computer.",
@@ -83,6 +83,10 @@ WORDS = {
     "reason_hidden": "The AMV maker gave a reason that cannot be shown here.",
     "where_none": "It stopped before the first video was read.",
     "where_clip": "It stopped while reading clip {k} of {n}.",
+    "beat_refused": "Ryagram could not find a steady beat in this song, so the AMV could not be planned. Nothing was made.",
+    "tempo_ask": "If you know the song's tempo, type it below and press Look first again.",
+    "tempo_again": "You can try a different tempo, or choose another song.",
+    "tempo_bad": "Type a number from 40 to 250.",
     "folder_empty": "Your folder is empty.",
     "folder_none": "Your folder has {total} files, and none of them looks like a video (its subfolders were looked at too).",
     "folder_none_one": "Your folder has 1 file, and it does not look like a video (its subfolders were looked at too).",
@@ -90,6 +94,7 @@ WORDS = {
     "folder_one": "Your folder has 1 file that looks like a video (its subfolders were looked at too).",
 }
 VIDEO_EXTS = (".mkv", ".mp4", ".avi", ".mov", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts", ".rmvb", ".rm", ".ogv", ".3gp", ".vob")
+TEMPO_MIN, TEMPO_MAX = 40.0, 250.0                       # the engine's own range (amv_request: a tempo outside 40 to 250 is refused)
 FOLDER_LOOK_MAX = 20000                                  # names looked at at most: a bigger folder is not described (no guess)
 STAGE_WORDS = {"footage": "Reading your videos"}          # the one stage the engine reports today (ENGINE 8626f905: {"stage": "footage", "clip": k, "of": n, "name": file name}); k counts from 0
 STAGE_DEFAULT = "Working on it"
@@ -125,7 +130,7 @@ def attach(dm) -> None:
 
 def fresh_state() -> dict:
     return {"song": None, "folder": None, "rights": False, "state": "idle", "plan": None, "plan_sig": None, "film": None, "message": "", "busy": False, "proc": None, "stop_asked": False,
-            "work": None, "progress_file": None, "cancel_flag": None}
+            "work": None, "progress_file": None, "cancel_flag": None, "bpm": None, "tempo_box": False, "tempo_hint": None}
 
 
 def S() -> dict:
@@ -159,9 +164,56 @@ def refusal(ans, fallback: str) -> str:
     return t or fallback
 
 
+class BeatProblem(Problem):
+    """The engine could not find the song's beat: a plain sentence for the person, and the tempo the engine guessed (a hint only; None when its sentence has none)."""
+
+    def __init__(self, text: str, hint):
+        super().__init__(text)
+        self.hint = hint
+
+
+BEAT_START = "The song could not be read for its beat"
+_BEST = re.compile(r"\bbest (\d{1,3}(?:\.\d{1,2})?) BPM grid\b")
+
+
+def valid_tempo(v):
+    """A tempo the engine takes: a real number (not true/false, not text) from 40 to 250 beats a minute; None for anything else."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+        return None
+    return float(v) if TEMPO_MIN <= v <= TEMPO_MAX else None
+
+
+def beat_problem(raw, tempo_given=False):
+    """The engine's refusal for a song whose beat it cannot find (its sentence starts The song could not be read for its beat), said in the page's own words: the engine's text is NOT shown (it holds
+    percent and confidence numbers and names a command-line switch). The tempo the engine guessed is read from it (best N BPM grid) for a hint. None when this is not that refusal."""
+    if not isinstance(raw, str):
+        return None
+    t = " ".join(raw.split())
+    if not t.startswith(BEAT_START):
+        return None
+    hint = _BEST.search(t)
+    hint = valid_tempo(float(hint.group(1))) if hint else None
+    return BeatProblem(WORDS["beat_refused"] + " " + (WORDS["tempo_again"] if tempo_given else WORDS["tempo_ask"]), hint)
+
+
+def _without_advice(raw):
+    """An engine sentence that is plain except for its LAST sentences, which name a command-line switch (like give it with --bpm): those are dropped and the rest is kept (when the rest is plain). Else None."""
+    if not isinstance(raw, str):
+        return None
+    parts = re.split(r"(?<=[.!?])\s+", " ".join(raw.split()))
+    kept = list(parts)
+    while kept and re.search(r"--[a-z]", kept[-1]):
+        kept.pop()
+    return clean_text(" ".join(kept), REFUSAL_LIMIT) if kept and len(kept) < len(parts) else None
+
+
 def refusal_problem(ans, lead: str, tail: str) -> Problem:
     """A refusal as a Problem: the engine's plain sentence when it has one; else what is KNOWN (it gave no reason, or one that cannot be shown), never a guessed cause."""
+    beat = beat_problem(ans.get("error"), S()["bpm"] is not None) if isinstance(ans, dict) else None
+    if beat is not None:
+        return beat
     t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None
+    t = t or _without_advice(ans.get("error") if isinstance(ans, dict) else None)
     if t:
         return Problem(t)
     said = isinstance(ans, dict) and ans.get("error") not in (None, "", [])
@@ -385,7 +437,7 @@ def guard_request(req: dict, out_ok: bool = False) -> None:
     work = _dm.STATE["work"] / "amv"
     ok = (_inside(req.get("song"), [st["song"]]) and _inside(req.get("folder"), [st["folder"]]) and all(_inside(req.get(k), [work]) for k in ("plan_dir", "progress_file", "cancel_flag") if k in req)
           and (not out_ok or _inside(req.get("out"), [_dm.STATE["out"]])) and ("out" not in req or out_ok))
-    if not ok:
+    if not ok or ("bpm" in req and valid_tempo(req["bpm"]) is None):
         raise Problem(WORDS["outside"])
 
 
@@ -393,7 +445,7 @@ def _signature():
     st = S()
     try:
         s = st["song"].stat()
-        return (str(st["song"]), str(st["folder"]), s.st_size, s.st_mtime_ns)
+        return (str(st["song"]), str(st["folder"]), s.st_size, s.st_mtime_ns, st["bpm"])      # the tempo is part of what was looked at: a Make with another tempo is a changed plan
     except OSError:
         return None
 
@@ -456,7 +508,10 @@ def _own_files() -> None:
 
 def _base_request() -> dict:
     st = S()
-    return {"song": str(st["song"]), "folder": str(st["folder"]), "my_song": True, "plan_dir": str(st["work"] / "plan"), "progress_file": str(st["progress_file"]), "cancel_flag": str(st["cancel_flag"])}
+    req = {"song": str(st["song"]), "folder": str(st["folder"]), "my_song": True, "plan_dir": str(st["work"] / "plan"), "progress_file": str(st["progress_file"]), "cancel_flag": str(st["cancel_flag"])}
+    if st["bpm"] is not None:
+        req["bpm"] = st["bpm"]                               # the tempo the person typed, for the Look and the Make alike (it is part of the plan id)
+    return req
 
 
 # ----------------------------------------------------------------------------------------------------- choosing
@@ -494,6 +549,7 @@ def pick_song() -> dict:
     if path.suffix.lower() not in AUDIO_EXTS or not path.is_file():
         raise Problem(WORDS["not_sound"])
     _reset_plan()
+    S()["bpm"], S()["tempo_box"], S()["tempo_hint"] = None, False, None      # a new song: its own tempo, not the last one's
     S()["song"] = path.resolve()
     _dm.remember_dirs([path])
     return status()
@@ -529,6 +585,26 @@ def set_rights(body: dict) -> dict:
     if not body["ok"]:
         st["plan"], st["plan_sig"] = None, None
         st["state"] = "idle"
+    return status()
+
+
+def set_tempo(body: dict) -> dict:
+    """The tempo box: the song's beats a minute, typed by the person (a number from 40 to 250), or null to clear it. A changed tempo drops the plan that was shown: Look first again."""
+    if set(body) != {"bpm"}:
+        raise Problem(WORDS["bad_request"])
+    st = S()
+    if st["busy"]:
+        raise Problem(WORDS["busy"])
+    if st["song"] is None:
+        raise Problem(WORDS["need_song"])
+    v = body["bpm"]
+    new = None if v is None else valid_tempo(v)
+    if v is not None and new is None:
+        raise Problem(WORDS["tempo_bad"])
+    if new != st["bpm"]:
+        st["bpm"] = new
+        st["plan"], st["plan_sig"], st["film"] = None, None, None
+        st["state"], st["message"] = "idle", ""
     return status()
 
 
@@ -572,7 +648,10 @@ def _plan_job(rf: Path, sig) -> None:
             _done(plan=None, plan_sig=None, state="cancelled", message=WORDS["stopped"])
             return
         view = plan_view(ans)
+        view["tempo_given"] = S()["bpm"]
         _done(plan=view, plan_sig=sig, state="planned", message="")
+    except BeatProblem as e:
+        _done(plan=None, plan_sig=None, state="failed", message=str(e), tempo_box=True, tempo_hint=e.hint)
     except Problem as e:
         _done(plan=None, plan_sig=None, state="failed", message=fail_words(e, "plan"))
     except Exception:  # noqa: BLE001  never an exception text for the person
@@ -672,8 +751,6 @@ def cancel(body: dict) -> dict:
         phase = (progress() or {}).get("phase")
         if phase == "making":
             raise Problem(WORDS["cannot_stop"])
-        if phase == "unsure":
-            raise Problem(WORDS["cannot_stop_unsure"])
     st["stop_asked"] = True
     ans = engine_call("cancel", flag)
     if not (isinstance(ans, dict) and ans.get("ok") is True):
@@ -716,7 +793,8 @@ def status() -> dict:
     film, busy, state, asked = st["film"], bool(st["busy"]), st["state"], bool(st["stop_asked"])      # read once, together: a run that ends while the answer is built must not give busy true with stopping false
     return {"state": state, "busy": busy, "song": st["song"].name if st["song"] else None, "folder": st["folder"].name if st["folder"] else None, "rights": bool(st["rights"]),
             "plan": st["plan"], "progress": progress(), "message": st["message"], "stopping": asked and busy,
-            "film": film.name if film else None, "path": str(film) if film else None}
+            "film": film.name if film else None, "path": str(film) if film else None,
+            "tempo": {"show": bool(st["tempo_box"] or st["bpm"] is not None), "bpm": st["bpm"], "hint": st["tempo_hint"]}}
 
 
 def open_folder(body: dict) -> dict:
@@ -800,6 +878,8 @@ def post(path: str, body: dict, send_json) -> bool:
             send_json(200, pick_song() if path.endswith("song") else pick_folder())
         elif path == "/api/amv/rights":
             send_json(200, set_rights(body))
+        elif path == "/api/amv/tempo":
+            send_json(200, set_tempo(body))
         elif path == "/api/amv/plan":
             send_json(200, start_plan(body))
         elif path == "/api/amv/build":

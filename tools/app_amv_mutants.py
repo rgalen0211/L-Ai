@@ -149,7 +149,6 @@ m("M89", MA, ("    return _own_words(t)\n", "    return t\n"), "F2  the words sh
 m("M90", MA, ('lambda m: "Your folder" if m.group(0)[0] == "T" else "your folder"', 'lambda m: "your folder"'), "REAL  the engine's own plain sentences")
 m("M91", MA, ("REFUSAL_LIMIT = 600 ", "REFUSAL_LIMIT = 6000 "), "F2  a refusal keeps its reason up to 600")
 m("M92", MA, ('        if phase == "making":\n            raise Problem(WORDS["cannot_stop"])', '        if False:\n            raise Problem(WORDS["cannot_stop"])'), "F3  Stop in the making stage")
-m("M93", MA, ('        if phase == "unsure":\n            raise Problem(WORDS["cannot_stop_unsure"])', '        if False:\n            raise Problem(WORDS["cannot_stop_unsure"])'), "F3  Stop while the page is not sure")
 m("M94", MA, ('        if st["stop_asked"]:                                 # a Stop was pressed and the film was finished anyway', '        if False:                                            # a Stop was pressed and the film was finished anyway'), "F3  Stop pressed but the film was finished anyway")
 m("M95", AM, ("      stop: !!st.busy && !st.stopping && !stopNote(st),", "      stop: !!st.busy && !st.stopping,"), "F1/F3  the long quiet after the last clip")
 m("M96", AJ, ("sn ? h('p', { id: 'stop-note', class: 'note' }, sn) : null", "null"), "F1/F3  only the engine's making stage")
@@ -158,6 +157,30 @@ m("M98", MA, ('    except FP.NothingChosen:\n        raise Problem(WORDS["no_fol
 m("M99", FPK, ('again, or pick it from the folder above."', 'again."'), "F5  the compilation page's sentence")
 m("M100", MA, ('"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again.",', '"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again, or pick it from the folder above.",'), "F5  the folder dialog gave nothing usable")
 
+# the tempo box (RC3, 12-09): the engine's beat refusal in the page's words, the tempo typed, kept for the Look and the Make
+m("M201", MA, ('    return BeatProblem((plain or WORDS["beat_short"]) + " " + WORDS["tempo_ask"], hint)', '    return BeatProblem(raw, hint)'), "T1  the beat refusal is shown")
+m("M202", MA, ('    return float(v) if TEMPO_MIN <= v <= TEMPO_MAX else None', '    return float(v) if v > 0 else None'), "T9  a tempo is a real number")
+m("M204", MA, ('s.st_mtime_ns, st["bpm"])', 's.st_mtime_ns)'), "T5  a Make with another tempo")
+m("M205", MA, ('        req["bpm"] = st["bpm"]  ', '        pass  '), "T4  the next Look sends the tempo")
+m("M206", MA, ('    if not ok or ("bpm" in req and valid_tempo(req["bpm"]) is None):', '    if not ok:'), "D  the guard refuses bpm as text")
+m("M207", MA, ('    S()["bpm"], S()["tempo_box"], S()["tempo_hint"] = None, False, None ', '    pass '), "T7  choosing a new song clears the tempo")
+m("M208", MA, ('    if new != st["bpm"]:\n        st["bpm"] = new\n', '    if new != st["bpm"]:\n        st["bpm"] = new\n        return status()\n'), "T6  a changed tempo drops the plan")
+m("M209", MA, ('valid_tempo(float(hint.group(1))) if hint else None', 'float(hint.group(1)) if hint else None'), "T8  a beat refusal with a tempo of 9999")
+m("M210", MA, ('tempo_box=True, tempo_hint=e.hint)', 'tempo_box=False, tempo_hint=None)'), "T1  the beat refusal is shown")
+m("M211", MA, ('    if not t.startswith(BEAT_START):', '    if True:'), "T8  the exact sentence")
+m("M212", AJ, ("onchange: e => { if (e && e.isTrusted === false) return; const r = M.parseTempo", "onchange: e => { const r = M.parseTempo"), "T10  the tempo box is hidden")
+m("M213", AJ, ("inp.value = typeof t.bpm === 'number' ? String(t.bpm) : '';", "inp.value = typeof t.bpm === 'number' ? String(t.bpm) : (t.hint ? String(t.hint) : '');"), "T10  a good tempo is sent")
+m("M214", AM, ("    if (!/^\\d{1,3}(\\.\\d{1,2})?$/.test(t)) return { ok: false, value: null };\n", ""), "T11  the tempo box takes")
+m("M215", AM, ("return n >= 40 && n <= 250 ? { ok: true, value: n }", "return n >= 1 ? { ok: true, value: n }"), "T11  the tempo box takes")
+m("M216", AM, ("typeof n === 'number' && n >= 40 && n <= 250 ?", "typeof n === 'number' && n > 0 ?"), "T11  the engine's guess")
+m("M217", AM, ("    if (typeof p.tempo_given === 'number') out.push", "    if (false) out.push"), "T11  the plan says the tempo")
+
+m("M93", MA, ('        if phase == "making":\n            raise Problem(WORDS["cannot_stop"])\n', '        if phase in ("making", "unsure"):\n            raise Problem(WORDS["cannot_stop"])\n'), "F3  Stop while the page is not sure it still works")
+m("M218", MA, ('    while kept and re.search(r"--[a-z]", kept[-1]):', '    while False:'), "T8  another engine sentence loses only")
+m("M219", AM, ("!(st.state === 'building' && !!st.progress && st.progress.phase === 'making'),", "!stopNote(st),"), "F1/F3  the long quiet")
+m("M220", MA, ('(WORDS["tempo_again"] if tempo_given else WORDS["tempo_ask"])', 'WORDS["tempo_ask"]'), "T8  a Look with a tempo that still fails")
+m("M221", MA, ('beat_problem(ans.get("error"), S()["bpm"] is not None)', 'beat_problem(ans.get("error"))'), "T7  a Look with a tempo typed that still fails")
+m("M222", MA, ('    return float(v) if TEMPO_MIN <= v <= TEMPO_MAX else None', '    return float(v) if TEMPO_MIN < v < TEMPO_MAX else None'), "T9  a tempo is a real number")
 
 def apply(path: Path, edits):
     raw = path.read_bytes().decode("utf-8")

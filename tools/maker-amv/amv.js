@@ -22,6 +22,7 @@
       pickSong: () => call('/api/amv/song', {}),
       pickFolder: () => call('/api/amv/folder', {}),
       rights: ok => call('/api/amv/rights', { ok: !!ok }),
+      tempo: bpm => call('/api/amv/tempo', { bpm }),
       plan: () => call('/api/amv/plan', {}),
       build: planId => call('/api/amv/build', { plan_id: planId }),
       cancel: () => call('/api/amv/cancel', {}),
@@ -65,7 +66,7 @@
   function skeleton(root) {
     put(root, h('p', { class: 'vh', id: 'live', role: 'status', 'aria-live': 'polite' }), h('p', { id: 'msg', class: 'msg', role: 'alert' }),
       h('section', { class: 'panel', id: 's-music', 'aria-label': W.stepMusic }), h('section', { class: 'panel', id: 's-videos', 'aria-label': W.stepVideos }),
-      h('section', { class: 'panel', id: 's-rights', 'aria-label': 'The right to use them' }), h('section', { class: 'panel', id: 's-plan', 'aria-label': W.planTitle, hidden: true }),
+      h('section', { class: 'panel', id: 's-rights', 'aria-label': 'The right to use them' }), h('section', { class: 'panel', id: 's-tempo', 'aria-label': W.tempoLabel, hidden: true }), h('section', { class: 'panel', id: 's-plan', 'aria-label': W.planTitle, hidden: true }),
       h('section', { class: 'panel', id: 's-make', 'aria-label': 'Make it' }), h('section', { class: 'panel', id: 's-film', 'aria-label': W.filmTitle, hidden: true }),
       h('p', { class: 'note' }, W.local), M.SHOW_NOTICE ? h('p', { class: 'note', id: 'notice' }, M.NOTICE_DRAFT) : null);
   }
@@ -75,13 +76,23 @@
     schedule();
   }
   function build() {
-    const music = $('s-music'), vids = $('s-videos'), rights = $('s-rights'), make = $('s-make');
+    const music = $('s-music'), vids = $('s-videos'), rights = $('s-rights'), make = $('s-make'), tempo = $('s-tempo');
     put(music, h('h3', {}, W.stepMusic), h('div', { class: 'row' }, h('button', { type: 'button', id: 'pick-music', 'data-key': 'pick-music', onclick: e => { if (e && e.isTrusted === false) return; act(() => host.pickSong()); } }, W.pickMusic), h('span', { id: 'music-name' }, W.noMusic)));
     put(vids, h('h3', {}, W.stepVideos), h('div', { class: 'row' }, h('button', { type: 'button', id: 'pick-folder', 'data-key': 'pick-folder', onclick: e => { if (e && e.isTrusted === false) return; act(() => host.pickFolder()); } }, W.pickFolder), h('span', { id: 'folder-name' }, W.noFolder)));
     put(rights, h('label', { for: 'tick' }, h('input', { type: 'checkbox', id: 'tick', 'data-key': 'tick', onchange: e => { if (e && e.isTrusted === false) { e.target.checked = !!(ST.st && ST.st.rights); return; } act(() => host.rights(!!e.target.checked)); } }), W.rights));
+    put(tempo, h('label', { for: 'tempo' }, W.tempoLabel, h('input', { type: 'number', id: 'tempo', 'data-key': 'tempo', min: '40', max: '250', step: 'any', inputmode: 'decimal', 'aria-describedby': 'tempo-hint', onchange: e => { if (e && e.isTrusted === false) return; const r = M.parseTempo(e.target.value); if (!r.ok) { err(W.tempoBad); return; } err(''); act(() => host.tempo(r.value)); } })),
+      h('p', { id: 'tempo-hint', class: 'note' }));
     put(make, h('div', { class: 'make-bar' }, h('button', { type: 'button', id: 'look', 'data-key': 'look', onclick: e => { if (e && e.isTrusted === false) return; act(() => host.plan()); } }, W.look),
       h('button', { type: 'button', id: 'make', class: 'primary', 'data-key': 'make', onclick: e => { if (e && e.isTrusted === false) return; const p = ST.st && ST.st.plan; if (p) act(() => host.build(p.plan_id)); } }, W.make),
       h('button', { type: 'button', id: 'stop', 'data-key': 'stop', onclick: e => { if (e && e.isTrusted === false) return; act(() => host.cancel()); } }, W.stop)));
+  }
+  function drawTempo(st, c) {
+    const box = $('s-tempo'), t = st.tempo || {}, inp = $('tempo');
+    if (!box || !inp) return;
+    box.hidden = !t.show;
+    inp.disabled = !c.tempo;
+    if (!(document.activeElement && document.activeElement === inp)) inp.value = typeof t.bpm === 'number' ? String(t.bpm) : '';       // never overwrite what is being typed
+    setText('tempo-hint', (t.show ? (M.tempoGuess(t.hint) + ' ' + W.tempoHelp) : '').trim());
   }
   function drawPlan(st) {
     const box = $('s-plan');
@@ -123,6 +134,7 @@
     for (const [id, on] of [['pick-music', c.choose], ['pick-folder', c.choose], ['look', c.look], ['make', c.make], ['stop', c.stop]]) { const b = $(id); if (b) b.disabled = !on; }
     const lbl = $('pick-music'); if (lbl) lbl.textContent = st.song ? W.pickMusicAgain : W.pickMusic;
     const fl = $('pick-folder'); if (fl) fl.textContent = st.folder ? W.pickFolderAgain : W.pickFolder;
+    drawTempo(st, c);
     drawPlan(st); drawFilm(st);
     if (st.message && st.state === 'failed') err(st.message); else if (st.state === 'cancelled') stopped(st.message); else if (st.state === 'done') say(st.message);
   }

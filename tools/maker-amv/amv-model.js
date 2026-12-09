@@ -7,10 +7,11 @@
     stepMusic: 'Your music', pickMusic: 'Choose your music', pickMusicAgain: 'Choose other music', noMusic: 'No music chosen yet.',
     stepVideos: 'Your videos', pickFolder: 'Choose the folder of your videos', pickFolderAgain: 'Choose another folder', noFolder: 'No folder chosen yet.',
     rights: 'I have the right to use this music and these videos.',
+    tempoLabel: 'Tempo of the song (beats per minute)', tempoHelp: 'Not sure? Count the beats you tap along to in 15 seconds and multiply by 4.', tempoBad: 'Type a number from 40 to 250.',
     look: 'Look first', make: 'Make it', stop: 'Stop',
     planTitle: 'The plan', planHint: 'Nothing is made yet. Read this, then press Make it.',
     working: 'Working on your film', making: 'Making your film', looking: 'Looking at your videos', stopping: 'Stopping...', readingClip: 'Reading clip',
-    cannotStop: 'The film is being made now and cannot be stopped. Wait for it to finish.', cannotStopUnsure: 'The film may be being made now, and then it cannot be stopped. Wait for it to finish.',
+    cannotStop: 'The film is being made now and cannot be stopped. Wait for it to finish.', stopLate: 'Stop may come too late if the film is already being made.',
     filmTitle: 'Your film', filmPath: 'Your film is at: ', openFolder: 'Open the folder', folderOpened: 'Opened the folder.',
     noPlay: 'The film cannot be played here. Open the folder to watch it.',
     local: 'Nothing here is uploaded. Your music and videos stay on this computer.',
@@ -23,6 +24,7 @@
     if (!p) return [];
     const m = p.metrics || {}, out = [];
     if (m.planned_ms != null) out.push('Length: ' + mmss(m.planned_ms) + (m.song_ms != null ? ' (the music is ' + mmss(m.song_ms) + ').' : '.'));
+    if (typeof p.tempo_given === 'number') out.push('Tempo: ' + p.tempo_given + ' beats a minute (the one you typed).');
     if (m.cuts != null) out.push('Cuts: ' + m.cuts + '.');
     if (m.shots_used != null && m.shots_total != null) out.push('Shots used: ' + m.shots_used + ' of ' + m.shots_total + '.');
     if (m.clips_read != null) out.push('Videos read: ' + m.clips_read + (m.clips_left_out ? ', left out: ' + m.clips_left_out : '') + '.');
@@ -36,6 +38,16 @@
     return out;                                                         // the engine's own summary is never shown: this list is the plain summary, built from the metrics
   }
   const effectsLine = p => (p && p.effects && p.effects.length ? 'Effects on: ' + p.effects.join(', ') + '.' : '');
+  // The tempo box: empty clears it; otherwise a plain number from 40 to 250 (the engine's own range). {ok, value}: value null when cleared.
+  function parseTempo(text) {
+    const t = String(text === null || text === undefined ? '' : text).trim();
+    if (t === '') return { ok: true, value: null };
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return { ok: false, value: null };
+    const n = Number(t);
+    return n >= 40 && n <= 250 ? { ok: true, value: n } : { ok: false, value: null };
+  }
+  // What the engine guessed, said as a guess: never filled in for the person.
+  const tempoGuess = n => (typeof n === 'number' && n >= 40 && n <= 250 ? "Ryagram's best guess was " + (Math.round(n * 10) / 10) + '. Use it only if it sounds right.' : '');
   const isNum = v => typeof v === 'number' && v === v;
   function progressLine(pr) {
     if (!pr) return '';
@@ -60,7 +72,7 @@
   // From the making stage on (or when the page cannot tell any more) a Stop does nothing: the words say so, and Stop is off.
   function stopNote(st) {
     if (!st || st.state !== 'building' || !st.progress) return '';
-    return st.progress.phase === 'making' ? WORDS.cannotStop : st.progress.phase === 'unsure' ? WORDS.cannotStopUnsure : '';
+    return st.progress.phase === 'making' ? WORDS.cannotStop : st.progress.phase === 'unsure' ? WORDS.stopLate : '';
   }
   // What each control may do, from the maker's own answer (the maker checks every one again).
   function can(st) {
@@ -69,10 +81,11 @@
     return {
       choose: idle,
       tick: idle && chosen,
+      tempo: idle && !!st.song,
       look: idle && chosen && !!st.rights,
       make: idle && chosen && !!st.rights && !!st.plan && st.plan.buildable !== false && ['planned', 'done', 'failed', 'cancelled'].includes(st.state),
-      stop: !!st.busy && !st.stopping && !stopNote(st),
+      stop: !!st.busy && !st.stopping && !(st.state === 'building' && !!st.progress && st.progress.phase === 'making'),       // refused only once the engine says making; in the not-sure state Stop works, with a line that it may come too late
     };
   }
-  window.ryagramAmvModel = { mmss, WORDS, SHOW_NOTICE, NOTICE_DRAFT, planLines, effectsLine, progressLine, progressBar, cardHeading, stopNote, can };
+  window.ryagramAmvModel = { mmss, WORDS, SHOW_NOTICE, NOTICE_DRAFT, parseTempo, tempoGuess, planLines, effectsLine, progressLine, progressBar, cardHeading, stopNote, can };
 }());

@@ -217,6 +217,8 @@ if "bigrefuse" in name:
     refuse(BIG_REFUSAL)
 if "hugerefuse" in name:
     refuse(BIG_REFUSAL + " " + BIG_REFUSAL)
+if ("beatrefuse" in name and req.get("bpm") is None or "beatstill" in name) and kind == "plan":
+    refuse("The song could not be read for its beat: no steady beat found: only 38% of the strong attacks line up with the best 97.0 BPM grid (confidence 0.38; this tempo needs 0.46). If you know the song's tempo, give it with --bpm")
 if "net" in name and kind == "plan":
     print(json.dumps({"ok": True, "plan_id": "plan00net1", "metrics": {"cuts": 4}, "network_attempts": 2}))
     sys.exit(0)
@@ -430,7 +432,7 @@ else:
         rd = [p for p in seen if p["phase"] == "reading"]
         check("reading" in ph and "unsure" in ph and "making" not in ph and ph.index("reading") < len(ph) - 1 - ph[::-1].index("unsure") and ph[-1] == "unsure", f"F1  the engine at this base never says making: after the last clip and a long quiet the page says it is not sure, never Making your film ({sorted(set(ph))})")
         check(all(p["stage"] == ma.STAGE_UNSURE and p["clip"] == 3 and p["of"] == 3 for p in seen if p["phase"] == "unsure") and ma.STAGE_UNSURE == "Working on it, still reading or making. This can take a while.", "F1  the unsure words are Working on it, still reading or making, with the last clip kept")
-        check(late_stop is not None and late_stop[0] == 400 and late_stop[1].get("error") == ma.WORDS["cannot_stop_unsure"] and len([x for x in calls() if x["kind"] == "cancel"]) == n_cancel0, "F3  Stop while the page is not sure it still works: refused in words, no flag is set, the engine is not asked")
+        check(late_stop is not None and late_stop[0] == 200 and len([x for x in calls() if x["kind"] == "cancel"]) == n_cancel0 + 1, "F3  Stop while the page is not sure it still works: it is asked for (the film may still be in its reading), the flag is set")
         check(rd and all(p["stage"] == "Reading your videos" and p["name"].startswith("scene") and p["name"].endswith(".mkv") and "\\" not in p["name"] and "/" not in p["name"] and 1 <= p["clip"] <= 3 and p["of"] == 3 for p in rd) and rd[-1]["clip"] == 3, f"CC2 4  progress: clip k of n (the engine counts from 0, the page from 1), a bare file name ({len(seen)} readings)")
         b = ([x for x in calls() if x["kind"] == "build"] or [{"req": {}}])[-1]["req"]
         check(b.get("plan_id") == pl["plan_id"] and Path(b.get("out") or "/nowhere").resolve().parent == (tmp / "films").resolve() and b.get("song") == c.get("song") and b.get("folder") == c.get("folder"), "D  the engine got the plan id that was shown and a film path inside the films folder")
@@ -694,6 +696,67 @@ else:
         check("Your folder has 2 files that look like videos (its subfolders were looked at too)." in v["message"], "W4  episodes inside a subfolder are counted (the engine reads subfolders too)")
         engine_log = (tmp / "work" / "amv" / "engine-last.log")
         check(engine_log.is_file() and "silent" in engine_log.read_text(encoding="utf-8") and "engine-last" not in json.dumps(v) and str(tmp) not in json.dumps(v), "W5  how the engine ended is kept in a log inside the app's own work folder (for finding the cause), and never shown on the page")
+        # --- the tempo box (Ryan's RC2 walk: the song's beat could not be found; the page hid the engine's sentence)
+        BEAT_ENGINE = ("The song could not be read for its beat: no steady beat found: only 38% of the strong attacks line up with the best 97.0 BPM grid (confidence 0.38; this tempo needs 0.46). "
+                       "If you know the song's tempo, give it with --bpm")
+        BEAT_PAGE = "Ryagram could not find a steady beat in this song, so the AMV could not be planned. Nothing was made. If you know the song's tempo, type it below and press Look first again."      # GAMES 12-09 12:37, letter for letter
+        BEAT_AGAIN = "Ryagram could not find a steady beat in this song, so the AMV could not be planned. Nothing was made. You can try a different tempo, or choose another song."
+        choose(song="beatrefuse-music.mp3")
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/plan", {})
+        v = settle()
+        check(v["state"] == "failed" and v["message"] == BEAT_PAGE and "--" not in v["message"] and "38" not in v["message"] and "confidence" not in v["message"] and v["tempo"] == {"show": True, "bpm": None, "hint": 97.0}, "T1  the beat refusal is shown in GAMES' words instead of the engine's (no percent, no confidence, no command-line words), the tempo box is shown with the engine's 97.0 as a hint only")
+        n_before = len(calls())
+        for what, body in (("text", {"bpm": "97"}), ("true", {"bpm": True}), ("low", {"bpm": 39.9}), ("high", {"bpm": 250.1}), ("list", {"bpm": [97]}), ("nan", {"bpm": float("nan")}), ("extra key", {"bpm": 97, "x": 1}), ("no key", {})):
+            r_ = J("POST", "/api/amv/tempo", body)
+            check(r_[0] == 400 and r_[1].get("error") in ("Type a number from 40 to 250.", ma.WORDS["bad_request"]), f"T2  a tempo that is {what} is refused in a sentence")
+        check(J("GET", "/api/amv/status")[1]["tempo"]["bpm"] is None and len(calls()) == n_before, "T2  a refused tempo changes nothing and starts nothing")
+        r_ = J("POST", "/api/amv/tempo", {"bpm": 97})
+        check(r_[0] == 200 and r_[1]["tempo"] == {"show": True, "bpm": 97.0, "hint": 97.0} and r_[1]["rights"] is True and r_[1]["state"] == "idle", "T3  a typed tempo is kept (the tick stays), the old failure is cleared")
+        J("POST", "/api/amv/plan", {})
+        pl = settle()
+        lastplan = [c for c in calls() if c.get("kind") == "plan"][-1]
+        check(pl["state"] == "planned" and lastplan["req"].get("bpm") == 97.0 and pl["plan"]["tempo_given"] == 97.0, "T4  the next Look sends the tempo as the request key bpm, and the plan says it used the tempo that was typed")
+        sig_keep = dm.STATE["amv"]["bpm"]
+        dm.STATE["amv"]["bpm"] = 120.0                                    # the tempo moved after the plan was looked at (by anything)
+        r_ = J("POST", "/api/amv/build", {"plan_id": pl["plan"]["plan_id"]})
+        check(r_[0] == 400 and r_[1].get("error") == ma.WORDS["plan_changed"], "T5  a Make with another tempo than the plan that was shown is refused as a changed plan")
+        dm.STATE["amv"]["bpm"] = sig_keep
+        J("POST", "/api/amv/build", {"plan_id": pl["plan"]["plan_id"]})
+        settle()
+        lastbuild = [c for c in calls() if c.get("kind") == "build"][-1]
+        check(lastbuild["req"].get("bpm") == 97.0, "T5  the Make sends the same tempo the Look used")
+        r_ = J("POST", "/api/amv/tempo", {"bpm": 100})
+        check(r_[1]["plan"] is None and r_[1]["state"] == "idle" and J("POST", "/api/amv/build", {"plan_id": pl["plan"]["plan_id"]})[1].get("error") == ma.WORDS["need_plan"], "T6  a changed tempo drops the plan that was shown: Look first again")
+        r_ = J("POST", "/api/amv/tempo", {"bpm": None})
+        check(r_[1]["tempo"]["bpm"] is None, "T6  an empty tempo box clears the tempo")
+        J("POST", "/api/amv/tempo", {"bpm": 97})
+        choose(song="beatrefuse-other-music.mp3")
+        check(J("GET", "/api/amv/status")[1]["tempo"] == {"show": False, "bpm": None, "hint": None}, "T7  choosing a new song clears the tempo, its box and its hint")
+        choose(song="beatstill-music.mp3")
+        J("POST", "/api/amv/rights", {"ok": True})
+        J("POST", "/api/amv/tempo", {"bpm": 90})
+        J("POST", "/api/amv/plan", {})
+        v = settle()
+        check(v["state"] == "failed" and v["message"] == BEAT_AGAIN and v["tempo"]["bpm"] == 90.0, "T7  a Look with a tempo typed that still fails to find the beat says so, and offers another tempo or another song")
+        # the sentence, and variants, in the unit
+        bp = ma.beat_problem(BEAT_ENGINE)
+        check(isinstance(bp, ma.BeatProblem) and str(bp) == BEAT_PAGE and bp.hint == 97.0, "T8  the exact sentence the engine gave (WORKER's, 12-09): GAMES' words instead of it, the guessed tempo read as 97.0")
+        check(str(ma.beat_problem(BEAT_ENGINE, True)) == BEAT_AGAIN, "T8  a Look with a tempo that still fails: the same refusal, then You can try a different tempo, or choose another song")
+        for what, raw, hint in (("no tempo in it", "The song could not be read for its beat: no steady beat found. If you know the song's tempo, give it with --bpm", None),
+                                ("a tempo of 300", "The song could not be read for its beat: no steady beat found: best 300.0 BPM grid. If you know the song's tempo, give it with --bpm", None),
+                                ("a tempo of 3.5", "The song could not be read for its beat: the best 3.5 BPM grid. If you know the song's tempo, give it with --bpm", None),
+                                ("a whole number", "The song could not be read for its beat: no steady beat found: only 30% line up with the best 120 BPM grid. If you know the song's tempo, give it with --bpm", 120.0),
+                                ("no advice at the end", "The song could not be read for its beat: no steady beat found: best 88.5 BPM grid", 88.5),
+                                ("a path in its reasons", "The song could not be read for its beat: could not open C:\\Users\\x\\a.mp3. If you know the song's tempo, give it with --bpm", None)):
+            b = ma.beat_problem(raw)
+            check(isinstance(b, ma.BeatProblem) and b.hint == hint and str(b) == BEAT_PAGE, f"T8  a beat refusal with {what}: always GAMES' words, a sane hint or none, never a command-line word, a number of the engine's or a path")
+        adv = ma.refusal_problem({"error": "The folder holds too little. Add more videos. If you know it, give it with --bpm"}, "L", "T")
+        adv2 = ma.refusal_problem({"error": "Give it with --bpm. Nothing was read."}, "L", "T")
+        adv3 = ma.refusal_problem({"error": "--bpm"}, "L", "T")
+        check(type(adv) is ma.Problem and str(adv) == "The folder holds too little. Add more videos." and isinstance(adv2, ma.Vague) and isinstance(adv3, ma.Vague), "T8  another engine sentence loses only a TRAILING sentence that names a command-line switch; one in the middle, or nothing left, is still not shown")
+        check(ma.beat_problem("The song was not found. Choose it again.") is None and ma.beat_problem(None) is None and ma.beat_problem({"a": 1}) is None, "T8  another refusal is not taken for the beat refusal")
+        check([ma.valid_tempo(x) for x in (40, 250, 97.5, 39.99, 250.01, True, "97", None, float("inf"))] == [40.0, 250.0, 97.5, None, None, None, None, None, None], "T9  a tempo is a real number from 40 to 250 (the engine's range), nothing else")
         # --- the paths guard (unit)
         st_ = dm.STATE["amv"]
         good = {"song": str(st_["song"]), "folder": str(st_["folder"]), "plan_dir": str(tmp / "work" / "amv" / "plan"), "progress_file": str(tmp / "work" / "amv" / "p.json"), "cancel_flag": str(tmp / "work" / "amv" / "c.flag")}
@@ -701,6 +764,8 @@ else:
         ma.guard_request(dict(good, out=str(tmp / "films" / "a.mp4")), out_ok=True)
         bads = {"song elsewhere": dict(good, song=str(tmp / "other" / "x.mp3")), "folder elsewhere": dict(good, folder=str(tmp / "other")), "work path outside": dict(good, progress_file=str(tmp / "other" / "p.json")),
                 "cancel flag outside": dict(good, cancel_flag=str(tmp / "films" / "c.flag")), "dotdot": dict(good, folder=str(tmp / "clips" / ".." / "other")), "plan dir outside": dict(good, plan_dir=str(tmp / "other"))}
+        bads.update({"bpm as text": dict(good, bpm="97"), "bpm too high": dict(good, bpm=300), "bpm true": dict(good, bpm=True)})
+        ma.guard_request(dict(good, bpm=97.0))
         for what, r_ in bads.items():
             try:
                 ma.guard_request(r_)
@@ -885,6 +950,7 @@ const host = {
   status: async () => JSON.parse(JSON.stringify(m.st)),
   pickSong: async () => { m.calls.push('song'); Object.assign(m.st, { song: 'my-music.mp3', rights: false, plan: null }); return JSON.parse(JSON.stringify(m.st)); },
   pickFolder: async () => { m.calls.push('folder'); Object.assign(m.st, { folder: 'clips', rights: false, plan: null }); return JSON.parse(JSON.stringify(m.st)); },
+  tempo: async bpm => { m.calls.push('tempo:' + bpm); m.st.tempo = { show: true, bpm, hint: 97 }; return JSON.parse(JSON.stringify(m.st)); },
   rights: async ok => { m.calls.push('rights:' + ok); m.st.rights = !!ok; return JSON.parse(JSON.stringify(m.st)); },
   plan: async () => { m.calls.push('plan'); if (m.failNext) { const t = m.failNext; m.failNext = null; throw new Error(t); } if (m.cancelNext) { m.cancelNext = false; Object.assign(m.st, { plan: null, state: 'cancelled', busy: false, stopping: false, message: 'Stopped. Nothing was kept.' }); return JSON.parse(JSON.stringify(m.st)); } if (m.planningNext) { m.planningNext = false; Object.assign(m.st, { plan: null, state: 'planning', busy: true, progress: { phase: 'reading', stage: 'Reading your videos', clip: 1, of: 3, name: 'scene1.mkv' } }); return JSON.parse(JSON.stringify(m.st)); } m.st.plan = PLAN; m.st.state = 'planned'; m.st.busy = false; m.st.progress = null; m.st.message = ''; return JSON.parse(JSON.stringify(m.st)); },
   build: async id => { m.calls.push('build:' + id); Object.assign(m.st, { state: 'building', busy: true, progress: { phase: 'reading', stage: 'Reading your videos', clip: 2, of: 3, name: 'scene2.mkv' } }); return JSON.parse(JSON.stringify(m.st)); },
@@ -913,6 +979,16 @@ const dis = id => document.getElementById(id).disabled;
   const tick1 = document.getElementById('amv-tick'); tick1.checked = true;
   await tick1.on.change({ target: tick1, isTrusted: true }); await settle();
   O.afterTick = { look: dis('amv-look'), make: dis('amv-make'), checked: document.getElementById('amv-tick').checked };
+  const tbox = document.getElementById('amv-tempo'), tsec = () => document.getElementById('amv-s-tempo').hidden;
+  O.tempo0 = tsec();
+  tbox.value = '12'; await tbox.on.change({ target: tbox, isTrusted: true }); await settle();
+  O.tempoBad = { calls: m.calls.filter(c => c.startsWith('tempo')).length, msg: textOf(document.getElementById('amv-msg')) };
+  tbox.value = '97.5'; await tbox.on.change({ target: tbox, isTrusted: false }); await settle();
+  O.tempoScript = m.calls.filter(c => c.startsWith('tempo')).length;
+  tbox.value = '97.5'; await tbox.on.change({ target: tbox, isTrusted: true }); await settle();
+  O.tempoOk = { calls: m.calls.filter(c => c.startsWith('tempo')), hidden: tsec(), value: tbox.value, hint: textOf(document.getElementById('amv-tempo-hint')), msg: textOf(document.getElementById('amv-msg')), label: textOf(document.getElementById('amv-s-tempo')) };
+  tbox.value = ''; await tbox.on.change({ target: tbox, isTrusted: true }); await settle();
+  O.tempoClear = m.calls.filter(c => c.startsWith('tempo')).pop(); O.tempoClearValue = tbox.value;
   // a press that is not a person's (a script's click) does nothing
   const callsBefore = m.calls.length; const lk = document.getElementById('amv-look'); await lk.on.click({ target: lk, isTrusted: false }); await settle();
   O.scriptPress = m.calls.length === callsBefore;
@@ -998,7 +1074,9 @@ if NODE:
             check(F["buildingHead"] == "Working on your film", "F1/F4  the card is headed Working on your film while it reads, not Making your film from the first second")
             check(F["lastClip"] == {"head": "Working on your film", "line": "Reading clip 3 of 3: scene3.mkv", "bar": "2/3", "stop": False, "note": False}, f"F1/F4  at the LAST clip the card still says Reading clip 3 of 3, the bar counts the finished clips (2 of 3, never full), Stop works ({F['lastClip']})")
             check(F["unknown"] == {"head": "Working on your film", "line": "Working on it", "bar": "indeterminate"}, "F4  a stage the page does not know says Working on it with an indeterminate bar (no value)")
-            check(F["unsure"]["head"] == "Working on your film" and F["unsure"]["line"] == "Working on it, still reading or making. This can take a while." and F["unsure"]["bar"] == "indeterminate" and F["unsure"]["stop"] is True and F["unsure"]["note"] == "The film may be being made now, and then it cannot be stopped. Wait for it to finish.", f"F1/F3  the long quiet after the last clip: Working on it, still reading or making, an indeterminate bar, Stop off and the words say why ({F['unsure']})")
+            check(F["tempo0"] is True and F["tempoBad"]["calls"] == 0 and F["tempoBad"]["msg"] == "Type a number from 40 to 250." and F["tempoScript"] == 0, "T10  the tempo box is hidden until the engine could not read the beat; a tempo outside 40 to 250 is refused on the page before anything is sent, and a script's change does nothing")
+            check(F["tempoOk"]["calls"] == ["tempo:97.5"] and F["tempoOk"]["hidden"] is False and F["tempoOk"]["value"] == "97.5" and "Ryagram's best guess was 97. Use it only if it sounds right." in F["tempoOk"]["hint"] and "Not sure? Count the beats you tap along to in 15 seconds and multiply by 4." in F["tempoOk"]["hint"] and F["tempoOk"]["msg"] == "" and "Tempo of the song (beats per minute)" in F["tempoOk"]["label"] and F["tempoClear"] == "tempo:null" and F["tempoClearValue"] == "", f"T10  a good tempo is sent as a number, the engine's guess is shown as a guess (not filled in), an empty box clears it ({F['tempoOk']})")
+            check(F["unsure"]["head"] == "Working on your film" and F["unsure"]["line"] == "Working on it, still reading or making. This can take a while." and F["unsure"]["bar"] == "indeterminate" and F["unsure"]["stop"] is False and F["unsure"]["note"] == "Stop may come too late if the film is already being made.", f"F1/F3  the long quiet after the last clip: Working on it, still reading or making, an indeterminate bar, Stop STAYS ON and the line says it may come too late ({F['unsure']})")
             check(F["making"] == {"head": "Making your film", "line": "Making your film: 2 of 3 done", "bar": "2/3", "stop": True, "note": "The film is being made now and cannot be stopped. Wait for it to finish."}, f"F1/F3  only the engine's making stage heads the card Making your film, shows done 2 of 3 with the bar from done, and says Stop cannot work ({F['making']})")
             check(F["makingNoCount"] == {"line": "Making your film", "bar": "indeterminate"}, f"F1  a making stage with no count: no invented progress, an indeterminate bar ({F['makingNoCount']})")
             check(F["planning"]["text"] is not None and "Looking at your videos" in F["planning"]["text"] and F["planning"]["line"] == "Reading clip 1 of 3: scene1.mkv" and F["planning"]["bar"] == "0/3" and F["planning"]["stop"] is False and F["planAgain"] is True, "CC2 4  a plan that is being read draws the card too (Looking at your videos, the clip, Stop works), and the plan comes back after it")
@@ -1128,6 +1206,24 @@ stp.update(keep_r)
 shutil.rmtree(rtmp, ignore_errors=True)
 
 # ---------------------------------------------------------------------------------------------------- no dialog
+# ---------------------------------------------------------------------------------------------------- the tempo rules of the model (node)
+print("the tempo box rules (the model under node)")
+if not NODE:
+    check(False, "node is not on the path: the tempo rules DID NOT RUN")
+else:
+    tp = subprocess.run([NODE, "-e", "global.window={};require(process.argv[1]);const M=window.ryagramAmvModel;console.log(JSON.stringify([['',' 97 ','97.5','40','250','39.99','250.5','abc','1e2','97,5','-90','0x60','97.555','9999'].map(x=>M.parseTempo(x)),M.parseTempo(null),M.parseTempo(undefined),M.planLines({metrics:{cuts:3},tempo_given:97}),M.planLines({metrics:{cuts:3}}),[97,97.04,39,300,null,'97',NaN].map(x=>M.tempoGuess(x)),[M.can({song:'a',busy:false}).tempo,M.can({song:'a',busy:true}).tempo,M.can({song:null,busy:false}).tempo]]))", str(TOOLS / "maker-amv" / "amv-model.js")], capture_output=True, text=True, encoding="utf-8")
+    try:
+        TP = json.loads(tp.stdout.strip().splitlines()[-1])
+    except Exception:  # noqa: BLE001
+        TP = None
+    check(TP is not None, "the tempo rules ran under node")
+    if TP is not None:
+        okv = [r["ok"] for r in TP[0]]
+        vals = [r["value"] for r in TP[0]]
+        check(okv == [True, True, True, True, True, False, False, False, False, False, False, False, False, False] and vals[:5] == [None, 97, 97.5, 40, 250] and TP[1] == {"ok": True, "value": None} and TP[2] == {"ok": True, "value": None}, f"T11  the tempo box takes an empty box or a plain number from 40 to 250 (two decimals at most), nothing else ({okv})")
+        check("Tempo: 97 beats a minute (the one you typed)." in TP[3] and not any(x.startswith("Tempo") for x in TP[4]), "T11  the plan says the tempo that was typed, and only then")
+        check(TP[5][0] == "Ryagram's best guess was 97. Use it only if it sounds right." and TP[5][1] == "Ryagram's best guess was 97. Use it only if it sounds right." and TP[5][2:] == ["", "", "", "", ""] and TP[6] == [True, False, False], f"T11  the engine's guess is said as a guess, only when it is a sane number; the box is for an idle page with a song ({TP[5][2:]})")
+
 print("the end: no dialog was reached")
 check(not TK_HITS0 and not DIALOG_REFUSED0, f"no picker was reached in this whole run (tk hits {len(TK_HITS0)}, refused dialog commands {len(DIALOG_REFUSED0)})")
 print()
