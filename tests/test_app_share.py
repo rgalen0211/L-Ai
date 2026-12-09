@@ -341,8 +341,10 @@ else:
         csp = h["content-security-policy"]
         check("script-src 'self';" in csp and "style-src 'self';" in csp and "connect-src 'self';" in csp and "http" not in csp and "unsafe" not in csp, "S5 the page's content policy is unchanged: its own scripts, styles and requests only")
         check(not re.search(r"<script\b(?![^>]*\bsrc=)", html) and "<style" not in html and not re.search(r"\bon[a-z]+=\"", html.split("</head>")[1]), "S5 no inline script, no inline style, no inline handler in the page")
-        outside = [u for u in re.findall(r"""<(?:script|img|iframe|source|video|audio|link)[^>]*?(?:src|href)=["']([^"']+)["']""", html) if u.startswith(("http:", "https:", "//"))]
+        outside = [u for u in re.findall(r"""<(?:script|img|iframe|source|video|audio|link)\b[^>]*?\b(?:src|href)=["']([^"']+)["']""", html) if u.startswith(("http:", "https:", "//"))]
         check(not outside, f"S6 the page loads no script, style or image from outside ({outside[:3]})")
+        _rx = re.compile(r"""<(?:script|img|iframe|source|video|audio|link)\b[^>]*?\b(?:src|href)=["']([^"']+)["']""")
+        check(_rx.findall('<script src="https://x.example/a.js"></script><img src="//y.example/b.png">') == ["https://x.example/a.js", "//y.example/b.png"], "S6 the outside-address pattern really matches a planted outside script and image (it could never match before)")
         _keep = dm.SHARE_DIR
         dm.SHARE_DIR = tmp / "no-such-folder"
         try:
