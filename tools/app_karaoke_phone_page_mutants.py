@@ -12,6 +12,14 @@ WORK = Path(os.environ.get("RYAGRAM_MUT_WORK", ""))
 if not WORK.parts:
     print("NOT RUN: set RYAGRAM_MUT_WORK to a scratch folder on D:. Nothing was proved.")
     sys.exit(2)
+MARK = ".app-page-mutants-work"   # written on the first run; a folder that has other content and no mark is never emptied
+WORK = WORK.resolve()
+if WORK == ROOT or WORK in ROOT.parents or ROOT in WORK.parents:
+    print("NOT RUN: RYAGRAM_MUT_WORK must be its own scratch folder, not the repo, a parent of it, or inside it. Nothing was proved.")
+    sys.exit(2)
+if WORK.exists() and any(WORK.iterdir()) and not (WORK / MARK).exists():
+    print("NOT RUN: RYAGRAM_MUT_WORK exists, is not empty and has no mark from this runner; point it at a new or empty folder. Nothing was proved.")
+    sys.exit(2)
 H, C, M = "tools/maker-karaoke/phone.html", "tools/maker-karaoke/phone.css", "tools/desktop_maker.py"
 FAULTS = {
     "P01 a house token drifts from /maker.css": (C, "--accent:#ff8a3d;", "--accent:#0d7a64;", "the page's colour, spacing and surface tokens equal"),
@@ -34,6 +42,7 @@ FAULTS = {
 def fresh():
     shutil.rmtree(WORK, ignore_errors=True)
     (WORK / "tests").mkdir(parents=True)
+    (WORK / MARK).write_text("mark", encoding="ascii")
     for rel in (H, C):
         (WORK / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, WORK / rel)
