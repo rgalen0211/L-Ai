@@ -4,7 +4,7 @@
 -- (a scheduled job's 'succeeded' below only means its call was QUEUED; the 'calls answered with an error' row and the Invocations page are what prove a function answered).
 -- Rows: render-PC jobs waiting now and the oldest; jobs claimed but not started after 10 minutes; the render PC's last check-in; sign-ups in the last hour; sign-ups
 -- not opened 20 minutes after; failed or needs-decision jobs in the last hour by code; the sign-up size used (different addresses in 24 hours, as join counts, CONNECT
--- d028a68d) against join_daily_max; scheduled calls answered with an error in the last hour; one row per scheduled job: its last run; and (last) the full films waiting for Ryan's approval.
+-- d028a68d) against join_daily_max; the sign-up pace in the last hour and the busiest caller against the 5-an-hour limit (CONNECT 12-08; a busy caller named UNKNOWN means callers with no address share one bucket); scheduled calls answered with an error in the last hour; one row per scheduled job: its last run; and (last) the full films waiting for Ryan's approval.
 select what, value, tell_cc1_if from (
 select 1 as n, 'jobs waiting now for the render PC' as what,
        (select count(*) from public.jobs where state = 'queued' and run_on = 'house')::text || ' waiting; oldest made '
@@ -38,6 +38,16 @@ select 7, 'sign-up size used (different addresses, last 24 hours)',
        (select count(distinct email_hash) from public.join_attempts where at > now() - interval '1 day')::text
          || ' of ' || coalesce((select (to_jsonb(o) ->> 'join_daily_max') from public.ops_settings o limit 1), '200 (no setting)'),
        'it is within 10 of the size: decide with CC1 whether to raise it (live step 52)'
+union all
+select 7.1, 'sign-up pace (different addresses, last hour)',
+       (select count(distinct email_hash) from public.join_attempts where at > now() - interval '1 hour')::text
+         || ' in the last hour (the daily size is ' || coalesce((select (to_jsonb(o) ->> 'join_daily_max') from public.ops_settings o limit 1), '200') || ')',
+       'one hour used a quarter or more of the daily size: the day will fill early; decide with CC1 whether to raise it (live step 52)'
+union all
+select 7.2, 'busiest caller in the last hour (tries from one address, the limit is 5 an hour)',
+       coalesce((select b.n::text || ' of 5' || case when b.ip_hash = 'unknown' then ' (this is the UNKNOWN bucket: callers with no address share it)' else '' end
+                   from (select ip_hash, count(*) as n from public.join_attempts where at > now() - interval '1 hour' group by 1 order by 2 desc, 1 limit 1) b), 'no tries'),
+       'it is 4 or more (that caller is about to be refused); if it says UNKNOWN, the caller address is missing and every stranger shares 5 an hour: tell CC1 (CALLER_IP_SOURCE)'
 union all
 select 8, 'scheduled calls answered with an error in the last hour',
        (select count(*) filter (where status_code is null or status_code not between 200 and 299) from net._http_response where created > now() - interval '1 hour')::text

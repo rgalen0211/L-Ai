@@ -25,6 +25,8 @@ setUpModule = core.setUpModule
 STEP52 = core.ROOT / "live-steps" / "52_join_daily_max_set.sql"
 STEP58 = core.ROOT / "live-steps" / "58_wednesday_watch.sql"
 STEP65 = core.ROOT / "live-steps" / "65_welcome_grant_watch.sql"
+BUSY = "busiest caller in the last hour (tries from one address, the limit is 5 an hour)"
+PACE = "sign-up pace (different addresses, last hour)"
 ROW12 = "verified sign-ups in the last 24 hours that got NO welcome credits"
 CRON_STANDIN = """
 create schema if not exists cron;
@@ -98,10 +100,11 @@ class WedLiveSteps(core.Base):
         self.d().execute("insert into net._http_response (id, status_code, created) values (1, 200, now() - interval '2 minutes'), (2, 500, now() - interval '3 hours')")
         before = self.d().execute("select (select count(*) from public.jobs), (select count(*) from auth.users), (select count(*) from public.join_attempts)").fetchone()
         w = self.watch()
-        self.assertEqual(list(w)[:8], ["jobs waiting now for the render PC", "jobs claimed by the render PC but not started after 10 minutes", "render PC last checked in",
+        self.assertEqual(list(w)[:10], ["jobs waiting now for the render PC", "jobs claimed by the render PC but not started after 10 minutes", "render PC last checked in",
                                        "sign-ups in the last hour", "sign-ups not opened 20 minutes after (made 20 to 60 min ago)",
                                        "failed or needs-decision jobs in the last hour, by code", "sign-up size used (different addresses, last 24 hours)",
-                                       "scheduled calls answered with an error in the last hour"], "the eight rows, in order")
+                                       "sign-up pace (different addresses, last hour)", BUSY,
+                                       "scheduled calls answered with an error in the last hour"], "the ten rows, in order (CONNECT 12-08: the two hourly rows sit next to row 7)")
         self.assertEqual(w["jobs waiting now for the render PC"][0], "0 waiting; oldest made 0 min ago")
         self.assertEqual(w["jobs claimed by the render PC but not started after 10 minutes"][0], "0")
         self.assertEqual(w["render PC last checked in"][0], "never")
@@ -109,6 +112,8 @@ class WedLiveSteps(core.Base):
         self.assertEqual(w["sign-ups not opened 20 minutes after (made 20 to 60 min ago)"][0], "0 of 0")
         self.assertEqual(w["failed or needs-decision jobs in the last hour, by code"][0], "none")
         self.assertEqual(w["sign-up size used (different addresses, last 24 hours)"][0], "0 of 200")
+        self.assertEqual(w[PACE][0], "0 in the last hour (the daily size is 200)")
+        self.assertEqual(w[BUSY][0], "no tries")
         self.assertEqual(w["scheduled calls answered with an error in the last hour"][0], "0 of 1", "the 3-hour-old 500 is outside the hour")
         self.assertEqual(w["scheduled job ops-tick"][0], "succeeded 1 min ago", "the LAST run, not an older failed one")
         self.assertEqual(w["scheduled job purge-partial-uploads"][0], "never ran")
@@ -155,6 +160,16 @@ class WedLiveSteps(core.Base):
         self.assertEqual(w["sign-ups not opened 20 minutes after (made 20 to 60 min ago)"][0], "1 of 2", "the 5-minute-old one is too young to count, the 3-hour-old one too old")
         self.assertEqual(w["failed or needs-decision jobs in the last hour, by code"][0], "crash x2, no_code x1", "the 90-minute-old failure and the complete job are not counted")
         self.assertEqual(w["sign-up size used (different addresses, last 24 hours)"][0], "2 of 10", "one address twice counts once; 25 hours ago does not count")
+        self.assertEqual(w[PACE][0], "2 in the last hour (the daily size is 10)", "the 25-hour-old try is outside the hour; size is Ryan's number")
+        self.assertEqual(w[BUSY][0], "1 of 5", "three callers, one try each: the busiest has 1; the 25-hour-old one does not count")
+        self.d().execute("insert into public.join_attempts (ip_hash, email_hash) select 'unknown', repeat('1', 64) from generate_series(1, 4)")   # four tries from callers with no address (same address, so the size row does not move)
+        w2 = self.watch()
+        self.assertEqual(w2[BUSY][0], "4 of 5 (this is the UNKNOWN bucket: callers with no address share it)", "the shared unknown bucket is named")
+        self.assertEqual(w2[PACE][0], "2 in the last hour (the daily size is 10)", "same two addresses")
+        self.d().execute("delete from public.join_attempts where ip_hash = 'unknown'")
+        self.d().execute("insert into public.join_attempts (ip_hash, email_hash, at) values ('i5', repeat('4', 64), now() - interval '90 minutes')")   # a new address 90 minutes ago: inside the day, outside the hour
+        self.assertEqual(self.watch()[PACE][0], "2 in the last hour (the daily size is 10)", "an address first seen 90 minutes ago is not in the hour")
+        self.d().execute("delete from public.join_attempts where ip_hash = 'i5'")
         self.assertEqual(w["scheduled calls answered with an error in the last hour"][0], "2 of 3", "a 403 and a call with no answer, in the hour")
         self.assertEqual(w["full films waiting for YOUR approval (#/admin/renders)"][0], "1 waiting; oldest made 25 min ago", "the waiting full film counts; a complete one and the queued previews do not")
         self.assertEqual(w["account deletions waiting for YOU to close by hand"][0], "1 waiting; oldest asked 3 h ago", "one open request")
@@ -182,6 +197,7 @@ class WedLiveSteps(core.Base):
             self.watch65()
         self.d().execute("alter table public.ops_settings drop column join_daily_max")   # before Tuesday's migration the column is not there yet
         self.assertEqual(self.watch()["sign-up size used (different addresses, last 24 hours)"][0], "2 of 200 (no setting)", "no error before the column exists")
+        self.assertEqual(self.watch()[PACE][0], "2 in the last hour (the daily size is 200)", "the hourly rows also read before the column exists")
 
 
 if __name__ == "__main__":
