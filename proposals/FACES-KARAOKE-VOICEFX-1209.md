@@ -1,6 +1,8 @@
 # FACES: Karaoke voice effects, a Beta behind a switch (12-09)
 
-Status: built on branch `faces-karaoke-voicefx-1209` (base: `faces-no-fixed-scratch-1209`, which carries the restyle chain). Committed locally. Not pushed, not merged. Every word below is NOT final: it is for the owner's yes.
+Status: built on branch `faces-karaoke-voicefx-1209` (base: `faces-no-fixed-scratch-1209`, which carries the restyle chain); review fixes on `-r2`; switched to ENGINE's request entry on `-r3` (section 7 and section 8). Committed locally. Not pushed, not merged. Every word below is NOT final: it is for the owner's yes.
+
+NOTE: sections 1 to 6 describe the first build (the app called `voice_fx.apply` in process, key and scale only). Where they say so, section 7 and section 8 replace them: the app now calls ENGINE's request entry (`voice_fx_request`, ENGINE commit 477ecc82), the page draws every setting from the entry's list answer, and the request carries `settings`, not `key` and `scale`.
 
 ## 1. What the engine offers (ENGINE R13, commit f9721b3c, `ryagram/local/voice_fx.py`)
 
@@ -48,6 +50,8 @@ Refusals: "Choose an effect first." / "Your recording is not chosen yet. Press C
 2. Yes to Karaoke writing a new file next to the recording (the old Karaoke promise said nothing is written). Alternative: a save dialog (needs a new real-dialog row; none was opened here).
 3. Where the engine file should come from in a real build (a folder named by `RYAGRAM_VOICEFX_ENGINE`, or the maker's engine folder once ENGINE's commit f9721b3c is in the train).
 4. Whether the card should show for the Sing page's own microphone take once it can be converted to wav.
+5. (r3) Where the new file goes. ENGINE's entry refuses an output in the recording's own folder; the app keeps "next to your recording" by staging in its own temp folder and copying. Is that what the owner wants (the page promise stays as written), or should the copies go to a folder other than the recording's (then the page words and file placement change), or should ENGINE allow the take's folder (it would be ENGINE's change)?
+6. (r3) The time limit is now ENGINE's 600 seconds, not the app's 120. Keep it, or ask ENGINE for a limit the app can send?
 
 ## 6. Review fixes (WORKER HOLD, 12-09, second round)
 
@@ -66,8 +70,36 @@ Unchanged: "not installed" sentence (section 3).
 
 ## 7. Contract with ENGINE
 
-ENGINE's request entry (`voice_fx_request`, commit 149eb7b3) takes `strength` only (no key or scale for Tune it), writes in a folder other than the take's with a silent-take refusal, and writes under a temporary name then moves. The app calls `voice_fx.apply` directly, because it needs key and scale. FACES will switch to the request entry once it takes key and scale. Until then the app:
-(a) requires `my_voice` true on every request (same name and meaning as ENGINE's);
-(b) writes to a temporary name next to the new file (`<name> - <tag>.part<pid>.wav`) and moves it to its real name only when the result is whole and the real name is still free; if the move fails or the engine stops, the temporary file is removed. A process killed in the middle can still leave one `.part` file (the same as ENGINE's entry); it never has the real name and is never picked up as a result;
-(c) refuses a silent take in words before the engine is called (loudest sample under 0.001, the same figure as ENGINE's), and a silent result is refused and not kept. A recording that cannot be read as a plain 16-bit wav is left to the engine to judge.
-Differences kept on purpose: the app writes NEXT TO the take (the page promises that); ENGINE's entry demands another folder. If ENGINE keeps that rule when the switch happens, the owner decides where copies go.
+STATUS: SWITCHED (r3). ENGINE's request entry (`ryagram/local/voice_fx_request.py`, commit 477ecc82 on 149eb7b3 on R13 218de2b9) now takes an optional `settings` dict per effect (pitch_correct: key, scale, strength, speed_ms; reverb: room, wet; echo: delay_ms, feedback, wet; chipmunk and deep: semitones), answers `list` with every setting of every effect (name, number or choice, starting value, range or choices, meaning) and `apply` with the settings really used, never puts a file name or path in a sentence, refuses a take without `my_voice` true, and refuses a silent take. The app's one adapter (`run_effect` in `tools/maker_karaoke_voicefx.py`) now calls that entry; the in-process `voice_fx.apply` call is gone.
+
+What the app does now:
+(a) Loads the entry by path from the folder named by `RYAGRAM_VOICEFX_ENGINE` (or the maker's engine folder), as before, never a fixed path. The entry reads its neighbours (`voice_fx`, `held_replace`) with relative imports, so it is loaded as a submodule of a bare stand-in package that points at its folder.
+(b) Sends `what apply` with `take`, `effect`, `settings` (only what the person set; the engine fills the rest), `out` and `my_voice` true. `my_voice` stays required on the server (the service and `run_effect` both refuse without it before anything is read), and the page tick is unchanged.
+(c) Checks every setting against the list answer before the engine sees it (known name, number in range and finite, choice from the list) and says refusals in the app's own words. The engine's own sentences are still never passed on; each is turned into one of the app's sentences.
+(d) An engine folder with no request entry but with the older `voice_fx.py`, an entry with other schema strings, or an entry whose list has no settings (the entry as it was at 149eb7b3) gets the "older version" sentence. A missing or unloadable entry gets "not installed". The switch is still OFF by default.
+(e) Keeps the app's own checks as well: silent take refused before the engine is called, a silent result refused and not kept, written under a temporary name and moved to the real name only when whole and the name is still free.
+
+WHAT DIFFERS FROM ENGINE'S DESIGN (read from the entry's code at 477ecc82; nothing here is a decision of FACES):
+1. OUTPUT PLACE. The entry refuses an `out` file in the take's own folder or in any folder below it ("Save the new recording in a different folder from the take"; checked in `_check_paths`: same folder, or the take's folder is a parent of out's folder). The app's promise (and the page's words) is a new file NEXT TO the recording, named `<name> - <effect>.wav`. The entry allows any other out path, so the app kept its placement this way: the engine writes into a new empty staging folder of the app's own (under the computer's temp folder, `ryagram-vfx-...`, one per run, removed afterwards); the app then copies the finished file next to the recording under `<name> - <effect>.part<pid>.wav` and moves it to its real name only when whole and the name is free (never an overwrite). This is a FACES workaround of ENGINE's rule, not ENGINE's design; ENGINE's reason is that the take is never in the way. See the owner question 5 below. Proved against the real entry (H13) that the same-folder out is refused.
+2. TIME LIMIT. The first build sent the engine a 120 second limit. The entry fixes its own limit at 600 seconds (`CAP_S`, also the longest take) and the app cannot send one. A slow computer can now run an effect up to 10 minutes before the engine says "took too long".
+3. WORDS FROM THE ENGINE ON THE PAGE. The first build showed only the app's own words. The list answer carries a meaning sentence for every setting; the page shows it under the control. The app takes it only when it is plain ASCII, at most 200 characters and holds no slash or drive letter (otherwise it shows none). Setting labels are the app's own words (a table in the module; a setting the engine adds later shows its name with the underscores taken out).
+4. ECHOED SETTINGS. The apply answer's `settings` (every setting as really used, defaults filled in) is shown as one line "Settings used: ...". The entry's other answer fields (`seconds`, `peak`, `clipped_samples`, `warnings`, `summary`, `out`) are not passed on. The "loud samples were cut flat" warning is not shown; only the existing "turned down" sentence is, when the engine's warnings say so (matched by two words, never passed on).
+5. `strength` as a separate top-level key of the entry is not used; the app sends `settings` only.
+6. A GAP FOUND IN THE ENTRY (not edited, ENGINE is read-only for this job): a file whose header is a WAV start with nothing behind it makes `_take_peak` RAISE a `RuntimeError` (it catches only `wave.Error` and `EOFError`), so `run` raises instead of answering, although its docstring promises plain JSON. The same gap as in `voice_fx.apply` (section 1). The app's adapter catches it and says the plain failure sentence; checked against the real entry (H6). ENGINE may want to close it.
+
+## 8. What changed in the app (r3), and the new visible words
+
+Page: the control draws its settings from the list answer for the chosen effect (drawn again each time the effect changes). A number setting is a number box (44 px tall, house tokens only) with its range and starting value written under it; a choice setting is a select. Tune it keeps its key and scale (as choices) and adds strength and speed. Nothing about a setting (name, key list, range) is written in the page script. If the effects part is missing or older, the card shows the one sentence and no controls (the view carries `unavailable`). The request from the page is `{effect, settings, my_voice}`; the old `key` and `scale` keys are "Bad request."
+
+NEW VISIBLE WORDS, a LIST for the owner (all NOT final; the sentences marked ENGINE are ENGINE's own words from its list answer, shown by the app):
+1. Setting labels: "Key of the song", "Scale", "Strength", "Speed (thousandths of a second)", "Room size", "Loudness of the effect", "Time between repeats (thousandths of a second)", "Length of the trail", "Notes". ("Key of the song" and "Scale" are the old labels.)
+2. Range line under a number box: "From <low> to <high>. Starting value <start>." (for example "From 0 to 1. Starting value 0.8.")
+3. The meaning line under each setting (ENGINE), for example "how far each note is pulled onto the key (0 leaves it, 1 is the robot sound)", "room size, from a small bright room to a long dark hall", "how many notes higher". Eleven of them, listed by the engine's list answer.
+4. Refusal for a number out of range or not a number: "The setting <label> must be a number from <low> to <high>. Change it and try again."
+5. Refusal for a choice that is not in the list: "That choice is not one this setting has. Pick one from the list and try again."
+6. Refusal if the engine itself does not accept a setting: "One of the settings was not accepted. Put it back to its starting value and try again."
+7. Result line: "Settings used: <label> <value>, ..." (for example "Settings used: Key of the song G, Scale Minor, Strength 1, Speed (thousandths of a second) 10.")
+8. Unchanged sentences that now also stand in for the card when no controls can be drawn: the "older version" sentence and the "not installed" sentence (section 6 and section 3).
+The aria label of the settings part is "Settings" (not shown).
+
+Not proven (r3): no real singing, no real microphone recording, no browser look at the new controls (no Chrome, no screenshots; the layout is proven as text only: tokens, 44 px, hidden parts). The real-engine lines H1 to H13 use invented tone takes only. Time on a real take is unmeasured.

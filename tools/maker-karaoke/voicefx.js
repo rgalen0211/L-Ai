@@ -23,13 +23,33 @@
     wrap.append(sel);
     return wrap;
   }
+  let VIEW = null;
+  function field(id, x) {           // one setting, drawn from the engine's own list: a number box with its range and starting value, or a choice list
+    const wrap = el('p', { class: 'kar-fx-field' });
+    wrap.append(el('label', { for: id }, x.label), document.createTextNode(' '));
+    if (x.kind === 'choice') {
+      const sel = el('select', { id, 'data-name': x.name });
+      x.choices.forEach(o => { const op = el('option', { value: o.id }, o.label); if (o.id === x.default) op.selected = true; sel.append(op); });
+      wrap.append(sel);
+    } else {
+      wrap.append(el('input', { id, type: 'number', step: 'any', min: String(x.min), max: String(x.max), value: String(x.default), 'data-name': x.name, 'data-kind': 'number' }));
+    }
+    const hint = [x.note, x.means].filter(Boolean).join(' ');
+    if (hint) wrap.append(el('span', { id: id + '-hint', class: 'kar-fx-hint note' }, hint));
+    return wrap;
+  }
+  function drawSettings() {        // the settings of the chosen effect, drawn again each time the effect changes
+    const e = VIEW.effects.find(x => x.id === $('kar-fx-effect').value), box = $('kar-fx-settings');
+    box.replaceChildren();
+    if (!e) return;
+    box.append(...e.settings.map((x, i) => field('kar-fx-set-' + i, x)));
+    box.hidden = e.settings.length === 0;
+  }
   function build(v) {
     const box = el('section', { id: 'kar-fx', class: 'kar-fx', 'aria-label': v.title });
     box.append(el('h2', { id: 'kar-fx-title' }, v.title), el('p', { id: 'kar-fx-intro', class: 'note' }, v.intro));
     box.append(pick('kar-fx-effect', v.effect_label, v.effects, v.effects[0].id));
-    const tune = el('div', { id: 'kar-fx-tune' });
-    tune.append(pick('kar-fx-key', v.key_label, v.keys.map(k => ({ id: k, label: k })), v.default_key), pick('kar-fx-scale', v.scale_label, v.scales, v.default_scale));
-    box.append(tune);
+    box.append(el('div', { id: 'kar-fx-settings', class: 'kar-fx-settings', 'aria-label': v.settings_label }));
     const own = el('p', { class: 'kar-fx-own' });
     own.append(el('input', { type: 'checkbox', id: 'kar-fx-myvoice' }), el('label', { for: 'kar-fx-myvoice' }, v.my_voice_label));
     box.append(own);
@@ -40,13 +60,17 @@
     return box;
   }
   function untick() { const c = $('kar-fx-myvoice'); if (c) c.checked = false; }   // the tick belongs to one take: a newly chosen take starts unticked
-  function sync() { $('kar-fx-tune').hidden = $('kar-fx-effect').value !== 'tune'; }
   async function go(ev) {
     if (!ev.isTrusted) return;
     const b = ev.currentTarget; b.disabled = true; $('kar-fx-msg').textContent = ''; $('kar-fx-result').hidden = true;
     const body = { effect: $('kar-fx-effect').value };
     body.my_voice = $('kar-fx-myvoice').checked === true;
-    if (body.effect === 'tune') { body.key = $('kar-fx-key').value; body.scale = $('kar-fx-scale').value; }
+    const set = {};                  // what the person set for THIS effect; a box left empty is not sent (the starting value is used)
+    $('kar-fx-settings').querySelectorAll('[data-name]').forEach(c => {
+      if (c.value === '') return;
+      set[c.getAttribute('data-name')] = c.getAttribute('data-kind') === 'number' ? Number(c.value) : c.value;
+    });
+    body.settings = set;
     try {
       const r = (await api('/api/karaoke/voicefx', body)).result, out = $('kar-fx-result');
       out.replaceChildren(...r.words.map(w => el('p', {}, w))); out.hidden = false;
@@ -55,9 +79,16 @@
   }
   api('/api/karaoke').then(v => {
     if (!v.voicefx || $('kar-fx')) return;
-    const box = build(v.voicefx), notes = document.querySelector('.kar-notes');
-    notes.parentNode.insertBefore(box, notes);
-    $('kar-fx-effect').addEventListener('change', sync); sync();
+    VIEW = v.voicefx;
+    const notes = document.querySelector('.kar-notes');
+    if (!VIEW.effects.length) {      // the effects part is missing or too old: say so, draw no controls
+      const msg = el('section', { id: 'kar-fx', class: 'kar-fx' });
+      msg.append(el('h2', { id: 'kar-fx-title' }, VIEW.title), el('p', { id: 'kar-fx-unavailable', class: 'msg', role: 'alert' }, VIEW.unavailable || ''), el('p', { id: 'kar-fx-beta', class: 'note' }, VIEW.beta));
+      notes.parentNode.insertBefore(msg, notes);
+      return;
+    }
+    notes.parentNode.insertBefore(build(VIEW), notes);
+    $('kar-fx-effect').addEventListener('change', drawSettings); drawSettings();
     $('kar-fx-go').addEventListener('click', go);
     document.addEventListener('kar-take-chosen', untick);
   }).catch(() => { /* the control simply stays away */ });
