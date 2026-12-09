@@ -170,11 +170,11 @@ const text = el => el.textContent;
   press(place('email'), true); await wait(20); R.emailNote = stat();
   cfg.copyFail = true; press(place('youtube'), true); await wait(20); R.copyFail = stat(); cfg.copyFail = false;
   R.hintStart = [d2.querySelector('#share-hint').textContent, d2.querySelector('#share-sheet').textContent, d2.querySelector('#share-sheet').getAttribute('data-mode')];
-  w = fresh({ size: 500000001 }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
+  w = fresh({ size: 200000001 }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
   const sb2 = d2.querySelector('#share-sheet');
   R.big = { blobRead: calls.blobRead, cancelled: calls.cancelled, mode: sb2.getAttribute('data-mode'), label: text(sb2), hint: d2.querySelector('#share-hint').textContent, status: text(d2.querySelector('.share-status')) };
   R.opened = 0; press(sb2, true); await wait(10); R.bigOpened = R.opened; R.bigShare = calls.share.length;
-  w = fresh({ size: 500000000, noLen: true }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
+  w = fresh({ size: 200000000, noLen: true }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
   R.atLimit = { blobRead: calls.blobRead, shareEnabled: !d2.querySelector('#share-sheet').disabled && d2.querySelector('#share-sheet').getAttribute('data-mode') === 'sheet' };
   w = fresh({ canShare: false }); b2 = w.ryagramShare.button(opts); press(b2, true); await wait(30); d2 = body.querySelector('.share-dialog');
   R.noSheet = { fetches: calls.fetch.length, mode: d2.querySelector('#share-sheet').getAttribute('data-mode'), label: text(d2.querySelector('#share-sheet')), hint: d2.querySelector('#share-hint').textContent, anchors: d2.find('a').length, legal: text(d2).includes(w.ryagramShareModel.LEGAL_LINE) };
@@ -242,7 +242,7 @@ try:
             check(u["x"]["href"] == "https://twitter.com/intent/tweet?text=Hi%20%26%20bye%3F%0A%0ATwo" and u["whatsapp"]["href"] == "https://wa.me/?text=Hi%20%26%20bye%3F%0A%0ATwo", "S2 X and WhatsApp take the caption, encoded with encodeURIComponent (an & or ? cannot leak into the address)")
             check(u["email"]["href"] == "mailto:?subject=Hi%20%26%20bye%3F&body=Hi%20%26%20bye%3F%0A%0ATwo" and u["email"]["newTab"] is False, "S2 Email takes the subject and body, encoded, and is a plain mailto link (no new tab)")
             check(D["xLong"] < 400 and D["unknown"] is None, "S2 a long caption is cut for X, and an unknown platform gets no address")
-            check(D["max"] == 500000000 and D["size"] == [True, True, True, True, False, False, False, False, False, False], f"S3 the size guard (500 MB): at the limit yes, one byte over no, and not a number is no ({D['size']})")
+            check(D["max"] == 200000000 and D["size"] == [True, True, True, True, False, False, False, False, False, False], f"S3 the size guard (200 MB): at the limit yes, one byte over no, and not a number is no ({D['size']})")
             check(D["detect"] == [True, False, False, False, False, False, False, False], f"S3 the share sheet only when the browser has share and canShare and canShare says yes ({D['detect']})")
             check(D["copy"] == [True, False, False], "S3 the clipboard is used only where the browser has it")
         print("S4  the box (node)")

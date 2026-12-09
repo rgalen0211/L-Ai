@@ -31,7 +31,7 @@ FAULTS = {
     "M04 YouTube carries something in its address": (SM, "youtube: 'https://www.youtube.com/upload'", "youtube: 'https://www.youtube.com/upload?t=1'", "S2 YouTube, TikTok, Instagram and Facebook open"),
     "M05 Facebook opens the sharer page": (SM, "facebook: 'https://www.facebook.com/'", "facebook: 'https://www.facebook.com/sharer/sharer.php?u='", "S2 YouTube, TikTok, Instagram and Facebook open"),
     "M06 the guard is one byte short": (SM, "n >= 0 && n <= SHARE_FILE_MAX", "n >= 0 && n < SHARE_FILE_MAX", "S3 the size guard"),
-    "M07 the guard is ten times bigger": (SM, "const SHARE_FILE_MAX = 500000000;", "const SHARE_FILE_MAX = 5000000000;", "S3 the size guard"),
+    "M07 the guard is ten times bigger": (SM, "const SHARE_FILE_MAX = 200000000;", "const SHARE_FILE_MAX = 2000000000;", "S3 the size guard"),
     "M08 a path with a slash is not seen as a path": (SM, "/[\\/]/.test(s) || ", "", "S1 a name that holds a path"),
     "M09 the stamp is kept": (SM, ".replace(/[-_ ]?\\d{8}[-_]\\d{4,6}([-_][0-9a-fA-F]{2,8})?$/, '')", "", "S1 a bare amv or song name"),
     "M10 the caption is made from the raw name": (SM, "const title = titleFromName(name);", "const title = oneLine(name) || WORDS.fallbackTitle;", "S1 the caption is the film's own title"),

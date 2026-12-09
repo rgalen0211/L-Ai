@@ -13,12 +13,12 @@
     copyFail: 'Could not copy the caption. Select it below and copy it yourself.', phoneApp: 'On a computer, {PLACE} may ask you to use its phone app.',
     caption: 'Caption', copy: 'Copy', copied: 'Copied', close: 'Done', madeWithTick: 'Add Made with Ryagram', madeWithLine: 'Made with Ryagram',
     preparing: 'Getting the film ready...',
-    tooBig: 'This film is too big to share from here (over 500 MB). Use Open the folder.',
+    tooBig: 'This film is too big to share from here (over 200 MB). Use Open the folder.',
     noRead: 'The film could not be read. It is still in your films folder.', folderOpened: 'Opened the folder.',
     fallbackTitle: 'My film', amvTitle: 'My AMV', songTitle: 'My song film',
     legal: LEGAL_LINE,
   };
-  const SHARE_FILE_MAX = 500000000;                  // bytes: a bigger film is never read into the page for the share sheet (Open the folder still works)
+  const SHARE_FILE_MAX = 200000000;                  // bytes: a bigger film is never read into the page for the share sheet (Open the folder still works)
   const TITLE_MAX = 100, X_MAX = 240;
   const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'facebook', 'x', 'whatsapp', 'email'];
   const PLATFORM_NAMES = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', x: 'X', whatsapp: 'WhatsApp', email: 'Email' };
