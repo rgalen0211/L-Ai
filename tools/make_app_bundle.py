@@ -67,6 +67,8 @@ RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-karaoke",)              # WORKER
 AMV_TOOLS = ("maker_amv.py",)
 RUNTIME_TOOLS = RUNTIME_TOOLS + AMV_TOOLS       # WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta), off unless --amv; desktop_maker imports it only when the switch is on
 RUNTIME_PAGE_DIRS = RUNTIME_PAGE_DIRS + ("maker-amv",)                  # WORKER 12-06: the AMV page (html, js, css only)
+SHARE_FILES = ("share-model.js", "share.js", "share.css")                # FACES 12-09: what a build whose app serves the Share box must carry (the app answers 404 for a missing one and the button does nothing)
+ALWAYS_PAGE_DIRS = ("maker-share",)                                      # FACES 12-09: the Share box (js, css) on every finished film: no switch, so it travels in every build whose app has it (an older app has no such folder and needs none)
 AMV_ENGINE_FILES = ("ryagram/amv/song.py", "ryagram/amv/cutter.py", "ryagram/local/amv_build.py")   # WORKER 12-06: a kit without these cannot make an AMV (the lean kit of n1g2 had none of them)
 AMV_ENTRY = "ryagram/local/amv_build.py"
 
@@ -924,6 +926,11 @@ def build(a) -> dict:
     for d in pages_:
         if not (app_repo / "tools" / d).is_dir():
             raise Refused(f"The app repo has no tools/{d} folder (the page the app serves).")
+    serves_share = "SHARE_ASSETS" in (app_repo / "tools" / "desktop_maker.py").read_text(encoding="utf-8", errors="replace")
+    if serves_share:
+        miss = [f for f in SHARE_FILES if not (app_repo / "tools" / "maker-share" / f).is_file()]
+        if miss:
+            raise Refused(f"The app repo's tools/desktop_maker.py serves the Share box but tools/maker-share has no {', '.join(miss)}. Build from an app head that has them.")
     if "maker-amv" in pages_:
         # WORKER 12-06: the start file passes --amv to the app, so an app that does not know the switch would stop at start; and the AMV page needs the AMV engine in the kit
         if 'add_argument("--amv"' not in (app_repo / "tools" / "desktop_maker.py").read_text(encoding="utf-8", errors="replace"):
@@ -975,8 +982,10 @@ def build(a) -> dict:
         (out / "tools").mkdir()
         for t in tools_:
             shutil.copy2(app_repo / "tools" / t, out / "tools" / t)
-        for d in pages_:
+        for d in pages_ + tuple(x for x in ALWAYS_PAGE_DIRS if (app_repo / "tools" / x).is_dir()):
             shutil.copytree(app_repo / "tools" / d, out / "tools" / d, ignore=shutil.ignore_patterns("fixture.js"))
+        if serves_share and not all((out / "tools" / "maker-share" / f).is_file() for f in SHARE_FILES):
+            raise Refused("The built app would serve the Share box without tools/maker-share/" + ", ".join(SHARE_FILES) + ". Nothing was kept.")
         (out / "models").mkdir()
         if model:
             shutil.copytree(model, out / "models" / model.name)

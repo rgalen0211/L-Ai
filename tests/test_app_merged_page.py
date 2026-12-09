@@ -129,7 +129,7 @@ check("songBlock" in JS and "request-song" in JS and JS.count("data-song-card") 
 modeblock = JS[JS.index(BLOCK_START):JS.index(BLOCK_END)]
 check("airq" not in modeblock and "newreq" not in modeblock and "signin" not in modeblock, "the mode block never touches the request card, the compilation form or the sign-in card")
 tags = re.findall(r"<script\b[^>]*>", PAGE_ON)
-check(tags == ['<script src="/song-model.js">', '<script src="/song.js">', '<script src="/maker.js">'], f"scripts: the model and the board first, the page script last, none inline ({tags})")
+check(tags == ['<script src="/share-model.js">', '<script src="/share.js">', '<script src="/song-model.js">', '<script src="/song.js">', '<script src="/maker.js">'], f"scripts: the Share box's two (FACES 12-09), the model and the board, then the page script last, none inline ({tags})")
 check(not re.search(r"<style|\sstyle=|\son[a-z]+=", PAGE_ON) and '<link rel="stylesheet" href="/song.css">' in PAGE_ON and PAGE_ON.index("/maker.css") < PAGE_ON.index("/song.css"), "no inline style or handler; the board's style loads after the page's own")
 check(len(re.findall(r'\bid="(?:build|plan|cancel|words)"', PAGE_ON)) == 4, "the page's own build, plan, cancel and words ids are each there once")
 ids = re.findall(r'\bid="([^"]+)"', PAGE_ON)

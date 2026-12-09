@@ -650,6 +650,41 @@ def commit_all(repo):
     git(repo, "commit", "-q", "-m", "more")
 
 
+# FACES 12-09: a build whose app serves the Share box (its desktop_maker holds SHARE_ASSETS) must carry tools/maker-share/share-model.js, share.js and share.css. A missing file REFUSES the build and nothing is left behind.
+def share_world(name):
+    w_ = world(name)
+    (w_["repo"] / "tools" / "desktop_maker.py").write_text("# stand-in desktop_maker.py\nSHARE_ASSETS = {}\n", encoding="utf-8")
+    commit_all(w_["repo"])
+    return w_
+
+
+w = share_world("jshare")
+good, why = refused(w, "maker-share")
+check(good and not w["out"].exists() and all(f in why for f in mab.SHARE_FILES), "an app that serves the Share box but has no tools/maker-share files is REFUSED, the refusal names each file, and nothing is left behind: " + why)
+(w["repo"] / "tools" / "maker-share").mkdir()
+for f in mab.SHARE_FILES[:2]:
+    (w["repo"] / "tools" / "maker-share" / f).write_text("/* stand-in " + f + " */\n", encoding="utf-8")
+commit_all(w["repo"])
+good, why = refused(w, "share.css")
+check(good and not w["out"].exists(), "with only two of the three Share files the build is REFUSED and names the missing one: " + why)
+(w["repo"] / "tools" / "maker-share" / "share.css").write_text("/* stand-in share.css */\n", encoding="utf-8")
+(w["repo"] / "tools" / "maker-share" / "fixture.js").write_text("/* test fixture */\n", encoding="utf-8")
+commit_all(w["repo"])
+mab.build(args(w))
+check(all((w["out"] / "tools" / "maker-share" / f).is_file() for f in mab.SHARE_FILES) and not (w["out"] / "tools" / "maker-share" / "fixture.js").exists(), "with all three, the build carries tools/maker-share/share-model.js, share.js and share.css (and no test fixture)")
+w = share_world("jshare2")
+(w["repo"] / "tools" / "maker-share").mkdir()
+for f in mab.SHARE_FILES:
+    (w["repo"] / "tools" / "maker-share" / f).write_text("/* stand-in " + f + " */\n", encoding="utf-8")
+commit_all(w["repo"])
+keep_dirs = mab.ALWAYS_PAGE_DIRS
+mab.ALWAYS_PAGE_DIRS = ()
+try:
+    good, why = refused(w, "share box")
+finally:
+    mab.ALWAYS_PAGE_DIRS = keep_dirs
+check(good and not w["out"].exists() and "maker-share" in mab.ALWAYS_PAGE_DIRS, "MUST-FAIL: if the builder stopped carrying the Share folder, the build of an app that serves the Share box is REFUSED (a built app without the three files cannot come out): " + why)
+
 # WORKER 12-06 (Ryan 20:13, ENGINE 20:23): Make an AMV (Beta) behind --amv. The build refuses an app that does not know the switch (the start file would stop it at start) and a kit
 # without the AMV engine (CONNECT's lean kit of n1g2 had none of it); with both, the page folder and module travel and the start file sets the switch.
 w = world("j2amv")
