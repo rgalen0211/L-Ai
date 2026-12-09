@@ -4409,6 +4409,7 @@ def main(argv=None) -> int:
     ap.add_argument("--song", action="store_true", help="TEST: serve the song page (a line sung to your music, words from your own videos); off by default")
     ap.add_argument("--voice-match", action="store_true", help="TEST (Beta, Ryan-only first): serve the Voice Match page (how alike two recordings sound; needs the voice model file); off by default")
     ap.add_argument("--karaoke", action="store_true", help="TEST (Beta, Ryan-only first): serve the Karaoke page (how close a sung recording was to a song's tune and timing); off by default")
+    ap.add_argument("--karaoke-voicefx", action="store_true", help="TEST (Beta, Ryan-only first): add the voice effects control to the Karaoke page (tune, echo, reverb, chipmunk, deep; needs --karaoke and the effects engine file); off by default")
     ap.add_argument("--edit", action="store_true", help="TEST: serve the edit page (reorder, trim, slides, pictures, captions, text, then render); off by default")
     ap.add_argument("--live", action="store_true", help="TEST: serve the live editor page (the same editor as the website, offline, on your own videos); needs --edit; off by default")
     ap.add_argument("--data", action="store_true", help="TEST: accept download plans from your AI (each waits for your press; needs the computer signed in); off by default")
@@ -4465,6 +4466,8 @@ def main(argv=None) -> int:
         _tools_on_path()
         import maker_karaoke  # noqa: PLC0415
         maker_karaoke.enable()
+        if a.karaoke_voicefx or os.environ.get("RYAGRAM_MAKER_KARAOKE_VOICEFX") == "1":     # FACES 12-09: its own switch, default off; only counts while Karaoke is on
+            maker_karaoke.enable_voicefx()
     if a.edit or os.environ.get("RYAGRAM_MAKER_EDIT") == "1":
         STATE["edit_on"] = True
         _tools_on_path()
