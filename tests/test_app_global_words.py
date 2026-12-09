@@ -132,6 +132,9 @@ check(WC.words_folder("/data/work")[0] == "/data/work/saved-words", "a full fold
 # ---------------------------------------------------------------------------------------------------- B  every spawn gets the variable (or not)
 print("B  every engine spawn")
 tmp = Path(tempfile.mkdtemp(prefix="gw-test-"))
+if os.path.splitdrive(os.path.abspath(tempfile.gettempdir()))[0].upper() == "C:":
+    print("NOT RUN: the system temp folder is on C:; set TEMP to a scratch folder on D: first (nothing but code goes on C:). Nothing was proved.")
+    sys.exit(2)
 BASE_D, BASE_C = os.path.join(tempfile.gettempdir(), "gw-test-work"), r"C:\gw-test-work"
 WANT = BASE_D + "\\saved-words"
 
