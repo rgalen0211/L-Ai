@@ -461,6 +461,9 @@ else:
             J("POST", "/api/amv/rights", {"ok": True})
             J("POST", "/api/amv/plan", {})
             plan_ = settle()["plan"]
+            if plan_ is None:
+                check(False, "CC2 5  the stop flag is deleted when a run ends: a Look after a Stop still plans (" + song.split("-")[0] + ")")
+                return
             J("POST", "/api/amv/build", {"plan_id": plan_["plan_id"]})
         n3 = len([x for x in calls() if x["kind"] == "cancel"])
         build_for("makestage-music.mp3")

@@ -45,9 +45,9 @@ m("M04", MA, ('    if set(body) - {"ok"} or not isinstance(body.get("ok"), bool)
 m("M05", MA, ('    st["rights"] = False                                     # a new choice needs a new tick', '    pass'), "choosing other music needs a new tick")
 m("M06", AM, ("      look: idle && chosen && !!st.rights,", "      look: idle && chosen,"), "the tick can be ticked only once the music AND the folder are chosen")
 # nothing raw, no path
-m("M07", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None\n    return t or fallback', '    return str(ans.get("error")) if isinstance(ans, dict) and ans.get("error") else fallback'), "the engine's answer for pathrefuse")
+m("M07", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None\n    t = t or _without_advice(', '    t = str(ans.get("error")) if isinstance(ans, dict) and ans.get("error") else None\n    t = t or _without_advice('), "the engine's answer for pathrefuse")
 m("M08", MA, ('    if not t or len(t) > limit or _PATHY.search(t):', '    if not t or len(t) > limit:'), "a warning with a path in it is dropped")
-m("M09", MA, ('    except ValueError:\n        return None\n    return ans if isinstance(ans, dict) else None', '    except ValueError:\n        return {"ok": False, "error": (out or "")[:200]}\n    return ans if isinstance(ans, dict) else None'), "the engine's answer for chatter")
+m("M09", MA, ('    except ValueError:\n        _ended(kind, ("text", proc.returncode), _err)\n        return None\n', '    except ValueError:\n        return {"ok": False, "error": (out or "")[:200]}\n'), "the engine's answer for chatter")
 m("M10", MA, ('"song": st["song"].name if st["song"] else None', '"song": str(st["song"]) if st["song"] else None'), "no path is in either answer")
 m("M11", MA, ('    name = re.sub(r"[\\x00-\\x1f]", "", str(name).replace("\\\\", "/").rsplit("/", 1)[-1])[:80] if isinstance(name, str) else ""', '    name = name if isinstance(name, str) else ""'), "with the bare file name")
 m("M12", MA, ('"working": STAGE_DEFAULT}[phase]', '"working": str(raw.get("stage"))}[phase]'), "a stage we do not know is just Working on it")
@@ -67,11 +67,7 @@ m("M23", DM, ('<section class="song-mode" id="mode-amv" aria-labelledby="h-amv" 
 m("M24", DM, ("      amvMounted = true;\n", ""), "keeps the same board")
 m("M25", DM, ("""'<button type="button" role="radio" id="mode-btn-amv" data-mode="amv" aria-checked="false" tabindex="-1" class="button secondary">' + MODE_AMV + ' <span class="beta-tag">'""", """'<button type="button" role="radio" id="mode-btn-amv" data-mode="amv" aria-checked="false" tabindex="-1" class="button secondary">' + MODE_AMV + ' <span class="beta-tag">Beta</span> <span class="beta-tag">'"""), "Beta sits on the AMV choice only")
 m("M26", DM, ("""                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])""", """                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/?" + u.query + AMV_MODE_HASH)])"""), "a redirect to the page, AMV mode")
-m("M27", DM, ("""                if self._auth(query_ok=True):
-                    t = (parse_qs(u.query).get("t") or [""])[0]
-                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])""", """                if True:
-                    t = (parse_qs(u.query).get("t") or [""])[0]
-                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])"""), "/amv with no token, a wrong token")
+m("M27", DM, ("""                if self._auth(query_ok=True):\n                    t = (parse_qs(u.query).get("t") or [""])[0]\n                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])""", """                if True:\n                    t = (parse_qs(u.query).get("t") or [""])[0]\n                    self._send(302, b"", "text/plain; charset=utf-8", extra=[("Location", "/" + ("?t=" + quote(t, safe="") if t else "") + AMV_MODE_HASH)])"""), "/amv with no token, a wrong token")
 m("M28", DM, ('        return bool(ma is not None and ma.S().get("busy"))', '        return False'), "the page's own one-at-a-time check sees the AMV run")
 # the paths and the film
 m("M29", MA, ('    ok = (_inside(req.get("song"), [st["song"]]) and', '    ok = (True and'), "the guard refuses song elsewhere")
@@ -82,7 +78,7 @@ m("M33", MA, ('out = out_dir / f"amv-{time.strftime', 'out = st["folder"] / f"am
 # Stop
 m("M34", MA, ('    ans = engine_call("cancel", flag)\n    if not (isinstance(ans, dict) and ans.get("ok") is True):', '    ans = {"ok": True}\n    if not (isinstance(ans, dict) and ans.get("ok") is True):'), "Stop reaches the engine as a flag file")
 m("M35", AJ, ("act(() => host.cancel())", "act(() => host.status())"), "Stop is wired")
-m("M36", AM, ("      stop: !!st.busy && !st.stopping && !stopNote(st),", "      stop: false,"), "while it builds: only Stop works")
+m("M36", AM, ("      stop: !!st.busy && !st.stopping && !(st.state === 'building' && !!st.progress && st.progress.phase === 'making'),", "      stop: false,"), "while it builds: only Stop works")
 m("M37", MA, ('            _drop_partial(out)\n            _done(state="cancelled", message=WORDS["stopped"])', '            _done(state="cancelled", message=WORDS["stopped"])'), "a stopped build leaves no film behind")
 m("M38", MA, ('    if not st["busy"] or st["cancel_flag"] is None:\n        raise Problem(WORDS["nothing_running"])', '    if st["cancel_flag"] is None:\n        raise Problem(WORDS["nothing_running"])'), "Stop when nothing runs")
 # the board
@@ -144,13 +140,13 @@ m("M84", AM, ("    return st.progress && st.progress.phase === 'making' ? WORDS.
 m("M85", AM, ("    if (pr.phase !== 'reading' || !isNum(pr.clip)) return null;", "    if (!isNum(pr.clip)) return null;"), "F4  a stage the page does not know says Working on it")
 m("M86", AM, ("isNum(pr.done) ? { max: pr.of, value: Math.max(0, Math.min(pr.of, pr.done)) } : null;", "{ max: pr.of, value: isNum(pr.done) ? pr.done : pr.of };"), "F1  a making stage with no count")
 m("M87", MA, ("REFUSAL_LIMIT = 600 ", "REFUSAL_LIMIT = 300 "), "F2  a refusal keeps its reason up to 600")
-m("M88", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None', '    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None'), "the engine's answer for bigrefuse")
+m("M88", MA, ('    t = clean_text(ans.get("error"), REFUSAL_LIMIT) if isinstance(ans, dict) else None\n    t = t or _without_advice(', '    t = clean_text(ans.get("error")) if isinstance(ans, dict) else None\n    t = t or _without_advice('), "the engine's answer for bigrefuse")
 m("M89", MA, ("    return _own_words(t)\n", "    return t\n"), "F2  the words show folder are said as your folder")
 m("M90", MA, ('lambda m: "Your folder" if m.group(0)[0] == "T" else "your folder"', 'lambda m: "your folder"'), "REAL  the engine's own plain sentences")
 m("M91", MA, ("REFUSAL_LIMIT = 600 ", "REFUSAL_LIMIT = 6000 "), "F2  a refusal keeps its reason up to 600")
 m("M92", MA, ('        if phase == "making":\n            raise Problem(WORDS["cannot_stop"])', '        if False:\n            raise Problem(WORDS["cannot_stop"])'), "F3  Stop in the making stage")
 m("M94", MA, ('        if st["stop_asked"]:                                 # a Stop was pressed and the film was finished anyway', '        if False:                                            # a Stop was pressed and the film was finished anyway'), "F3  Stop pressed but the film was finished anyway")
-m("M95", AM, ("      stop: !!st.busy && !st.stopping && !stopNote(st),", "      stop: !!st.busy && !st.stopping,"), "F1/F3  the long quiet after the last clip")
+m("M95", AM, ("      stop: !!st.busy && !st.stopping && !(st.state === 'building' && !!st.progress && st.progress.phase === 'making'),", "      stop: !!st.busy && !st.stopping,"), "F1/F3  only the engine's making stage")
 m("M96", AJ, ("sn ? h('p', { id: 'stop-note', class: 'note' }, sn) : null", "null"), "F1/F3  only the engine's making stage")
 m("M97", MA, ('        st["stop_asked"] = False                             # the flag was not set: nothing was asked\n', ''), "F3  a Stop the engine could not take")
 m("M98", MA, ('    except FP.NothingChosen:\n        raise Problem(WORDS["no_folder"]) from None', '    except FP.NothingChosen as e:\n        raise Problem(str(e)) from None'), "F5  the folder dialog gave nothing usable")
@@ -158,14 +154,14 @@ m("M99", FPK, ('again, or pick it from the folder above."', 'again."'), "F5  the
 m("M100", MA, ('"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again.",', '"no_folder": "No folder was chosen. Press Choose the folder of your videos and select the folder again, or pick it from the folder above.",'), "F5  the folder dialog gave nothing usable")
 
 # the tempo box (RC3, 12-09): the engine's beat refusal in the page's words, the tempo typed, kept for the Look and the Make
-m("M201", MA, ('    return BeatProblem((plain or WORDS["beat_short"]) + " " + WORDS["tempo_ask"], hint)', '    return BeatProblem(raw, hint)'), "T1  the beat refusal is shown")
+m("M201", MA, ('    return BeatProblem(WORDS["beat_refused"] + " " + (WORDS["tempo_again"] if tempo_given else WORDS["tempo_ask"]), hint)', '    return BeatProblem(t, hint)'), "T1  the beat refusal is shown")
 m("M202", MA, ('    return float(v) if TEMPO_MIN <= v <= TEMPO_MAX else None', '    return float(v) if v > 0 else None'), "T9  a tempo is a real number")
 m("M204", MA, ('s.st_mtime_ns, st["bpm"])', 's.st_mtime_ns)'), "T5  a Make with another tempo")
 m("M205", MA, ('        req["bpm"] = st["bpm"]  ', '        pass  '), "T4  the next Look sends the tempo")
 m("M206", MA, ('    if not ok or ("bpm" in req and valid_tempo(req["bpm"]) is None):', '    if not ok:'), "D  the guard refuses bpm as text")
 m("M207", MA, ('    S()["bpm"], S()["tempo_box"], S()["tempo_hint"] = None, False, None ', '    pass '), "T7  choosing a new song clears the tempo")
 m("M208", MA, ('    if new != st["bpm"]:\n        st["bpm"] = new\n', '    if new != st["bpm"]:\n        st["bpm"] = new\n        return status()\n'), "T6  a changed tempo drops the plan")
-m("M209", MA, ('valid_tempo(float(hint.group(1))) if hint else None', 'float(hint.group(1)) if hint else None'), "T8  a beat refusal with a tempo of 9999")
+m("M209", MA, ('valid_tempo(float(hint.group(1))) if hint else None', 'float(hint.group(1)) if hint else None'), "T8  a beat refusal with a tempo of 300")
 m("M210", MA, ('tempo_box=True, tempo_hint=e.hint)', 'tempo_box=False, tempo_hint=None)'), "T1  the beat refusal is shown")
 m("M211", MA, ('    if not t.startswith(BEAT_START):', '    if True:'), "T8  the exact sentence")
 m("M212", AJ, ("onchange: e => { if (e && e.isTrusted === false) return; const r = M.parseTempo", "onchange: e => { const r = M.parseTempo"), "T10  the tempo box is hidden")
