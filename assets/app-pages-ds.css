@@ -4,7 +4,7 @@
 /* hero band: the film's own frame behind the title, or a plain gradient when it has none */
 .page-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--ds-r);border:1px solid var(--ds-line);padding:32px;margin:0 0 24px;background:radial-gradient(60% 120% at 85% 0,rgba(255,138,61,.16),transparent 60%),var(--paper,#1b1b23)}
 .page-hero .hero-frame{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:center;opacity:.55;filter:saturate(1.05)}
-.page-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(11,12,17,.88) 0%,rgba(11,12,17,.55) 55%,rgba(11,12,17,.2) 100%)}
+.page-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(20,20,26,.88) 0%,rgba(20,20,26,.55) 55%,rgba(20,20,26,.2) 100%)}
 .page-hero .back{display:inline-flex;align-items:center;min-height:44px}
 .page-hero h1{margin:0 0 8px}
 .page-hero .meta{margin:0 0 16px}

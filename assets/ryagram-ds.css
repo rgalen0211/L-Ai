@@ -1,4 +1,4 @@
-/* RYAGRAM DESIGN SYSTEM v1.1 (WEB, 2026-11-20; Ryan: "night and day"). Shared tokens + components for the signed-in site. Dark. Loaded AFTER ryagram-look.css.
+/* RYAGRAM DESIGN SYSTEM v1.1 (WEB, 2026-11-20; Ryan: "night and day"). 12-08: page colours, link, header and headings realigned to the house look (dark mode; the home's values). Shared tokens + components for the signed-in site. Dark. Loaded AFTER ryagram-look.css.
    It acts only under body.ryagram-ds (the app page sets it); public pages keep their look until they are migrated. Every rule below starts with `body.ryagram-ds.ryagram-look`
    so it wins over the older sheets by specificity, not by !important. Behaviour: assets/ryagram-ds.js (contract in its header comment).
    MARKUP CONTRACT (PAGES-FLIP / EDITOR-PORT): .card, .btn (.primary .quiet .small), .badge (.ok .warn .soon), .field, .eyebrow, .lede, .display, .section, .grid .col-*, .cards-3;
@@ -8,13 +8,13 @@
 
 body.ryagram-ds.ryagram-look{
   /* ---- colour: the design's values on the names the older sheets already use, plus new ones */
-  --bg:#0b0c11;--bg-2:#10121a;--paper:#12141c;--soft:#1a1c26;
-  --ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--faint:#85858f;
+  --bg:#14141a;--bg-2:#10121a;--paper:#1b1b23;--soft:#23232d;
+  --ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--faint:#8f8f99;
   --tint:#2a2018;--mock:#2a2414;--chat:#1f2b29;--wheat-soft:#33291a;--header-bg:rgba(20,20,26,.92);--problem:#ffb4a8;--warning:#f0c05a;--ok-bg:#173a33;--ok:#9fe8d6;--bad-bg:#4a1f1b;--bad:#ffb4a8;--warn-bg:#33291a;--warn:#f0d9a0;--info-bg:#1e2c40;--info:#a9c8f2;color-scheme:dark;   /* the older sheets' status colours, dark values, so a light-scheme browser never mixes them in */
   --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--line-strong:rgba(255,255,255,.28);
   --accent:#ff8a3d;--accent-2:#ffb27a;--accent-ink:#1a1008;--brand:#ff8a3d;--brand-deep:#ff8a3d;
-  --link:#9cc0f2;--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;--glow:rgba(255,138,61,.28);
-  --header-bg:rgba(11,12,17,.82);
+  --link:#8fb6ea;--ok:#8fe3cf;--warn:#f0c05a;--bad:#ffb4a8;--glow:rgba(255,138,61,.28);
+  --header-bg:rgba(20,20,26,.92);
   /* ---- spacing: an 8 pt scale (use only these) */
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--s9:96px;--s10:128px;
   /* ---- layout */
@@ -39,10 +39,10 @@ body.ryagram-ds.ryagram-look .container{width:100%;max-width:calc(var(--content)
 body.ryagram-ds.ryagram-look .app-main{padding-top:var(--s6);padding-bottom:var(--s8)}
 
 /* ---- type */
-body.ryagram-ds.ryagram-look h1{font:600 var(--t-h1)/1.1 var(--serif);letter-spacing:-.02em;margin:0 0 var(--s4)}
-body.ryagram-ds.ryagram-look h2{font:600 var(--t-h2)/1.2 var(--serif);letter-spacing:-.015em;margin:0 0 var(--s4)}
-body.ryagram-ds.ryagram-look h3{font:650 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
-body.ryagram-ds.ryagram-look .display{font:600 var(--t-display)/1.02 var(--serif);letter-spacing:-.025em;margin:0}
+body.ryagram-ds.ryagram-look h1{font:800 var(--t-h1)/1.1 var(--sans);letter-spacing:-.03em;text-wrap:balance;margin:0 0 var(--s4)}
+body.ryagram-ds.ryagram-look h2{font:800 var(--t-h2)/1.2 var(--sans);letter-spacing:-.03em;text-wrap:balance;margin:0 0 var(--s4)}
+body.ryagram-ds.ryagram-look h3{font:700 var(--t-h3)/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 var(--s2)}
+body.ryagram-ds.ryagram-look .display{font:800 var(--t-display)/1.02 var(--sans);letter-spacing:-.03em;margin:0}
 body.ryagram-ds.ryagram-look .lede{font-size:1.125rem;line-height:1.6;color:var(--ink-2);max-width:42em}
 body.ryagram-ds.ryagram-look .eyebrow{font-size:var(--t-caption);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-2);margin:0 0 var(--s3);font-weight:600}
 body.ryagram-ds.ryagram-look .small,body.ryagram-ds.ryagram-look .meta{font-size:var(--t-small);color:var(--muted)}
@@ -50,7 +50,7 @@ body.ryagram-ds.ryagram-look .caption{font-size:var(--t-caption);letter-spacing:
 body.ryagram-ds.ryagram-look .form-intro,body.ryagram-ds.ryagram-look h1+p{color:var(--ink-2)}
 
 /* ---- the header: ONE line at every width; the nav is quiet pills, the account is a menu */
-body.ryagram-ds.ryagram-look>header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,rgba(11,12,17,.9),rgba(11,12,17,.74));-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--line)}
+body.ryagram-ds.ryagram-look>header{position:sticky;top:0;z-index:20;background:var(--header-bg);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line-2)}
 body.ryagram-ds.ryagram-look>header .container.nav{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--s5);height:72px;min-height:0;padding-block:0;justify-content:flex-start}
 body.ryagram-ds.ryagram-look .brand{display:flex;align-items:baseline;gap:var(--s3);min-height:44px;flex:0 0 auto;text-decoration:none;color:var(--ink)}
 body.ryagram-ds.ryagram-look .brand .wordmark{font:600 1.75rem/1 var(--serif);letter-spacing:.01em;color:var(--ink)}
@@ -142,7 +142,7 @@ body.ryagram-ds.ryagram-look .hero{position:relative;isolation:isolate;overflow:
 body.ryagram-ds.ryagram-look .hero .layer{position:absolute;inset:-8% 0;z-index:-3;will-change:transform}
 body.ryagram-ds.ryagram-look .hero .layer.back{background-size:cover;background-position:50% 72%;opacity:.85;filter:saturate(1.1) contrast(1.05);-webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 26%,#000 46%,#000 70%,transparent 90%);mask-image:linear-gradient(180deg,transparent 0,transparent 26%,#000 46%,#000 70%,transparent 90%)}
 body.ryagram-ds.ryagram-look .hero .layer.glow{z-index:-2;background:radial-gradient(60% 50% at 70% 30%,rgba(120,160,255,.28),transparent 70%),radial-gradient(40% 40% at 15% 85%,rgba(255,138,61,.22),transparent 70%)}
-body.ryagram-ds.ryagram-look .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,12,17,.15) 0%,rgba(11,12,17,.55) 55%,var(--bg) 100%)}
+body.ryagram-ds.ryagram-look .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(20,20,26,.15) 0%,rgba(20,20,26,.55) 55%,var(--bg) 100%)}
 body.ryagram-ds.ryagram-look .hero .container{width:100%}
 body.ryagram-ds.ryagram-look .hero .copy{padding-block:var(--s9) calc(var(--s9) + var(--s7));max-width:44rem}
 body.ryagram-ds.ryagram-look .hero .actions{display:flex;gap:var(--s4);flex-wrap:wrap;margin-top:var(--s6)}
