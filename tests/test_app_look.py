@@ -59,7 +59,7 @@ import json  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
-ENGINE = Path(os.environ.get("MERGED_PAGE_ENGINE", "D:/Ryagram-scratch/CONNECT/Ryagram-songreq-1206"))     # read only
+ENGINE = Path(os.environ.get("MERGED_PAGE_ENGINE") or os.path.join(tempfile.gettempdir(), "Ryagram-songreq-1206"))     # read only
 FAILS = []
 
 

@@ -68,7 +68,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
 NODE = shutil.which("node")
-ENGINE = Path(os.environ.get("AMV_TEST_ENGINE", "D:/Ryagram-scratch/CONNECT/Ryagram-songreq-1206"))     # read only: the server imports its recipe module; the AMV engine itself is the stand-in below
+ENGINE = Path(os.environ.get("AMV_TEST_ENGINE") or os.path.join(tempfile.gettempdir(), "Ryagram-songreq-1206"))     # read only: the server imports its recipe module; the AMV engine itself is the stand-in below
 FAILS = []
 
 

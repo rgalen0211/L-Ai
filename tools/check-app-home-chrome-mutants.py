@@ -38,7 +38,7 @@ M = [
     (SH, "a focused tile shows no ring", "a.app-tile:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-color:var(--line-strong)}", "a.app-tile:focus-visible{outline:none}", ("focus ring",)),
     (DM, "the AI card sits in Settings", '<div class="app-settings">\n', '<div class="app-settings"><div id="airq"></div>\n', ("AI card is not in Settings",)),
     (DM, "the address no longer picks the view", "window.addEventListener('hashchange', () => showView(true));", "", ("opens it", "Back button")),
-    (SH, "a comment in the shell module names a house folder", 'TITLE_SUFFIX = " &middot; Ryagram"', 'TITLE_SUFFIX = " &middot; Ryagram"      # copied from D:/Ryagram-scratch/mockup', ("no house folder",)),
+    (SH, "a comment in the shell module names a house folder", 'TITLE_SUFFIX = " &middot; Ryagram"', 'TITLE_SUFFIX = " &middot; Ryagram"      # copied from D:/mockup/house', ("no house folder",)),
     (DM, "a comment in the shell's page script names a session", "// ---- THE APP SHELL:", "// ---- THE APP SHELL (FACES):", ("no house folder",)),
     (ED, "a separate page's file names a session", "<title>Edit your film &middot; Ryagram</title>", "<title>Edit your film &middot; Ryagram</title><!-- WEB -->", ("no house folder",)),
     (DM, "the Data films link is missing from Home", '.replace("<!--DATAFILMS-->", sh.data_films_link())', '.replace("<!--DATAFILMS-->", "")', ("slim link",)),

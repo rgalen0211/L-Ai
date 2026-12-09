@@ -132,7 +132,7 @@ check(WC.words_folder("/data/work")[0] == "/data/work/saved-words", "a full fold
 # ---------------------------------------------------------------------------------------------------- B  every spawn gets the variable (or not)
 print("B  every engine spawn")
 tmp = Path(tempfile.mkdtemp(prefix="gw-test-"))
-BASE_D, BASE_C = r"D:\Ryagram-scratch\FACES\gw-test-work", r"C:\gw-test-work"
+BASE_D, BASE_C = os.path.join(tempfile.gettempdir(), "gw-test-work"), r"C:\gw-test-work"
 WANT = BASE_D + "\\saved-words"
 
 
