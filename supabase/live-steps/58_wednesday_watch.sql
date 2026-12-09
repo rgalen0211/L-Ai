@@ -45,7 +45,7 @@ select 7.1, 'sign-up pace (different addresses, last hour)',
        'one hour used a quarter or more of the daily size: the day will fill early; decide with CC1 whether to raise it (live step 52)'
 union all
 select 7.2, 'busiest caller in the last hour (tries from one address, the limit is 5 an hour)',
-       coalesce((select b.n::text || ' of 5' || case when b.ip_hash = 'unknown' then ' (this is the UNKNOWN bucket: callers with no address share it)' else '' end
+       coalesce((select b.n::text || ' of 5' || case when b.ip_hash in ('unknown', encode(sha256(convert_to('ryagram-join:unknown', 'UTF8')), 'hex')) then ' (this is the UNKNOWN bucket: callers with no address share it)' else '' end
                    from (select ip_hash, count(*) as n from public.join_attempts where at > now() - interval '1 hour' group by 1 order by 2 desc, 1 limit 1) b), 'no tries'),
        'it is 4 or more (that caller is about to be refused); if it says UNKNOWN, the caller address is missing and every stranger shares 5 an hour: tell CC1 (CALLER_IP_SOURCE)'
 union all

@@ -11,6 +11,7 @@
 Run from the repo root:
     pgvenv/Scripts/python -m unittest supabase/tests/test_wed_live_steps.py -v
 """
+import hashlib
 import re
 import sys
 import unittest
@@ -167,6 +168,11 @@ class WedLiveSteps(core.Base):
         self.assertEqual(w2[BUSY][0], "4 of 5 (this is the UNKNOWN bucket: callers with no address share it)", "the shared unknown bucket is named")
         self.assertEqual(w2[PACE][0], "2 in the last hour (the daily size is 10)", "same two addresses")
         self.d().execute("delete from public.join_attempts where ip_hash = 'unknown'")
+        UNKNOWN_HASH = "8ce314fe280f230656ab074f8ee6e1fe93e34fcb1bf78877195163727c361862"   # what join.ts really stores for a caller with no address: sha256 of 'ryagram-join:unknown' (CC2 13:18)
+        self.assertEqual(hashlib.sha256(b"ryagram-join:unknown").hexdigest(), UNKNOWN_HASH)
+        self.d().execute("insert into public.join_attempts (ip_hash, email_hash) select %s, repeat('1', 64) from generate_series(1, 3)", (UNKNOWN_HASH,))
+        self.assertEqual(self.watch()[BUSY][0], "3 of 5 (this is the UNKNOWN bucket: callers with no address share it)", "the REAL stored value for a caller with no address is named")
+        self.d().execute("delete from public.join_attempts where ip_hash = %s", (UNKNOWN_HASH,))
         self.d().execute("insert into public.join_attempts (ip_hash, email_hash, at) values ('i5', repeat('4', 64), now() - interval '90 minutes')")   # a new address 90 minutes ago: inside the day, outside the hour
         self.assertEqual(self.watch()[PACE][0], "2 in the last hour (the daily size is 10)", "an address first seen 90 minutes ago is not in the hour")
         self.d().execute("delete from public.join_attempts where ip_hash = 'i5'")
