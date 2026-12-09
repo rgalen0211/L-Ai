@@ -1,0 +1,7 @@
+/* The What's new page (/whats-new/, branch only) and the download page's What is new section. Loads after ryagram.css and tester-download.css and uses their variables. */
+.wn-entry{display:grid;gap:10px;align-content:start;padding:18px 0;border-top:1px solid var(--line)}
+.wn-entry h2{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.wn-tag{margin:0}
+#wn-page{display:grid;gap:14px}
+#wn-page[hidden],#wn-off[hidden],#wn-dl[hidden]{display:none}
+.wn-link{display:inline-flex;align-items:center;min-height:44px;font-weight:700}

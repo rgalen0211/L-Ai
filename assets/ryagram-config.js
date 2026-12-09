@@ -73,6 +73,9 @@ window.ryagramConfig = Object.freeze({
   clipPace: false,
   // The two DRAFT pages for the Claude and ChatGPT connector directory listings (/directory-drafts/privacy/ and /terms/; NEXT-WEB 183): noindex, linked from nowhere, and their text shows only when this is true. The wording is Ryan's and the lawyer's.
   directoryDrafts: false,
+  // The What's new page (/whats-new/) and the download page's "What is new" section (WEB 12-08; words FOR RYAN'S YES in docs/whats-new-words-1208.md, strings in assets/whats-new-words.js).
+  // OFF (false) until the release: nothing shows, /whats-new/ says only that it is not available yet. [VERSION] and [DATE] in the words are filled on release day from CC1's runbook. Undo: false.
+  whatsNew: false,
   // One plain sentence on the download pages: the Ryagram app is Windows today, a Mac version is planned, not built, no date (NEXT-WEB 184; proposals/CONNECT-MAC-READY-PLAN.md). OFF until Ryan has chosen the words.
   macNote: false,
   // The Why this clip panel in the live editor's compilation mode (NEXT-WEB 185; BUILDER 48's report): draws the cut's own explanation of each clip. Needs a maker that can give the report. OFF until Ryan has seen it.
