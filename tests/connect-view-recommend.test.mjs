@@ -44,7 +44,7 @@ test('SHARED TABLE: every case in tests/data/view-recommend-cases.json gives its
 });
 
 test('SHARED TABLE: the rule table has one named row per kind of extent, and every row is GEO\'s view with GAMES\' reason', () => {
-  assert.deepEqual(RECOMMEND_RULES.map((r) => r.id).sort(), ['by_unit', 'countries', 'no_place', 'one_state', 'several_states', 'tracks']);
+  assert.deepEqual(RECOMMEND_RULES.map((r) => r.id).sort(), ['by_unit', 'countries', 'no_place', 'one_state', 'several_states', 'tracks', 'tracks_inside', 'tracks_unknown']);
   assert.equal(new Set(RECOMMEND_RULES.map((r) => r.extent)).size, RECOMMEND_RULES.length);
   assert.deepEqual([...BUILT_IN_CONNECTOR].sort(), ['line', 'state_map', 'us_map']);                       // today the engine draws only county and state maps: no world map, no globe
   assert.ok(!BUILT_IN_CONNECTOR.includes('globe') && !BUILT_IN_CONNECTOR.includes('world_map'));
@@ -63,7 +63,7 @@ test('SHARED: Ohio-only data never comes back as anything but the Ohio map, whic
 });
 
 test('SHARED: a view that is not built is NEVER recommended, over every extent and every set of built views', () => {
-  const extents = [{ kind: 'none' }, { kind: 'one_state', state: 'Ohio' }, { kind: 'states' }, { kind: 'countries' }, { kind: 'tracks' },
+  const extents = [{ kind: 'none' }, { kind: 'one_state', state: 'Ohio' }, { kind: 'states' }, { kind: 'countries' }, { kind: 'tracks' }, { kind: 'tracks_inside' }, { kind: 'tracks_inside', state: 'Ohio' }, { kind: 'tracks_unknown' },
     { kind: 'unspecified', unit: 'county' }, { kind: 'unspecified', unit: 'state' }, { kind: 'unspecified', unit: 'city' }, { kind: 'unspecified', unit: 'country' }];
   let n = 0;
   for (let mask = 0; mask < 1 << VIEW_IDS.length; mask++) {
@@ -290,6 +290,9 @@ test('FALLBACK ORDER: globe, world map, city map, U.S. map, state map, line char
   assert.equal(CAN_DRAW.line({ kind: 'none' }), true);
   assert.equal(CAN_DRAW.us_map({ kind: 'countries' }), false);                                               // a U.S. map cannot draw world data
   assert.equal(CAN_DRAW.us_map({ kind: 'tracks' }), false);
+  assert.equal(CAN_DRAW.us_map({ kind: 'tracks_inside' }), true);                                                // routes inside the United States ARE drawn on the U.S. map
+  assert.equal(CAN_DRAW.state_map({ kind: 'tracks_inside' }), false); assert.equal(CAN_DRAW.state_map({ kind: 'tracks_inside', state: 'Ohio' }), true);
+  assert.equal(CAN_DRAW.globe({ kind: 'tracks_unknown' }), false);
   assert.equal(CAN_DRAW.state_map({ kind: 'states' }), false);
   assert.equal(CAN_DRAW.world_map({ kind: 'one_state', state: 'Ohio' }), true);
   assert.equal(COMING_SOON_WHY('the world map', 'a line chart'), 'the world map is coming soon, and a line chart can show your data now');   // GAMES' words (MATCH when GAMES posts the final line)

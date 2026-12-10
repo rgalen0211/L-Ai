@@ -5,7 +5,7 @@
 // A view that is NOT built where the person works is never recommended: it is said as coming soon and the closest view that is drawn is recommended instead.
 // The table cases in tests/data/view-recommend-cases.json are for anyone to reuse (GEO, WEB): they call recommendFromExtent with the same inputs and must get the same { view, why }.
 
-export type ExtentKind = "none" | "one_state" | "states" | "countries" | "tracks" | "unspecified";
+export type ExtentKind = "none" | "one_state" | "states" | "countries" | "tracks" | "tracks_inside" | "tracks_unknown" | "unspecified";
 export interface Extent { kind: ExtentKind; state?: string; unit?: "county" | "state" | "city" | "country" }
 export type ViewId = "state_map" | "us_map" | "world_map" | "globe" | "city_map" | "line";
 export const VIEW_IDS: readonly ViewId[] = ["state_map", "us_map", "world_map", "globe", "city_map", "line"];
@@ -18,11 +18,16 @@ export interface RecommendRule {
 }
 
 /** THE RULE TABLE. One row per kind of extent; the order does not matter because each extent kind has exactly one row. */
+export const TRACKS_UNKNOWN_WHY = "a line chart works for every dataset";
 export const RECOMMEND_RULES: readonly RecommendRule[] = [
   { id: "one_state", extent: "one_state", view: "state_map", why: (e) => `your data covers ${e.state} only` },
   { id: "several_states", extent: "states", view: "us_map", why: () => "your data covers more than one state" },
   { id: "countries", extent: "countries", view: "world_map", why: () => "your data covers more than one country" },
   { id: "tracks", extent: "tracks", view: "globe", why: () => "your data crosses an ocean, and a flat map would cut it at the edge" },
+  // tracks_inside: routes whose every point lies inside the United States (GEO 12-09 20:44: the ENGINE flags it from the route's own points and the dataset carries it; the connector only reads the flag, never guesses). Its state is set when all of it is in one state.
+  { id: "tracks_inside", extent: "tracks_inside", view: (e) => (e.state ? "state_map" : "us_map"), why: (e) => (e.state ? `your data is routes that stay inside ${e.state}` : "your data is routes that stay inside the United States") },
+  // tracks_unknown: a track dataset that does NOT carry the engine's flag: a line chart and no claim about the data (WORDS NOT YET GAMES': one marked place)
+  { id: "tracks_unknown", extent: "tracks_unknown", view: "line", why: () => TRACKS_UNKNOWN_WHY },
   { id: "no_place", extent: "none", view: "line", why: () => "your data has no places in it, only numbers over time" },
   // the place was not named in words that can be read as states or countries: say what the data is by
   { id: "by_unit", extent: "unspecified", view: (e) => (e.unit === "country" ? "world_map" : e.unit === "city" ? "city_map" : "us_map"), why: (e) => `your data is by ${e.unit ?? "county"}` },
@@ -32,11 +37,11 @@ export const RECOMMEND_RULES: readonly RecommendRule[] = [
 export const FALLBACK_ORDER: readonly ViewId[] = ["globe", "world_map", "city_map", "us_map", "state_map", "line"];
 // which views can draw which data: the globe and the world map draw any data that has places; the U.S. map draws data inside the United States; one state's map draws one state; a line chart draws anything
 export const CAN_DRAW: Readonly<Record<ViewId, (e: Extent) => boolean>> = {
-  globe: (e) => e.kind !== "none",
-  world_map: (e) => e.kind !== "none",
+  globe: (e) => e.kind !== "none" && e.kind !== "tracks_unknown",
+  world_map: (e) => e.kind !== "none" && e.kind !== "tracks_unknown",
   city_map: (e) => e.kind === "unspecified" && e.unit === "city",
-  us_map: (e) => e.kind === "one_state" || e.kind === "states" || (e.kind === "unspecified" && e.unit !== "country"),
-  state_map: (e) => e.kind === "one_state",
+  us_map: (e) => e.kind === "one_state" || e.kind === "states" || e.kind === "tracks_inside" || (e.kind === "unspecified" && e.unit !== "country"),
+  state_map: (e) => e.kind === "one_state" || (e.kind === "tracks_inside" && e.state !== undefined),
   line: () => true,
 };
 // THE WORDS FOR THE FALLBACK (GAMES' row in GAMES-VIEW-CHOICE-WORDS-1209.md section 2, "the best view for it is not built yet"). One place: change them here when GAMES' final words differ.
