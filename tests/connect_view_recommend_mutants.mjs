@@ -32,6 +32,8 @@ const mutants = [
   ['RULE: the U.S. map cannot draw routes inside the United States', V, 'e.kind === "states" || e.kind === "tracks_inside" ||', 'e.kind === "states" ||'],
   ['RULE: a track dataset without the flag gets the globe (a false claim)', V, '{ id: "tracks_unknown", extent: "tracks_unknown", view: "line",', '{ id: "tracks_unknown", extent: "tracks_unknown", view: "globe",'],
   ['RULE: the globe is said to draw a track dataset without the flag', V, 'globe: (e) => e.kind !== "none" && e.kind !== "tracks_unknown",', 'globe: (e) => e.kind !== "none",'],
+  ['WORDS: the walk-up reason goes back to the builder word dataset', V, '`${best} cannot show this data, and ${view} can`', '`this dataset cannot be drawn on ${best}, and ${view} can show your data`'],
+  ['WORDS: the no-flag tracks reason says nothing about why no map was picked', V, '"Ryagram could not tell which map fits these routes, and a line chart works for any data"', '"a line chart works for every dataset"'],
   ['RULE: the walk never looks UP (one state, state map blocked, U.S. map usable gives a line chart)', V, 'if (next === "line") {', 'if (false) {'],
   ['RULE: the walk up takes a view that cannot draw the data', V, 'const above = FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).reverse().find((v) => can(v) && CAN_DRAW[v](extent));', 'const above = FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).reverse().find((v) => can(v));'],
   ['RULE: the walk up starts at the top (the farthest view is taken, not the nearest)', V, 'FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).reverse().find', 'FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).find'],

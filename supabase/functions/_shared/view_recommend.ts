@@ -18,7 +18,7 @@ export interface RecommendRule {
 }
 
 /** THE RULE TABLE. One row per kind of extent; the order does not matter because each extent kind has exactly one row. */
-export const TRACKS_UNKNOWN_WHY = "a line chart works for every dataset";
+export const TRACKS_UNKNOWN_WHY = "Ryagram could not tell which map fits these routes, and a line chart works for any data";
 export const RECOMMEND_RULES: readonly RecommendRule[] = [
   { id: "one_state", extent: "one_state", view: "state_map", why: (e) => `your data covers ${e.state} only` },
   { id: "several_states", extent: "states", view: "us_map", why: () => "your data covers more than one state" },
@@ -26,7 +26,7 @@ export const RECOMMEND_RULES: readonly RecommendRule[] = [
   { id: "tracks", extent: "tracks", view: "globe", why: () => "your data crosses an ocean, and a flat map would cut it at the edge" },
   // tracks_inside: routes whose every point lies inside the United States (GEO 12-09 20:44: the ENGINE flags it from the route's own points and the dataset carries it; the connector only reads the flag, never guesses). Its state is set when all of it is in one state.
   { id: "tracks_inside", extent: "tracks_inside", view: (e) => (e.state ? "state_map" : "us_map"), why: (e) => (e.state ? `your data is routes that stay inside ${e.state}` : "your data is routes that stay inside the United States") },
-  // tracks_unknown: a track dataset that does NOT carry the engine's flag: a line chart and no claim about the data (WORDS NOT YET GAMES': one marked place)
+  // tracks_unknown: a track dataset that does NOT carry the engine's flag: a line chart and no claim about the data (GAMES' words 22:17)
   { id: "tracks_unknown", extent: "tracks_unknown", view: "line", why: () => TRACKS_UNKNOWN_WHY },
   { id: "no_place", extent: "none", view: "line", why: () => "your data has no places in it, only numbers over time" },
   // the place was not named in words that can be read as states or countries: say what the data is by
@@ -59,8 +59,8 @@ export interface Recommended {
   rule: string;
 }
 
-// WORDS NOT YET GAMES': the best view is built but cannot draw this dataset, and a wider map can (one marked place; GAMES to confirm or replace)
-export const CANNOT_SHOW_WHY = (best: string, view: string): string => `this dataset cannot be drawn on ${best}, and ${view} can show your data`;
+// GAMES' words (22:17): the best view is built but cannot draw this dataset, and a wider map can (one marked place)
+export const CANNOT_SHOW_WHY = (best: string, view: string): string => `${best} cannot show this data, and ${view} can`;
 const NO_MAP_WHY = "this dataset cannot be drawn as a map here";
 
 /** The one view to recommend. built = the views that exist where the person works; usable = the views the dataset can be drawn as (default: all that are built). */
