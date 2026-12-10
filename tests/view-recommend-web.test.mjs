@@ -57,6 +57,12 @@ test('BUILDER MUST-FAIL: a dataset that can be drawn as neither a map nor lines 
   assert.equal(V.forBuilder({}), null);
 });
 
+test('BUILDER MUST-FAIL: a countries dataset that can only be a map gets NO recommendation (the world map is not built, and Lines cannot draw it, so the guard must stop the pre-select)', () => {
+  assert.equal(V.forBuilder({ geography: { noun: 'countries', kind: 'geographic' }, film_types: ['map'] }), null);
+  const ok = V.forBuilder({ geography: { noun: 'countries', kind: 'geographic' }, film_types: ['map', 'line'] });
+  assert.equal(ok.type, 'line'); assert.match(ok.line, /the world map is coming soon, and a line chart can show your data now/);
+});
+
 test('BUILDER MUST-FAIL: a view that is not built (the globe, the world map) is never the recommendation, whatever the data', () => {
   for (const noun of ['countries', 'states', 'counties', 'cities', 'x']) {
     const r = V.forBuilder({ geography: { noun, kind: 'geographic' }, film_types: ['map', 'line'] });
