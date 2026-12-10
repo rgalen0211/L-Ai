@@ -39,8 +39,9 @@ const mutants = [
   ['WORDS: row C3 says not available and gives no list', V, '`${upper(label)} is not ready yet. For now you can use ${joinOr(otherViews)}.`', '`${upper(label)} is not available.`'],
   ['WORDS: the list does not end with "or"', V, '`${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`', '`${items.slice(0, -1).join(", ")}, ${items[items.length - 1]}`'],
   // ---- reading the place
+  ['PLACE: a state name inside a city or river name is read as the state', I, 'if (states.length > 0 && rest.replace(FILLER_WORDS, " ").replace(/[^a-z]/g, "").length > 0) return { kind: "other", states: [] };', ''],
+  ['PLACE: the joining words are not filler (the counties of Ohio is other)', I, 'const FILLER_WORDS = /\\b(the|of|in|and|or|plus|all|only|just|for|from|state|states|counties|county|my|data)\\b/g;', 'const FILLER_WORDS = /\\b(zzz)\\b/g;'],
   ['PLACE: one state is read as several', I, 'if (states.length === 1) return { kind: "one", states };', 'if (states.length === 1) return { kind: "several", states };'],
-  ['PLACE: "except Ohio" is read as Ohio', I, 'if (NOT_WORDS.test(text)) return { kind: "other", states: [] };', ''],
   ['PLACE: West Virginia is read as Virginia (longest name no longer first)', I, '].sort((a, b) => b.length - a.length).map((n) => [n,', '].map((n) => [n,'],
   ['PLACE: the wrong state is named', I, 'if (pl.kind === "one") return { kind: "one_state", state: pl.states[0] };', 'if (pl.kind === "one") return { kind: "one_state", state: "Ohio" };'],
   // ---- the steps

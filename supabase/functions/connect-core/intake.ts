@@ -71,7 +71,8 @@ const DC_WORDS = /\bwashington\s*,?\s*d\.?\s?c\b\.?|\bdistrict\s+of\s+columbia\b
 // a county that is named like a state (Washington County) is a county, not a second state
 const STATE_NAMED_COUNTY = new RegExp("\\b(" + [...US_PLACES].sort((a, b) => b.length - a.length).map((n) => n.toLowerCase().replace(/ /g, "\\s+")).join("|") + ")\\s+county\\b", "g");
 const ALL_WORDS =/\b(all|every|each|nationwide|national|entire|whole|country)\b|\b(the\s+)?(us|u\.s\.|usa|united\s+states|america)\b/;
-const NOT_WORDS = /\b(except|excluding|without|besides|other\s+than|not)\b/;
+const FILLER_WORDS = /\b(the|of|in|and|or|plus|all|only|just|for|from|state|states|counties|county|my|data)\b/g;
+const NOT_WORDS =/\b(except|excluding|without|besides|other\s+than|not)\b/;
 export type PlaceKind = "none" | "one" | "several" | "all" | "other";
 export interface PlaceRead { kind: PlaceKind; states: string[] }
 
@@ -91,6 +92,8 @@ export function readPlace(place: string | undefined): PlaceRead {
     if (re.test(rest)) { re.lastIndex = 0; found.push(name); rest = rest.replace(re, " "); }
   }
   const states = [...new Set(found)];
+  // a state name only counts when the phrase is nothing but state names and plain joining words: "Kansas City", "Missouri River", "Georgia (country)" and "New York City" lie inside or beside a state (or are another place), so they read as something else
+  if (states.length > 0 && rest.replace(FILLER_WORDS, " ").replace(/[^a-z]/g, "").length > 0) return { kind: "other", states: [] };
   if (states.length === 1) return { kind: "one", states };
   if (states.length > 1) return { kind: "several", states };
   if (ALL_WORDS.test(text)) return { kind: "all", states: [] };

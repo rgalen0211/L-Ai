@@ -1,6 +1,6 @@
 // THE SHARED VIEW RECOMMENDER (Ryan's view rule 12-09: the person chooses the view, Ryagram only recommends one from the data and never forces a choice).
 // One PURE, table-driven function, so the connector, the web builder and the app can never disagree: it takes the data's EXTENT (where the data is) and the views that are BUILT where the person works,
-// and returns { view, why } (plus whether the wanted view is coming soon). The rules are GEO's (D:\Ryagram-scratch\GEO\globe\GEO-GLOBE-INTERACTIVE-PLAN-1209.md section 7);
+// and returns { view, why } (plus whether the wanted view is coming soon). The rules are GEO's (section 7 of GEO's interactive globe plan);
 // the reasons are GAMES' words (GAMES-VIEW-CHOICE-WORDS-1209.md section 2). The reason comes from the data's own extent and nothing else.
 // A view that is NOT built where the person works is never recommended: it is said as coming soon and the closest view that is drawn is recommended instead.
 // The table cases in tests/data/view-recommend-cases.json are for anyone to reuse (GEO, WEB): they call recommendFromExtent with the same inputs and must get the same { view, why }.
