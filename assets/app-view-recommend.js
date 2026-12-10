@@ -1,25 +1,29 @@
 // THE VIEW RECOMMENDER, web copy (Ryan 12-09: the person chooses the view; Ryagram recommends one from the data and never forces a choice).
-// This is a line-for-line port of the connector's shared recommender (supabase/functions/_shared/view_recommend.ts, CONNECT connect-view-recommend-1209 1bbc3c2a): the same rule table,
+// This is a line-for-line port of the connector's shared recommender (supabase/functions/_shared/view_recommend.ts, CONNECT connect-view-recommend-1209 7810deec): the same rule table,
 // the same fallback order, the same reasons (GAMES-VIEW-CHOICE-WORDS-1209.md section 2). tests/view-recommend-web.test.mjs runs CONNECT's table cases
 // (tests/data/view-recommend-cases.json) through this copy, so the page, the app and the connector can never disagree.
 // Pure: no page, no network. A reason comes from the data's own extent and nothing else. A view that is not built where the person works is never recommended.
 (() => {
   const FALLBACK_ORDER = ['globe', 'world_map', 'city_map', 'us_map', 'state_map', 'line'];
   const NO_MAP_WHY = 'this dataset cannot be drawn as a map here';
+  const TRACKS_UNKNOWN_WHY = 'Ryagram could not tell which map fits these routes, and a line chart works for any data';
+  const cannotShowWhy = (best, view) => `${best} cannot show this data, and ${view} can`;
   const RULES = [
     { id: 'one_state', extent: 'one_state', view: 'state_map', why: e => `your data covers ${e.state} only` },
     { id: 'several_states', extent: 'states', view: 'us_map', why: () => 'your data covers more than one state' },
     { id: 'countries', extent: 'countries', view: 'world_map', why: () => 'your data covers more than one country' },
     { id: 'tracks', extent: 'tracks', view: 'globe', why: () => 'your data crosses an ocean, and a flat map would cut it at the edge' },
+    { id: 'tracks_inside', extent: 'tracks_inside', view: e => (e.state ? 'state_map' : 'us_map'), why: e => (e.state ? `your data is routes that stay inside ${e.state}` : 'your data is routes that stay inside the United States') },
+    { id: 'tracks_unknown', extent: 'tracks_unknown', view: 'line', why: () => TRACKS_UNKNOWN_WHY },
     { id: 'no_place', extent: 'none', view: 'line', why: () => 'your data has no places in it, only numbers over time' },
     { id: 'by_unit', extent: 'unspecified', view: e => (e.unit === 'country' ? 'world_map' : e.unit === 'city' ? 'city_map' : 'us_map'), why: e => `your data is by ${e.unit || 'county'}` }
   ];
   const CAN_DRAW = {
-    globe: e => e.kind !== 'none',
-    world_map: e => e.kind !== 'none',
+    globe: e => e.kind !== 'none' && e.kind !== 'tracks_unknown',
+    world_map: e => e.kind !== 'none' && e.kind !== 'tracks_unknown',
     city_map: e => e.kind === 'unspecified' && e.unit === 'city',
-    us_map: e => e.kind === 'one_state' || e.kind === 'states' || (e.kind === 'unspecified' && e.unit !== 'country'),
-    state_map: e => e.kind === 'one_state',
+    us_map: e => e.kind === 'one_state' || e.kind === 'states' || e.kind === 'tracks_inside' || (e.kind === 'unspecified' && e.unit !== 'country'),
+    state_map: e => e.kind === 'one_state' || (e.kind === 'tracks_inside' && e.state !== undefined),
     line: () => true
   };
   // The view in plain words (GAMES section 2).
@@ -44,8 +48,10 @@
     let view = wanted, why = wantedWhy;
     const comingSoon = !built.includes(wanted);
     if (!can(view)) {
-      const next = FALLBACK_ORDER.slice(FALLBACK_ORDER.indexOf(wanted) + 1).find(v => can(v) && CAN_DRAW[v](extent)) || 'line';
-      why = comingSoon ? comingSoonWhy(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : NO_MAP_WHY;
+      let next = FALLBACK_ORDER.slice(FALLBACK_ORDER.indexOf(wanted) + 1).find(v => can(v) && CAN_DRAW[v](extent)) || 'line', up = false;
+      // walk DOWN first; when only the line chart is left, the nearest view ABOVE the wanted one that is built, usable and can draw the data (GEO 12-09 20:34)
+      if (next === 'line') { const above = FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).reverse().find(v => can(v) && CAN_DRAW[v](extent)); if (above) { next = above; up = true; } }
+      why = comingSoon ? comingSoonWhy(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : up ? cannotShowWhy(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : NO_MAP_WHY;
       view = next;
     }
     return { view, why, wanted, wantedWhy, comingSoon, state: extent.state, rule: rule.id };

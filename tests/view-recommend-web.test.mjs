@@ -1,5 +1,5 @@
 // The web copy of the shared view recommender (assets/app-view-recommend.js) and the builder's "Show it on" picker (Ryan 12-09: the person chooses the view, Ryagram recommends one, never forces).
-// CONNECT's table cases (tests/data/view-recommend-cases.json, from connect-view-recommend-1209 1bbc3c2a) run through THIS copy, so the page and the connector cannot disagree.
+// CONNECT's table cases (tests/data/view-recommend-cases.json, from connect-view-recommend-1209 7810deec) run through THIS copy, so the page and the connector cannot disagree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
