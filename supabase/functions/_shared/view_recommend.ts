@@ -54,6 +54,8 @@ export interface Recommended {
   rule: string;
 }
 
+// WORDS NOT YET GAMES': the best view is built but cannot draw this dataset, and a wider map can (one marked place; GAMES to confirm or replace)
+export const CANNOT_SHOW_WHY = (best: string, view: string): string => `this dataset cannot be drawn on ${best}, and ${view} can show your data`;
 const NO_MAP_WHY = "this dataset cannot be drawn as a map here";
 
 /** The one view to recommend. built = the views that exist where the person works; usable = the views the dataset can be drawn as (default: all that are built). */
@@ -66,9 +68,15 @@ export function recommendFromExtent(extent: Extent, built: readonly ViewId[], us
   let why = wantedWhy;
   const comingSoon = !built.includes(wanted);
   if (!can(view)) {
-    const next = FALLBACK_ORDER.slice(FALLBACK_ORDER.indexOf(wanted) + 1).find((v) => can(v) && CAN_DRAW[v](extent)) ?? "line";
+    let next: ViewId = FALLBACK_ORDER.slice(FALLBACK_ORDER.indexOf(wanted) + 1).find((v) => can(v) && CAN_DRAW[v](extent)) ?? "line";
+    // GEO 12-09 20:34: walk DOWN first; when only the line chart is left, take the nearest view ABOVE the wanted one that is built, usable and able to draw the data (one state whose dataset cannot use the state map but can use the U.S. map gets the U.S. map)
+    let up = false;
+    if (next === "line") {
+      const above = FALLBACK_ORDER.slice(0, FALLBACK_ORDER.indexOf(wanted)).reverse().find((v) => can(v) && CAN_DRAW[v](extent));
+      if (above) { next = above; up = true; }
+    }
     // a view that is built but cannot draw this dataset gives the dataset as the reason; a view that is not built yet is said as coming soon, and the view that can show the data now is named
-    why = comingSoon ? COMING_SOON_WHY(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : NO_MAP_WHY;
+    why = comingSoon ? COMING_SOON_WHY(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : up ? CANNOT_SHOW_WHY(viewLabel(wanted, extent.state), viewLabel(next, extent.state)) : NO_MAP_WHY;
     view = next;
   }
   return { view, why, wanted, wantedWhy, comingSoon, state: extent.state, rule: rule.id };
