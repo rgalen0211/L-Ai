@@ -7,10 +7,14 @@
 //      answer says so (reask: true).
 // Free text the AI passes (place, dataset, years) is never echoed back: the answer holds fixed sentences only.
 
-export const KINDS = ["data_film", "compilation", "department"] as const;
+export const KINDS = ["data_film", "compilation", "series_short", "department"] as const;
 export const SCALES = ["city", "county", "state", "country", "world"] as const;
 export const PICTURES = ["county_map", "state_map", "prism_map", "line", "bars", "paired", "globe"] as const;
 export const CHOSE = ["phrase"] as const;
+/** The series templates and card looks (the same words as set_series_short_request in tools.ts; tests pin the two lists together). */
+export const SERIES = ["cooking", "history", "history-counter", "word-counter", "amv"] as const;
+export const CARD_LOOKS = ["history", "western", "cooking", "ticker", "blueprint", "show"] as const;
+export const LOOK_FOR = ["phrase", "signature_phrases"] as const;
 
 export type Kind = (typeof KINDS)[number];
 export type Scale = (typeof SCALES)[number];
@@ -19,6 +23,9 @@ export type Picture = (typeof PICTURES)[number];
 export interface Known {
   kind?: Kind; scale?: Scale; place?: string; dataset?: string; years?: string; picture?: Picture;
   have_app?: boolean; folders_named?: boolean; chose?: string; department?: string;
+  // a series Short or an AMV (CONNECT 12-13): every field is a choice, a yes or no, or a "given" flag: what the person typed is never passed here and never echoed
+  template?: (typeof SERIES)[number]; topic_named?: boolean; speakers_named?: boolean; dates_chosen?: boolean; look_for?: (typeof LOOK_FOR)[number];
+  music_named?: boolean; cut_to_beat?: boolean; title_card?: boolean; card_look?: (typeof CARD_LOOKS)[number]; hook_chosen?: boolean;
 }
 
 export interface Step {
@@ -40,6 +47,7 @@ const SCALE_PICTURES: Record<string, Picture[]> = {
   county: ["county_map", "prism_map", "line", "bars"],
   state: ["state_map", "prism_map", "line", "bars", "paired"],
 };
+const APP_OPTIONS = ["yes, I have it on Windows", "yes, I have it on a Mac", "no, I don't have it yet"];
 const NOT_DRAWN_SCALE = "Ryagram draws state and county pictures today. A city picture and a whole-country or world picture are not drawn yet.";
 const GLOBE = "The 3D interactive globe is coming soon. It is not available yet, so do not promise it.";
 // Ryan walked a real ChatGPT chat on 11-20 (median age by state) and met the CATALOG-ONLY GAP: the subject was not one of the datasets Ryagram draws, and nothing told the AI what to say. These words are that answer.
@@ -51,6 +59,8 @@ export const NO_MATCH = "If none of them fits the subject the person named, or t
 export function inferKind(k: Known): Kind | null {
   if (k.kind) return k.kind;
   if (k.department !== undefined) return "department";
+  if (k.template !== undefined || k.topic_named !== undefined || k.speakers_named !== undefined || k.dates_chosen !== undefined || k.look_for !== undefined || k.music_named !== undefined
+    || k.cut_to_beat !== undefined || k.title_card !== undefined || k.card_look !== undefined || k.hook_chosen !== undefined) return "series_short";
   if (k.chose !== undefined || k.folders_named !== undefined) return "compilation";
   if (k.scale !== undefined || k.place !== undefined || k.dataset !== undefined || k.years !== undefined || k.picture !== undefined) return "data_film";
   return null;
@@ -66,8 +76,8 @@ export function nextStep(input: Known): Step {
 
   // ---- 1. the basic question
   if (kind === null) {
-    return mk({ step: "kind", asking: "kind", ask: "What would you like to make: a data film (numbers drawn as a map or a chart over time), a compilation of clips from your own videos, or something else?",
-      options: ["a data film", "a compilation of clips from my own videos", "something else (some departments are coming soon)"], say: null, then: "Pass the answer back as kind, then continue with suggest_next_step." });
+    return mk({ step: "kind", asking: "kind", ask: "What would you like to make: a data film (numbers drawn as a map or a chart over time), a compilation of clips from your own videos, a series Short or a music video (AMV) from your own videos, or something else?",
+      options: ["a data film", "a compilation of clips from my own videos", "a series Short or a music video (AMV) from my own videos", "something else (some departments are coming soon)"], say: null, then: "Pass the answer back as kind, then continue with suggest_next_step." });
   }
 
   // ---- a department that is not built
@@ -79,11 +89,11 @@ export function nextStep(input: Known): Step {
   // ---- a compilation: the desktop app, folder names, a phrase
   if (kind === "compilation") {
     if (k.have_app === undefined) {
-      return mk({ step: "app", asking: "have_app", ask: "A compilation is made on your own computer, from your own videos, by the Ryagram desktop app for Windows. Do you have the app?", options: ["yes, I have it", "no, I don't have it yet"],
+      return mk({ step: "app", asking: "have_app", ask: "A compilation is made on your own computer, from your own videos, by the Ryagram desktop app, on a Windows PC or a Mac. Do you have the app, on Windows or on a Mac?", options: APP_OPTIONS,
         say: null, then: "Pass have_app, then continue with suggest_next_step." });
     }
     if (k.have_app === false) {
-      return mk({ step: "get_app", asking: null, ask: null, options: [], say: "The compilation is made in the Ryagram desktop app for Windows, on the person's own computer; their videos never leave it. The app is not open to everyone yet: if they do not already have it, tell them plainly that compilations are not available to them yet and offer a data film instead; if they will get it later, you can write down what they want so the app shows it when they open it.",
+      return mk({ step: "get_app", asking: null, ask: null, options: [], say: "The compilation is made in the Ryagram desktop app (Windows or Mac), on the person's own computer; their videos never leave it. The app is not open to everyone yet: if they do not already have it, tell them plainly that compilations are not available to them yet and offer a data film instead; if they will get it later, you can write down what they want so the app shows it when they open it.",
         then: "When they have the app, pass have_app: true and continue with suggest_next_step." });
     }
     if (k.folders_named === undefined) {
@@ -101,6 +111,65 @@ export function nextStep(input: Known): Step {
     }
     return mk({ step: "write_request", asking: null, ask: null, options: [], say: null,
       then: "Use set_compilation_request on their project (create_project first if there is none) with the phrase and the folder names. Tell them to open the Ryagram desktop app, where the request waits for them to check and build." });
+  }
+
+    // ---- a series Short or an AMV: the template, the desktop app (Windows or Mac), folder NAMES, then what that template needs, then the card choices. One question at a time.
+  if (kind === "series_short") {
+    const t = k.template;
+    if (t === undefined) {
+      return mk({ step: "series_template", asking: "template", ask: "Which would you like: a cooking Short, a history Short, a history counter (how many times something happened), a word counter (how often a politician says a phrase), or an AMV (a music video cut to the beat)?",
+        options: ["cooking", "history", "history counter", "word counter", "AMV (a music video)"], say: null, then: "Pass template as cooking, history, history-counter, word-counter or amv, then continue with suggest_next_step." });
+    }
+    if (k.have_app === undefined) {
+      return mk({ step: "app", asking: "have_app", ask: "This is made on your own computer, from your own videos, by the Ryagram desktop app, on a Windows PC or a Mac. Do you have the app, on Windows or on a Mac?", options: APP_OPTIONS,
+        say: null, then: "Pass have_app, then continue with suggest_next_step." });
+    }
+    if (k.have_app === false) {
+      return mk({ step: "get_app", asking: null, ask: null, options: [], say: "A series Short or an AMV is made in the Ryagram desktop app (Windows or Mac), on the person's own computer; their videos never leave it. The app is not open to everyone yet: if they do not already have it, tell them plainly that this is not available to them yet and offer a data film instead.",
+        then: "When they have the app, pass have_app: true and continue with suggest_next_step." });
+    }
+    if (t === "amv") {
+      if (k.music_named === undefined) {
+        return mk({ step: "amv_music", asking: "music_named", ask: "Which folder holds the song? Tell me the folder NAME as the app shows it, and that the song is yours to use.", options: [], say: null, then: "Pass music_named: true once you have the folder name, then continue with suggest_next_step." });
+      }
+      if (k.folders_named === undefined) {
+        return mk({ step: "folders", asking: "folders_named", ask: "Which folders of your videos should the clips come from? Tell me the folder NAMES as the app shows them (not where they are on your computer).", options: [], say: null, then: "Pass folders_named: true once you have the names, then continue with suggest_next_step." });
+      }
+      if (k.cut_to_beat === undefined) {
+        return mk({ step: "amv_beat", asking: "cut_to_beat", ask: "Should the clips be cut to the beat of the song?", options: ["yes, cut to the beat", "no"], say: null, then: "Pass cut_to_beat as true or false, then continue with suggest_next_step." });
+      }
+      return mk({ step: "write_series_request", asking: null, ask: null, options: [], say: null,
+        then: "Use set_series_short_request with template amv, the clip folder names and the music folder name (create_project first if there is none). Tell them to open the Ryagram desktop app, where the request waits for them to check and build; they confirm there that the song is theirs to use." });
+    }
+    if (k.folders_named === undefined) {
+      return mk({ step: "folders", asking: "folders_named", ask: "Which folders of your videos or recipes should it use? Tell me the folder NAMES as the app shows them (not where they are on your computer).", options: [], say: null,
+        then: "Pass folders_named: true once you have the names, then continue with suggest_next_step." });
+    }
+    if (t === "word-counter") {
+      if (k.speakers_named === undefined) {
+        return mk({ step: "wc_speakers", asking: "speakers_named", ask: "Which politician should it count? You can add other speakers, of any party, if you like.", options: [], say: "Never suggest a pairing or a party: the person picks who is counted.", then: "Pass speakers_named: true once you have the names, then continue with suggest_next_step." });
+      }
+      if (k.dates_chosen === undefined) {
+        return mk({ step: "wc_dates", asking: "dates_chosen", ask: "Between which two dates should it look, or any time?", options: ["between two dates", "any time"], say: null, then: "Pass dates_chosen: true once they have chosen (the dates, or any time), then continue with suggest_next_step." });
+      }
+      if (k.look_for === undefined) {
+        return mk({ step: "wc_look_for", asking: "look_for", ask: "Which phrase should it count, or should Ryagram find the phrases this speaker is known for?", options: ["a phrase I name", "find signature phrases"], say: null, then: "Pass look_for as phrase or signature_phrases, then continue with suggest_next_step." });
+      }
+    } else if (k.topic_named === undefined) {
+      return mk({ step: "series_topic", asking: "topic_named", ask: "What is the Short about?", options: [], say: null, then: "Pass topic_named: true once they have told you the topic, then continue with suggest_next_step." });
+    }
+    if (k.title_card === undefined) {
+      return mk({ step: "series_title_card", asking: "title_card", ask: "Do you want a title card at the start? A Short opens straight on its first picture unless you say yes.", options: ["no title card", "yes, a title card"], say: null, then: "Pass title_card as true or false, then continue with suggest_next_step." });
+    }
+    if (k.title_card === true && k.card_look === undefined) {
+      return mk({ step: "series_card_look", asking: "card_look", ask: "Which look should the title card have?", options: ["history", "western", "cooking", "ticker", "blueprint", "show-style"], say: null, then: "Pass card_look as history, western, cooking, ticker, blueprint or show, then continue with suggest_next_step." });
+    }
+    if (k.hook_chosen === undefined) {
+      return mk({ step: "series_hook", asking: "hook_chosen", ask: "Do you want a short hook line shown over the first seconds? Give it, or say no.", options: ["no hook line", "a hook line"], say: null, then: "Pass hook_chosen: true once they have answered (the line, or no hook), then continue with suggest_next_step." });
+    }
+    return mk({ step: "write_series_request", asking: null, ask: null, options: [], say: null,
+      then: "Use set_series_short_request on their project (create_project first if there is none) with the template, the topic, the folder names and the choices they made" + (t === "word-counter" ? " (word_counter: the politician, any other speakers, the dates if any, the phrase or find_signature_phrases; narration stays off unless they ask)" : "")
+        + ". Tell them to open the Ryagram desktop app, where the request waits for them to check and build." + (t === "word-counter" ? " Every hit must be checked by a person in the app before the Short can be shared." : "") });
   }
 
   // ---- a data film

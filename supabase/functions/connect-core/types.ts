@@ -52,6 +52,18 @@ export interface CompilationRequest {
   clip_labels?: "file" | "file_and_time";
   /** Guided footage (NEXT-CONNECT 161): what footage to get and where to put it, written by the AI as a checklist. TEXT ONLY: Ryagram downloads nothing; the person gets the footage themselves. Optional: older requests have none. */
   checklist?: ChecklistItem[];
+  /** A series Short or an AMV (CONNECT 12-13; set_series_short_request): DATA only, the same rules as the rest of the request. Optional: every older request has none. The Ryagram app builds it on the person's own computer. */
+  series?: SeriesRequest;
+}
+/** What a series Short or AMV request holds: names, switches and the person's own words, never a path, a link, a file or a file name. */
+export interface SeriesRequest {
+  template: "cooking" | "history" | "history-counter" | "word-counter" | "amv";
+  topic?: string;
+  title_card: boolean;
+  card_theme?: "history" | "western" | "cooking" | "ticker" | "blueprint" | "show";
+  hook_caption?: string;
+  word_counter?: { politician: string; extra_speakers: string[]; from_date?: string; to_date?: string; phrase?: string; find_signature_phrases: boolean; narration: boolean };
+  amv?: { music_folder: string; cut_to_beat: boolean };
 }
 /** One thing for the person to get: what it is, where they might find it (a site's NAME, never an address), what it must contain, the NAME of the folder it goes in (one of the request's folders) and how many files to expect. */
 export interface ChecklistItem { id: string; what: string; from: string; must_contain: string; folder: string; count: number }
