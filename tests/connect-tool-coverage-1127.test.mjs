@@ -59,7 +59,7 @@ function sample(s, name = '') {
 }
 
 /** Where the generated call is valid for the schema but the tool wants more before it looks at the project (it says so with its own "args"): the missing part, by hand. */
-const HAND = { set_look: { set: [{ key: 'network.color', value: '#112233' }] }, set_series_short_request: { template: 'history', topic: 'The first flight' } };
+const HAND = { set_look: { set: [{ key: 'network.color', value: '#112233' }] }, set_series_short_request: { template: 'history', topic: 'The first flight', folders: ['History clips'] } };
 
 const NAMES = TOOLS.map((t) => t.name);
 test('the list this suite walks is the connector\'s own: every tool, none skipped', () => {

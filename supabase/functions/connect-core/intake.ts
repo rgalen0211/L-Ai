@@ -13,8 +13,9 @@ export const PICTURES = ["county_map", "state_map", "prism_map", "line", "bars",
 export const CHOSE = ["phrase"] as const;
 /** The series templates and card looks (the same words as set_series_short_request in tools.ts; tests pin the two lists together). */
 export const SERIES = ["cooking", "history", "history-counter", "word-counter", "amv"] as const;
-export const CARD_LOOKS = ["history", "western", "cooking", "ticker", "blueprint", "show"] as const;
-export const LOOK_FOR = ["phrase", "signature_phrases"] as const;
+/** AUTOPILOT's own title looks (ryagram/local/title_cards.py THEMES): no more and no fewer. */
+export const TITLE_LOOKS = ["sunny", "history", "cooking", "counter", "science", "plain"] as const;
+export const LOOK_FOR = ["phrase", "signature"] as const;
 
 export type Kind = (typeof KINDS)[number];
 export type Scale = (typeof SCALES)[number];
@@ -25,7 +26,7 @@ export interface Known {
   have_app?: boolean; folders_named?: boolean; chose?: string; department?: string;
   // a series Short or an AMV (CONNECT 12-13): every field is a choice, a yes or no, or a "given" flag: what the person typed is never passed here and never echoed
   template?: (typeof SERIES)[number]; topic_named?: boolean; speakers_named?: boolean; dates_chosen?: boolean; look_for?: (typeof LOOK_FOR)[number];
-  music_named?: boolean; cut_to_beat?: boolean; title_card?: boolean; card_look?: (typeof CARD_LOOKS)[number]; hook_chosen?: boolean;
+  music_named?: boolean; cut_to_beat?: boolean; title_card?: boolean; title_look?: (typeof TITLE_LOOKS)[number]; hook_caption?: boolean; hook_named?: boolean;
 }
 
 export interface Step {
@@ -60,7 +61,7 @@ export function inferKind(k: Known): Kind | null {
   if (k.kind) return k.kind;
   if (k.department !== undefined) return "department";
   if (k.template !== undefined || k.topic_named !== undefined || k.speakers_named !== undefined || k.dates_chosen !== undefined || k.look_for !== undefined || k.music_named !== undefined
-    || k.cut_to_beat !== undefined || k.title_card !== undefined || k.card_look !== undefined || k.hook_chosen !== undefined) return "series_short";
+    || k.cut_to_beat !== undefined || k.title_card !== undefined || k.title_look !== undefined || k.hook_caption !== undefined || k.hook_named !== undefined) return "series_short";
   if (k.chose !== undefined || k.folders_named !== undefined) return "compilation";
   if (k.scale !== undefined || k.place !== undefined || k.dataset !== undefined || k.years !== undefined || k.picture !== undefined) return "data_film";
   return null;
@@ -141,34 +142,37 @@ export function nextStep(input: Known): Step {
       return mk({ step: "write_series_request", asking: null, ask: null, options: [], say: null,
         then: "Use set_series_short_request with template amv, the clip folder names and the music folder name (create_project first if there is none). Tell them to open the Ryagram desktop app, where the request waits for them to check and build; they confirm there that the song is theirs to use." });
     }
-    if (k.folders_named === undefined) {
+    if (t !== "word-counter" && k.folders_named === undefined) {
       return mk({ step: "folders", asking: "folders_named", ask: "Which folders of your videos or recipes should it use? Tell me the folder NAMES as the app shows them (not where they are on your computer).", options: [], say: null,
         then: "Pass folders_named: true once you have the names, then continue with suggest_next_step." });
     }
     if (t === "word-counter") {
       if (k.speakers_named === undefined) {
-        return mk({ step: "wc_speakers", asking: "speakers_named", ask: "Which politician should it count? You can add other speakers, of any party, if you like.", options: [], say: "Never suggest a pairing or a party: the person picks who is counted.", then: "Pass speakers_named: true once you have the names, then continue with suggest_next_step." });
+        return mk({ step: "wc_speakers", asking: "speakers_named", ask: "Which politician should it count? Name them as your library names their voice. You can add others, of any party, if you like.", options: [], say: "A word counter uses the person's own library, so no folders are asked. Never suggest a pairing or a party: the person picks who is counted.", then: "Pass speakers_named: true once you have the names, then continue with suggest_next_step." });
       }
       if (k.dates_chosen === undefined) {
-        return mk({ step: "wc_dates", asking: "dates_chosen", ask: "Between which two dates should it look, or any time?", options: ["between two dates", "any time"], say: null, then: "Pass dates_chosen: true once they have chosen (the dates, or any time), then continue with suggest_next_step." });
+        return mk({ step: "wc_dates", asking: "dates_chosen", ask: "Should it look only between two dates (each a year, a month or a day), or at all their footage?", options: ["between two dates", "all their footage"], say: null, then: "Pass dates_chosen: true once they have chosen (the dates, or all footage), then continue with suggest_next_step." });
       }
       if (k.look_for === undefined) {
-        return mk({ step: "wc_look_for", asking: "look_for", ask: "Which phrase should it count, or should Ryagram find the phrases this speaker is known for?", options: ["a phrase I name", "find signature phrases"], say: null, then: "Pass look_for as phrase or signature_phrases, then continue with suggest_next_step." });
+        return mk({ step: "wc_look_for", asking: "look_for", ask: "Which phrase should it count, or should Ryagram find the phrases this politician repeats most?", options: ["a phrase I name", "find signature phrases"], say: "Signature phrases are found for one politician at a time, and the person picks one in the app.", then: "Pass look_for as phrase or signature, then continue with suggest_next_step." });
       }
     } else if (k.topic_named === undefined) {
       return mk({ step: "series_topic", asking: "topic_named", ask: "What is the Short about?", options: [], say: null, then: "Pass topic_named: true once they have told you the topic, then continue with suggest_next_step." });
     }
     if (k.title_card === undefined) {
-      return mk({ step: "series_title_card", asking: "title_card", ask: "Do you want a title card at the start? A Short opens straight on its first picture unless you say yes.", options: ["no title card", "yes, a title card"], say: null, then: "Pass title_card as true or false, then continue with suggest_next_step." });
+      return mk({ step: "series_title_card", asking: "title_card", ask: "Do you want a title card at the start? A Short opens straight on its first picture or clip unless you say yes.", options: ["no title card", "yes, a title card"], say: null, then: "Pass title_card as true or false, then continue with suggest_next_step." });
     }
-    if (k.title_card === true && k.card_look === undefined) {
-      return mk({ step: "series_card_look", asking: "card_look", ask: "Which look should the title card have?", options: ["history", "western", "cooking", "ticker", "blueprint", "show-style"], say: null, then: "Pass card_look as history, western, cooking, ticker, blueprint or show, then continue with suggest_next_step." });
+    if (k.title_card === true && t !== "word-counter" && k.title_look === undefined) {
+      return mk({ step: "series_title_look", asking: "title_look", ask: "Which look should the title card have?", options: [...TITLE_LOOKS], say: "These are the only looks there are. Left alone, the Short uses its own look.", then: "Pass title_look as sunny, history, cooking, counter, science or plain, then continue with suggest_next_step." });
     }
-    if (k.hook_chosen === undefined) {
-      return mk({ step: "series_hook", asking: "hook_chosen", ask: "Do you want a short hook line shown over the first seconds? Give it, or say no.", options: ["no hook line", "a hook line"], say: null, then: "Pass hook_chosen: true once they have answered (the line, or no hook), then continue with suggest_next_step." });
+    if (k.hook_caption === undefined) {
+      return mk({ step: "series_hook_caption", asking: "hook_caption", ask: "Do you want the hook line shown as words over the first 2 seconds?", options: ["no hook caption", "yes, a hook caption"], say: null, then: "Pass hook_caption as true or false, then continue with suggest_next_step." });
+    }
+    if (k.hook_caption === true && t !== "word-counter" && k.hook_named === undefined) {
+      return mk({ step: "series_hook", asking: "hook_named", ask: "What should the hook line say? One short line, at most 90 letters.", options: [], say: null, then: "Pass hook_named: true once they have given it, then continue with suggest_next_step." });
     }
     return mk({ step: "write_series_request", asking: null, ask: null, options: [], say: null,
-      then: "Use set_series_short_request on their project (create_project first if there is none) with the template, the topic, the folder names and the choices they made" + (t === "word-counter" ? " (word_counter: the politician, any other speakers, the dates if any, the phrase or find_signature_phrases; narration stays off unless they ask)" : "")
+      then: "Use set_series_short_request on their project (create_project first if there is none) with the template, the topic, the folder names and the choices they made" + (t === "word-counter" ? " (word_counter: the politician or politicians, date_from and date_to if any, the phrase or signature; no topic and no folders; add_narration only if they ask for a spoken line, which turns the title card on)" : "")
         + ". Tell them to open the Ryagram desktop app, where the request waits for them to check and build." + (t === "word-counter" ? " Every hit must be checked by a person in the app before the Short can be shared." : "") });
   }
 

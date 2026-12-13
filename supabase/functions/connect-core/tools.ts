@@ -9,7 +9,7 @@ import { checkStoryStructured } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { CARD_LOOKS, KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, type Known } from "./intake.ts";
+import { KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
 import { makeHelpTools } from "./help_tools.ts";
@@ -383,18 +383,22 @@ const setCompilationRequest: ToolDef = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------- series Shorts and AMV (CONNECT 12-13)
+// ---------------------------------------------------------------------------------------------- series Shorts and AMV (CONNECT 12-13; rebased 12-13 on AUTOPILOT's autopilot-shorts-creator-1212 at cbfa249b)
 // A series Short (cooking, history, history counter, word counter) or an AMV is made by the Ryagram desktop app on the person's own computer, like every compilation. This tool writes the REQUEST as
 // DATA only: the template, the topic, the NAMES of the person's folders, and switches. The AI cannot send a video, a picture, a recipe, a song or a file, and it cannot name one by where it is.
 // The request is saved in the same place as a compilation request (under the key "series"); the app reads it, the person checks it there and builds the film themself.
+// The names of the fields are AUTOPILOT's own (the topic file's title_card, title_look, hook, hook_caption; the word-counter command's --politician, --from, --to, --phrase, --signature, --add-narration).
 
 export const SERIES_TEMPLATES = ["cooking", "history", "history-counter", "word-counter", "amv"] as const;
-/** The card looks the person can pick (Ryagram's own words for AUTOPILOT's looks: ticker is the counter look, blueprint the science look, show the show-style card). */
-export const CARD_THEMES = ["history", "western", "cooking", "ticker", "blueprint", "show"] as const;
+/** The title looks AUTOPILOT has (ryagram/local/title_cards.py THEMES), no more and no fewer; none is a stand-in for another. */
+export const TITLE_LOOKS = ["sunny", "history", "cooking", "counter", "science", "plain"] as const;
 /** The line a saved AMV request carries in the phrase slot every request has: an AMV has no phrase. */
 export const AMV_PHRASE = "A music video from my own clips";
-const MAX_EXTRA_SPEAKERS = 5;
+/** The line a saved word counter that looks for signature phrases carries in the phrase slot: the phrase is picked in the app. */
+export const SIGNATURE_PHRASE = "Signature phrases";
+const MAX_POLITICIANS = 6;
 const HOOK_MAX = 90;
+const NARRATION_MAX = 300;
 /** A name that ends like a file (a video, a song, a picture, a document, a table, a recipe, a zip): a folder or a person is NAMED, a file never is. */
 const FILE_NAME = /[.](mp4|m4v|mov|mkv|avi|webm|wmv|flv|rmvb|mpg|mpeg|ts|mp3|m4a|wav|flac|ogg|aac|wma|srt|vtt|json|txt|md|pdf|docx?|rtf|csv|xlsx?|png|jpe?g|gif|webp|bmp|svg|db|sqlite|zip|rar|7z|exe|py|js|html?)$/i;
 /** A pasted file or a data blob: a data address, or one long unbroken run of base64-like letters. */
@@ -409,110 +413,133 @@ export function notWords(raw: string): string | null {
   if (DATA_BLOB.test(raw)) return "It looks like the contents of a file or a data blob. Write plain words, never file contents.";
   return null;
 }
-const isDate = (s: unknown): s is string => {
-  if (typeof s !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) return false;
-  const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
-  const t = new Date(Date.UTC(y, m - 1, d));
-  return y >= 1900 && y <= 2100 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
-};
+const DATE_PART = /^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$/;
+/** A word counter's date, the way the app reads it: a year (2021), a month (2021-03) or a day (2021-03-06). Returns the first and the last day it covers, or null when it is not a real date between 1900 and 2100. */
+export function dateBounds(s: unknown): { lo: string; hi: string } | null {
+  const m = typeof s === "string" ? DATE_PART.exec(s) : null;
+  if (!m) return null;
+  const y = Number(m[1]);
+  if (y < 1900 || y > 2100) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (m[2] === undefined) return { lo: `${m[1]}-01-01`, hi: `${m[1]}-12-31` };
+  const mo = Number(m[2]);
+  if (mo < 1 || mo > 12) return null;
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  if (m[3] === undefined) return { lo: `${m[1]}-${m[2]}-01`, hi: `${m[1]}-${m[2]}-${pad(last)}` };
+  const d = Number(m[3]);
+  if (d < 1 || d > last) return null;
+  return { lo: s as string, hi: s as string };
+}
 
 const setSeriesShortRequest: ToolDef = {
   name: "set_series_short_request", title: "Ask for a series Short or an AMV", scope: "write", readOnly: false, destructive: true, idempotent: true,
   description: "Writes down a request for a series Short (cooking, history, history-counter or word-counter) or an AMV on one of the person's projects. It is DATA only: the template, the topic, the NAMES of folders the person has "
-    + "already chosen in their Ryagram desktop app (Windows or Mac), and switches. The AI cannot see or send videos, pictures, recipes, songs or file paths, and a folder, a speaker or a topic is never a path, a link, a file name or the contents of a file. "
+    + "already chosen in their Ryagram desktop app (Windows or Mac), and switches. The AI cannot see or send videos, pictures, recipes, songs or file paths, and a folder, a politician or a topic is never a path, a link, a file name or the contents of a file. "
     + "Nothing is built from here and no credit is used: the person opens the Ryagram desktop app on their own computer, checks the request and builds the film there. The desktop app is not open to everyone yet: ask the person first whether they have it. "
-    + "word-counter counts one phrase said by a politician (and, if the person wants, other speakers of ANY party: never force a pairing, never name a party) in public footage the person has on their computer, between two dates if they give them; "
-    + "it needs either a phrase or find_signature_phrases true, and narration is off unless the person asks for it. Every hit must be checked by a person in the app before the Short can be shared. "
-    + "A title card is OFF for a Short unless the person asks for one; card_theme only applies when title_card is true. hook_caption is an optional short line (at most 90 letters) shown over the first seconds. "
+    + "word-counter counts every time a politician said a phrase, in public-domain footage in the person's own library, in the politician's own voice: name the politician as the person's library names the voice (one by default; more only if the person asks, of any party: "
+    + "never force a pairing and never name a party), optionally between two dates (each end a year, a month or a day), and give either a phrase or signature true (Ryagram finds the phrases that politician repeats most, for ONE politician, and the person picks one in the app). "
+    + "Every hit must be checked by a person in the app before the Short can be shared. A word counter has no topic and no folders: it uses the person's library. Narration is off unless the person asks for a line (add_narration), which is spoken over the title card, so the title card is then on. "
+    + "A title card is OFF for a Short unless the person asks for one. title_look is one of AUTOPILOT's six looks (sunny, history, cooking, counter, science, plain; a word counter always uses counter); left out, the template's own look is used. "
+    + "hook is the Short's title line (at most 90 letters) and hook_caption shows it as words over the first 2 seconds (off by default). "
     + "amv makes a music video cut to the beat from the person's own clips and their own song: the music folder is named here, and the person confirms in the app that the song is theirs to use. Saving it again replaces the project's saved request.",
   inputSchema: obj({
     project_id: uuid,
     template: { type: "string", enum: [...SERIES_TEMPLATES], description: "cooking, history, history-counter, word-counter, or amv (a music video)." },
-    topic: { type: "string", minLength: 1, maxLength: 200, description: "What the Short is about, in words (for example: the Wright brothers' first flight). Not used for an amv." },
-    folders: { type: "array", minItems: 1, maxItems: MAX_FOLDERS, items: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] } }, description: "The NAMES of the person's folders, as the desktop app shows them (for an amv: the clip folders). Never paths, never file names." },
-    title_card: { type: "boolean", description: "Put a title card first. Default false: a Short opens straight on its first picture." },
-    card_theme: { type: "string", enum: [...CARD_THEMES], description: "The look of the title card: history, western, cooking, ticker, blueprint or show. Only with title_card true." },
-    hook_caption: { type: "string", minLength: 1, maxLength: HOOK_MAX, description: "Optional: a short hook line over the first seconds. Words only, at most 90 letters." },
+    topic: { type: "string", minLength: 1, maxLength: 200, description: "What the Short is about, in words (for example: the Wright brothers' first flight). Not used for a word-counter or an amv." },
+    folders: { type: "array", minItems: 1, maxItems: MAX_FOLDERS, items: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] } }, description: "The NAMES of the person's folders, as the desktop app shows them (for an amv: the clip folders). Never paths, never file names. Not used for a word-counter." },
+    title_card: { type: "boolean", description: "Open on the title card. Default false: a Short opens straight on its first picture or clip." },
+    title_look: { type: "string", enum: [...TITLE_LOOKS], description: "The look of the title card and panels: sunny, history, cooking, counter, science or plain. Not for a word-counter (always counter) or an amv." },
+    hook: { type: "string", minLength: 1, maxLength: HOOK_MAX, description: "Optional: the Short's title line. Words only, at most 90 letters, never a file name or 'part 2'." },
+    hook_caption: { type: "boolean", description: "Show the hook as words over the first 2 seconds. Default false. Needs a hook (a word counter makes its own)." },
     word_counter: obj({
-      politician: { type: "string", minLength: 1, maxLength: 80, description: "The politician whose words are counted, by name." },
-      extra_speakers: { type: "array", maxItems: MAX_EXTRA_SPEAKERS, items: { type: "string", minLength: 1, maxLength: 80 }, description: "Optional other speakers, by name, of any party. Never a forced pairing." },
-      from_date: { type: "string", description: "Optional start of the date range, YYYY-MM-DD. Give both dates or neither." },
-      to_date: { type: "string", description: "Optional end of the date range, YYYY-MM-DD." },
-      phrase: { type: "string", minLength: 1, maxLength: 100, description: "The phrase to count. Give this OR find_signature_phrases true, never both." },
-      find_signature_phrases: { type: "boolean", description: "Let the app find the phrases this speaker is known for. Default false." },
-      narration: { type: "boolean", description: "Add a spoken narration. Default false (off)." },
+      politician: { type: "array", minItems: 1, maxItems: MAX_POLITICIANS, items: { type: "string", minLength: 1, maxLength: 80 }, description: "The politician by name as the person's library names the voice; add more only if the person asks (any party, never a forced pairing)." },
+      date_from: { type: "string", description: "Optional: only footage from this date: a year (2021), a month (2021-03) or a day written year-month-day." },
+      date_to: { type: "string", description: "Optional: only footage up to this date, written the same way." },
+      phrase: { type: "string", minLength: 1, maxLength: 100, description: "The phrase to count. Give this OR signature true, never both." },
+      signature: { type: "boolean", description: "Find the politician's signature phrases (for one politician); the person picks one in the app. Default false." },
+      add_narration: { type: "string", minLength: 1, maxLength: NARRATION_MAX, description: "Optional: a line of text-to-speech over the title card. Default none: no narration, no AI voice. Turns the title card on." },
     }, ["politician"]),
     amv: obj({
       music_folder: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] }, description: "The NAME of the person's music folder, as the desktop app shows it." },
       cut_to_beat: { type: "boolean", description: "Cut the clips to the beat of the song. Default true." },
     }, ["music_folder"]),
     note: { type: "string", maxLength: 500, description: "A sentence for the person to read when they open the request." },
-  }, ["project_id", "template", "folders"]),
+  }, ["project_id", "template"]),
   async run(a, ctx) {
     { const gate = await noDesktopApp(ctx, "A series Short request", true); if (gate) return gate; }
     const template = String(a.template) as (typeof SERIES_TEMPLATES)[number];
     const bad = (why: string) => refuse(why + " Nothing was saved.", "args");
     const wc = a.word_counter as Record<string, unknown> | undefined;
     const am = a.amv as Record<string, unknown> | undefined;
+    const isWc = template === "word-counter", isAmv = template === "amv";
     // the template and its own fields: a field that does not belong to the template is refused, never silently dropped
-    if (wc !== undefined && template !== "word-counter") return bad("word_counter only goes with the word-counter template.");
-    if (template === "word-counter" && wc === undefined) return bad("A word counter needs word_counter: the politician and a phrase (or find_signature_phrases).");
-    if (am !== undefined && template !== "amv") return bad("amv only goes with the amv template.");
-    if (template === "amv" && am === undefined) return bad("An AMV needs amv: the NAME of the music folder.");
-    if (template === "amv" && (a.title_card !== undefined || a.card_theme !== undefined || a.hook_caption !== undefined || a.topic !== undefined)) return bad("An AMV has no topic, title card, card theme or hook caption.");
-    if (template !== "amv" && a.topic === undefined) return bad("Give the topic: what the Short is about.");
-    const titleCard = a.title_card === true;
-    if (a.card_theme !== undefined && !titleCard) return bad("A card theme only applies when title_card is true.");
+    if (wc !== undefined && !isWc) return bad("word_counter only goes with the word-counter template.");
+    if (isWc && wc === undefined) return bad("A word counter needs word_counter: the politician and a phrase (or signature).");
+    if (am !== undefined && !isAmv) return bad("amv only goes with the amv template.");
+    if (isAmv && am === undefined) return bad("An AMV needs amv: the NAME of the music folder.");
+    if (isAmv && (a.title_card !== undefined || a.title_look !== undefined || a.hook !== undefined || a.hook_caption !== undefined || a.topic !== undefined)) return bad("An AMV has no topic, title card, title look, hook or hook caption.");
+    if (isWc && (a.topic !== undefined || a.folders !== undefined)) return bad("A word counter has no topic and no folders: it uses the person's library. Use hook for its title line.");
+    if (isWc && a.title_look !== undefined) return bad("A word counter always uses the counter look.");
+    if (!isWc && !isAmv && a.topic === undefined) return bad("Give the topic: what the Short is about.");
+    if (!isWc && a.folders === undefined) return bad("Name at least one of the person's folders.");
+    const hookCaption = a.hook_caption === true;
+    if (hookCaption && a.hook === undefined && !isWc) return bad("A hook caption shows the hook: give the hook line too.");
     // every text, as the raw text (cleanText would flatten a pasted file into one line)
     const topicRaw = a.topic === undefined ? null : String(a.topic);
-    const hookRaw = a.hook_caption === undefined ? null : String(a.hook_caption);
+    const hookRaw = a.hook === undefined ? null : String(a.hook);
     const noteRaw = String(a.note ?? "");
-    for (const [label, raw] of [["The topic", topicRaw], ["The hook caption", hookRaw], ["The note", noteRaw || null]] as [string, string | null][]) {
+    const narrRaw = wc && wc.add_narration !== undefined ? String(wc.add_narration) : null;
+    for (const [label, raw] of [["The topic", topicRaw], ["The hook", hookRaw], ["The note", noteRaw || null], ["The narration line", narrRaw]] as [string, string | null][]) {
       const why = raw === null ? null : notWords(raw);
       if (why) return bad(`${label}: ${why}`);
     }
     const topic = topicRaw === null ? null : cleanText(topicRaw, 200);
     if (topicRaw !== null && !topic) return bad("Give the topic: what the Short is about.");
     const hook = hookRaw === null ? null : cleanText(hookRaw, HOOK_MAX);
-    if (hookRaw !== null && (!hook || hook.length > HOOK_MAX || /\bpart\s*[0-9]+\b/i.test(hook) || FILE_NAME.test(hook))) return bad("The hook caption must be a short line of words (at most 90 letters), not a file name and not 'part 2'.");
+    if (hookRaw !== null && (!hook || hook.length > HOOK_MAX || /\bpart\s*[0-9]+\b/i.test(hook) || FILE_NAME.test(hook))) return bad("The hook must be a short line of words (at most 90 letters), not a file name and not 'part 2'.");
     const note = cleanText(noteRaw, 500);
     // the folders: the same rules as a compilation request, and a folder is never named like a file
-    const folders = [...new Set((a.folders as string[]).map((f) => f.trim()).filter(Boolean))];
-    if (!folders.length) return bad("Name at least one of the person's folders.");
+    const folders = isWc ? [] : [...new Set(((a.folders as string[] | undefined) ?? []).map((f) => f.trim()).filter(Boolean))];
+    if (!isWc && !folders.length) return bad("Name at least one of the person's folders.");
     if (folders.some((f) => f === "." || f === "..")) return bad("A folder is a NAME, never '.' or '..'.");
     for (const f of folders) {
       const why = notWords(f);
       if (why) return bad(`A folder is a NAME. ${why}`);
       if (FILE_NAME.test(f)) return bad("A folder is a NAME like 'Cooking clips', never a file name.");
     }
-    const series: SeriesRequest = { template, title_card: titleCard };
+    let titleCard = a.title_card === true;
+    const series: SeriesRequest = { template, title_card: titleCard, hook_caption: hookCaption };
     if (topic !== null) series.topic = topic;
-    if (titleCard && a.card_theme !== undefined) series.card_theme = a.card_theme as SeriesRequest["card_theme"];
-    if (hook !== null) series.hook_caption = hook;
-    if (template === "word-counter" && wc) {
+    if (hook !== null) series.hook = hook;
+    if (a.title_look !== undefined) series.title_look = a.title_look as SeriesRequest["title_look"];
+    let narrationNote = "";
+    let phraseSlot = topic ?? AMV_PHRASE;
+    if (isWc && wc) {
       const name = (v: unknown) => cleanText(v, 80);
-      const politician = name(wc.politician);
-      const extraRaw = ((wc.extra_speakers as unknown[] | undefined) ?? []).map((v) => String(v));
+      const peopleRaw = ((wc.politician as unknown[] | undefined) ?? []).map((v) => String(v));
       const phraseRaw = wc.phrase === undefined ? null : String(wc.phrase);
-      const people = [String(wc.politician), ...extraRaw];
-      for (const p of people) { const why = notWords(p); if (why) return bad(`A speaker is named in words. ${why}`); if (FILE_NAME.test(p.trim())) return bad("A speaker is named in words, never a file name."); }
+      for (const p of peopleRaw) { const why = notWords(p); if (why) return bad(`A politician is named in words. ${why}`); if (FILE_NAME.test(p.trim())) return bad("A politician is named in words, never a file name."); }
       if (phraseRaw !== null) { const why = notWords(phraseRaw); if (why) return bad(`The phrase: ${why}`); }
-      if (!politician) return bad("Name the politician.");
-      const extra = extraRaw.map(name).filter(Boolean);
-      if (extra.length !== extraRaw.length) return bad("Every extra speaker needs a name.");
-      const seen = new Set([politician.toLowerCase()]);
-      for (const e of extra) { if (seen.has(e.toLowerCase())) return bad("Each speaker is named once."); seen.add(e.toLowerCase()); }
+      const people = peopleRaw.map(name);
+      if (!people.length || people.some((p) => !p)) return bad("Name the politician.");
+      const seen = new Set<string>();
+      for (const p of people) { if (seen.has(p.toLowerCase())) return bad("Each politician is named once."); seen.add(p.toLowerCase()); }
       const phrase = phraseRaw === null ? null : cleanText(phraseRaw, 100);
-      const signatures = wc.find_signature_phrases === true;
-      if (phraseRaw !== null && !phrase) return bad("Give the phrase to count, or find_signature_phrases true.");
-      if ((phrase === null) === !signatures) return bad("Give either a phrase to count or find_signature_phrases true, not both and not neither.");
-      const hasFrom = wc.from_date !== undefined, hasTo = wc.to_date !== undefined;
-      if (hasFrom !== hasTo) return bad("Give both dates of the date range, or neither.");
-      if (hasFrom && (!isDate(wc.from_date) || !isDate(wc.to_date))) return bad("A date is written YYYY-MM-DD, a real day between 1900 and 2100.");
-      if (hasFrom && String(wc.from_date) > String(wc.to_date)) return bad("The date range starts after it ends.");
-      series.word_counter = { politician, extra_speakers: extra, ...(hasFrom ? { from_date: String(wc.from_date), to_date: String(wc.to_date) } : {}), ...(phrase !== null ? { phrase } : {}), find_signature_phrases: signatures, narration: wc.narration === true };
+      const signature = wc.signature === true;
+      if (phraseRaw !== null && !phrase) return bad("Give the phrase to count, or signature true.");
+      if ((phrase === null) === !signature) return bad("Give either a phrase to count or signature true, not both and not neither.");
+      if (signature && people.length !== 1) return bad("Signature phrases are found for one politician at a time.");
+      const lo = wc.date_from === undefined ? null : dateBounds(wc.date_from), hi = wc.date_to === undefined ? null : dateBounds(wc.date_to);
+      if ((wc.date_from !== undefined && !lo) || (wc.date_to !== undefined && !hi)) return bad("A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100.");
+      if (lo && hi && lo.lo > hi.hi) return bad("The date range ends before it starts.");
+      const narration = narrRaw === null ? null : cleanText(narrRaw, NARRATION_MAX);
+      if (narrRaw !== null && !narration) return bad("Give the narration line, or leave add_narration out.");
+      if (narration && !titleCard) { titleCard = true; series.title_card = true; narrationNote = " A narration line is spoken over the title card, so the title card is on."; }
+      series.word_counter = { politician: people, ...(wc.date_from !== undefined ? { date_from: String(wc.date_from) } : {}), ...(wc.date_to !== undefined ? { date_to: String(wc.date_to) } : {}),
+        ...(phrase !== null ? { phrase } : {}), signature, ...(narration ? { add_narration: narration } : {}) };
+      phraseSlot = phrase ?? SIGNATURE_PHRASE;
     }
-    if (template === "amv" && am) {
+    if (isAmv && am) {
       const music = String(am.music_folder).trim();
       const why = notWords(music);
       if (!music || music === "." || music === "..") return bad("Name the music folder.");
@@ -524,16 +551,17 @@ const setSeriesShortRequest: ToolDef = {
     if (!(await ctx.policy.hit(ctx.principal, "compilation_requests", LIMITS.compilationRequestsPerDayPerUser, 86400))) {
       return refuse(`You can send ${LIMITS.compilationRequestsPerDayPerUser} compilation requests a day through a connection. Try tomorrow.`, "rate");
     }
-    const request: CompilationRequest = { schema: "ryagram.compilation-request/0", phrase: topic ?? AMV_PHRASE, search: "every", folders, song: false, clean_cuts: false, rules: [], texts: [], note, series };
+    const request: CompilationRequest = { schema: "ryagram.compilation-request/0", phrase: phraseSlot, search: "every", folders, song: false, clean_cuts: false, rules: [], texts: [], note, series };
     const saved = await ctx.data.saveCompilationRequest(String(a.project_id), request);
     if (!saved) return NOT_YOURS("project");
-    const what = template === "amv" ? "an AMV (a music video cut from their own clips)" : `a ${template} Short about ${untrusted("topic", topic ?? "")}`;
-    return ok(`Saved the request for ${what}, for ${folders.length} folder${folders.length === 1 ? "" : "s"}. `
-      + "Nothing has been built and no credit was used. If the person has the Ryagram desktop app (it is not open to everyone yet), it shows the request there and they check it and build the film on their own computer; their videos never leave it. "
-      + (template === "word-counter" ? "Every counted hit has to be checked by a person in the app before the Short can be shared. " : "")
-      + (template === "amv" ? "The person confirms in the app that the song is theirs to use. " : "")
+    const what = isAmv ? "an AMV (a music video cut from their own clips)" : isWc ? "a word counter Short" : `a ${template} Short about ${untrusted("topic", topic ?? "")}`;
+    return ok(`Saved the request for ${what}${folders.length ? `, for ${folders.length} folder${folders.length === 1 ? "" : "s"}` : ""}. `
+      + "Nothing has been built and no credit was used. If the person has the Ryagram desktop app (it is not open to everyone yet), it shows the request there and they check it and build the film on their own computer; their videos never leave it."
+      + narrationNote + " "
+      + (isWc ? "Every counted hit has to be checked by a person in the app before the Short can be shared. " : "")
+      + (isAmv ? "The person confirms in the app that the song is theirs to use. " : "")
       + "If they do not have the app, tell them plainly that this is not available to them yet.",
-      { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, template, folders: folders.length, title_card: titleCard, ...(series.card_theme ? { card_theme: series.card_theme } : {}), hook_caption: hook !== null });
+      { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, template, folders: folders.length, title_card: titleCard, ...(series.title_look ? { title_look: series.title_look } : {}), hook_caption: hookCaption });
   },
 };
 
@@ -581,19 +609,19 @@ const plainText = (v: unknown, n: number): string => (typeof v === "string" ? cl
 
 export interface CompilationSummary { phrase: string; search: string | null; folders: string[]; song: boolean; clean_cuts: boolean; rules: number; texts: number; cards: number; checklist: number; note: string; series?: SeriesSummary }
 /** A series request as the AI may see it again: the template, the switches and counts. The speakers, the phrase and the dates are the AI's own words and are not repeated; nothing from the person's videos is ever here. */
-export interface SeriesSummary { template: string; topic: string; title_card: boolean; card_theme: string | null; hook_caption: boolean; speakers: number; date_range: boolean; looks_for: "phrase" | "signature_phrases" | null; narration: boolean; cut_to_beat: boolean | null }
+export interface SeriesSummary { template: string; topic: string; title_card: boolean; title_look: string | null; hook: boolean; hook_caption: boolean; politicians: number; date_range: boolean; looks_for: "phrase" | "signature" | null; narration: boolean; cut_to_beat: boolean | null }
 const SERIES_SET = new Set<string>(SERIES_TEMPLATES);
-const THEME_SET = new Set<string>(CARD_THEMES);
+const LOOK_SET = new Set<string>(TITLE_LOOKS);
 function summariseSeries(raw: unknown, safe: (s: string) => string): SeriesSummary | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.template !== "string" || !SERIES_SET.has(r.template)) return null;
   const w = r.word_counter && typeof r.word_counter === "object" && !Array.isArray(r.word_counter) ? r.word_counter as Record<string, unknown> : null;
   const m = r.amv && typeof r.amv === "object" && !Array.isArray(r.amv) ? r.amv as Record<string, unknown> : null;
-  return { template: r.template, topic: safe(plainText(r.topic, 200)), title_card: r.title_card === true, card_theme: typeof r.card_theme === "string" && THEME_SET.has(r.card_theme) ? r.card_theme : null,
-    hook_caption: typeof r.hook_caption === "string" && r.hook_caption.length > 0, speakers: w ? 1 + (Array.isArray(w.extra_speakers) ? Math.min(w.extra_speakers.length, MAX_EXTRA_SPEAKERS) : 0) : 0,
-    date_range: !!w && typeof w.from_date === "string" && typeof w.to_date === "string", looks_for: w ? (w.find_signature_phrases === true ? "signature_phrases" : "phrase") : null,
-    narration: !!w && w.narration === true, cut_to_beat: m ? m.cut_to_beat !== false : null };
+  return { template: r.template, topic: safe(plainText(r.topic, 200)), title_card: r.title_card === true, title_look: typeof r.title_look === "string" && LOOK_SET.has(r.title_look) ? r.title_look : null,
+    hook: typeof r.hook === "string" && r.hook.length > 0, hook_caption: r.hook_caption === true, politicians: w && Array.isArray(w.politician) ? Math.min(w.politician.length, MAX_POLITICIANS) : 0,
+    date_range: !!w && (typeof w.date_from === "string" || typeof w.date_to === "string"), looks_for: w ? (w.signature === true ? "signature" : "phrase") : null,
+    narration: !!w && typeof w.add_narration === "string" && w.add_narration.length > 0, cut_to_beat: m ? m.cut_to_beat !== false : null };
 }
 /** The request as the AI may see it again: words and counts only. A phrase or folder name that looks like a place on a computer is dropped, every text is cut, the note is cut at 200 characters, nothing else is kept. */
 export function summariseRequest(req: unknown): CompilationSummary | null {
@@ -625,11 +653,12 @@ export function runWords(run: { state: string; matches: number | null; clips: nu
 
 /** The first line of a status for a series Short or an AMV: the template, the topic (the AI's own words, marked untrusted), the switches and the folder names. */
 function seriesHead(sr: SeriesSummary, folders: string[]): string {
-  const f = `${folders.length} folder${folders.length === 1 ? "" : "s"}${folders.length ? " (" + folders.map((x) => untrusted("folder-name", x)).join(", ") + ")" : ""}`;
+  const f = folders.length ? `${folders.length} folder${folders.length === 1 ? "" : "s"} (${folders.map((x) => untrusted("folder-name", x)).join(", ")})` : "no folders";
   if (sr.template === "amv") return `AMV request (a music video cut ${sr.cut_to_beat === false ? "without following" : "to"} the beat); ${f}.`;
-  const card = sr.title_card ? `title card on${sr.card_theme ? ", " + sr.card_theme + " look" : ""}` : "no title card";
-  const extra = sr.template === "word-counter" ? `; ${sr.speakers} speaker${sr.speakers === 1 ? "" : "s"}${sr.date_range ? ", a date range" : ""}, ${sr.looks_for === "signature_phrases" ? "signature phrases" : "one phrase"}, narration ${sr.narration ? "on" : "off"}` : "";
-  return `Series Short request: ${sr.template} about ${untrusted("topic", sr.topic || "(no words)")}${extra}; ${card}${sr.hook_caption ? ", with a hook caption" : ""}; ${f}.`;
+  const card = sr.title_card ? `title card on${sr.title_look ? ", " + sr.title_look + " look" : ""}` : `no title card${sr.title_look ? ", " + sr.title_look + " look" : ""}`;
+  const caption = sr.hook_caption ? ", with the hook as a caption" : "";
+  if (sr.template === "word-counter") return `Series Short request: word-counter; ${sr.politicians} politician${sr.politicians === 1 ? "" : "s"}${sr.date_range ? ", a date range" : ""}, ${sr.looks_for === "signature" ? "signature phrases" : "one phrase"}, narration ${sr.narration ? "on" : "off"}; ${card}${caption}; uses the person's library.`;
+  return `Series Short request: ${sr.template} about ${untrusted("topic", sr.topic || "(no words)")}; ${card}${caption}; ${f}.`;
 }
 /** A word counter's hits, from what the person's computer reported: a COUNT and a yes or no, never a word or a file name from the person's videos. */
 function hitsLine(run: { state: string; matches: number | null; hits_confirmed: boolean | null } | null): string {
@@ -1088,14 +1117,15 @@ const suggestNextStep: ToolDef = {
     department: { type: "string", maxLength: 60, description: "A part of Ryagram they asked for that you do not see a tool for." },
     template: { type: "string", enum: [...SERIES], description: "Series Short: cooking, history, history-counter, word-counter or amv (a music video cut to the beat)." },
     topic_named: { type: "boolean", description: "Series Short: true once they have told you what the Short is about." },
-    speakers_named: { type: "boolean", description: "Word counter: true once they have named the politician (and any other speakers, of any party)." },
-    dates_chosen: { type: "boolean", description: "Word counter: true once they have given a date range or said any time." },
-    look_for: { type: "string", enum: [...LOOK_FOR], description: "Word counter: phrase (they name one) or signature_phrases (Ryagram finds the phrases the speaker is known for)." },
+    speakers_named: { type: "boolean", description: "Word counter: true once they have named the politician (and any others, of any party)." },
+    dates_chosen: { type: "boolean", description: "Word counter: true once they have given a date range or said all footage." },
+    look_for: { type: "string", enum: [...LOOK_FOR], description: "Word counter: phrase (they name one) or signature (Ryagram finds the phrases the politician repeats most)." },
     music_named: { type: "boolean", description: "AMV: true once they have named the music folder." },
     cut_to_beat: { type: "boolean", description: "AMV: whether to cut the clips to the beat." },
     title_card: { type: "boolean", description: "Series Short: whether they want a title card (off unless they say yes)." },
-    card_look: { type: "string", enum: [...CARD_LOOKS], description: "Series Short: the title card look, once title_card is true." },
-    hook_chosen: { type: "boolean", description: "Series Short: true once they have said whether they want a hook line over the first seconds, and what it is." },
+    title_look: { type: "string", enum: [...INTAKE_LOOKS], description: "Series Short: the title card look (sunny, history, cooking, counter, science or plain), once title_card is true." },
+    hook_caption: { type: "boolean", description: "Series Short: whether they want the hook line shown as words over the first 2 seconds." },
+    hook_named: { type: "boolean", description: "Series Short: true once they have given the hook line." },
   }),
   async run(a, ctx) {
     const step = nextStep(a as Known);
