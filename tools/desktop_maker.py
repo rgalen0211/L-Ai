@@ -3258,6 +3258,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, request_hole_pass(body))
             elif path == "/api/request-auto-build":
                 self._json(200, request_auto_build(body))
+            elif path == "/api/request-series":
+                self._json(200, request_series(body))
             elif path == "/api/local-request-save":
                 self._json(200, local_request_save(body))
             elif path == "/api/request-cancel":
@@ -3977,7 +3979,16 @@ def request_run_status(project_id: str) -> dict:
     """The folder names of a request with whether each has a folder chosen here (never the path), and how the run on this computer stands. Asking is also how the app knows the page is open."""
     r = _runner()
     r.touch()
-    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view(), "auto": r.auto_build_view(project_id)}
+    return {**r.listing(project_id), "run": r.status(), "hole": r.hole_pass_view(), "auto": r.auto_build_view(project_id), "series": r.series_view(project_id)}
+
+
+def request_series(body: dict) -> dict:
+    """AUTOPILOT 12-13: the person's choice on a series Short card: exactly project_id and ONE of title_card, hook_caption (a real yes or no) or pick (1 to 5). Kept in memory here; nothing is sent."""
+    keys = set(body) - {"project_id"}
+    if len(keys) != 1 or not keys <= {"title_card", "hook_caption", "pick"}:
+        raise Problem("Bad request.")
+    k = keys.pop()
+    return _run_call(_runner().set_series_choice, _run_project(body), k, body[k])
 
 
 def local_request_save(body: dict) -> dict:
