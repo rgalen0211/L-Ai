@@ -1834,7 +1834,7 @@ JS = r"""(function () {
     box.hidden = !(r && r.on && ((r.requests || []).length || r.message));
     const sig = JSON.stringify((r && r.requests) || []);      // v17: the same list again (the page asks every minute) is not drawn again, so a film that is playing in a card is not stopped
     if (sig !== reqSig) { reqSig = sig; $('airq-list').replaceChildren(...((r && r.requests) || []).map(x => {
-      const what = (x.song === true || x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';
+      const what = x.series ? seriesSum(x.series) : (x.song === true || x.mode === 'song' ? 'A song film' : 'A compilation') + (x.search === 'words' ? ' of the words' : ' of every time') + ': \u201c' + x.phrase + '\u201d';      // AUTOPILOT 12-13: a series request is a Short, never a phrase search
       const summary = what + (x.title ? ' (project: ' + x.title + ')' : '');      // A2: one line; the AI's note and everything else are behind Details
       const rkey = x.project_id || summary;
       const kids = [];
@@ -1853,7 +1853,9 @@ JS = r"""(function () {
       }
       const remember = on => { if (on) reqOpen.add(rkey); else reqOpen.delete(rkey); };
       if (x.song === true && x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, songBlock({ ...x, ui: {} }));      // a SONG request: the song card
-      if (x.project_id && (x.folders || []).length) return el('li', { class: 'req' }, runBlock({ ...x, ui: { summary, extra: kids, open: () => reqOpen.has(rkey), remember } }));
+      const wcRuns = !!(x.series && x.series.template === 'word-counter' && !x.series.problem);      // AUTOPILOT 12-13: a word counter has no folders (it reads the library) and still gets Plan and Build
+      if (x.project_id && ((x.folders || []).length || wcRuns)) return el('li', { class: 'req' }, runBlock({ ...x, ui: { summary, extra: kids, open: () => reqOpen.has(rkey), remember } }));
+      if (x.series) kids.unshift(el('p', { class: 'note series-not-here' }, x.series.problem ? 'This Short request could not be read: ' + x.series.problem : 'The app cannot make a ' + (x.series.name || 'series') + ' Short from a request yet: only a word counter runs from here.'));
       // a request with no folders to choose: the same one line, with its Details
       let open = reqOpen.has(rkey);
       const det = el('div', { class: 'req-details' }, ...kids);
@@ -1948,6 +1950,16 @@ JS = r"""(function () {
   }
   // PLAY IT HERE (v17): the finished film plays in this page, from this computer. The page names only the request (its id); the app finds the film it built and serves only a file inside its own films folder.
   // v21: the finished film's heading in numbers when this computer knows them ("Your film: 12 clips, 48 s"); the file's name sits under it as a note
+  // AUTOPILOT 12-13: a series Short request in one line, from the app's own plain view of it (names and words as text only)
+  function seriesSum(v) {
+    if (!v || v.problem) return 'A Short request that could not be read';
+    let t = 'A ' + (v.name || 'series') + ' Short';
+    if (v.template === 'word-counter') {
+      t += ': ' + (v.politicians || []).join(', ') + (v.signature ? ', their signature phrases' : ' saying \u201c' + (v.phrase || '') + '\u201d') + (v.dates ? ' (' + v.dates + ')' : '');
+      t += v.narration ? ', with a narration line' : ', in their own voice';
+    }
+    return t;
+  }
   function filmLabel(run) {
     const n = Number.isInteger(run.clips) ? run.clips : (Array.isArray(run.clips) ? run.clips.length : null), sec = typeof run.film_seconds === 'number' && isFinite(run.film_seconds) ? Math.round(run.film_seconds) : null;
     if (n === null || sec === null || n < 0 || sec < 0) return 'Your film';
@@ -2189,6 +2201,7 @@ JS = r"""(function () {
     const opts = x.ui || {};
     let open = !!(opts.open && opts.open());
     const box = el('div', { class: open ? 'runreq open' : 'runreq' });
+    const runOpts = { summary: x.series ? seriesSum(x.series) : null };
     const msg = el('p', { class: 'note', role: 'status' });
     const top = el('div', {}), pv = progressView(), cal = calibrateView(x);
     box.replaceChildren(top, pv.node, cal.node);
@@ -2235,16 +2248,32 @@ JS = r"""(function () {
       const openBtn = el('button', { type: 'button', class: 'button primary', onclick: async () => { openBtn.disabled = true; try { await api('/api/request-open-folder', { project_id: x.project_id }); msg.textContent = 'Opened the folder.'; } catch (e) { msg.textContent = e.message; } openBtn.disabled = false; } }, 'Open the folder');
       const fp = filmPlayer(x.project_id);
       const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), el('div', { class: 'actions' }, openBtn, playBtn, window.ryagramShare ? window.ryagramShare.button({ name: run.film, source: { url: '/api/film-play?project=' + encodeURIComponent(x.project_id) + '&t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/request-open-folder', { project_id: x.project_id }) }) : null), fp.node) : null;
+      const shareShut = run.series === true && run.hits_confirmed !== true;      // AUTOPILOT 12-13: a word counter Short is shared only once every hit is played and ticked heard
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), shareShut ? el('p', { class: 'note share-locked', role: 'status' }, 'Share opens when every clip in the hit list is played and ticked heard. The hit list is in the folder beside the film.') : null, el('div', { class: 'actions' }, openBtn, playBtn, window.ryagramShare && !shareShut ? window.ryagramShare.button({ name: run.film, source: { url: '/api/film-play?project=' + encodeURIComponent(x.project_id) + '&t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/request-open-folder', { project_id: x.project_id }) }) : null), fp.node) : null;
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
-      const hole = r.hole && r.hole.available ? r.hole : null;
+      // AUTOPILOT 12-13: a series Short request: what it is, its two switches (title card, hook caption) and, for signature phrases, the pick. Set as text only; the choices stay on this computer
+      const ser = r.series && r.series.available ? r.series : null;
+      const serSet = k => async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-series', { project_id: x.project_id, [k]: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); };
+      const serPick = ser && ser.signature ? ((ser.suggestions || []).length ? el('fieldset', { class: 'series-pick' }, el('legend', {}, 'Their signature phrases (after you pick another, press Plan again)'),
+          ...ser.suggestions.map(g => el('label', { class: 'series-pick-row' }, el('input', { type: 'radio', name: 'pick-' + x.project_id, 'data-k': 'pick-' + g.n, value: String(g.n), checked: g.n === ser.pick, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; try { await api('/api/request-series', { project_id: x.project_id, pick: g.n }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + g.n + '. \u201c' + g.phrase + '\u201d: ' + g.count + ' times in ' + g.recordings + ' recordings')))
+        : el('p', { class: 'note series-pick-note' }, 'Press Plan to find their signature phrases. The first one is used until you pick another.')) : null;
+      const serBox = ser ? (ser.problem ? el('p', { class: 'note series-problem' }, 'This Short request could not be read: ' + ser.problem) : el('div', { class: 'series-box', role: 'group', 'aria-label': 'Your Short' },
+        el('p', { class: 'note series-sum' }, seriesSum(ser)),
+        ser.runs_here ? null : el('p', { class: 'note series-not-here' }, 'The app cannot make a ' + ser.name + ' Short from a request yet: only a word counter runs from here.'),
+        el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-title', checked: !!ser.title_card, disabled: busy || !!ser.title_locked, onchange: serSet('title_card') }), ' ' + ser.title_label),
+        ser.title_locked ? el('p', { class: 'note' }, 'A narration line is spoken over the title card, so the title card stays on.') : null,
+        el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-hook', checked: !!ser.hook_caption, disabled: busy, onchange: serSet('hook_caption') }), ' ' + ser.hook_label),
+        serPick)) : null;
+      const hole = r.hole && r.hole.available && !ser ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
       const needs = (r.folders || []).some(f => !f.chosen);
       const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started')))));
-      const summary = opts.summary || x.phrase || '';
+      const summary = opts.summary || runOpts.summary || x.phrase || '';
       // FACES 12-06: what the card is doing, in words, so Planning is not read as Building. The phrase is shown only as quoted text (set as text, never as markup).
       const quoted = x.phrase ? '\u201c' + x.phrase + '\u201d' : '';
-      const phaseWords = st === 'planning' ? 'Planning: Ryagram is listening to your videos' + (quoted ? (x.search === 'words' ? ' to find the words ' : ' to find every ') + quoted : '') + ". Nothing is made yet. You'll see the moments it found, then press Build."
+      const phaseWords = ser && st === 'planning' ? 'Planning: Ryagram is looking through your library on this computer for the clips. Nothing is made yet. You\'ll see how many it found, then press Build.'
+        : ser && st === 'building' ? 'Building: Ryagram is making your Short on this computer now.'
+        : st === 'planning' ? 'Planning: Ryagram is listening to your videos' + (quoted ? (x.search === 'words' ? ' to find the words ' : ' to find every ') + quoted : '') + ". Nothing is made yet. You'll see the moments it found, then press Build."
         : (st === 'building' ? 'Building: Ryagram is making your film on this computer now.' : '');
       const phaseBox = phaseWords ? el('p', { class: 'phase-says', role: 'status' }, phaseWords) : null;
       const hint = st === 'planning' ? el('p', { class: 'note build-hint', id: 'build-hint-' + x.project_id }, 'Build unlocks when the plan is ready.') : null;
@@ -2254,11 +2283,11 @@ JS = r"""(function () {
       const autoSays = auto && auto.on ? (st === 'drafted' ? (run.auto_due === true ? '' : 'This plan is already ready, so press Build yourself.') : (st === 'building' || st === 'built' ? '' : auto.note)) : '';
       const autoRow = auto ? el('div', { class: 'auto-build' }, el('label', { class: 'logswitch', for: 'auto-' + x.project_id }, autoBox, ' ' + auto.label), autoSays ? el('p', { class: 'note auto-note', role: 'status' }, autoSays) : null) : null;
       const reviewNote = st === 'built' && run.auto_built === true ? el('p', { class: 'review-note', role: 'status' }, 'This film was built automatically. The matches it used are listed below, so you can check them now.') : null;
-      const det = el('div', { class: 'req-details' }, el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.'), el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
+      const det = el('div', { class: 'req-details' }, (r.folders || []).length || !ser ? el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.') : null, el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
       det.hidden = !open;
       const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = 'runreq' + (open ? ' open' : '') + (st === 'built' && run.auto_built === true ? ' review' : ''); moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
       const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel), moreBtn);
-      top.replaceChildren(row, ...[phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      top.replaceChildren(row, ...[serBox, phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
       if (fk) { const nf = top.querySelector('[data-k="' + fk + '"]'); if (nf && !nf.disabled && nf.focus) nf.focus(); }
       }
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();

@@ -358,7 +358,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run.join(10)
     blob = json.dumps(si.calls)
     check("F2 a plan and an automatic Build report to the site exactly as a manual one does: no report mentions the switch", "auto" not in blob.lower() and PID in blob, blob[:200])
-    check("F3 the site's report keys are the ten they were, none of them about the switch", len(RR.REPORT_KEYS) == 10 and not any("auto" in k for k in RR.REPORT_KEYS), RR.REPORT_KEYS)
+    check("F3 the site's report keys are the ten they were plus AUTOPILOT 12-13 hits_confirmed, none of them about the switch", len(RR.REPORT_KEYS) == 11 and RR.REPORT_KEYS[-1] == "hits_confirmed" and not any("auto" in k for k in RR.REPORT_KEYS), RR.REPORT_KEYS)
     src_ = inspect.getsource(RR.RequestRunner.set_auto_build) + inspect.getsource(RR.RequestRunner.auto_build_view) + inspect.getsource(RR.RequestRunner.auto_claim)
     check("F4 the three switch methods never touch the sign-in object or a send function", "signin" not in src_ and "_send" not in src_ and "report_run" not in src_, None)
     check("F5 the settings file holds only the second-listen choice and the ids of requests whose switch is on", set(json.loads(Path(run.settings.path).read_text(encoding="utf-8"))) <= {"schema", "hole_pass", "auto_build"} if run.settings.path else True, None)

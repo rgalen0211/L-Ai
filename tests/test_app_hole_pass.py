@@ -177,7 +177,7 @@ check("H2 clean_progress (what the reporter keeps) drops the hole numbers if the
 si = SignIn()
 res = RR.report_run(si, {"project_id": PID, "request_sha256": SITE_SHA, "state": "planning", "step_done": 1, "step_total": 3, "percent": 55, "hole_done": 1, "hole_total": 3}, sha256=SITE_SHA)
 check("H2 a report body that carries a hole key is refused by the app itself: the site never sees it", res == "app_refused" and not si.calls, (res, si.calls))
-check("H2 the report keys are the ten they were, none of them a hole key", len(RR.REPORT_KEYS) == 10 and not any("hole" in k for k in RR.REPORT_KEYS) and RR.PROGRESS_KEYS == SITE3, RR.REPORT_KEYS)
+check("H2 the report keys are the ten they were plus AUTOPILOT 12-13 hits_confirmed, none of them a hole key", len(RR.REPORT_KEYS) == 11 and RR.REPORT_KEYS[-1] == "hits_confirmed" and not any("hole" in k for k in RR.REPORT_KEYS) and RR.PROGRESS_KEYS == SITE3, RR.REPORT_KEYS)
 src_lines = [ln for ln in inspect.getsource(RR).splitlines() if re.search(r"hole_(done|total)", ln)]
 allowed = inspect.getsource(RR.parse_progress_line) + inspect.getsource(RR.progress_view)
 check("H2 the two hole names appear in the app's source only where a line is read and where this computer's own words are made (nowhere that builds a report)", src_lines and all(ln in allowed for ln in src_lines), [ln for ln in src_lines if ln not in allowed])
