@@ -57,6 +57,8 @@ class Compilations(unittest.TestCase):
 
     def undo_progress(self):
         """The two tests of 000300's exact shape (12 columns; its own undo) first undo 20261128000400 and 20261128000100 when applied: the undo order is 0400, 0100, then 0300."""
+        if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'hits_confirmed')"):
+            self.d().execute((core.ROOT / "rollbacks" / "20261213000200_compilation_hits_confirmed_rollback.sql").read_text(encoding="utf-8"))   # BUILDER 12-13: hits_confirmed sits on progress, so it goes first
         if self.admin("select to_regclass('ryagram_private.match_label_rules') is not null"):   # 20261128000400 (free-render labels) sits on compilation_runs: undo it first
             self.d().execute(RB_LABELS.read_text(encoding="utf-8"))
         if self.admin("select to_regclass('public.compilation_runs') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'percent')"):

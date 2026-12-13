@@ -41,7 +41,7 @@ export interface NodeDb {
   /** node_compilation_report (BUILDER 11-27, migrations/20261127000300): the person's own computer reports how a compilation build goes, DATA ONLY (a state, counts, seconds, an error code;
    *  never a path, a transcript or a video). For the project's CURRENT request only; one active build per person; returns the run id. Touches no credit. */
   compilationReport(accessHash: string, projectId: string, requestSha256: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
-                    progress?: CompilationProgress | null): Promise<number>;
+                    progress?: CompilationProgress | null, hitsConfirmed?: boolean | null): Promise<number>;   // hitsConfirmed: migrations/20261213000200, with done only
   /** node_calibrate_answers (BUILDER 11-28, migrations/20261128000400, NOT APPLIED): the app's ONE closed report of the person's checked matches for a request (FACES v11,
    * ryagram.calibrate-report/0), only after their opt-in and Send. COUNTS ONLY: never a path, a phrase, a time or a clip. Enough confirmed clips earn a capped free render, held first;
    * the same request again is ok with nothing new. The database checks everything. */

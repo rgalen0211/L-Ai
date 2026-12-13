@@ -43,7 +43,12 @@ SIG = "public.connect_compilation_get(text, uuid)"
 
 
 class ConnectCompilationProgress(core.Base):
-    setUp = tcr.CompilationRequests.setUp
+    def setUp(self):
+        tcr.CompilationRequests.setUp(self)
+        # BUILDER 12-13: 20261213000200 (hits_confirmed) replaces connect_compilation_get after this file; this suite proves 000200 as written, so that later file is undone first
+        if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'hits_confirmed')"):
+            self.db.c.execute("reset role")
+            self.db.c.execute((core.ROOT / "rollbacks" / "20261213000200_compilation_hits_confirmed_rollback.sql").read_text(encoding="utf-8"))
     runner = tc.Connect.runner
     app = tc.Connect.app
     register = tc.Connect.register
@@ -103,7 +108,7 @@ class ConnectCompilationProgress(core.Base):
         return tuple(run[k] for k in THREE)
 
     def assert_shape(self, run):
-        self.assertEqual(set(run), TEN | set(THREE), "the ten fields BUILDER's report has plus the three keys, always present")
+        self.assertEqual(set(run) - {"hits_confirmed"}, TEN | set(THREE), "the ten fields BUILDER's report has plus the three keys, always present (BUILDER 12-13: plus hits_confirmed once 20261213000200 is in)")
 
     def insert_run(self, who, p, sha, state, **cols):
         names = ["owner_id", "project_id", "request_sha256", "state", *cols]
