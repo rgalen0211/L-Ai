@@ -1100,6 +1100,18 @@
                 period: { from: '1976-01', to: '', cadence: 'monthly' }, window: ['2015-01', '2024-12'], film_types: ['map', 'bars', 'line'], measures: [{ id: 'rate', label: 'Unemployment rate', unit: '%', selectable: true }],
                 known_gaps: {}, methodology_breaks: [], missing_is_ambiguous: false, continuous_colour: false }];
             if (body.action === 'catalog') return { data: { datasets: MOCK.map(d => ({ id: d.id, title: d.title, topic: d.topic, publisher: d.publisher, url: d.url, licence_short: d.licence_short, geography: d.geography.label, period: d.period, film_types: d.film_types })), film_types: ['map', 'bars', 'line', 'paired'] }, error: null };
+            // The new builder's Free column (Ryan 12-14): the server runs the same matcher on the real catalog (supabase/functions/_shared/topic_match.ts, parity-tested); the mock runs the page's copy on its 3 datasets.
+            // window.RYAGRAM_MOCK_SOURCES, when a walk sets it, is a RECORDED answer of the real function (proposals/GEO-BUILDER-FLOW-1214/real-sources-*.json), served as it is.
+            if (body.action === 'sources') {
+              const a = body.ask || {};
+              if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 300) return err(400, { error: 'Say what your film is about, in up to 300 characters. Years are four digits.' });
+              if (typeof window !== 'undefined' && window.RYAGRAM_MOCK_SOURCES) return { data: structuredClone(window.RYAGRAM_MOCK_SOURCES), error: null };
+              const cat = MOCK.map(d => ({ id: d.id, title: d.title, topic: d.topic, publisher: d.publisher, url: d.url, licence_short: d.licence_short, geography: d.geography.label, period: d.period, film_types: d.film_types }));
+              const found = window.ryagramDescribe.match(cat, { text: a.text.trim(), place: a.place === 'world' ? 'country' : (a.place || 'country'), from: a.from || '', to: a.to || '' });
+              const card = id => { const d = MOCK.find(x => x.id === id); return { id: d.id, title: d.title, topic: d.topic, publisher: d.publisher, url: d.url, source_line: `${d.publisher}.`, licence: d.licence, licence_short: d.licence_short, geography: d.geography.label, period: d.period, film_types: d.film_types }; };
+              return { data: { free: found.matches.map(m => ({ ...card(m.dataset.id), matched: m.matched, fits: m.fits, not_covered: m.notCovered })), closest: found.closest.map(c => ({ ...card(c.dataset.id), note: c.note })), more: 0, terms: found.terms,
+                paid: { listed: 0, note: 'Paid sources are coming soon.' } }, error: null };
+            }
             if (body.action === 'describe') { const d = MOCK.find(x => x.id === body.dataset); return d ? { data: { dataset: structuredClone(d) }, error: null } : err(404, { error: 'That dataset is not available.' }); }
             if (body.action === 'compile') {
               const r = body.request || {}, d = MOCK.find(x => x.id === r.dataset), errs = [];
@@ -1203,7 +1215,10 @@
         }
       },
       auth: {
-        async getSession() { return { data: { session } }; },
+        async getSession() {
+          if (session && session.user && !session.user.user_metadata) { try { session.user.user_metadata = JSON.parse(localStorage.getItem(`ryagram.mock.meta.${session.user.id}`) || '{}'); } catch { session.user.user_metadata = {}; } }
+          return { data: { session } };
+        },
         onAuthStateChange(cb) {
           authListeners.add(cb);
           setTimeout(() => cb('INITIAL_SESSION', session), 0);
@@ -1239,8 +1254,14 @@
           for (const cb of authListeners) cb('SIGNED_IN', session);
           return { data: { session }, error: null };
         },
-        async updateUser({ password, email }) {
+        async updateUser({ password, email, data }) {
           if (!session) return { error: { message: 'Auth session missing!' } };
+          if (data !== undefined) {                                             // Auth's own user_metadata (the person may write it): kept per ACCOUNT id, across reloads of the mock in this browser
+            session.user.user_metadata = { ...(session.user.user_metadata || {}), ...data };
+            try { localStorage.setItem(`ryagram.mock.meta.${session.user.id}`, JSON.stringify(session.user.user_metadata)); } catch { /* storage blocked: this page only */ }
+            log.push({ metadataChanged: Object.keys(data) });
+            return { data: { user: session.user }, error: null };
+          }
           if (email !== undefined) {
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: { message: 'Unable to validate email address: invalid format' } };
             log.push({ emailChangeRequested: email });

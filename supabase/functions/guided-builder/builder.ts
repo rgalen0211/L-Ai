@@ -2,12 +2,14 @@
 //   { action: "catalog" }                       the datasets a person may be shown (listable AND usable on the installed worker), each with its source and licence
 //   { action: "describe", dataset }             one dataset in full: measures, coverage, film types, known gaps, method changes, source and licence
 //   { action: "compile", request }              the story for a film request (ENGINE's compileFilm), or EVERY reason it refused
+//   { action: "sources", ask }                  the sources for a person's topic (Ryan 12-14, the new builder's Free column): each matching dataset with its source and licence
 // The rules are the engine's: catalog_rules.ts decides who may be listed (RULINGS 2026-10-17), film.ts compiles and checks the story against the worker's own schema.
 // Nothing here chooses, hides or rounds anything. Tested in tests/guided-builder.test.mjs. App sessions only: index.ts verifies with the shared verifyAppUser guard, which refuses a connected AI's (OAuth) token before Supabase is even asked; a connected AI uses CONNECT's
 // connect_* functions, which sit on the same film.ts.
 import { CATALOG } from "../_shared/catalog_data.ts";
 import { listableEntries } from "../_shared/catalog_rules.ts";
 import { compileFilm, FILM_TYPES, FilmError } from "../_shared/film.ts";
+import { matchTopic } from "../_shared/topic_match.ts";
 
 type Json = any;
 
@@ -40,6 +42,41 @@ export function catalogFor(catalog: Json[] = CATALOG): Json[] {
   })).sort((a, b) => a.topic.localeCompare(b.topic) || a.title.localeCompare(b.title));
 }
 
+// The new builder's Free column (Ryan 12-14): the person's topic, place and years against every dataset a person may be shown, on the server, so the list is the real catalog's
+// and the catalog itself never leaves the server. Each source carries its publisher, link, source line and licence, and in plain sentences what it does not cover.
+// No paid source is listed anywhere yet: the answer says so, and lists none (no prices).
+const PLACES = ["world", "country", "state", "county"];
+export function readAsk(a: Json): { text: string; place: string; from: string; to: string } | null {
+  if (!a || typeof a !== "object" || Array.isArray(a)) return null;
+  const text = typeof a.text === "string" ? a.text.trim() : "";
+  if (!text || text.length > 300) return null;
+  const place = a.place === undefined || a.place === null || a.place === "" ? "country" : a.place;
+  if (typeof place !== "string" || !PLACES.includes(place)) return null;
+  const year = (v: unknown) => (v === undefined || v === null || v === "" ? "" : typeof v === "string" && /^\d{4}$/.test(v) ? v : null);
+  const from = year(a.from), to = year(a.to);
+  if (from === null || to === null) return null;
+  return { text, place, from, to };
+}
+const MAX_SOURCES = 12;
+export function sourcesFor(ask: { text: string; place: string; from: string; to: string }, catalog: Json[] = CATALOG): Json {
+  const entries = listed(catalog);
+  const card = (id: string) => {
+    const e = entries.find((x: Json) => x.id === id);
+    return {
+      id: e.id, title: e.title, topic: e.topic, publisher: e.publisher, url: e.url, source_line: e.source_line, licence: e.licence, licence_short: e.licence_short,
+      geography: e.geography.label, period: e.period, film_types: e.film_types,
+    };
+  };
+  const found = matchTopic(catalogFor(catalog), { text: ask.text, place: ask.place === "world" ? "country" : ask.place, from: ask.from, to: ask.to });
+  return {
+    free: found.matches.slice(0, MAX_SOURCES).map((m: Json) => ({ ...card(m.dataset.id), matched: m.matched, fits: m.fits, not_covered: m.notCovered })),
+    closest: found.closest.map((c: Json) => ({ ...card(c.dataset.id), note: c.note })),
+    more: Math.max(0, found.matches.length - MAX_SOURCES),
+    terms: found.terms,
+    paid: { listed: 0, note: "Paid sources are coming soon." },
+  };
+}
+
 export async function handle(req: Request, deps: Deps, catalog: Json[] = CATALOG): Promise<Response> {
   const origin = req.headers.get("origin");
   const allowed = !!origin && deps.allowedOrigins.includes(origin);
@@ -67,6 +104,11 @@ export async function handle(req: Request, deps: Deps, catalog: Json[] = CATALOG
   if (body.action === "describe") {
     const e = typeof body.dataset === "string" ? listed(catalog).find((x: Json) => x.id === body.dataset) : undefined;
     return e ? reply(200, { dataset: forPerson(e) }) : reply(404, { error: "That dataset is not available." });         // unlisted and unknown look the same
+  }
+  if (body.action === "sources") {
+    const ask = readAsk(body.ask);
+    if (!ask) return reply(400, { error: "Say what your film is about, in up to 300 characters. Years are four digits." });
+    return reply(200, sourcesFor(ask, catalog));
   }
   if (body.action === "compile") {
     try {

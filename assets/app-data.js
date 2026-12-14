@@ -265,6 +265,17 @@
         const { error } = await client.auth.updateUser({ password });
         if (error) throw new Error(error.message || 'Couldn’t change the password.');
       },
+      // One-time notes a person has closed (the new builder's tour, Ryan 12-14), kept on the ACCOUNT, not the browser: Auth's own user_metadata, which the person may write.
+      // A preference only: nothing is allowed or refused by it. A failed read says "not seen" (the note shows once more); a failed write is thrown for the page to ignore.
+      async noteSeen(key) {
+        try { const { data } = await client.auth.getSession(); const m = data && data.session && data.session.user && data.session.user.user_metadata; return !!(m && m.ryagram_seen && m.ryagram_seen[key]); } catch { return false; }
+      },
+      async markNoteSeen(key) {
+        const { data } = await client.auth.getSession();
+        const m = (data && data.session && data.session.user && data.session.user.user_metadata) || {};
+        const { error } = await client.auth.updateUser({ data: { ryagram_seen: { ...(m.ryagram_seen || {}), [key]: new Date().toISOString().slice(0, 10) } } });
+        if (error) throw new Error(error.message || 'Couldn\u2019t save that.');
+      },
       // Supabase Auth sends a confirmation link to the NEW address; the address changes only when it is pressed.
       async changeEmail(email) {
         const { error } = await client.auth.updateUser({ email });
@@ -562,6 +573,7 @@
       builderCatalog() { return api.builderCall({ action: 'catalog' }); },
       builderDescribe(id) { return api.builderCall({ action: 'describe', dataset: id }); },
       builderCompile(request) { return api.builderCall({ action: 'compile', request }); },
+      builderSources(ask) { return api.builderCall({ action: 'sources', ask }); },          // the new builder's Free column (Ryan 12-14): the person's topic against the real catalog, on the server
       // Funnel (SQL 20261017000900): Ryan's counts per step, by week and by source. Admin only.
       // The raw funnel events of the last N days, read as Ryan (the table's own admin-only policy): for the by-day page. Paged, newest first.
       async adminFunnelEvents(days) {

@@ -198,7 +198,7 @@
         else if (departmentsOn() && window.ryagramDepartments.idFromHash(hash)) view = await deptUi().pageView(window.ryagramDepartments.idFromHash(hash));
         else if (flowOn() && hash === '#/build') { if (mine === token) location.replace('#/make'); return; }
         else if (flowOn() && (m = window.ryagramBuilderFlow.parse(hash))) view = await flowUi().view(m, onStop, { ownDataHref: uploadsOn() ? OWN_DATA : null,
-          editor: liveEditorOn() ? stop => editorUi().editorView('data', stop, null) : null });
+          editor: liveEditorOn() ? (stop, project) => editorUi().editorView('data', stop, project || null) : null });      // the flow's own draft film of the chosen data (Ryan 12-14), the same editor as #/editor/data/<project>
         else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, { ...((window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null) || {}),
           aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false,      // the start screen offers Ask your AI on a no-match only to an invited account
           ownDataHref: describeOn() && uploadsOn() ? OWN_DATA : null });      // uploads off: the button says it is not open yet
@@ -1296,7 +1296,7 @@
       const sources = sourcesPanel(v, !locked, rows => {
         const first = rows && rows[0] ? window.ryagramSources.cardView(rows[0]) : null;
         facts.data.textContent = first ? first.title : 'No data chosen yet';
-        facts.dataSub.textContent = first ? `${first.publisher} · ${first.coverage}` : 'Choose a ready-made film to start.';
+        facts.dataSub.textContent = first ? `${first.publisher} · ${first.coverage}` : (flowOn() ? 'Find data for this film to start.' : 'Choose a ready-made film to start.');
       });
       // Using an upload as this film's data points the story's render clips at it (v1: one uploaded dataset per film).
       const uploads = uploadsOn() ? uploadsPanel(v, !locked, async (ref, ds) => {
@@ -1324,7 +1324,8 @@
           advanced.scrollIntoView({ block: 'start' });
           document.getElementById('upload-file')?.focus();
         } }, 'Use your own data')) : null;
-      const picker = locked ? null : templatePicker(project, v, async built => {
+      // No ready-made films while the new builder is on (Ryan 12-14): no "Start again from a ready-made film" here; a blank version points to the builder instead.
+      const picker = locked ? null : flowOn() ? (window.ryagramTemplates.isBlank(v.story_spec) ? h('p', { class: 'form-note', 'data-flow-start': '' }, 'This version has no film yet. ', h('a', { href: '#/make' }, 'Find data for a film')) : null) : templatePicker(project, v, async built => {
         const blank = window.ryagramTemplates.isBlank(v.story_spec);
         if (!blank && !confirm('Replace the current story with this template? Save a new version first if you want to keep it.')) return false;
         const styled = looksOn() ? await looksUi().withDefaultLook(built) : { story: built, used: null, warnings: [] };
@@ -1362,6 +1363,7 @@
         advancedEl.querySelector('h2').textContent = 'Advanced: the story file';
         advancedEl.querySelector('.form-note').textContent = 'Most films start from a ready-made film. Use this if you want to edit the story file directly.';
       }
+      if (flowOn()) advancedEl.querySelector('.form-note').textContent = uploads ? 'Use these if you want to bring your own spreadsheet or edit the story file directly.' : 'Use this if you want to edit the story file directly.';      // no ready-made films while the new builder is on (Ryan 12-14)
       // Just made from "Use my own data" (GAMES 12-06): the lead says what this tab is for. The marker leaves the address at once, so a flip
       // (which rewrites ?section=) or a reload never carries it; someone who opens Advanced by themselves keeps today's lead.
       if (uploads && /[?&]from=own(?:&|$)/.test(location.hash)) {
