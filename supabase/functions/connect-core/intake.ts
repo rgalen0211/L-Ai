@@ -8,6 +8,7 @@
 // Free text the AI passes (place, dataset, years) is never echoed back: the answer holds fixed sentences only.
 
 import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
+import { checkExtent, clipFieldProblems, datasetFields, dotSupport, fieldsSummary, NOT_ON_WORKER_YET, stateCodeOf, stateName, viewChoices, viewSupport, VIEW_FIELDS_ON_WORKER, type View, type ViewChoice } from "./view_fields.ts";
 
 export const KINDS = ["data_film", "compilation", "department"] as const;
 export const SCALES = ["city", "county", "state", "country", "world"] as const;
@@ -21,12 +22,14 @@ export type Picture = (typeof PICTURES)[number];
 export interface Known {
   kind?: Kind; scale?: Scale; place?: string; dataset?: string; years?: string; picture?: Picture;
   have_app?: boolean; folders_named?: boolean; chose?: string; department?: string;
+  // ENGINE's story fields for the view (12-14): the one state to show (its two-letter postal code), the N of "1 dot = N", the place level (state, county or city). Never guessed: only what the person asked for.
+  state?: string; dot_value?: number; level?: string;
 }
 
 /** A view the person can see offered: the picture id and the plain words for it. */
 export interface ViewOption { view: Picture; label: string }
 /** The recommendation a step carries (Ryan 12-09): a suggestion from the data, never a forced choice. */
-export interface Recommended { view: Picture; label: string; why: string; wanted_view: ViewId; coming_soon: boolean; checked: boolean }
+export interface Recommended { view: Picture; label: string; why: string; wanted_view: ViewId; coming_soon: boolean; checked: boolean; view_id: ViewId; engine_says?: string }
 
 export interface Step {
   step: string;                         // an id, for the AI and for tests
@@ -42,6 +45,8 @@ export interface Step {
   others?: ViewOption[];                // the other views that are also available
   soon?: string[];                      // what is coming soon (never offered)
   chosen?: ViewOption & { recommended: boolean }; // the last step only: the view the person chose, and whether it is the recommended one
+  clip?: { view: string; settings?: Record<string, unknown> };   // the last step only, when the dataset is known: the render clip's view and settings for the picture the person chose (ENGINE's story fields)
+  extras?: string[];                    // the last step only: what else the engine says this data can do (dots), and what to tell the person about the drawing machine
 }
 
 const PICTURE_WORDS: Record<string, string> = {
@@ -117,8 +122,11 @@ export function allowedViews(engineViews: readonly string[], blocked: readonly s
 }
 
 /** What the data covers, as far as the person has said: the input of the shared recommender (supabase/functions/_shared/view_recommend.ts). */
-export function extentOf(known: Pick<Known, "scale" | "place">): Extent {
+export function extentOf(known: Pick<Known, "scale" | "place"> & { state?: string }): Extent {
   const pl = readPlace(known.place);
+  // a state the person asked for in the engine's own field (two-letter postal code) is the one state, whatever their place words say
+  const asked = known.state !== undefined ? checkExtent({ state: known.state }) : null;
+  if (asked && asked.ok && (known.scale === "county" || known.scale === "state")) return { kind: "one_state", state: stateName(asked.value.state) };
   const s = known.scale;
   if (s === "world") return { kind: "countries" };
   if (s === undefined) return { kind: "none" };
@@ -137,13 +145,20 @@ export interface Recommendation {
   wanted: ViewId;           // the view the shared rule asked for (it may be coming soon)
   comingSoon: boolean;      // the wanted view is not built yet, so the closest drawn view is recommended
   checked: boolean;         // the dataset's own list of views was used
+  viewId: ViewId;           // the shared recommender's id for the recommended view (state_map, us_map, line, ...)
+  engineSays?: string;      // ENGINE's own sentence when the engine answered no to the view the rule wanted (so the person hears why that view is not the one)
 }
 
 /** The one view Ryagram recommends from what is known, with the others that are also available. datasetViews is the dataset's allow-list (allowedViews), or undefined when the dataset is not known yet.
  *  The rules are the shared table in _shared/view_recommend.ts (one state: its map; several states: the U.S. map; no place: a line chart; a view not built is never recommended). */
-export function recommendView(known: Pick<Known, "scale" | "place">, datasetViews?: readonly string[]): Recommendation {
+export function recommendView(known: Pick<Known, "scale" | "place"> & { state?: string }, datasetViews?: readonly string[], choices?: readonly ViewChoice[] | null): Recommendation {
   const ok = (p: Picture): boolean => !datasetViews || NEEDS[p].every((n) => datasetViews.includes(n));
-  const usable: ViewId[] | undefined = datasetViews ? (["line", ...(datasetViews.includes("map") ? ["state_map", "us_map"] : [])] as ViewId[]) : undefined;
+  let usable: ViewId[] | undefined = datasetViews ? (["line", ...(datasetViews.includes("map") ? ["state_map", "us_map"] : [])] as ViewId[]) : undefined;
+  // ENGINE's own answers for this dataset (view_fields.ts): a view the engine says no to is not usable, whatever the dataset's list of views says
+  if (choices) {
+    const engineOk = new Set<ViewId>((Object.entries(ENGINE_VIEW_OF) as [ViewId, View][]).filter(([, v]) => choices.find((c) => c.view === v)?.ok === true).map(([id]) => id));
+    usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => engineOk.has(v) || v === "line");
+  }
   const r = recommendFromExtent(extentOf(known), BUILT_IN_CONNECTOR, usable);
   // the maps are drawn at the scale the film is at: county and city at the county level, state and country at the state level
   const mapPicture: Picture = known.scale === "state" || known.scale === "country" ? "state_map" : "county_map";
@@ -152,12 +167,18 @@ export function recommendView(known: Pick<Known, "scale" | "place">, datasetView
   // US maps cannot draw data for countries, the world or ocean tracks: such a view is not listed for that data at all
   const usMapsDraw = ex.kind !== "countries" && ex.kind !== "tracks" && !(ex.kind === "unspecified" && ex.unit === "country");
   const base: Picture[] = (known.scale === "county" ? SCALE_PICTURES.county : known.scale === "state" ? SCALE_PICTURES.state : DRAWN_NOW).filter((p) => usMapsDraw || p === "line" || p === "bars");
-  return { view, label: viewLabel(r.view, r.state), why: r.why, others: base.filter((p) => p !== view && ok(p)), soon: [...SOON], wanted: r.wanted, comingSoon: r.comingSoon, checked: datasetViews !== undefined };
+  const wantedEngine = ENGINE_VIEW_OF[r.wanted];
+  const refused = choices && wantedEngine ? choices.find((c) => c.view === wantedEngine && !c.ok) : undefined;
+  return { view, label: viewLabel(r.view, r.state), why: r.why, others: base.filter((p) => p !== view && ok(p)), soon: [...SOON], wanted: r.wanted, comingSoon: r.comingSoon, checked: datasetViews !== undefined || !!choices, viewId: r.view,
+    ...(refused && r.view !== r.wanted ? { engineSays: refused.why } : {}) };
 }
+
+/** The view of ENGINE's five that each of the shared recommender's view ids is (a city map has no engine view). */
+export const ENGINE_VIEW_OF: Partial<Record<ViewId, View>> = { state_map: "state", us_map: "us", world_map: "world", globe: "globe", line: "lines" };
 
 /** The views available now, in words: the recommended one and the others. */
 const nowWords = (r: Recommendation): string[] => [r.view, ...r.others].map((p) => PICTURE_WORDS[p]);
-const recommendedOf = (r: Recommendation): Recommended => ({ view: r.view, label: r.label, why: r.why, wanted_view: r.wanted, coming_soon: r.comingSoon, checked: r.checked });
+const recommendedOf = (r: Recommendation): Recommended => ({ view: r.view, label: r.label, why: r.why, wanted_view: r.wanted, coming_soon: r.comingSoon, checked: r.checked, view_id: r.viewId, ...(r.engineSays ? { engine_says: r.engineSays } : {}) });
 const optionsOf = (r: Recommendation): ViewOption[] => r.others.map((p) => ({ view: p, label: PICTURE_WORDS[p] }));
 /** The sentence the AI tells the person (GAMES row C1). */
 export const recommendLine = (r: Recommendation): string => recommendSentence(r.label, r.why, r.others.map((p) => PICTURE_WORDS[p]));
@@ -180,13 +201,59 @@ export function inferKind(k: Known): Kind | null {
   if (k.kind) return k.kind;
   if (k.department !== undefined) return "department";
   if (k.chose !== undefined || k.folders_named !== undefined) return "compilation";
-  if (k.scale !== undefined || k.place !== undefined || k.dataset !== undefined || k.years !== undefined || k.picture !== undefined) return "data_film";
+  if (k.scale !== undefined || k.place !== undefined || k.dataset !== undefined || k.years !== undefined || k.picture !== undefined || k.state !== undefined || k.dot_value !== undefined || k.level !== undefined) return "data_film";
   return null;
 }
 
 const present = (k: Known): string[] => (Object.entries(k) as [string, unknown][]).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([f]) => f);
 
-export function nextStep(input: Known, datasetViews?: readonly string[]): Step {
+// ---------------------------------------------------------------------------------------------- ENGINE's story fields (12-14): one state, 1 dot = N, place level
+/** The story view a picture is drawn as. */
+const STORY_VIEW_OF: Record<Picture, string> = { county_map: "map", state_map: "map", prism_map: "map", line: "line", bars: "bars", paired: "paired", globe: "globe" };
+
+/** The one state the person means, as a postal code: the state field when it is a state, else the one state their place names (readPlace); "" when there is none. */
+export function stateCodeOfKnown(k: Pick<Known, "state" | "place">): string {
+  if (k.state !== undefined) { const c = checkExtent({ state: k.state }); return c.ok ? c.value.state : ""; }
+  const pl = readPlace(k.place);
+  return pl.kind === "one" ? stateCodeOf(pl.states[0]) : "";
+}
+
+/** The settings keys the person asked for (state is only the extent when they said it: a place that names one state is the recommender's business, below). */
+function askedSettings(k: Known): Record<string, unknown> {
+  const s: Record<string, unknown> = {};
+  if (k.state !== undefined) s.extent = { state: k.state };
+  if (k.level !== undefined) s.level = k.level;
+  if (k.dot_value !== undefined) s.dot_value = k.dot_value;
+  return s;
+}
+
+/** The first refusal the engine gives for what the person asked (its sentence, unchanged), as the one field to ask about again. `view` is the clip's view: a map for now, the chosen picture's at the last step. */
+function fieldRefusal(k: Known, datasetId: string | undefined, view: string): { field: "state" | "level" | "dot_value"; why: string } | null {
+  const asked = askedSettings(k);
+  if (!Object.keys(asked).length) return null;
+  const p = clipFieldProblems(datasetId ?? "", view, asked, false)[0];
+  return p ? { field: p.field === "extent" ? "state" : p.field, why: p.why } : null;
+}
+const REFUSED_ASK: Record<string, string> = {
+  state: "Which state would you like to see instead, or should it show them all? (Use the two-letter postal code, like FL.)",
+  level: "Which place level would you like instead, or should it use the data's own?",
+  dot_value: "What number should one dot stand for instead, or should it use colour with no dots?",
+};
+
+/** What the engine says this data can do besides the picture: dots (when it counts something), and what to tell the person about the drawing machine when the story uses the new fields. */
+function extrasFor(k: Known, datasetId: string | undefined, usesFields: boolean): string[] {
+  const out: string[] = [];
+  if (datasetId && k.dot_value === undefined) {
+    const d = dotSupport(datasetId);
+    if (d.ok) out.push(`This data counts ${d.counted}, so the person may also ask for dots: 1 dot = N, N a whole number (settings.dot_value, from 1 to 1,000,000). The engine says: ${d.why}`);
+  }
+  // a place that names one state, county data, and no dataset the engine can be asked about: the one-state clip needs the data's answer, so ask for it rather than guess
+  if (!datasetId && k.scale === "county" && stateCodeOfKnown(k)) out.push("The engine can draw ONE state of county data (settings.extent). Pass dataset_id (from get_story_schema) so it can say whether this data can, and the clip will carry the state.");
+  if (usesFields && !VIEW_FIELDS_ON_WORKER) out.push(NOT_ON_WORKER_YET);
+  return out;
+}
+
+export function nextStep(input: Known, datasetViews?: readonly string[], datasetId?: string): Step {
   const k: Known = {}; for (const [f, v] of Object.entries(input) as [keyof Known, unknown][]) if (v !== undefined && v !== null && v !== "") (k as Record<string, unknown>)[f] = v;
   const kind = inferKind(k);
   const known = present(k);
@@ -236,8 +303,9 @@ export function nextStep(input: Known, datasetViews?: readonly string[]): Step {
     return mk({ step: "scale", asking: "scale", ask: "What place do you want to look at, and at what scale: a city, a county, a state, a country, or the world?", options: [...SCALES].map((s) => s), say: null,
       then: "Pass scale (and place if they named one), then continue with suggest_next_step." });
   }
+  const choices = datasetId ? viewChoices(datasetId, { state: stateCodeOfKnown(k) || undefined }) : null;
   if (k.scale !== "county" && k.scale !== "state") {
-    const rec = recommendView(k, datasetViews);
+    const rec = recommendView(k, datasetViews, choices);
     return mk({ step: "scale_not_drawn", asking: "scale", reask: true, ask: "Would you like to look at it by state or by county instead?", options: ["by state", "by county"], say: `${notReadySentence(NOT_DRAWN_LABEL[k.scale] ?? "that picture", nowWords(rec))} ${NOT_DRAWN_SCALE}`,
       then: "Pass scale as state or county, then continue with suggest_next_step.", recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon });
   }
@@ -253,8 +321,14 @@ export function nextStep(input: Known, datasetViews?: readonly string[]): Step {
     return mk({ step: "years", asking: "years", ask: "Which years do you want to cover?", options: [], say: "Only the years the chosen dataset covers can be used; get_story_schema lists them.",
       then: "Pass years, then continue with suggest_next_step." });
   }
+  // what the person asked for in ENGINE's three fields is checked first, in the engine's own sentences, never worded again: the first refusal is asked about again
+  const early = fieldRefusal(k, datasetId, "map");
+  if (early) {
+    return mk({ step: `${early.field}_refused`, asking: early.field, reask: true, ask: REFUSED_ASK[early.field], options: [], say: early.why,
+      then: `Tell the person that sentence as it is, then pass ${early.field} again (a different one) or leave it out, and continue with suggest_next_step.` });
+  }
   const allowed = SCALE_PICTURES[k.scale];
-  const rec = recommendView(k, datasetViews);
+  const rec = recommendView(k, datasetViews, choices);
   const shown = { recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon };
   if (k.picture === undefined) {
     return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: allowed.map((p) => PICTURE_WORDS[p]), say: "A line chart works for every dataset; a map or a ranked bar race works for some (ask dataset_info for the dataset, or pass dataset_id here: it lists the views to use), so check before you promise a map or bars. The 3D interactive globe is coming soon and is not offered yet.",
@@ -269,17 +343,50 @@ export function nextStep(input: Known, datasetViews?: readonly string[]): Step {
       say: `That picture does not fit a ${k.scale}-level film. These do.`, then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
   }
   const chosenLabel = k.picture === rec.view ? rec.label : PICTURE_WORDS[k.picture];
+  // the three fields go on a map: a dot number or a place level asked for with a chart is refused in words (the connector's own sentence), and the person chooses again
+  const late = fieldRefusal(k, datasetId, STORY_VIEW_OF[k.picture]);
+  if (late) {
+    return mk({ step: `${late.field}_refused`, asking: late.field, reask: true, ask: `${REFUSED_ASK[late.field]} Or choose a map picture.`, options: [], say: late.why,
+      then: `Tell the person that sentence as it is, then pass ${late.field} again, leave it out, or pass picture as a map, and continue with suggest_next_step.`, ...shown });
+  }
+  const clip = clipFor(k, datasetId, choices);
+  const extras = extrasFor(k, datasetId, !!clip?.settings && Object.keys(clip.settings).some((s) => s === "extent" || s === "dot_value" || s === "level"));
   return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(chosenLabel),
-    chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown,
-    then: `Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
+    chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown, ...(clip ? { clip } : {}), ...(extras.length ? { extras } : {}),
+    then: `${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
 }
+
+/** The render clip's view and settings for the picture the person chose, when the dataset is known: a county map of one state carries the engine's extent; what the person asked for (level, dots) rides along. */
+function clipFor(k: Known, datasetId: string | undefined, choices: readonly ViewChoice[] | null): { view: string; settings?: Record<string, unknown> } | null {
+  if (!k.picture) return null;
+  const view = STORY_VIEW_OF[k.picture];
+  if (view === "globe") return null;
+  const settings: Record<string, unknown> = {};
+  if (view === "map") {
+    const code = stateCodeOfKnown(k);
+    const stateOk = code && choices?.find((c) => c.view === "state")?.ok === true;
+    // one state of a county dataset: the engine's extent; a place that names one state for state-level data stays the whole map (the engine refuses one state of it)
+    if (stateOk && k.scale === "county" && datasetId && viewSupport(datasetId, "state", null, code).ok) settings.extent = { state: code };
+    else if (k.state !== undefined && code) settings.extent = { state: code };
+    if (k.level !== undefined) settings.level = k.level;
+    if (k.dot_value !== undefined) settings.dot_value = k.dot_value;
+  }
+  return Object.keys(settings).length ? { view, settings } : { view };
+}
+
+/** The dataset's views, place levels and dots as the engine answers them, for the answer's structured data (null when the dataset is not in the engine's table). */
+export function viewFieldsFor(k: Known, datasetId: string): ReturnType<typeof fieldsSummary> {
+  return fieldsSummary(datasetId, { state: stateCodeOfKnown(k) || undefined, level: typeof k.level === "string" ? k.level : undefined });
+}
+export { datasetFields };
 
 export function stepText(s: Step): string {
   const lines: string[] = [];
   if (s.say) lines.push(s.say);
-  if (s.recommended && s.step !== "confirm_and_build") lines.push(`Tell the person: ${recommendSentence(s.recommended.label, s.recommended.why, (s.others ?? []).map((o) => o.label))}`);
+  if (s.recommended && s.step !== "confirm_and_build" && !/_refused$/.test(s.step)) lines.push(`Tell the person: ${recommendSentence(s.recommended.label, s.recommended.why, (s.others ?? []).map((o) => o.label))}${s.recommended.engine_says ? ` The engine says why: ${s.recommended.engine_says}` : ""}`);
   if (s.ask) lines.push(`Ask the person (one question only): ${s.ask}`);
   if (s.options.length) lines.push("Offer: " + s.options.join("; ") + ".");
+  if (s.extras?.length) for (const e of s.extras) lines.push(`Also: ${e}`);
   lines.push(`Then: ${s.then}`);
   if (s.known.length) lines.push(`Already answered, do not ask again: ${s.known.join(", ")}.`);
   return lines.join("\n");
