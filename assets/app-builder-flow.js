@@ -236,7 +236,10 @@
       const drafts = () => { try { return JSON.parse(window.sessionStorage.getItem(DRAFTS) || '{}') || {}; } catch { return {}; } };
       async function draftFilm() {
         const had = drafts()[d.id];
-        if (had && /^[0-9a-fA-F-]{36}$/.test(had.project || '') && /^[0-9a-fA-F-]{36}$/.test(had.version || '')) return had;
+        if (had && /^[0-9a-fA-F-]{36}$/.test(had.project || '') && /^[0-9a-fA-F-]{36}$/.test(had.version || '')) {
+          // only while that film still exists on this account (it may have been deleted, or the tab kept it from another sign-in): otherwise a new draft is made
+          try { const v = await data.getVersion(had.version); if (v && (v.version || v).id === had.version) return had; } catch { /* gone: make a new one */ }
+        }
         const story = await storyNow();
         const made = await data.createProject(title);
         await data.saveStory(made.version.id, story);
