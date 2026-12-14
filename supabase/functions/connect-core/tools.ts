@@ -9,7 +9,7 @@ import { checkStoryStructured } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
+import { CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
 import { makeHelpTools } from "./help_tools.ts";
@@ -431,14 +431,46 @@ export function dateBounds(s: unknown): { lo: string; hi: string } | null {
   return { lo: s as string, hi: s as string };
 }
 
+/** AUTOPILOT's containers (ryagram/local/word_counter.py at 4b16d850): every word counter Short has ONE container, so clips are never pooled from scattered events across years. The ids and words are theirs, no more and no fewer. */
+export const CONTAINER_TERMS: Readonly<Record<string, string>> = { "obama-1": "first term", "obama-2": "second term", "trump-1": "first term", "trump-2": "second term", "biden-1": "term" };
+export const CONTAINER_CAMPAIGNS: Readonly<Record<string, string>> = { "obama-2008": "2008 campaign", "obama-2012": "2012 campaign", "trump-2016": "2016 campaign", "trump-2020": "2020 campaign", "trump-2024": "2024 campaign", "biden-2020": "2020 campaign" };
+export const CONTAINER_EVENT_SETS: Readonly<Record<string, string>> = { "state-of-the-union": "State of the Union addresses", "weekly-address": "Weekly Addresses", "rallies": "rallies", "troops": "speeches to the troops",
+  "press-conferences": "press conferences", "debates": "debates", "inaugural": "inaugural addresses" };
+/** A date range with no container is a container only when it is at most this many days long. */
+export const CONTAINER_MAX_DAYS = 366;
+/** The shape of a container (AUTOPILOT's: year:YYYY, term:ID, campaign:ID, events:SET or events:SET/YYYY); the ids are checked against the tables above. */
+export const CONTAINER_FORMAT = /^(?:year:(?:19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(?:\/(?:19|20)[0-9]{2})?)$/;
+export const CONTAINER_MAX = 40;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A day the way the app writes it in a title: Mar 6, 2021. */
+export function fmtDate(iso: string): string { const [y, m, d] = iso.split("-"); return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`; }
+/** The words a custom title must contain for this container, or why the container is not one of AUTOPILOT's. A term or a campaign belongs to ONE politician, by their last name. */
+export function containerMust(spec: string, people: string[]): { ok: true; must: string } | { ok: false; why: string } {
+  const no = (why: string) => ({ ok: false as const, why });
+  if (spec.length > CONTAINER_MAX || !CONTAINER_FORMAT.test(spec)) return no(`That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: ${Object.keys(CONTAINER_EVENT_SETS).join(", ")}).`);
+  const colon = spec.indexOf(":"), kind = spec.slice(0, colon), rest = spec.slice(colon + 1);
+  if (kind === "year") return { ok: true, must: rest };
+  if (kind === "term" || kind === "campaign") {
+    const table = kind === "term" ? CONTAINER_TERMS : CONTAINER_CAMPAIGNS;
+    if (people.length !== 1) return no(`A ${kind} belongs to one politician: choose a year or an event set for more than one.`);
+    const who = (people[0].trim().split(/\s+/).pop() ?? "").toLowerCase();
+    const own = Object.keys(table).filter((k) => k.startsWith(who + "-"));
+    if (!own.includes(rest)) return no(`${kind}:${rest} is not one of this politician's ${kind}s (${own.map((k) => kind + ":" + k).join(", ") || "none known for them"}).`);
+    return { ok: true, must: table[rest] };
+  }
+  const slash = rest.indexOf("/"), name = slash < 0 ? rest : rest.slice(0, slash);
+  if (!Object.hasOwn(CONTAINER_EVENT_SETS, name)) return no(`'${name.slice(0, 30)}' is not an event set: choose one of ${Object.keys(CONTAINER_EVENT_SETS).join(", ")}.`);
+  return { ok: true, must: CONTAINER_EVENT_SETS[name] };
+}
+
 const setSeriesShortRequest: ToolDef = {
   name: "set_series_short_request", title: "Ask for a series Short or an AMV", scope: "write", readOnly: false, destructive: true, idempotent: true,
   description: "Writes down a request for a series Short (cooking, history, history-counter or word-counter) or an AMV on one of the person's projects. It is DATA only: the template, the topic, the NAMES of folders the person has "
     + "already chosen in their Ryagram desktop app (Windows or Mac), and switches. The AI cannot see or send videos, pictures, recipes, songs or file paths, and a folder, a politician or a topic is never a path, a link, a file name or the contents of a file. "
     + "Nothing is built from here and no credit is used: the person opens the Ryagram desktop app on their own computer, checks the request and builds the film there. The desktop app is not open to everyone yet: ask the person first whether they have it. "
     + "word-counter counts every time a politician said a phrase, in public-domain footage in the person's own library, in the politician's own voice: name the politician as the person's library names the voice (one by default; more only if the person asks, of any party: "
-    + "never force a pairing and never name a party), optionally between two dates (each end a year, a month or a day), and give either a phrase or signature true (Ryagram finds the phrases that politician repeats most, for ONE politician, and the person picks one in the app). "
-    + "Every hit must be checked by a person in the app before the Short can be shared. A word counter has no topic and no folders: it uses the person's library. Narration is off unless the person asks for a line (add_narration), which is spoken over the title card, so the title card is then on. "
+    + "never force a pairing and never name a party), and give either a phrase or signature true (Ryagram finds the phrases that politician repeats most, for ONE politician, and the person picks one in the app). "
+    + "Every Short has ONE container that unifies its clips, so clips are never pooled from scattered events across years: a year (year:2017), a term (term:trump-1), a campaign (campaign:trump-2020), one kind of event (events:rallies), that kind of event in one year (events:rallies/2020), or a date range of at most one year (date_from and date_to). A term or a campaign is for one politician only. If the person has not chosen one, leave container out: the app then lists the containers their library supports, with hit counts, and makes nothing until they pick, so never choose one for them. A custom hook must contain the container's words (the year, first term, rallies...). Every hit must be checked by a person in the app before the Short can be shared. A word counter has no topic and no folders: it uses the person's library. Narration is off unless the person asks for a line (add_narration), which is spoken over the title card, so the title card is then on. "
     + "A title card is OFF for a Short unless the person asks for one. title_look is one of AUTOPILOT's six looks (sunny, history, cooking, counter, science, plain; a word counter always uses counter); left out, the template's own look is used. "
     + "hook is the Short's title line (at most 90 letters) and hook_caption shows it as words over the first 2 seconds (off by default). "
     + "amv makes a music video cut to the beat from the person's own clips and their own song: the music folder is named here, and the person confirms in the app that the song is theirs to use. Saving it again replaces the project's saved request.",
@@ -453,8 +485,9 @@ const setSeriesShortRequest: ToolDef = {
     hook_caption: { type: "boolean", description: "Show the hook as words over the first 2 seconds. Default false. Needs a hook (a word counter makes its own)." },
     word_counter: obj({
       politician: { type: "array", minItems: 1, maxItems: MAX_POLITICIANS, items: { type: "string", minLength: 1, maxLength: 80 }, description: "The politician by name as the person's library names the voice; add more only if the person asks (any party, never a forced pairing)." },
-      date_from: { type: "string", description: "Optional: only footage from this date: a year (2021), a month (2021-03) or a day written year-month-day." },
-      date_to: { type: "string", description: "Optional: only footage up to this date, written the same way." },
+      container: { type: "string", maxLength: CONTAINER_MAX, pattern: "^(year:(19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(/(19|20)[0-9]{2})?)$", description: "Optional but needed before anything is made: what unifies the clips. year:2017, term:trump-1, campaign:trump-2020, events:weekly-address or events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural). Never guess: leave it out until the person chooses." },
+      date_from: { type: "string", description: "Optional: the start of a date range of at most one year when there is no container (a year, a month or a day written year-month-day); with signature true, only footage from this date is read for the phrases." },
+      date_to: { type: "string", description: "Optional: the end of that date range, written the same way." },
       phrase: { type: "string", minLength: 1, maxLength: 100, description: "The phrase to count. Give this OR signature true, never both." },
       signature: { type: "boolean", description: "Find the politician's signature phrases (for one politician); the person picks one in the app. Default false." },
       add_narration: { type: "string", minLength: 1, maxLength: NARRATION_MAX, description: "Optional: a line of text-to-speech over the title card. Default none: no narration, no AI voice. Turns the title card on." },
@@ -512,7 +545,7 @@ const setSeriesShortRequest: ToolDef = {
     if (topic !== null) series.topic = topic;
     if (hook !== null) series.hook = hook;
     if (a.title_look !== undefined) series.title_look = a.title_look as SeriesRequest["title_look"];
-    let narrationNote = "";
+    let narrationNote = "", containerNote = "", containerSaved: string | null = null, containerOpen = false;
     let phraseSlot = topic ?? AMV_PHRASE;
     if (isWc && wc) {
       const name = (v: unknown) => cleanText(v, 80);
@@ -532,10 +565,30 @@ const setSeriesShortRequest: ToolDef = {
       const lo = wc.date_from === undefined ? null : dateBounds(wc.date_from), hi = wc.date_to === undefined ? null : dateBounds(wc.date_to);
       if ((wc.date_from !== undefined && !lo) || (wc.date_to !== undefined && !hi)) return bad("A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100.");
       if (lo && hi && lo.lo > hi.hi) return bad("The date range ends before it starts.");
+      // ONE container (AUTOPILOT 4b16d850): a named one, or a date range of at most a year, or none yet (the app lists what the library supports and makes nothing until the person picks)
+      const containerRaw = wc.container === undefined ? null : String(wc.container);
+      let must: string | null = null;
+      if (containerRaw !== null) {
+        const cm = containerMust(containerRaw, people);
+        if (!cm.ok) return bad(cm.why);
+        if ((lo || hi) && !signature) return bad("A container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases.");
+        must = cm.must;
+      } else if (!signature && (lo || hi)) {
+        if (!(lo && hi)) return bad("A date range with no container needs both date_from and date_to, and is at most a year. Or choose a container.");
+        if ((Date.parse(hi.hi) - Date.parse(lo.lo)) / 86400000 > CONTAINER_MAX_DAYS) return bad("A date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...).");
+        const y0 = lo.lo.slice(0, 4);
+        must = lo.lo === `${y0}-01-01` && hi.hi === `${y0}-12-31` ? y0 : fmtDate(lo.lo);
+      }
+      if (hook !== null && must === null) return bad("A custom title must contain the container's words, so choose the container first (container, or a date range of at most a year), or leave hook out.");
+      if (hook !== null && must !== null && !hook.toLowerCase().includes(must.toLowerCase())) return bad(`The title must name the container the clips come from: put '${must}' in it.`);
+      containerSaved = containerRaw;
+      containerOpen = containerRaw === null && must === null;
+      containerNote = containerRaw !== null ? ` The clips come from one container (${containerRaw}).` : must !== null ? " The clips come from the date range, one container of at most a year."
+        : " No container is chosen yet: the Ryagram app lists the containers the person's library supports, with hit counts, and makes nothing until the person picks one. Do not choose one for them.";
       const narration = narrRaw === null ? null : cleanText(narrRaw, NARRATION_MAX);
       if (narrRaw !== null && !narration) return bad("Give the narration line, or leave add_narration out.");
       if (narration && !titleCard) { titleCard = true; series.title_card = true; narrationNote = " A narration line is spoken over the title card, so the title card is on."; }
-      series.word_counter = { politician: people, ...(wc.date_from !== undefined ? { date_from: String(wc.date_from) } : {}), ...(wc.date_to !== undefined ? { date_to: String(wc.date_to) } : {}),
+      series.word_counter = { politician: people, ...(containerRaw !== null ? { container: containerRaw } : {}), ...(wc.date_from !== undefined ? { date_from: String(wc.date_from) } : {}), ...(wc.date_to !== undefined ? { date_to: String(wc.date_to) } : {}),
         ...(phrase !== null ? { phrase } : {}), signature, ...(narration ? { add_narration: narration } : {}) };
       phraseSlot = phrase ?? SIGNATURE_PHRASE;
     }
@@ -557,11 +610,11 @@ const setSeriesShortRequest: ToolDef = {
     const what = isAmv ? "an AMV (a music video cut from their own clips)" : isWc ? "a word counter Short" : `a ${template} Short about ${untrusted("topic", topic ?? "")}`;
     return ok(`Saved the request for ${what}${folders.length ? `, for ${folders.length} folder${folders.length === 1 ? "" : "s"}` : ""}. `
       + "Nothing has been built and no credit was used. If the person has the Ryagram desktop app (it is not open to everyone yet), it shows the request there and they check it and build the film on their own computer; their videos never leave it."
-      + narrationNote + " "
+      + narrationNote + containerNote + " "
       + (isWc ? "Every counted hit has to be checked by a person in the app before the Short can be shared. " : "")
       + (isAmv ? "The person confirms in the app that the song is theirs to use. " : "")
       + "If they do not have the app, tell them plainly that this is not available to them yet.",
-      { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, template, folders: folders.length, title_card: titleCard, ...(series.title_look ? { title_look: series.title_look } : {}), hook_caption: hookCaption });
+      { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, template, folders: folders.length, title_card: titleCard, ...(series.title_look ? { title_look: series.title_look } : {}), hook_caption: hookCaption, ...(isWc ? { container: containerSaved, container_open: containerOpen } : {}) });
   },
 };
 
@@ -609,7 +662,7 @@ const plainText = (v: unknown, n: number): string => (typeof v === "string" ? cl
 
 export interface CompilationSummary { phrase: string; search: string | null; folders: string[]; song: boolean; clean_cuts: boolean; rules: number; texts: number; cards: number; checklist: number; note: string; series?: SeriesSummary }
 /** A series request as the AI may see it again: the template, the switches and counts. The speakers, the phrase and the dates are the AI's own words and are not repeated; nothing from the person's videos is ever here. */
-export interface SeriesSummary { template: string; topic: string; title_card: boolean; title_look: string | null; hook: boolean; hook_caption: boolean; politicians: number; date_range: boolean; looks_for: "phrase" | "signature" | null; narration: boolean; cut_to_beat: boolean | null }
+export interface SeriesSummary { template: string; topic: string; title_card: boolean; title_look: string | null; hook: boolean; hook_caption: boolean; politicians: number; date_range: boolean; container: string | null; container_open: boolean; looks_for: "phrase" | "signature" | null; narration: boolean; cut_to_beat: boolean | null }
 const SERIES_SET = new Set<string>(SERIES_TEMPLATES);
 const LOOK_SET = new Set<string>(TITLE_LOOKS);
 function summariseSeries(raw: unknown, safe: (s: string) => string): SeriesSummary | null {
@@ -620,7 +673,9 @@ function summariseSeries(raw: unknown, safe: (s: string) => string): SeriesSumma
   const m = r.amv && typeof r.amv === "object" && !Array.isArray(r.amv) ? r.amv as Record<string, unknown> : null;
   return { template: r.template, topic: safe(plainText(r.topic, 200)), title_card: r.title_card === true, title_look: typeof r.title_look === "string" && LOOK_SET.has(r.title_look) ? r.title_look : null,
     hook: typeof r.hook === "string" && r.hook.length > 0, hook_caption: r.hook_caption === true, politicians: w && Array.isArray(w.politician) ? Math.min(w.politician.length, MAX_POLITICIANS) : 0,
-    date_range: !!w && (typeof w.date_from === "string" || typeof w.date_to === "string"), looks_for: w ? (w.signature === true ? "signature" : "phrase") : null,
+    date_range: !!w && (typeof w.date_from === "string" || typeof w.date_to === "string"),
+    container: w && typeof w.container === "string" && w.container.length <= CONTAINER_MAX && CONTAINER_FORMAT.test(w.container) ? w.container : null,
+    container_open: !!w && !(typeof w.container === "string" && CONTAINER_FORMAT.test(w.container)) && !(typeof w.date_from === "string" && typeof w.date_to === "string" && w.signature !== true), looks_for: w ? (w.signature === true ? "signature" : "phrase") : null,
     narration: !!w && typeof w.add_narration === "string" && w.add_narration.length > 0, cut_to_beat: m ? m.cut_to_beat !== false : null };
 }
 /** The request as the AI may see it again: words and counts only. A phrase or folder name that looks like a place on a computer is dropped, every text is cut, the note is cut at 200 characters, nothing else is kept. */
@@ -657,7 +712,7 @@ function seriesHead(sr: SeriesSummary, folders: string[]): string {
   if (sr.template === "amv") return `AMV request (a music video cut ${sr.cut_to_beat === false ? "without following" : "to"} the beat); ${f}.`;
   const card = sr.title_card ? `title card on${sr.title_look ? ", " + sr.title_look + " look" : ""}` : `no title card${sr.title_look ? ", " + sr.title_look + " look" : ""}`;
   const caption = sr.hook_caption ? ", with the hook as a caption" : "";
-  if (sr.template === "word-counter") return `Series Short request: word-counter; ${sr.politicians} politician${sr.politicians === 1 ? "" : "s"}${sr.date_range ? ", a date range" : ""}, ${sr.looks_for === "signature" ? "signature phrases" : "one phrase"}, narration ${sr.narration ? "on" : "off"}; ${card}${caption}; uses the person's library.`;
+  if (sr.template === "word-counter") return `Series Short request: word-counter; ${sr.politicians} politician${sr.politicians === 1 ? "" : "s"}${sr.container ? ", container " + sr.container : sr.container_open ? ", no container yet (the app lists what the library supports)" : ", a date range"}, ${sr.looks_for === "signature" ? "signature phrases" : "one phrase"}, narration ${sr.narration ? "on" : "off"}; ${card}${caption}; uses the person's library.`;
   return `Series Short request: ${sr.template} about ${untrusted("topic", sr.topic || "(no words)")}; ${card}${caption}; ${f}.`;
 }
 /** A word counter's hits, from what the person's computer reported: a COUNT and a yes or no, never a word or a file name from the person's videos. */
@@ -1118,7 +1173,8 @@ const suggestNextStep: ToolDef = {
     template: { type: "string", enum: [...SERIES], description: "Series Short: cooking, history, history-counter, word-counter or amv (a music video cut to the beat)." },
     topic_named: { type: "boolean", description: "Series Short: true once they have told you what the Short is about." },
     speakers_named: { type: "boolean", description: "Word counter: true once they have named the politician (and any others, of any party)." },
-    dates_chosen: { type: "boolean", description: "Word counter: true once they have given a date range or said all footage." },
+    container_kind: { type: "string", enum: [...CONTAINER_KINDS], description: "Word counter: what unifies the clips: year, term, campaign, events (all of one kind of event), events_year (one kind of event in one year), dates (a date range of at most one year) or open (they want to see what their library supports)." },
+    dates_chosen: { type: "boolean", description: "Word counter: true once they have given the two dates of the range (or, with signature phrases, the footage dates to read, or said all footage)." },
     look_for: { type: "string", enum: [...LOOK_FOR], description: "Word counter: phrase (they name one) or signature (Ryagram finds the phrases the politician repeats most)." },
     music_named: { type: "boolean", description: "AMV: true once they have named the music folder." },
     cut_to_beat: { type: "boolean", description: "AMV: whether to cut the clips to the beat." },

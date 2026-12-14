@@ -160,7 +160,7 @@ class SeriesRequests(unittest.TestCase):
         self.assertIsNone(self.problem(short(hook_caption=True, hook="Twelve seconds")))
 
     def test_a_word_counter(self):
-        self.assertIsNone(self.problem(counter(wc={"politician": ["Biden", "Trump", "Sanders"], "date_from": "2021", "date_to": "2022-03-06"}, hook="Every time", hook_caption=True)))
+        self.assertIsNone(self.problem(counter(wc={"politician": ["Biden", "Trump", "Sanders"], "container": "year:2021"}, hook="Every time in 2021", hook_caption=True)))
         sig = counter()
         del sig["series"]["word_counter"]["phrase"]
         sig["series"]["word_counter"]["signature"] = True
@@ -189,17 +189,102 @@ class SeriesRequests(unittest.TestCase):
         self.assertEqual(self.problem(nowc), "A word counter needs its politician and a phrase.")
 
     def test_the_dates(self):
-        ok = [("2021", None), (None, "2021"), ("2021-03", "2021-03"), ("2021-03-06", "2021-03-06"), ("2016-02-29", "2016-02-29"), ("2020", "2021-06"), ("2021-03", "2021-03-31"),
-              ("2021-03-20", "2021-03"), ("2021-06-15", "2021"), ("1900", "2100")]
+        ok = [("2021", "2021"), ("2021-03", "2021-03"), ("2021-03-06", "2021-03-06"), ("2016-02-29", "2016-02-29"), ("2020", "2021-01-01"), ("2021-03", "2021-03-31"),
+              ("2021-03-20", "2021-03"), ("2021-06-15", "2021"), ("1900", "1900")]
         for lo, hi in ok:
-            wc = {k: v for k, v in (("date_from", lo), ("date_to", hi)) if v is not None}
-            self.assertIsNone(self.problem(counter(wc=wc)), (lo, hi))
+            self.assertIsNone(self.problem(counter(wc={"date_from": lo, "date_to": hi})), (lo, hi))
         msg = "A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100."
         for bad in ("2021-3", "03/06/2021", "last year", "2021-13", "2021-00", "2021-02-30", "2015-02-29", "1899", "2101", "2021-03-06T10", "", 2021, None, "2021-04-31"):
-            self.assertEqual(self.problem(counter(wc={"date_from": bad})), msg, ("from", bad))
-            self.assertEqual(self.problem(counter(wc={"date_to": bad})), msg, ("to", bad))
+            self.assertEqual(self.problem(counter(wc={"date_from": bad, "date_to": "2021"})), msg, ("from", bad))
+            self.assertEqual(self.problem(counter(wc={"date_from": "2021", "date_to": bad})), msg, ("to", bad))
         for lo, hi in (("2022", "2021"), ("2021-04", "2021-03"), ("2021-03-07", "2021-03-06"), ("2021-04", "2021-03-31")):
             self.assertEqual(self.problem(counter(wc={"date_from": lo, "date_to": hi})), "The date range ends before it starts.", (lo, hi))
+
+    def test_a_date_range_is_a_container_only_up_to_a_year_and_with_a_container_only_for_signature_phrases(self):
+        self.assertIsNone(self.problem(counter(wc={"date_from": "2020-01-01", "date_to": "2021-01-01"})), "366 days")
+        for lo, hi in (("2020-01-01", "2021-01-02"), ("2015", "2021")):
+            self.assertEqual(self.problem(counter(wc={"date_from": lo, "date_to": hi})),
+                             "A date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...).", (lo, hi))
+        one = "A date range with no container needs both date_from and date_to, and is at most a year. Or choose a container."
+        self.assertEqual(self.problem(counter(wc={"date_from": "2021"})), one)
+        self.assertEqual(self.problem(counter(wc={"date_to": "2021"})), one)
+        for dates in ({"date_from": "2021"}, {"date_to": "2021"}, {"date_from": "2021", "date_to": "2021"}):
+            self.assertEqual(self.problem(counter(wc=dict(dates, container="year:2021"))),
+                             "A container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases.", dates)
+
+        def sig(**wc):
+            r = counter(wc=wc)
+            del r["series"]["word_counter"]["phrase"]
+            r["series"]["word_counter"]["signature"] = True
+            return r
+        for dates in ({"date_from": "2015"}, {"date_to": "2019-03"}, {"date_from": "2015", "date_to": "2021"}):
+            self.assertIsNone(self.problem(sig(container="year:2021", **dates)), dates)
+            self.assertIsNone(self.problem(sig(**dates)), "signature phrases read these dates; the container stays open")
+
+    def test_the_container_is_one_of_autopilots_shapes_and_ids(self):
+        ok = [("Trump", "year:2017"), ("Trump", "year:1900"), ("Trump", "year:2099"), ("Trump", "term:trump-1"), ("Trump", "term:trump-2"), ("Barack Obama", "term:obama-1"), ("Obama", "term:obama-2"),
+              ("Biden", "term:biden-1"), ("Trump", "campaign:trump-2016"), ("Trump", "campaign:trump-2020"), ("Trump", "campaign:trump-2024"), ("Obama", "campaign:obama-2008"),
+              ("Obama", "campaign:obama-2012"), ("Biden", "campaign:biden-2020")]
+        for name in ("state-of-the-union", "weekly-address", "rallies", "troops", "press-conferences", "debates", "inaugural"):
+            ok += [("Trump", "events:" + name), ("Trump", f"events:{name}/2020")]
+        for who, c in ok:
+            self.assertIsNone(self.problem(counter(wc={"politician": [who], "container": c})), c)
+        notc = "That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural)."
+        for c in ("year:1899", "year:2100", "year:20177", "year:abcd", "Year:2017", "year: 2017", "year:2017 ", "year", "2017", "decade:2010", "term:trump", "term:trump-10", "term:Trump-1", "campaign:trump-20",
+                  "events:", "events:rallies/20", "events:rallies/2020/x", "events:Rallies", "x" * 41, ""):
+            self.assertEqual(self.problem(counter(wc={"container": c})), notc, repr(c))
+        for c in ("year:2017\nyear:2018", "https://example.org/a", "C:\\Users\\a"):
+            self.assertIsNotNone(self.problem(counter(wc={"container": c})), repr(c))
+        for bad in (7, None, ["year:2017"], {"a": 1}):
+            self.assertEqual(self.problem(counter(wc={"container": bad})), notc, repr(bad))
+        self.assertEqual(self.problem(counter(wc={"politician": ["Trump"], "container": "term:trump-3"})), "term:trump-3 is not one of this politician's terms.")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Trump"], "container": "term:obama-1"})), "term:obama-1 is not one of this politician's terms.")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Biden"], "container": "campaign:trump-2020"})), "campaign:trump-2020 is not one of this politician's campaigns.")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Jane Doe"], "container": "term:trump-1"})), "term:trump-1 is not one of this politician's terms.")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Trump", "Biden"], "container": "term:trump-1"})), "A term belongs to one politician: choose a year or an event set for more than one.")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Trump", "Biden"], "container": "campaign:trump-2020"})), "A campaign belongs to one politician: choose a year or an event set for more than one.")
+        self.assertEqual(self.problem(counter(wc={"container": "events:parades"})), "'parades' is not an event set: choose one of state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural.")
+        for c in ("year:2017", "events:rallies/2020", "events:debates"):
+            self.assertIsNone(self.problem(counter(wc={"politician": ["Trump", "Biden"], "container": c})), "a year or an event set suits several politicians")
+        self.assertEqual(self.problem(short(word_counter={"politician": ["Trump"], "phrase": "x", "signature": False, "container": "year:2017"})), "Word counter fields go with the word counter only.")
+
+    def test_a_custom_title_must_contain_the_containers_words(self):
+        cases = [({"politician": ["Trump"], "container": "year:2017"}, "2017", "Every time Trump said it in 2017"),
+                 ({"politician": ["Trump"], "container": "term:trump-1"}, "first term", "The FIRST TERM count"),
+                 ({"politician": ["Trump"], "container": "term:trump-2"}, "second term", "Every one in the second term"),
+                 ({"politician": ["Biden"], "container": "term:biden-1"}, "term", "Biden's term in words"),
+                 ({"politician": ["Trump"], "container": "campaign:trump-2020"}, "2020 campaign", "The 2020 campaign, counted"),
+                 ({"politician": ["Obama"], "container": "campaign:obama-2008"}, "2008 campaign", "Obama on the 2008 campaign trail"),
+                 ({"politician": ["Trump"], "container": "events:rallies"}, "rallies", "Every one at his rallies"),
+                 ({"politician": ["Trump"], "container": "events:rallies/2020"}, "rallies", "rallies of 2020, counted"),
+                 ({"politician": ["Trump"], "container": "events:state-of-the-union"}, "State of the Union addresses", "In the State of the Union addresses"),
+                 ({"politician": ["Trump"], "container": "events:troops"}, "speeches to the troops", "Speeches to the troops, counted"),
+                 ({"politician": ["Trump"], "date_from": "2020", "date_to": "2020"}, "2020", "The whole of 2020"),
+                 ({"politician": ["Trump"], "date_from": "2020-01", "date_to": "2020-12"}, "2020", "Every time in 2020"),
+                 ({"politician": ["Trump"], "date_from": "2021-03-06", "date_to": "2021-04-30"}, "Mar 6, 2021", "Since Mar 6, 2021"),
+                 ({"politician": ["Trump"], "date_from": "2021-03", "date_to": "2021-03-31"}, "Mar 1, 2021", "From Mar 1, 2021, the count"),
+                 ({"politician": ["Trump"], "date_from": "2020", "date_to": "2021-01-01"}, "Jan 1, 2020", "Every time since Jan 1, 2020")]
+        for wc, must, hook in cases:
+            self.assertIsNone(self.problem(counter(wc=wc, hook=hook)), (wc, hook))
+            self.assertEqual(self.problem(counter(wc=wc, hook="Every time they said it")), f"The title must name the container the clips come from: put '{must}' in it.", wc)
+            self.assertIsNone(self.problem(counter(wc=wc)), "no custom title: the app makes its own")
+        self.assertEqual(self.problem(counter(hook="Every time Biden said the deal")),
+                         "A custom title must contain the container's words, so choose the container first (container, or a date range of at most a year), or leave hook out.")
+        sig = counter(wc={"date_from": "2015", "date_to": "2021"}, hook="In 2017")
+        del sig["series"]["word_counter"]["phrase"]
+        sig["series"]["word_counter"]["signature"] = True
+        self.assertIn("choose the container first", self.problem(sig))
+        sig["series"]["word_counter"]["container"] = "year:2017"
+        self.assertIsNone(self.problem(sig))
+
+    def test_a_word_counter_with_no_container_is_saved_open_and_a_container_is_saved_as_sent(self):
+        self.switch_on(OTHER)
+        pid = self.project()
+        for req in (counter(), counter(wc={"container": "events:rallies/2020"}, hook="Every time at rallies"), counter(wc={"date_from": "2020", "date_to": "2020"})):
+            self.assertRegex(self.put(pid, req), r"^[0-9a-f]{64}$", req)
+            self.assertEqual(self.saved(pid), req, "the row the app reads holds the request as sent")
+        self.assertEqual(self.saved(pid)["series"]["word_counter"].get("container"), None)
+        self.refused(self.put, pid, counter(wc={"container": "events:parades"}), code="22023")
 
     def test_the_narration_line_turns_the_title_card_on(self):
         self.assertEqual(self.problem(counter(wc={"add_narration": "How often?"})), "A narration line is spoken over the title card, so the title card is on.")

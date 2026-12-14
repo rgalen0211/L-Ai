@@ -9,12 +9,15 @@
 -- NEEDS 20261127000300_compilations_for_everyone.sql (live); it patches whatever text the checker has, with or without 20261206000500_song_requests_open.sql.
 -- NOT in this file: the report path. hits_confirmed (the word counter's "every hit heard") needs a column on compilation_runs and a parameter on node_compilation_report and the two get
 -- functions: BUILDER's tables and functions, a separate change; until it exists the connector says "whether every hit is confirmed has not been reported yet".
+-- 12-14 (Ryan's container rule, AUTOPILOT 4b16d850): the word counter part may also carry container (year:YYYY, term:ID, campaign:ID, events:SET, events:SET/YYYY, checked against AUTOPILOT's ids), and the rules around it
+-- (term and campaign for one politician; no dates with a container unless signature; a date range with no container is at most a year; a custom hook holds the container's words) are checked here too.
+-- This EDITS this same file (number 20261213000100): it is not applied anywhere yet, so there is no second file.
 -- UNDO: rollbacks/20261213000100_series_requests_rollback.sql. CHECKS: supabase/tests/test_series_requests_1213.py.
 begin;
 
 create or replace function ryagram_private.series_request_problem(p jsonb) returns text
 language plpgsql immutable set search_path = '' as $$
-declare s jsonb := p -> 'series'; w jsonb; a jsonb; k text; e jsonb; tpl text; m text[]; d date; d_from date; d_to date; f text;
+declare s jsonb := p -> 'series'; w jsonb; a jsonb; k text; e jsonb; tpl text; m text[]; d date; d_from date; d_to date; f text; cn text; ck text; cr text; must text; who text; tbl jsonb;
         msg constant text := 'A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100.';
 begin
   if jsonb_typeof(s) is distinct from 'object' then
@@ -79,7 +82,7 @@ begin
       return 'The word counter part is not valid.';
     end if;
     for k in select jsonb_object_keys(w) loop
-      if k <> all (array['politician', 'date_from', 'date_to', 'phrase', 'signature', 'add_narration']) then
+      if k <> all (array['politician', 'container', 'date_from', 'date_to', 'phrase', 'signature', 'add_narration']) then
         return 'The word counter has a part Ryagram does not know: ' || left(k, 40) || '.';
       end if;
     end loop;
@@ -137,6 +140,55 @@ begin
     end loop;
     if d_from is not null and d_to is not null and d_from > d_to then
       return 'The date range ends before it starts.';
+    end if;
+    -- ONE container (AUTOPILOT 4b16d850, ryagram/local/word_counter.py): a named one, or a date range of at most a year, or none yet (the app lists what the library supports and makes nothing until the person picks)
+    if w ? 'container' then
+      cn := case when jsonb_typeof(w -> 'container') = 'string' then w ->> 'container' end;
+      if cn is null or char_length(cn) > 40 or cn !~ '^(year:(19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(/(19|20)[0-9]{2})?)$' then
+        return 'That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural).';
+      end if;
+      ck := split_part(cn, ':', 1);
+      cr := substr(cn, position(':' in cn) + 1);
+      if ck = 'year' then
+        must := cr;
+      elsif ck in ('term', 'campaign') then
+        if jsonb_array_length(w -> 'politician') <> 1 then
+          return 'A ' || ck || ' belongs to one politician: choose a year or an event set for more than one.';
+        end if;
+        tbl := case when ck = 'term' then '{"obama-1": "first term", "obama-2": "second term", "trump-1": "first term", "trump-2": "second term", "biden-1": "term"}'::jsonb
+                    else '{"obama-2008": "2008 campaign", "obama-2012": "2012 campaign", "trump-2016": "2016 campaign", "trump-2020": "2020 campaign", "trump-2024": "2024 campaign", "biden-2020": "2020 campaign"}'::jsonb end;
+        who := lower(coalesce((regexp_match(btrim(w -> 'politician' ->> 0), '([^[:space:]]+)$'))[1], ''));
+        if not (tbl ? cr) or left(cr, char_length(who) + 1) <> who || '-' then
+          return ck || ':' || cr || ' is not one of this politician''s ' || ck || 's.';
+        end if;
+        must := tbl ->> cr;
+      else
+        tbl := '{"state-of-the-union": "State of the Union addresses", "weekly-address": "Weekly Addresses", "rallies": "rallies", "troops": "speeches to the troops", "press-conferences": "press conferences", "debates": "debates", "inaugural": "inaugural addresses"}'::jsonb;
+        if not (tbl ? split_part(cr, '/', 1)) then
+          return '''' || left(split_part(cr, '/', 1), 30) || ''' is not an event set: choose one of state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural.';
+        end if;
+        must := tbl ->> split_part(cr, '/', 1);
+      end if;
+      if (w ? 'date_from' or w ? 'date_to') and not (w ->> 'signature')::boolean then
+        return 'A container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases.';
+      end if;
+    elsif not (w ->> 'signature')::boolean and (w ? 'date_from' or w ? 'date_to') then
+      if not (w ? 'date_from' and w ? 'date_to') then
+        return 'A date range with no container needs both date_from and date_to, and is at most a year. Or choose a container.';
+      end if;
+      if d_to - d_from > 366 then
+        return 'A date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...).';
+      end if;
+      must := case when d_from = make_date(extract(year from d_from)::int, 1, 1) and d_to = make_date(extract(year from d_from)::int, 12, 31) then extract(year from d_from)::int::text
+                   else (array['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])[extract(month from d_from)::int] || ' ' || extract(day from d_from)::int || ', ' || extract(year from d_from)::int end;
+    end if;
+    if s ? 'hook' then
+      if must is null then
+        return 'A custom title must contain the container''s words, so choose the container first (container, or a date range of at most a year), or leave hook out.';
+      end if;
+      if position(lower(must) in lower(s ->> 'hook')) = 0 then
+        return 'The title must name the container the clips come from: put ''' || must || ''' in it.';
+      end if;
     end if;
   end if;
   if s ? 'amv' then

@@ -16,6 +16,8 @@ export const SERIES = ["cooking", "history", "history-counter", "word-counter", 
 /** AUTOPILOT's own title looks (ryagram/local/title_cards.py THEMES): no more and no fewer. */
 export const TITLE_LOOKS = ["sunny", "history", "cooking", "counter", "science", "plain"] as const;
 export const LOOK_FOR = ["phrase", "signature"] as const;
+/** What can unify a word counter's clips (AUTOPILOT 4b16d850): one year, one term, one campaign, one kind of event, one kind of event in one year, a date range of at most a year, or "open" (show what the library supports). */
+export const CONTAINER_KINDS = ["year", "term", "campaign", "events", "events_year", "dates", "open"] as const;
 
 export type Kind = (typeof KINDS)[number];
 export type Scale = (typeof SCALES)[number];
@@ -25,7 +27,7 @@ export interface Known {
   kind?: Kind; scale?: Scale; place?: string; dataset?: string; years?: string; picture?: Picture;
   have_app?: boolean; folders_named?: boolean; chose?: string; department?: string;
   // a series Short or an AMV (CONNECT 12-13): every field is a choice, a yes or no, or a "given" flag: what the person typed is never passed here and never echoed
-  template?: (typeof SERIES)[number]; topic_named?: boolean; speakers_named?: boolean; dates_chosen?: boolean; look_for?: (typeof LOOK_FOR)[number];
+  template?: (typeof SERIES)[number]; topic_named?: boolean; speakers_named?: boolean; dates_chosen?: boolean; look_for?: (typeof LOOK_FOR)[number]; container_kind?: (typeof CONTAINER_KINDS)[number];
   music_named?: boolean; cut_to_beat?: boolean; title_card?: boolean; title_look?: (typeof TITLE_LOOKS)[number]; hook_caption?: boolean; hook_named?: boolean;
 }
 
@@ -60,7 +62,7 @@ export const NO_MATCH = "If none of them fits the subject the person named, or t
 export function inferKind(k: Known): Kind | null {
   if (k.kind) return k.kind;
   if (k.department !== undefined) return "department";
-  if (k.template !== undefined || k.topic_named !== undefined || k.speakers_named !== undefined || k.dates_chosen !== undefined || k.look_for !== undefined || k.music_named !== undefined
+  if (k.template !== undefined || k.topic_named !== undefined || k.speakers_named !== undefined || k.dates_chosen !== undefined || k.look_for !== undefined || k.container_kind !== undefined || k.music_named !== undefined
     || k.cut_to_beat !== undefined || k.title_card !== undefined || k.title_look !== undefined || k.hook_caption !== undefined || k.hook_named !== undefined) return "series_short";
   if (k.chose !== undefined || k.folders_named !== undefined) return "compilation";
   if (k.scale !== undefined || k.place !== undefined || k.dataset !== undefined || k.years !== undefined || k.picture !== undefined) return "data_film";
@@ -150,11 +152,20 @@ export function nextStep(input: Known): Step {
       if (k.speakers_named === undefined) {
         return mk({ step: "wc_speakers", asking: "speakers_named", ask: "Which politician should it count? Name them as your library names their voice. You can add others, of any party, if you like.", options: [], say: "A word counter uses the person's own library, so no folders are asked. Never suggest a pairing or a party: the person picks who is counted.", then: "Pass speakers_named: true once you have the names, then continue with suggest_next_step." });
       }
-      if (k.dates_chosen === undefined) {
-        return mk({ step: "wc_dates", asking: "dates_chosen", ask: "Should it look only between two dates (each a year, a month or a day), or at all their footage?", options: ["between two dates", "all their footage"], say: null, then: "Pass dates_chosen: true once they have chosen (the dates, or all footage), then continue with suggest_next_step." });
-      }
       if (k.look_for === undefined) {
         return mk({ step: "wc_look_for", asking: "look_for", ask: "Which phrase should it count, or should Ryagram find the phrases this politician repeats most?", options: ["a phrase I name", "find signature phrases"], say: "Signature phrases are found for one politician at a time, and the person picks one in the app.", then: "Pass look_for as phrase or signature, then continue with suggest_next_step." });
+      }
+      if (k.container_kind === undefined) {
+        const sig = k.look_for === "signature";
+        return mk({ step: "wc_container", asking: "container_kind", ask: "What should the clips have in common? Pick ONE: a year, a term of office, a campaign, one kind of event, one kind of event in one year" + (sig ? "" : ", or a date range of at most one year") + ".",
+          options: ["a year (for example 2017)", "a term of office (for example Trump's first term)", "a campaign (for example Trump 2020)", "one kind of event (for example all rallies)", "one kind of event in one year (for example rallies in 2020)", ...(sig ? [] : ["a date range of at most one year"]), "I'm not sure: show me what my library has"],
+          say: "Every word counter Short has ONE container, so clips are never pooled from scattered events across years. NEVER guess or choose one for the person. Which containers work depends on what is in THEIR library, which only the Ryagram app can see: it lists the ones their library supports, with hit counts and seconds, whenever no container is named, and makes nothing until they pick. "
+            + "So if they are unsure, pass container_kind open and save the request without a container; when they have picked, save it again with the container. A term or a campaign is for ONE politician (Obama, Trump or Biden). Event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural.",
+          then: "Pass container_kind as year, term, campaign, events, events_year" + (sig ? "" : ", dates (a date range of at most one year)") + " or open (they want to see what their library supports), then continue with suggest_next_step." });
+      }
+      if (k.dates_chosen === undefined && (k.container_kind === "dates" || (k.look_for === "signature" && k.container_kind !== "open"))) {
+        return mk({ step: "wc_dates", asking: "dates_chosen", ask: k.container_kind === "dates" ? "Which two dates? Each a year, a month or a day, and at most one year apart." : "Should only some of their footage be read for the phrases? If so, which two dates (each a year, a month or a day), or all their footage?",
+          options: k.container_kind === "dates" ? [] : ["between two dates", "all their footage"], say: null, then: "Pass dates_chosen: true once they have chosen (the dates, or all footage), then continue with suggest_next_step." });
       }
     } else if (k.topic_named === undefined) {
       return mk({ step: "series_topic", asking: "topic_named", ask: "What is the Short about?", options: [], say: null, then: "Pass topic_named: true once they have told you the topic, then continue with suggest_next_step." });
@@ -172,7 +183,7 @@ export function nextStep(input: Known): Step {
       return mk({ step: "series_hook", asking: "hook_named", ask: "What should the hook line say? One short line, at most 90 letters.", options: [], say: null, then: "Pass hook_named: true once they have given it, then continue with suggest_next_step." });
     }
     return mk({ step: "write_series_request", asking: null, ask: null, options: [], say: null,
-      then: "Use set_series_short_request on their project (create_project first if there is none) with the template, the topic, the folder names and the choices they made" + (t === "word-counter" ? " (word_counter: the politician or politicians, date_from and date_to if any, the phrase or signature; no topic and no folders; add_narration only if they ask for a spoken line, which turns the title card on)" : "")
+      then: "Use set_series_short_request on their project (create_project first if there is none) with the template, the topic, the folder names and the choices they made" + (t === "word-counter" ? " (word_counter: the politician or politicians, the container if they chose one (leave it out if they were unsure: the app lists what their library supports; never guess one), date_from and date_to only for a date range of at most one year, or with signature to choose the footage read; the phrase or signature; no topic and no folders; a custom hook must contain the container's words; add_narration only if they ask for a spoken line, which turns the title card on)" : "")
         + ". Tell them to open the Ryagram desktop app, where the request waits for them to check and build." + (t === "word-counter" ? " Every hit must be checked by a person in the app before the Short can be shared." : "") });
   }
 
