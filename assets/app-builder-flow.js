@@ -8,8 +8,9 @@
 // story and contact-sheet calls, the existing sample walk (#/build/sample), "Use my own data" (#/own-data), and the live editor itself.
 // Round 2 (Ryan 12-14, second list): the Free column is the guided-builder function's "sources" answer (the person's topic against the real catalog, on the server); Paid is a
 // "coming soon" note with no prices; screen 3 makes a DRAFT film of the chosen data (compile, project, story; no job, no credit) and opens the live editor on it, the same editor
-// as #/editor/data/<project>; the tour is remembered on the ACCOUNT (Auth user_metadata), not the browser. 1 dot = N is ENGINE's story field (sequence.style_overrides.dots.value),
-// offered only when the chosen data is drawn as dots. The globe/world/one-state views and the place level are NOT story fields yet: the page says so and sends nothing for them.
+// as #/editor/data/<project>; the tour is remembered on the ACCOUNT (Auth user_metadata), not the browser.
+// Round 4 (Ryan 12-14, ENGINE's paper proposals/ENGINE-VIEW-FIELDS-1214.md): views, place level and 1 dot = N are ENGINE's story fields (settings.extent, settings.level,
+// settings.dot_value, view globe/map/line, settings.state_insets), put in the story by storyNow(); every greyed-out choice shows ENGINE's own sentence (viewfields.py).
 // OFF unless the config switch builderFlow is true, or mock mode on this computer with ?flow in the address.
 (function () {
   'use strict';
@@ -63,7 +64,6 @@
     }
     return { level, can, best, why };
   }
-  const levelsUpTo = level => (['county', 'state', 'country'].includes(level) ? ['county', 'state', 'country'].slice(['county', 'state', 'country'].indexOf(level)) : []);
 
   function create({ h, data, busy, showError }) {
     let catalog = null;
@@ -180,56 +180,114 @@
 
     // ---- screen 3: the live editor, with the film's view and mechanics above it
     async function editView(a, onStop, editor) {
-      let d = null;
-      try { d = a.ds ? (await data.builderDescribe(a.ds)).dataset : null; } catch { d = null; }
+      let d = null, vf = null;
+      try { const got = a.ds ? await data.builderDescribe(a.ds) : null; d = got && got.dataset; vf = (got && got.view_fields) || null; } catch { d = null; }
       if (!d) return [steps(3), h('h1', { tabindex: '-1' }, 'That data is not available'), h('a', { class: 'button primary', href: href('sources', a) }, 'Back to data that fits')];
       d = { ...d, geography: typeof d.geography === 'string' ? d.geography : (d.geography && d.geography.label) || '' };
-      const v = views(d, a);
+      // ENGINE's answers (views, place levels, dots: ryagram/maprace/viewfields.py, asked once per dataset by tools/gen-view-fields.py and carried by the describe answer). Every ok, every
+      // greyed-out sentence and every clip field below is the engine's. A dataset the engine was not asked about keeps the page's own view rule and sends no new field.
+      const EKEY = { globe: 'globe', world: 'world', us: 'us', state: 'state', line: 'lines' };
+      const rule = views(d, a);
+      const can = {}, whyNot = {};
+      for (const [id] of VIEWS) {
+        const ans = vf && vf.views && vf.views[EKEY[id]];
+        can[id] = ans ? !!ans.ok : !!rule.can[id];
+        whyNot[id] = ans ? (ans.ok ? '' : ans.why) : (rule.can[id] ? '' : 'This view cannot show this data.');
+      }
+      const onlyState = vf && vf.views && vf.views.state && vf.views.state.only_state || '';
+      const best = can[rule.best] ? rule.best : (['us', 'world', 'state', 'line', 'globe'].find(id => can[id]) || 'line');
+      const bestWhy = best === rule.best ? rule.why : 'This is the first view the engine can draw this data with.';
+      const LV = ['state', 'county', 'city'];
+      const lvOk = l => !!(vf && vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok);
+      const lvWhy = l => (vf && vf.levels && vf.levels.choices && vf.levels.choices[l] ? vf.levels.choices[l].why : '');
+      const dotsOk = !!(vf && vf.dots && vf.dots.ok);
+      const DOT_MAX = (vf && vf.limits && vf.limits.dot_value_max) || 1000000;   // ENGINE's settings.dot_value: a whole number from 1 to 1,000,000
+      const STATES = (vf && vf.states) || [];
       const monthly = d.period && d.period.cadence === 'monthly';
-      const yr = s => String(s || '').slice(0, 4);
-      const s = { view: v.best, from: a.from || yr(d.period && d.period.from), to: a.to || yr(d.period && d.period.to) || '', pace: PACE.start, dot: '', level: v.level };
-      const DOT_MAX = 1000000;                                                   // ENGINE's schema: sequence.style_overrides.dots.value, an integer 1 to 1,000,000
+      const yr = x => String(x || '').slice(0, 4);
+      const s = { view: best, from: a.from || yr(d.period && d.period.from), to: a.to || yr(d.period && d.period.to) || '', pace: PACE.start, dot: '', level: LV.find(lvOk) || '', state: onlyState };
+      const MAPS = ['us', 'state', 'world'];                                    // the views that draw a map of areas, where dots and a place level apply
+      const stateName = code => (STATES.find(([c]) => c === code) || [code, code])[1];
+      let clearOut = () => {};                                                  // the first-picture message goes once the person changes a choice
       const summary = h('p', { class: 'bf-summary', role: 'status', id: 'bf-summary' });
+      const viewNote = h('p', { class: 'form-note', id: 'bf-view-note' });
+      const whyList = h('ul', { class: 'bf-notes bf-whynot', id: 'bf-why-not', 'aria-label': 'Why some choices are greyed out' });
       const paint = () => {
         const vw = VIEWS.find(([id]) => id === s.view);
-        summary.textContent = `Your film: ${vw[1]}, ${s.from || 'first year'} to ${s.to || 'latest'}, ${s.pace} s per year${s.dot ? `, 1 dot = ${Number(s.dot).toLocaleString('en-US')}` : ''}${s.level ? `, by ${LEVEL_WORDS[s.level].toLowerCase()}` : ''}.`;
+        const where = s.view === 'state' ? (s.state ? stateName(s.state) : 'one state (not chosen yet)') : vw[1];
+        const levelOn = MAPS.includes(s.view) && s.level;
+        const dotOnNow = dotsOk && MAPS.includes(s.view) && s.dot;
+        summary.textContent = `Your film: ${where}, ${s.from || 'first year'} to ${s.to || 'latest'}, ${s.pace} s per year${dotOnNow ? `, 1 dot = ${Number(s.dot).toLocaleString('en-US')}` : ''}${levelOn ? `, by ${LEVEL_WORDS[s.level].toLowerCase()}` : ''}.`;
         for (const b of viewRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.view === s.view));
-        viewNote.textContent = s.view === v.best ? `Recommended: ${v.why}` : `You chose ${vw[1]}. Ryagram recommends ${VIEWS.find(([id]) => id === v.best)[1]}: ${v.why}`;
+        for (const b of levelRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.level === s.level));
+        const eWhy = vf && vf.views && vf.views[EKEY[s.view]] && vf.views[EKEY[s.view]].ok ? vf.views[EKEY[s.view]].why : '';
+        const said = s.view === 'state' ? (s.state ? `The counties of ${stateName(s.state)}, filling the picture.` : 'Choose the state to show.') : eWhy;
+        viewNote.textContent = (s.view === best ? `Recommended: ${bestWhy}` : `You chose ${vw[1]}. Ryagram recommends ${VIEWS.find(([id]) => id === best)[1]}: ${bestWhy}`) + (said ? ` ${said}` : '');
+        stateBox.hidden = s.view !== 'state';
+        dotBox.disabled = !(dotsOk && MAPS.includes(s.view));
+        dotNote.textContent = !dotsOk ? (vf && vf.dots ? vf.dots.why : 'The engine has not been asked about dots for this data.')
+          : MAPS.includes(s.view) ? `${vf.dots.why} Type a whole number from 1 to ${DOT_MAX.toLocaleString('en-US')}, or leave it empty for no dots.` : 'Dots are drawn on the US map, one state or the world map, not on this view.';
       };
       const viewRow = h('div', { class: 'bf-views', role: 'group', 'aria-label': 'View' }, VIEWS.map(([id, w, tip]) => h('button', {
-        type: 'button', class: 'bf-view', 'data-view': id, title: tip, disabled: !v.can[id], 'aria-pressed': 'false',
-        onclick: () => { s.view = id; paint(); } }, w, id === v.best ? h('span', { class: 'bf-rec' }, 'recommended') : null, !v.can[id] ? h('span', { class: 'bf-cant' }, 'cannot show this data') : null)));
-      const viewNote = h('p', { class: 'form-note', id: 'bf-view-note' });
+        type: 'button', class: 'bf-view', 'data-view': id, title: can[id] ? tip : whyNot[id], disabled: !can[id], 'aria-pressed': 'false',
+        onclick: () => { s.view = id; clearOut(); paint(); } }, w, id === best ? h('span', { class: 'bf-rec' }, 'recommended') : null, !can[id] ? h('span', { class: 'bf-cant' }, 'not for this data') : null)));
+      const levelRow = h('div', { class: 'bf-views bf-levels', role: 'group', 'aria-label': 'Place level' }, LV.map(l => h('button', {
+        type: 'button', class: 'bf-view', 'data-level': l, title: lvOk(l) ? '' : lvWhy(l), disabled: !lvOk(l), 'aria-pressed': 'false',
+        onclick: () => { s.level = l; paint(); } }, LEVEL_WORDS[l], !lvOk(l) ? h('span', { class: 'bf-cant' }, 'not in this data') : null)));
       const num = (id, label, val, attrs, on) => h('div', { class: 'bf-field' }, h('label', { for: id }, label), h('input', { id, type: 'text', inputmode: 'decimal', value: val, ...attrs, onchange: e => { on(e.target); paint(); } }));
-      const levels = levelsUpTo(v.level);
+      const stateSel = h('select', { id: 'bf-stateof', disabled: !!onlyState, onchange: e => { s.state = e.target.value; clearOut(); paint(); } },
+        onlyState ? [] : h('option', { value: '', selected: !s.state }, 'Choose a state'), STATES.filter(([c]) => !onlyState || c === onlyState).map(([c, n]) => h('option', { value: c, selected: c === s.state }, n)));
+      const stateBox = h('div', { class: 'bf-field', id: 'bf-state-field' }, h('label', { for: 'bf-stateof' }, 'Which state'), stateSel);
+      const dotField = num('bf-dot', '1 dot =', '', { placeholder: 'no dots', 'aria-describedby': 'bf-dot-note' }, t => { const n = Number(String(t.value).replace(/,/g, '')); s.dot = Number.isInteger(n) && n >= 1 && n <= DOT_MAX ? String(n) : ''; t.value = s.dot; });
+      const dotBox = dotField.querySelector('input');
+      const dotNote = h('p', { class: 'form-note', id: 'bf-dot-note' });
+      // ENGINE's plain answers for every greyed-out choice, said once under the panel (a disabled button cannot be hovered on a phone)
+      const greyed = [...VIEWS.filter(([id]) => !can[id]).map(([id, w]) => [w, whyNot[id]]), ...LV.filter(l => vf && !lvOk(l)).map(l => [`${LEVEL_WORDS[l]} level`, lvWhy(l)]), ...(vf && !dotsOk ? [['1 dot = N', vf.dots.why]] : [])];
+      whyList.replaceChildren(...greyed.map(([w, why]) => h('li', {}, h('strong', {}, `${w}: `), why)));
       const mech = h('section', { class: 'bf-card bf-mech', 'aria-labelledby': 'bf-mech-h' },
         h('h2', { id: 'bf-mech-h' }, 'Your film'),
         viewRow, viewNote,
         h('div', { class: 'bf-fields' },
+          stateBox,
           num('bf-y1', 'From year', s.from, { maxlength: '4' }, t => { if (/^\d{4}$/.test(t.value)) s.from = t.value; else t.value = s.from; }),
           num('bf-y2', 'To year', s.to, { maxlength: '4', placeholder: 'latest' }, t => { if (/^\d{4}$/.test(t.value) || !t.value) s.to = t.value; else t.value = s.to; }),
           num('bf-pace', 'Seconds per year', String(s.pace), {}, t => { const n = Math.min(PACE.max, Math.max(PACE.min, Math.round(Number(t.value) / PACE.step) * PACE.step)); if (Number.isFinite(n)) s.pace = n; t.value = String(s.pace); }),
-          num('bf-dot', '1 dot =', '', { placeholder: 'off', 'aria-describedby': 'bf-dot-note', disabled: true }, t => { const n = Math.round(Number(t.value.replace(/,/g, ''))); s.dot = n >= 1 && n <= DOT_MAX ? String(n) : ''; t.value = s.dot; }),
-          h('div', { class: 'bf-field' }, h('label', { for: 'bf-level' }, 'Place level'),
-            h('select', { id: 'bf-level', disabled: levels.length < 2, onchange: e => { s.level = e.target.value; paint(); } }, (levels.length ? levels : ['']).map(l => h('option', { value: l, selected: l === s.level }, l ? LEVEL_WORDS[l] : 'One level only'))))),
-        h('p', { class: 'form-note', id: 'bf-dot-note' }, 'Checking whether this data is drawn as dots\u2026'),
-        h('p', { class: 'form-note', id: 'bf-wait-note' }, 'Waiting for the engine: the globe, world and one-state views and the place level are not part of a film yet, so they are not sent. Lines and maps, the years, the pace and 1 dot = N are.'),
+          dotField),
+        dotNote,
+        h('h3', { class: 'bf-sub' }, 'Place level'), levelRow,
+        vf ? h('p', { class: 'form-note', id: 'bf-level-note' }, vf.levels.why) : h('p', { class: 'form-note', id: 'bf-level-note' }, 'The engine has not been asked about this data yet, so the view is a map or lines and nothing else is sent.'),
+        greyed.length ? [h('h3', { class: 'bf-sub' }, 'Why some choices are greyed out'), whyList] : null,
+        h('p', { class: 'form-note', id: 'bf-wait-note' }, 'The globe, world map, one state, the place level and 1 dot = N are new story fields of the engine (its branch is not merged yet). Until it is, the live worker refuses a film that uses them.'),
         h('p', { class: 'form-note' }, 'Colours are in the Look panel of the editor below.'),
         summary);
       const out = h('p', { class: 'form-note app-error', role: 'alert', hidden: true });
       const make = h('button', { class: 'button primary', type: 'button', id: 'bf-first' }, 'Make my first picture (free)');
+      clearOut = () => { out.hidden = true; };
       const yearOf = (y, end) => (!y ? undefined : monthly ? `${y}-${end ? '12' : '01'}` : y);
       const title = a.text ? a.text.charAt(0).toUpperCase() + a.text.slice(1) : d.title;
-      // The film as the person has set it: ENGINE's compile, then the two settings the story carries that the compile request does not (pace and 1 dot = N).
-      async function storyNow() {
-        const req = { dataset: d.id, film_type: s.view === 'line' ? 'line' : 'map', title };
+      // The film as the person has set it: the app's compile (a map or lines), then ENGINE's clip fields for the view, the place level and 1 dot = N, exactly as its paper
+      // (ENGINE-VIEW-FIELDS-1214) and its viewfields.view_support answer give them: globe = view "globe"; world = view "map"; US = settings.state_insets; one state =
+      // settings.extent {state}; lines = view "line"; settings.level; settings.dot_value. A choice the engine said no to is never sent; a one-state film with no state is refused in words.
+      // draft: the editor's draft film is made before a state is chosen, so it is drawn as the US map until the first picture sends the person's own choice.
+      async function storyNow(draft = false) {
+        const view = draft && s.view === 'state' && !s.state ? 'us' : s.view;
+        if (view === 'state' && !s.state) throw Object.assign(new Error('Choose the state to show.'), { errors: ['Choose the state to show.'] });
+        const req = { dataset: d.id, film_type: view === 'line' ? 'line' : 'map', title };
         const years = {}; if (yearOf(s.from)) years.start = yearOf(s.from); if (yearOf(s.to, true)) years.end = yearOf(s.to, true);
         if (Object.keys(years).length) req.years = years;
         const story = (await data.builderCompile(req)).story;
         const clip = (story.sequence && story.sequence.clips || []).find(c => c && c.kind === 'render');
-        if (clip) clip.hold_seconds = s.pace;
-        const dots = story.sequence && story.sequence.style_overrides && story.sequence.style_overrides.dots;
-        if (dots && s.dot) dots.value = Number(s.dot);
+        if (!clip) return story;
+        clip.hold_seconds = s.pace;
+        const ans = vf && vf.views && vf.views[EKEY[view]];
+        if (ans && ans.ok) {
+          if (ans.clip && ans.clip.view) clip.view = ans.clip.view;
+          const set = { ...(clip.settings || {}), ...((ans.clip && ans.clip.settings) || {}) };
+          if (view === 'state') set.extent = { state: s.state };
+          if (MAPS.includes(view) && s.level && lvOk(s.level)) set.level = s.level;
+          if (MAPS.includes(view) && dotsOk && s.dot) set.dot_value = Number(s.dot);
+          if (Object.keys(set).length) clip.settings = set;
+        }
         return story;
       }
       // The draft film of this data, made once per tab and dataset: the editor below opens on it, and the first picture is made from it. No job, no credit.
@@ -240,7 +298,7 @@
           // only while that film still exists on this account (it may have been deleted, or the tab kept it from another sign-in): otherwise a new draft is made
           try { const v = await data.getVersion(had.version); if (v && (v.version || v).id === had.version) return had; } catch { /* gone: make a new one */ }
         }
-        const story = await storyNow();
+        const story = await storyNow(true);
         const made = await data.createProject(title);
         await data.saveStory(made.version.id, story);
         const got = { project: made.project.id, version: made.version.id };
@@ -262,25 +320,15 @@
           }
         });
       });
-      // 1 dot = N: offered only when the compiled film of this data is drawn as dots (ENGINE's story field); otherwise said plainly.
-      const dotOn = story => {
-        const dots = story && story.sequence && story.sequence.style_overrides && story.sequence.style_overrides.dots;
-        const box = mech.querySelector('#bf-dot'), note = mech.querySelector('#bf-dot-note');
-        box.disabled = !dots;
-        if (dots && Number.isInteger(dots.value)) box.placeholder = Number(dots.value).toLocaleString('en-US');
-        note.textContent = dots ? `This data is drawn as dots. The engine's own choice is 1 dot = ${Number(dots.value || 0).toLocaleString('en-US') || 'its default'}; type another number (1 to 1,000,000) to change it.` : 'This data is not drawn as dots, so 1 dot = N does not apply to it.';
-      };
       paint();
       const edBox = h('div', { class: 'bf-editor', id: 'bf-editor' });
       if (editor) {
         edBox.append(h('p', { class: 'form-note', role: 'status' }, 'Opening the editor on your draft film of this data\u2026'));
-        draftFilm().then(async film => {
-          dotOn((await data.builderCompile({ dataset: d.id, film_type: s.view === 'line' ? 'line' : 'map', title })).story);
+        draftFilm().then(film => {
           edBox.replaceChildren(h('p', { class: 'form-note', id: 'bf-draft-note' }, 'Your draft film of this data. It is saved in My films; nothing is made until you ask for a picture.'), editor(onStop, film.project));
-        }).catch(err => { const o = h('p', { class: 'app-error', role: 'alert' }); showError(o, err); edBox.replaceChildren(o); dotOn(null); });
+        }).catch(err => { const o = h('p', { class: 'app-error', role: 'alert' }); showError(o, err); edBox.replaceChildren(o); });
       } else {
         edBox.append(h('p', { class: 'form-note', role: 'status' }, 'The live editor is not switched on for this account, so only the film settings show here.'));
-        data.builderCompile({ dataset: d.id, film_type: s.view === 'line' ? 'line' : 'map', title }).then(r => dotOn(r.story)).catch(() => dotOn(null));
       }
       return [steps(3), h('p', {}, h('a', { class: 'back', href: href('sources', a) }, '← Other data')),
         h('div', { class: 'bf-head' }, h('div', {}, h('h1', { tabindex: '-1' }, d.title), sourceLine(d), licenceLine(d)), h('div', { class: 'bf-go' }, make, h('p', { class: 'form-note' }, 'A contact sheet of still frames. Free, about 5 minutes.'), out)),

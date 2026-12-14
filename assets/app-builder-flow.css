@@ -56,3 +56,11 @@
   .bf-fields { grid-template-columns: 1fr 1fr; }
   .bf-go { max-width: none; width: 100%; }
 }
+
+/* Round 4 (ENGINE's view fields): the place-level row, the state choice and ENGINE's sentences for greyed-out choices */
+.bf-sub { font-size: 1rem; margin: 1.1rem 0 .5rem; }
+.bf-levels .bf-view { min-width: 7rem; }
+.bf-whynot { margin: .25rem 0 .75rem; }
+.bf-whynot li { margin: .35rem 0; color: var(--muted, #9a99a3); }
+.bf-whynot strong { color: var(--ink, #f4f3ef); }
+#bf-state-field[hidden] { display: none; }
