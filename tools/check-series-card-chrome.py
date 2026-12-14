@@ -7,7 +7,9 @@ no network). Everything named here is invented. The browser and the server are c
   S2 the two checkboxes (Title card, Hook caption) are off by default and only a person's press changes them (a script's change sends nothing)
   S3 Plan runs the word counter; the signature phrases come back as a pick list, the first picked; a press picks another
   S4 Build makes the Short; while its hits are not all ticked heard the card says so and has NO Share button; once they are, the note is gone
-  S5 no page error, nothing asked of any address but this computer's"""
+  S5 no page error, nothing asked of any address but this computer's
+  S6 (12-14) no container in the request: Plan shows the engine's containers with hits and seconds, makes nothing and Build stays shut; too-few ones cannot be picked; a press picks one,
+     Plan and Build pass it as --container"""
 import importlib.util
 import io
 import json
@@ -80,8 +82,15 @@ class Engine:
     def __call__(self, cmd, **kw):
         self.cmds.append(list(cmd))
         assert "word-counter" in cmd
-        lines = ['  1. "never ever": 20 times in 5 recordings (3.1 per 10,000 words; other speakers 0.2)', '  2. "big deal": 9 times in 4 recordings (1.4 per 10,000 words; other speakers 0.3)',
-                 "Alpha Person: 'never ever' 12 time(s) in 5 recording(s)", "about 30 s, 12 of 12 clips shown"]
+        lines = ['  1. "never ever": 20 times in 5 recordings (3.1 per 10,000 words; other speakers 0.2)', '  2. "big deal": 9 times in 4 recordings (1.4 per 10,000 words; other speakers 0.3)']
+        if not any(c.startswith("--container=") for c in cmd):          # the real engine's list when no container is named (ryagram 4b16d850)
+            lines += ["Containers for 'never ever' (tightest first; pick one with --container SPEC):",
+                      f"  {'year:2017':<32} {11:>3} hit(s) in 4 recording(s), about 32 s, enough: \"Every 'never ever' in Person's 2017 speeches\"",
+                      f"  {'events:rallies':<32} {12:>3} hit(s) in 5 recording(s), about 30 s, enough: \"Every 'never ever' in Person's rallies\"",
+                      f"  {'year:2019':<32} {1:>3} hit(s) in 1 recording(s), about 7 s, too few for a Short: \"Every 'never ever' in Person's 2019 speeches\"",
+                      "Nothing was made: choose a container."]
+            return Proc("\n".join(lines) + "\n")
+        lines += ["Alpha Person: 'never ever' 12 time(s) in 5 recording(s)", "about 30 s, 12 of 12 clips shown"]
         if "--plan-only" not in cmd:
             films = Path(next(c.split("=", 1)[1] for c in cmd if c.startswith("--films-dir=")))
             film = films / ("Every phrase - Alpha Person %d.mp4" % len(self.cmds))
@@ -157,18 +166,31 @@ try:
         radios.nth(1).click()
         check(waitf("() => { const r = document.querySelectorAll('#airq-list .series-pick input[type=radio]'); return r.length === 2 && r[1].checked; }") and run.series_view(PID).get("pick") == 2,
               "S3 a press picks the second")
+        check(waitf("() => { const s = document.querySelector('#airq-list .req-state'); return s && s.textContent === 'Pick a container'; }") and run.status().get("state") == "choose",
+              "S6 Plan with no container: the card asks for a container and nothing was made")
+        boxes = pg.locator(CARD + " .series-container input[type=radio]")
+        btxt = pg.inner_text(CARD + " .series-container") if boxes.count() else ""
+        check(boxes.count() == 3 and "year:2017: 11 hits in 4 recordings, about 32 s" in btxt and "(too few for a Short)" in btxt, f"S6 the containers are listed with hits and seconds ({btxt[:200]!r})")
+        check(not boxes.nth(0).is_disabled() and not boxes.nth(1).is_disabled() and boxes.nth(2).is_disabled(), "S6 one with too few clips cannot be picked")
+        check(pg.locator(CARD + " button[data-k=build]").is_disabled() and not any("--films-dir" in " ".join(c) for c in eng.cmds), "S6 Build stays shut and no film was made")
+        rpt = [b for (r, b) in fake.calls if r == RQ.REPORT_ROUTE]
+        check(rpt and rpt[-1].get("state") == "cancelled", f"S6 the run on Ryagram ended cancelled ({rpt[-1] if rpt else None})")
+        boxes.nth(0).click()
+        check(waitf("() => { const r = document.querySelectorAll('#airq-list .series-container input[type=radio]'); return r.length === 3 && r[0].checked; }") and run.series_view(PID).get("container_choice") == "year:2017",
+              "S6 a press picks year:2017, and the app holds it")
+        check(any(p[0] == "request-series" and json.loads(p[1]) == {"project_id": PID, "container": "year:2017"} for p in posts), "S6 the door is asked with exactly the project and the container")
         pg.locator(CARD + " button[data-k=plan]").click()
         end = time.time() + 30
         while time.time() < end and not (len(eng.cmds) >= 2 and run.status().get("state") == "drafted"):
             time.sleep(0.1)
         check(len(eng.cmds) == 2 and waitf("() => { const s = document.querySelector('#airq-list .req-state'); return s && s.textContent === 'Ready to build'; }"), "S3 Plan again: ready to build")
-        check("--pick=2" in eng.cmds[-1], "S3 the second Plan used the new pick")
+        check("--pick=2" in eng.cmds[-1] and "--container=year:2017" in eng.cmds[-1], "S3 the second Plan used the new pick and S6 the picked container")
         pg.locator(CARD + " button[data-k=build]").click()
         check(waitf("() => document.querySelector('#airq-list .film-card')", 30000), "S4 Build makes the Short and the film card shows")
         check(waitf("() => document.querySelector('#airq-list .share-locked')", 10000) and "ticked heard" in pg.inner_text(CARD + " .share-locked"), "S4 the card says Share opens once every clip is ticked heard")
         share_shut = pg.locator(CARD + " .film-card .actions > *").count()
         check(share_shut == 2, f"S4 only Open the folder and Ready player: no Share button ({share_shut} controls)")
-        check("--title-card" in eng.cmds[-1] and "--no-hook-caption" in eng.cmds[-1], "S4 Build used the card's switches")
+        check("--title-card" in eng.cmds[-1] and "--no-hook-caption" in eng.cmds[-1] and "--container=year:2017" in eng.cmds[-1], "S4 Build used the card's switches and S6 the container")
         rep = [b for (r, b) in fake.calls if r == RQ.REPORT_ROUTE]
         check(rep and rep[-1].get("state") == "done" and rep[-1].get("hits_confirmed") is False, f"S4 done was reported with hits_confirmed false ({rep[-1] if rep else None})")
         # every hit ticked heard: the note goes; Share is offered when the share box is on this page

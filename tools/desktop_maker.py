@@ -1956,6 +1956,7 @@ JS = r"""(function () {
     let t = 'A ' + (v.name || 'series') + ' Short';
     if (v.template === 'word-counter') {
       t += ': ' + (v.politicians || []).join(', ') + (v.signature ? ', their signature phrases' : ' saying \u201c' + (v.phrase || '') + '\u201d') + (v.dates ? ' (' + v.dates + ')' : '');
+      t += v.container ? ', from ' + v.container : (v.container_open ? (v.container_choice ? ', from ' + v.container_choice + ' (your pick)' : ', no container picked yet') : '');
       t += v.narration ? ', with a narration line' : ', in their own voice';
     }
     return t;
@@ -2257,17 +2258,24 @@ JS = r"""(function () {
       const serPick = ser && ser.signature ? ((ser.suggestions || []).length ? el('fieldset', { class: 'series-pick' }, el('legend', {}, 'Their signature phrases (after you pick another, press Plan again)'),
           ...ser.suggestions.map(g => el('label', { class: 'series-pick-row' }, el('input', { type: 'radio', name: 'pick-' + x.project_id, 'data-k': 'pick-' + g.n, value: String(g.n), checked: g.n === ser.pick, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; try { await api('/api/request-series', { project_id: x.project_id, pick: g.n }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + g.n + '. \u201c' + g.phrase + '\u201d: ' + g.count + ' times in ' + g.recordings + ' recordings')))
         : el('p', { class: 'note series-pick-note' }, 'Press Plan to find their signature phrases. The first one is used until you pick another.')) : null;
+      // AUTOPILOT 12-14: a word counter with no container: Plan lists what the library supports (hits and seconds, tightest first); the person picks one, then Plan again. Nothing is made before that
+      const boxes = ser && ser.container_open ? (ser.container_options || []) : [];
+      const serBoxes = ser && ser.container_open ? (boxes.length ? el('fieldset', { class: 'series-container' }, el('legend', {}, 'What unifies the clips (pick one, then press Plan again)'),
+          ...boxes.map(o => el('label', { class: 'series-container-row' + (o.enough ? '' : ' too-few') }, el('input', { type: 'radio', name: 'box-' + x.project_id, 'data-k': 'box-' + o.spec, value: o.spec, checked: o.spec === ser.container_choice, disabled: busy || !o.enough,
+            onchange: async ev => { if (!ev.isTrusted) return; try { await api('/api/request-series', { project_id: x.project_id, container: o.spec }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }),
+            ' ' + o.spec + ': ' + o.hits + ' hit' + (o.hits === 1 ? '' : 's') + ' in ' + o.recordings + ' recording' + (o.recordings === 1 ? '' : 's') + ', about ' + o.seconds + ' s' + (o.enough ? '' : ' (too few for a Short)') + ' \u2014 \u201c' + o.title + '\u201d')))
+        : el('p', { class: 'note series-container-note' }, 'No container is picked yet. Press Plan to see what your library has (a year, a term, a campaign or one kind of event), with hits and seconds. Nothing is made until you pick one.')) : null;
       const serBox = ser ? (ser.problem ? el('p', { class: 'note series-problem' }, 'This Short request could not be read: ' + ser.problem) : el('div', { class: 'series-box', role: 'group', 'aria-label': 'Your Short' },
         el('p', { class: 'note series-sum' }, seriesSum(ser)),
         ser.runs_here ? null : el('p', { class: 'note series-not-here' }, 'The app cannot make a ' + ser.name + ' Short from a request yet: only a word counter runs from here.'),
         el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-title', checked: !!ser.title_card, disabled: busy || !!ser.title_locked, onchange: serSet('title_card') }), ' ' + ser.title_label),
         ser.title_locked ? el('p', { class: 'note' }, 'A narration line is spoken over the title card, so the title card stays on.') : null,
         el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-hook', checked: !!ser.hook_caption, disabled: busy, onchange: serSet('hook_caption') }), ' ' + ser.hook_label),
-        serPick)) : null;
+        serPick, serBoxes)) : null;
       const hole = r.hole && r.hole.available && !ser ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
       const needs = (r.folders || []).some(f => !f.chosen);
-      const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started')))));
+      const stateWord = st === 'planning' ? 'Planning' : (st === 'building' ? 'Building' : (st === 'drafted' ? 'Ready to build' : (st === 'choose' ? 'Pick a container' : (st === 'built' ? 'Done' : (st === 'failed' || st === 'cancelled' ? 'Stopped' : (needs ? 'Needs folders' : 'Not started'))))));
       const summary = opts.summary || runOpts.summary || x.phrase || '';
       // FACES 12-06: what the card is doing, in words, so Planning is not read as Building. The phrase is shown only as quoted text (set as text, never as markup).
       const quoted = x.phrase ? '\u201c' + x.phrase + '\u201d' : '';
@@ -2283,11 +2291,11 @@ JS = r"""(function () {
       const autoSays = auto && auto.on ? (st === 'drafted' ? (run.auto_due === true ? '' : 'This plan is already ready, so press Build yourself.') : (st === 'building' || st === 'built' ? '' : auto.note)) : '';
       const autoRow = auto ? el('div', { class: 'auto-build' }, el('label', { class: 'logswitch', for: 'auto-' + x.project_id }, autoBox, ' ' + auto.label), autoSays ? el('p', { class: 'note auto-note', role: 'status' }, autoSays) : null) : null;
       const reviewNote = st === 'built' && run.auto_built === true ? el('p', { class: 'review-note', role: 'status' }, 'This film was built automatically. The matches it used are listed below, so you can check them now.') : null;
-      const det = el('div', { class: 'req-details' }, (r.folders || []).length || !ser ? el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.') : null, el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
+      const det = el('div', { class: 'req-details' }, (r.folders || []).length || !ser ? el('p', { class: 'note' }, 'Choose where each folder is. Ryagram only ever sees the name.') : null, el('ul', {}, ...rows), ...[holeBox].filter(Boolean), ...(opts.extra || []), ...(st === 'failed' || st === 'choose' ? [] : [el('p', { class: 'note' }, words)]), ...[foundBox].filter(Boolean));
       det.hidden = !open;
       const moreBtn = el('button', { type: 'button', 'data-k': 'more', class: 'button secondary small req-more', 'aria-expanded': open ? 'true' : 'false', onclick: () => { open = !open; det.hidden = !open; box.className = 'runreq' + (open ? ' open' : '') + (st === 'built' && run.auto_built === true ? ' review' : ''); moreBtn.textContent = open ? 'Hide details' : 'Details'; if (moreBtn.setAttribute) moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (opts.remember) opts.remember(open); } }, open ? 'Hide details' : 'Details');
       const row = el('div', { class: 'req-row' }, el('span', { class: 'req-sum', title: summary }, summary), el('span', { class: 'req-state' }, stateWord), el('span', { class: 'req-btns' }, plan, build, cancel), moreBtn);
-      top.replaceChildren(row, ...[serBox, phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
+      top.replaceChildren(row, ...[serBox, phaseBox, hint, autoRow, reviewNote].filter(Boolean), ...(st === 'failed' || st === 'choose' ? [el('p', { class: 'note' }, words)] : []), ...[filmBox].filter(Boolean), msg, det);
       if (fk) { const nf = top.querySelector('[data-k="' + fk + '"]'); if (nf && !nf.disabled && nf.focus) nf.focus(); }
       }
       if (busy) pv.show(run.progress, st === 'planning' ? 'Looking through your videos on this computer...' : 'Building your film on this computer...'); else pv.hide();
@@ -4012,9 +4020,10 @@ def request_run_status(project_id: str) -> dict:
 
 
 def request_series(body: dict) -> dict:
-    """AUTOPILOT 12-13: the person's choice on a series Short card: exactly project_id and ONE of title_card, hook_caption (a real yes or no) or pick (1 to 5). Kept in memory here; nothing is sent."""
+    """AUTOPILOT 12-13: the person's choice on a series Short card: exactly project_id and ONE of title_card, hook_caption (a real yes or no), pick (1 to 5) or container (12-14: one of the
+    containers the last Plan listed). Kept in memory here; nothing is sent."""
     keys = set(body) - {"project_id"}
-    if len(keys) != 1 or not keys <= {"title_card", "hook_caption", "pick"}:
+    if len(keys) != 1 or not keys <= {"title_card", "hook_caption", "pick", "container"}:
         raise Problem("Bad request.")
     k = keys.pop()
     return _run_call(_runner().set_series_choice, _run_project(body), k, body[k])

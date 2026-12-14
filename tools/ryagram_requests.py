@@ -981,6 +981,18 @@ SERIES_TITLE_LABEL = "Title card (open on the title card; off: the Short starts 
 SERIES_HOOK_LABEL = "Hook caption (the title as words over the first 2 seconds)"
 SERIES_PICK_CHANGED = "You picked another phrase since the plan was made. Press Plan again."
 SERIES_SHARE_LOCKED = "Play and tick every clip in the hit list before you share this Short. The hit list is in the folder beside the film."
+# AUTOPILOT 12-14 (Ryan): every word counter Short has ONE container that unifies its clips. The ids, words and rules are CONNECT's word_counter.container (connect-core/tools.ts at b8dea68b), which are the
+# engine's (ryagram/local/word_counter.py at 4b16d850), no more and no fewer. With none, Plan shows the containers the person's library supports (the engine's list) and nothing is made until they pick.
+CONTAINER_TERMS = {"obama-1": "first term", "obama-2": "second term", "trump-1": "first term", "trump-2": "second term", "biden-1": "term"}
+CONTAINER_CAMPAIGNS = {"obama-2008": "2008 campaign", "obama-2012": "2012 campaign", "trump-2016": "2016 campaign", "trump-2020": "2020 campaign", "trump-2024": "2024 campaign", "biden-2020": "2020 campaign"}
+CONTAINER_EVENT_SETS = {"state-of-the-union": "State of the Union addresses", "weekly-address": "Weekly Addresses", "rallies": "rallies", "troops": "speeches to the troops",
+                        "press-conferences": "press conferences", "debates": "debates", "inaugural": "inaugural addresses"}
+CONTAINER_FORMAT = re.compile(r"^(?:year:(?:19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(?:/(?:19|20)[0-9]{2})?)$")
+CONTAINER_MAX = 40
+CONTAINER_MAX_DAYS = 366
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SERIES_CONTAINER_CHANGED = "You picked another container since the plan was made. Press Plan again."
+SERIES_CHOOSE_CONTAINER = "Pick what unifies the clips (one year, one term, one campaign or one kind of event), then press Plan again. Nothing was made."
 
 
 def is_series(req) -> bool:
@@ -1006,6 +1018,57 @@ def _day_bounds(s):
     if m:
         return f"{y}-{m}-01", f"{y}-{m}-31"
     return f"{y}-01-01", f"{y}-12-31"
+
+
+def _last_day(y: int, m: int) -> int:
+    import calendar
+    return calendar.monthrange(y, m)[1]
+
+
+def _real_bounds(s):
+    """('YYYY-MM-DD' first day, last day) with the month's real last day (CONNECT's dateBounds); None when not a date."""
+    b = _day_bounds(s)
+    if b is None:
+        return None
+    y, m, d = (s.split("-") + [None, None])[:3]
+    if m and not d:
+        return b[0], f"{y}-{m}-{_last_day(int(y), int(m)):02d}"
+    if d:
+        try:
+            import datetime as _dt
+            _dt.date.fromisoformat(s)
+        except ValueError:
+            return None
+    return b
+
+
+def container_must(spec, people) -> tuple:
+    """(True, the words a title must contain) for one of the engine's containers, or (False, why) in words (CONNECT's containerMust). A term or a campaign belongs to ONE politician, by last name."""
+    if not isinstance(spec, str) or len(spec) > CONTAINER_MAX or not CONTAINER_FORMAT.match(spec):
+        return False, ("that is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: "
+                       + ", ".join(CONTAINER_EVENT_SETS) + ").")
+    kind, rest = spec.split(":", 1)
+    if kind == "year":
+        return True, rest
+    if kind in ("term", "campaign"):
+        table = CONTAINER_TERMS if kind == "term" else CONTAINER_CAMPAIGNS
+        if len(people) != 1:
+            return False, f"a {kind} belongs to one politician: choose a year or an event set for more than one."
+        who = (people[0].strip().split() or [""])[-1].lower()
+        own = [k for k in table if k.startswith(who + "-")]
+        if rest not in own:
+            return False, f"{kind}:{rest} is not one of this politician's {kind}s ({', '.join(kind + ':' + k for k in own) or 'none known for them'})."
+        return True, table[rest]
+    name = rest.split("/", 1)[0]
+    if name not in CONTAINER_EVENT_SETS:
+        return False, f"'{name[:30]}' is not an event set: choose one of {', '.join(CONTAINER_EVENT_SETS)}."
+    return True, CONTAINER_EVENT_SETS[name]
+
+
+def container_open(w) -> bool:
+    """A word counter request with no container yet (CONNECT's container_open): no container, and not a date range of its own (both ends, without signature)."""
+    return isinstance(w, dict) and not (isinstance(w.get("container"), str) and CONTAINER_FORMAT.match(w["container"])) and \
+        not (isinstance(w.get("date_from"), str) and isinstance(w.get("date_to"), str) and w.get("signature") is not True)
 
 
 def series_problem(s) -> str | None:
@@ -1035,13 +1098,33 @@ def series_problem(s) -> str | None:
     lo = hi = None
     for k in ("date_from", "date_to"):
         if w.get(k) is not None:
-            b = _day_bounds(w[k])
+            b = _real_bounds(w[k])
             if b is None:
                 return "a date is a year (2021), a month (2021-03) or a day (2021-03-06)."
             lo, hi = (b[0], hi) if k == "date_from" else (lo, b[1])
     if lo and hi and lo > hi:
         return "the date range ends before it starts."
     sig, phrase = w.get("signature") is True, w.get("phrase")
+    must = None                                     # the container (AUTOPILOT 12-14, CONNECT's rules in the same order and words)
+    if w.get("container") is not None:
+        ok, must = container_must(w["container"], [p.strip() for p in people])
+        if not ok:
+            return must
+        if (lo or hi) and not sig:
+            return "a container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases."
+    elif not sig and (lo or hi):
+        if not (lo and hi):
+            return "a date range with no container needs both date_from and date_to, and is at most a year. Or choose a container."
+        import datetime as _dt
+        if (_dt.date.fromisoformat(hi) - _dt.date.fromisoformat(lo)).days > CONTAINER_MAX_DAYS:
+            return "a date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...)."
+        y0 = lo[:4]
+        must = y0 if (lo, hi) == (f"{y0}-01-01", f"{y0}-12-31") else f"{_MONTHS[int(lo[5:7]) - 1]} {int(lo[8:])}, {y0}"
+    hook = s.get("hook")
+    if hook is not None and must is None:
+        return "a custom title must contain the container's words, so the container comes first (or the title is left out)."
+    if hook is not None and must.lower() not in hook.lower():
+        return f"the title must name the container the clips come from: put '{must}' in it."
     if w.get("signature") is not None and not isinstance(w.get("signature"), bool):
         return "signature is not yes or no."
     if phrase is not None and not _words_ok(phrase, SERIES_PHRASE_MAX):
@@ -1067,16 +1150,22 @@ def series_card(s) -> dict:
         out["phrase"] = w.get("phrase") or ""
         out["signature"] = w.get("signature") is True
         out["dates"] = " to ".join(x for x in (w.get("date_from") or "", w.get("date_to") or "") if x) if (w.get("date_from") or w.get("date_to")) else ""
+        out["container"] = w.get("container") or ""
+        out["container_open"] = container_open(w)
         out["narration"] = w.get("add_narration") is not None
     return out
 
 
-def word_counter_command(python, library, s, *, title_card: bool, hook_caption: bool, pick=None, plan_only: bool, films_dir=None, work_dir=None) -> list:
+def word_counter_command(python, library, s, *, title_card: bool, hook_caption: bool, pick=None, plan_only: bool, films_dir=None, work_dir=None, container=None) -> list:
     """The engine's command line for a word counter request (series part `s`, already checked by series_problem). Every option is written `--flag=value`, so no politician, phrase or path can ever be
-    read as an option. Plan passes --plan-only; Build passes the films and work folders. With signature phrases the person's pick (1 to 5) is passed, the first one until they choose."""
+    read as an option. Plan passes --plan-only; Build passes the films and work folders. With signature phrases the person's pick (1 to 5) is passed, the first one until they choose.
+    The container is the request's own, else the one the person picked from the engine's list (`container`); with none, the engine lists the containers and makes nothing."""
     w = s["word_counter"]
     cmd = [str(python), "-m", "ryagram.local", "word-counter", f"--library={library}"]
     cmd += [f"--politician={p.strip()}" for p in w["politician"]]
+    box = w.get("container") or container
+    if box:
+        cmd.append(f"--container={box}")
     if w.get("date_from"):
         cmd.append(f"--from={w['date_from']}")
     if w.get("date_to"):
@@ -1103,6 +1192,22 @@ _WC_SIG = re.compile(r"^\s*([1-5])\. \"(.{1,100})\": ([0-9]+) times in ([0-9]+) 
 _WC_PERSON = re.compile(r"^.{1,80}: '.{1,100}' ([0-9]+) time\(s\) in ([0-9]+) recording\(s\)$")
 _WC_ABOUT = re.compile(r"^about ([0-9]+) s, ([0-9]+) of ([0-9]+) clips shown$")
 _WC_MADE = re.compile(r"^made (.+\.mp4) \(([0-9]+) s\); hit list: ")
+_WC_BOX = re.compile(r"^\s+(\S{1,40})\s+([0-9]+) hit\(s\) in ([0-9]+) recording\(s\), about ([0-9]+) s, (enough|too few for a Short): \"(.{1,140})\"$")
+_WC_CHOOSE = "Nothing was made: choose a container."
+
+
+def word_counter_containers(lines, people) -> list | None:
+    """The engine's list of containers when none was named ([{spec, hits, recordings, seconds, enough, title}], tightest first, as the engine ordered them), or None when it did not print one.
+    Only containers the request rules take (container_must) are kept; the titles are the person's own library's words, shown on this computer only, never sent."""
+    lines = [x for x in (lines if isinstance(lines, (list, tuple)) else []) if isinstance(x, str)]
+    if _WC_CHOOSE not in (x.strip() for x in lines):
+        return None
+    out = []
+    for x in lines:
+        m = _WC_BOX.match(x.rstrip())
+        if m and container_must(m.group(1), people)[0] and len(out) < 40:
+            out.append({"spec": m.group(1), "hits": int(m.group(2)), "recordings": int(m.group(3)), "seconds": int(m.group(4)), "enough": m.group(5) == "enough", "title": _text(m.group(6), 140)})
+    return out
 
 
 def word_counter_plan_view(lines) -> dict | None:
@@ -1740,10 +1845,14 @@ class RequestRunner:
         tc, hc = self._series_switches(project_id, s)
         view = {"available": True, **card, "title_card": tc, "hook_caption": hc, "title_label": SERIES_TITLE_LABEL, "hook_label": SERIES_HOOK_LABEL,
                 "title_locked": card.get("narration") is True, "runs_here": s["template"] == "word-counter"}
+        j = self.job
+        mine = bool(j and j["project_id"] == project_id and j.get("series") is not None)
         if card.get("signature"):
-            j = self.job
             view["pick"] = self._series_choice.get(project_id, {}).get("pick", 1)
-            view["suggestions"] = list(j.get("suggestions") or []) if j and j["project_id"] == project_id and j.get("series") is not None else []
+            view["suggestions"] = list(j.get("suggestions") or []) if mine else []
+        if s["template"] == "word-counter" and card.get("container_open"):      # AUTOPILOT 12-14: no container in the request: the engine's list from the last Plan, and the person's pick
+            view["container_choice"] = self._series_choice.get(project_id, {}).get("container")
+            view["container_options"] = list(j.get("container_options") or []) if mine else []
         return view
 
     def set_series_choice(self, project_id: str, key: str, value) -> dict:
@@ -1759,6 +1868,11 @@ class RequestRunner:
         elif key == "pick":
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5 or not (s.get("template") == "word-counter" and s["word_counter"].get("signature") is True):
                 raise RunRefused("Bad request.")
+        elif key == "container":           # one of the containers the last Plan listed for this request (never typed in), and only while the request names none
+            j = self.job
+            listed = {o["spec"] for o in ((j.get("container_options") or []) if j and j["project_id"] == project_id else []) if o.get("enough")}
+            if not (s.get("template") == "word-counter" and container_open(s["word_counter"])) or not isinstance(value, str) or value not in listed:
+                raise RunRefused("Pick one of the containers Plan listed for this request.")
         else:
             raise RunRefused("Bad request.")
         j = self.job
@@ -1789,7 +1903,9 @@ class RequestRunner:
         tc, hc = self._series_switches(job["project_id"], s)
         job.update(series=s, wd=wd, pd=pd, draft=None, report_file=None, progress_file=None, ppos=0, progress=None, seen=0, stdout=[], auto=False, auto_taken=False,
                    pick=self._series_choice.get(job["project_id"], {}).get("pick", 1) if sig else None)
-        cmd = word_counter_command(self.python, self._library(), s, title_card=tc, hook_caption=hc, pick=job["pick"], plan_only=True)
+        job["container"] = None if s["word_counter"].get("container") else self._series_choice.get(job["project_id"], {}).get("container")
+        job["container_options"] = []
+        cmd = word_counter_command(self.python, self._library(), s, title_card=tc, hook_caption=hc, pick=job["pick"], plan_only=True, container=job["container"])
         self._bg(self._begin, job, prev, "planning", {}, cmd)
         return {"started": True}
 
@@ -1797,11 +1913,14 @@ class RequestRunner:
         """Build for a word counter plan (the caller holds the lock): the Short is made into the films folder; the switches are the ones on the card now."""
         if j.get("pick") is not None and self._series_choice.get(project_id, {}).get("pick", 1) != j["pick"]:
             raise RunRefused(SERIES_PICK_CHANGED)
+        if not j["series"]["word_counter"].get("container") and self._series_choice.get(project_id, {}).get("container") != j.get("container"):
+            raise RunRefused(SERIES_CONTAINER_CHANGED)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         sw = self.work_dir / "series-work"
         sw.mkdir(parents=True, exist_ok=True)
         tc, hc = self._series_switches(project_id, j["series"])
-        cmd = word_counter_command(self.python, self._library(), j["series"], title_card=tc, hook_caption=hc, pick=j.get("pick"), plan_only=False, films_dir=self.out_dir, work_dir=sw)
+        cmd = word_counter_command(self.python, self._library(), j["series"], title_card=tc, hook_caption=hc, pick=j.get("pick"), plan_only=False, films_dir=self.out_dir, work_dir=sw,
+                                   container=j.get("container"))
         j.update(kind="build", state="building", film=None, stdout=[], progress_file=None, ppos=0, progress=None)
         j["rep"].clear_progress()
         self.touch()
@@ -1813,6 +1932,13 @@ class RequestRunner:
         rep = job["rep"]
         said = word_counter_not_made(job["stdout"])
         if job["kind"] == "plan":
+            boxes = word_counter_containers(job["stdout"], [p.strip() for p in job["series"]["word_counter"]["politician"]]) if rc == 0 else None
+            if boxes is not None:                  # AUTOPILOT 12-14: no container: the engine listed them and made nothing; the person picks one on the card, then Plan again
+                sugg = (word_counter_plan_view(job["stdout"] + ["about 0 s, 0 of 0 clips shown"]) or {}).get("suggestions") or []
+                job.update(state="choose", error_code=None, container_options=boxes, suggestions=sugg, matches=None, clips=None)
+                job["words"], job["next"] = SERIES_CHOOSE_CONTAINER, ("" if any(b["enough"] for b in boxes) else "No container in your library has enough clips for a Short yet.")
+                rep.cancel()                       # the run on Ryagram ends: nothing was made, and nothing about the library is sent
+                return
             view = word_counter_plan_view(job["stdout"]) if rc == 0 else None
             if view is None or view["places"] == 0:
                 code = "not_said" if (said or (view is not None)) else ("request_invalid" if rc == 2 else "crash")

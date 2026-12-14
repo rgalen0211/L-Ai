@@ -10,6 +10,8 @@
     F  the card's switches (title card, hook caption, signature pick): the door's closed body, the narration lock, Build uses them
     G  Build: the Short in the films folder, done reported with hits_confirmed false (true only when every hit is ticked heard); a film outside the films folder is a failed build
     H  report_run: hits_confirmed is a real yes or no only; a plain compilation's report carries no hits_confirmed
+    I  the container (AUTOPILOT 12-14, CONNECT's word_counter.container at b8dea68b): read by CONNECT's rules; passed as --container; with none, Plan shows the engine's list (hits and
+       seconds) and makes nothing; the person picks a listed one on the card, Plan again uses it, Build uses it; a pick changed after the plan says press Plan again
     py -I -B tests/test_app_series_requests.py          (exit 0 = every check passed)"""
 from __future__ import annotations
 
@@ -36,9 +38,10 @@ def check(name, ok, detail=""):
 PID = "11111111-2222-3333-4444-555555555555"
 SHA = "ab" * 32
 WC_PHRASE = {"template": "word-counter", "title_card": False, "hook_caption": False,
-             "word_counter": {"politician": ["Alpha Person"], "date_from": "2019", "date_to": "2020-06", "phrase": "big deal", "signature": False}}
-WC_SIG = {"template": "word-counter", "title_card": False, "hook_caption": True, "hook": "Their favourite words",
-          "word_counter": {"politician": ["Alpha Person"], "signature": True}}
+             "word_counter": {"politician": ["Alpha Person"], "container": "year:2019", "phrase": "big deal", "signature": False}}
+WC_SIG = {"template": "word-counter", "title_card": False, "hook_caption": True,
+          "word_counter": {"politician": ["Alpha Person"], "signature": True}}          # no container: open (the app lists what the library supports)
+WC_SIG_BOX = {**WC_SIG, "hook": "Their favourite words at rallies", "word_counter": {"politician": ["Alpha Person"], "signature": True, "container": "events:rallies"}}
 COOKING = {"template": "cooking", "topic": "Honey garlic bowls", "title_card": False, "title_look": "cooking", "hook_caption": False}
 
 
@@ -75,6 +78,14 @@ class Engine:
         if "--signature" in cmd:
             lines += ["Alpha Person's signature phrases in 5 recording(s):", '  1. "never ever": 20 times in 5 recordings (3.1 per 10,000 words; other speakers 0.2)',
                       '  2. "big deal": 9 times in 4 recordings (1.4 per 10,000 words; other speakers 0.3)']
+        if arg(cmd, "--container") is None and not (arg(cmd, "--from") and arg(cmd, "--to") and "--signature" not in cmd):
+            lines += ["Containers for 'big deal' (tightest first; pick one with --container SPEC):",
+                      f"  {'year:2017':<32} {12:>3} hit(s) in 4 recording(s), about 32 s, enough: \"Every 'big deal' in Person's 2017 speeches\"",
+                      f"  {'events:rallies':<32} {14:>3} hit(s) in 5 recording(s), about 35 s, enough: \"Every 'big deal' in Person's rallies\"",
+                      f"  {'year:2019':<32} {1:>3} hit(s) in 1 recording(s), about 7 s, too few for a Short: \"Every 'big deal' in Person's 2019 speeches\"",
+                      f"  {'term:trump-1':<32} {3:>3} hit(s) in 1 recording(s), about 9 s, too few for a Short: \"a term the rules do not give this person\"",
+                      "Nothing was made: choose a container."]
+            return FakeProc(0, "\n".join(lines) + "\n")
         lines += [f"Alpha Person: 'big deal' {self.found} time(s) in 5 recording(s)", f"about 30 s, {min(self.found, 10)} of {self.found} clips shown"]
         if "--plan-only" in cmd:
             return FakeProc(0, "\n".join(lines) + "\n")
@@ -173,13 +184,13 @@ check("B4 a plain compilation has no series part", "series" not in c3, c3)
 
 # ---- C
 cmd = RR.word_counter_command("py", "lib.db", WC_PHRASE, title_card=False, hook_caption=False, plan_only=True)
-check("C1 plan command: word-counter --plan-only, values as --flag=value", cmd[3] == "word-counter" and "--plan-only" in cmd and "--phrase=big deal" in cmd and "--from=2019" in cmd and "--to=2020-06" in cmd
+check("C1 plan command: word-counter --plan-only, values as --flag=value", cmd[3] == "word-counter" and "--plan-only" in cmd and "--phrase=big deal" in cmd and "--container=year:2019" in cmd and arg(cmd, "--from") is None
       and "--politician=Alpha Person" in cmd and "--no-title-card" in cmd and "--no-hook-caption" in cmd and not any(c.startswith("--films-dir") for c in cmd), cmd)
 check("C2 every option carries its value with '='", all(c.startswith("--") and ("=" in c or c in ("--plan-only", "--signature", "--title-card", "--no-title-card", "--hook-caption", "--no-hook-caption")) for c in cmd[4:]), cmd)
 cmd = RR.word_counter_command("py", "lib.db", wc(add_narration="Here we go"), title_card=False, hook_caption=False, plan_only=False, films_dir="F", work_dir="W")
 check("C3 a narration line turns the title card on", "--title-card" in cmd and "--add-narration=Here we go" in cmd and "--films-dir=F" in cmd and "--work-dir=W" in cmd and "--plan-only" not in cmd, cmd)
-cmd = RR.word_counter_command("py", "lib.db", WC_SIG, title_card=False, hook_caption=True, pick=2, plan_only=True)
-check("C4 signature passes --signature and the pick", "--signature" in cmd and "--pick=2" in cmd and not any(c.startswith("--phrase") for c in cmd) and "--hook=Their favourite words" in cmd and "--hook-caption" in cmd, cmd)
+cmd = RR.word_counter_command("py", "lib.db", WC_SIG_BOX, title_card=False, hook_caption=True, pick=2, plan_only=True)
+check("C4 signature passes --signature and the pick", "--signature" in cmd and "--pick=2" in cmd and not any(c.startswith("--phrase") for c in cmd) and "--hook=Their favourite words at rallies" in cmd and "--hook-caption" in cmd, cmd)
 
 # ---- D, E, G (a typed phrase)
 with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent.parent.parent / "tmp") if (Path(__file__).resolve().parent.parent.parent / "tmp").is_dir() else None) as tmp:
@@ -257,7 +268,7 @@ with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent.parent.
     check("D5 the cooking refusal names the kind", "cooking Short" in (refused(run.plan, PID) or ""))
 
     # signature: suggestions, pick, pick changed after the plan
-    si, run, eng = make(tmp, WC_SIG)
+    si, run, eng = make(tmp, WC_SIG_BOX)
     run.plan(PID)
     run.join()
     v = run.series_view(PID)
@@ -274,6 +285,70 @@ with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent.parent.
     si, run, eng = make(tmp, wc(add_narration="Here we go"))
     check("F6 a narration line: the title card is on and stays on", run.series_view(PID)["title_card"] is True and run.series_view(PID)["title_locked"] is True
           and refused(run.set_series_choice, PID, "title_card", False) is not None)
+
+    # ---- I the container (AUTOPILOT 12-14)
+    trump = lambda **w: {"template": "word-counter", "title_card": False, "hook_caption": False, "word_counter": {"politician": ["Donald Trump"], "phrase": "never ever", "signature": False, **w}}  # noqa: E731
+    GOOD = {"I1 a year": trump(container="year:2017"), "I2 Trump's first term": trump(container="term:trump-1"), "I3 a campaign": trump(container="campaign:trump-2020"),
+            "I4 an event set": trump(container="events:troops"), "I5 an event set in one year": trump(container="events:rallies/2020"),
+            "I6 a date range of one year, no container": trump(date_from="2017", date_to="2017"), "I7 a date range of 366 days": trump(date_from="2020-01-01", date_to="2020-12-31"),
+            "I8 signature, a container and the footage dates": {**trump(container="year:2017", date_from="2016", date_to="2018"), "word_counter": {"politician": ["Donald Trump"], "signature": True, "container": "year:2017", "date_from": "2016", "date_to": "2018"}},
+            "I9 no container at all (open)": trump(),
+            "I10 a custom title with the container's words, any case": {**trump(container="term:trump-1"), "hook": "Never ever, all through his FIRST TERM"},
+            "I11 a custom title with a date range's first day": {**trump(date_from="2017-03-06", date_to="2017-09"), "hook": "Never ever since Mar 6, 2017"}}
+    for name, sr in GOOD.items():
+        check(name + " is read", RR.series_problem(sr) is None, RR.series_problem(sr))
+    BADC = {"I12 a container and dates without signature": trump(container="year:2017", date_from="2017"),
+            "I13 a range over a year": trump(date_from="2017", date_to="2018-01"), "I14 half a range": trump(date_from="2017"),
+            "I15 a custom title with no container": {**trump(), "hook": "Every never ever"}, "I16 a custom title without the container's words": {**trump(container="term:trump-1"), "hook": "Every never ever"},
+            "I17 an unknown event set": trump(container="events:picnics"), "I18 another politician's term": trump(container="term:obama-1"),
+            "I19 a term for two politicians": {**trump(container="term:trump-1"), "word_counter": {"politician": ["Donald Trump", "Joe Biden"], "phrase": "x", "signature": False, "container": "term:trump-1"}},
+            "I20 a year before 1900": trump(container="year:1850"), "I21 a container over 40 letters": trump(container="events:" + "a" * 34),
+            "I22 a container that starts like an option": trump(container="--films-dir=x"), "I23 a container that is not text": trump(container=2017)}
+    for name, sr in BADC.items():
+        why = RR.series_problem(sr)
+        check(name + " is said in words", isinstance(why, str) and why.endswith("."), why)
+    check("I24 the card says open vs named", RR.series_card(trump())["container_open"] is True and RR.series_card(trump(container="year:2017"))["container"] == "year:2017"
+          and RR.series_card(trump(date_from="2017", date_to="2017"))["container_open"] is False, (RR.series_card(trump()), RR.series_card(trump(date_from="2017", date_to="2017"))))
+    si, run, eng = make(tmp, WC_SIG)               # open: signature phrases, no container
+    run.plan(PID)
+    run.join()
+    st = run.status()
+    check("I25 Plan with no container: no --container, the list is shown, nothing to build", arg(eng.cmds[0], "--container") is None and st.get("state") == "choose"
+          and st.get("words") == RR.SERIES_CHOOSE_CONTAINER, (eng.cmds[0], st))
+    v = run.series_view(PID)
+    check("I26 the card lists the containers the rules take, with hits and seconds, in the engine's order",
+          [(o["spec"], o["hits"], o["seconds"], o["enough"]) for o in v.get("container_options", [])] == [("year:2017", 12, 32, True), ("events:rallies", 14, 35, True), ("year:2019", 1, 7, False)]
+          and v.get("container_choice") is None, v.get("container_options"))
+    check("I27 the signature phrases from that Plan are on the card too", [g["phrase"] for g in v.get("suggestions", [])] == ["never ever", "big deal"], v.get("suggestions"))
+    rs = reports(si)
+    check("I28 the run on Ryagram ends cancelled, with no counts and nothing from the library", [r["state"] for r in rs] == ["planning", "cancelled"] and all(set(r) <= set(RR.REPORT_KEYS) for r in rs)
+          and not any(isinstance(x, str) and ("big deal" in x or "2017" in x or "rallies" in x) for r in rs for x in r.values()), rs)
+    check("I29 Build is refused while no container is picked", refused(run.build, PID) is not None and len(eng.cmds) == 1, eng.cmds)
+    for name, val in (("one with too few clips", "year:2019"), ("one the list did not give", "year:2018"), ("one the rules refuse", "term:trump-1"), ("not text", 2017)):
+        check("I30 a pick of " + name + " is refused", refused(run.set_series_choice, PID, "container", val) is not None)
+    D.STATE["runner"] = run
+    v = D.request_series({"project_id": PID, "container": "year:2017"})
+    check("I31 the door takes a listed container", v.get("container_choice") == "year:2017", v)
+    check("I32 the door refuses a container with another key", refused(D.request_series, {"project_id": PID, "container": "year:2017", "pick": 1}) is not None)
+    run.plan(PID)
+    run.join()
+    check("I33 Plan again passes the pick as --container and is ready to build", arg(eng.cmds[-1], "--container") == "year:2017" and run.status().get("state") == "drafted", (eng.cmds[-1], run.status()))
+    run.build(PID)
+    run.join()
+    check("I34 Build passes the same --container and makes the Short", arg(eng.cmds[-1], "--container") == "year:2017" and "--plan-only" not in eng.cmds[-1] and run.status().get("state") == "built", (eng.cmds[-1], run.status()))
+    si, run, eng = make(tmp, WC_SIG)
+    run.plan(PID)
+    run.join()
+    run.set_series_choice(PID, "container", "year:2017")
+    run.plan(PID)
+    run.join()
+    run._series_choice[PID]["container"] = "events:rallies"          # as if picked from an older list after this plan
+    check("I35 a container changed after the plan: Build says press Plan again", refused(run.build, PID) == RR.SERIES_CONTAINER_CHANGED)
+    si, run, eng = make(tmp, WC_PHRASE)
+    check("I36 a request's own container cannot be overridden on the card", refused(run.set_series_choice, PID, "container", "year:2017") is not None)
+    run.plan(PID)
+    run.join()
+    check("I37 a request's own container is passed as written", arg(eng.cmds[0], "--container") == "year:2019" and run.status().get("state") == "drafted", eng.cmds[0])
 
 # ---- H report_run
 class Cap:
