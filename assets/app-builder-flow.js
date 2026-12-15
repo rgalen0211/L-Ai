@@ -29,6 +29,12 @@
   const PACE = { min: 0.25, max: 5, step: 0.25, start: 1 };
 
   const flagOn = () => window.ryagramConfig?.builderFlow === true || (!!window.ryagramMock && /[?&]flow(&|$)/.test(location.search || ''));
+  // The page's side of CONNECT's VIEW_FIELDS_ON_WORKER (supabase/functions/connect-core/view_fields.ts): true once the drawing machine (the worker) runs an engine that takes
+  // the globe view and the new clip fields (ENGINE 64498080). The config key viewFieldsOnWorker is MISSING today, so it is off and the globe keeps its coming-soon words;
+  // flip both together when WORKER's update has them. Read like every page switch: true for everyone, or 'account' for the people an admin names. Mock: ?viewfields.
+  const viewFieldsOnWorker = () => !!(window.ryagramSwitches && window.ryagramSwitches.featureOn('viewFieldsOnWorker') === true)
+    || (!!window.ryagramMock && /[?&]viewfields(&|$)/.test(location.search || ''));
+  const GLOBE_SOON = 'The 3D globe is coming soon. It is not available yet.';
 
   // "#/make", "#/make/sources?q=..", "#/make/edit?ds=..": the page and its query, or null for any other address.
   function parse(hash) {
@@ -188,7 +194,8 @@
       // greyed-out sentence and every clip field below is the engine's. A dataset the engine was not asked about keeps the page's own view rule and sends no new field.
       const EKEY = CLIP_EKEY;                                                    // the page's view ids to ENGINE's view words (one list, beside clipFields)
       const rule = views(d, a);
-      const { can, whyNot, mapOffered, catalogWhy } = viewChoices(d, vf, rule.can);
+      const globeOn = viewFieldsOnWorker();
+      const { can, whyNot, mapOffered, catalogWhy } = viewChoices(d, vf, rule.can, globeOn);
       const onlyState = vf && vf.views && vf.views.state && vf.views.state.only_state || '';
       const best = can[rule.best] ? rule.best : (['us', 'world', 'state', 'line', 'globe'].find(id => can[id]) || 'line');
       const bestWhy = best === rule.best ? rule.why : 'This is the first view Ryagram can make of this data.';
@@ -226,7 +233,7 @@
       };
       const viewRow = h('div', { class: 'bf-views', role: 'group', 'aria-label': 'View' }, VIEWS.map(([id, w, tip]) => h('button', {
         type: 'button', class: 'bf-view', 'data-view': id, title: can[id] ? tip : whyNot[id], disabled: !can[id], 'aria-pressed': 'false',
-        onclick: () => { s.view = id; clearOut(); paint(); } }, w, id === best ? h('span', { class: 'bf-rec' }, 'recommended') : null, !can[id] ? h('span', { class: 'bf-cant' }, 'not for this data') : null)));
+        onclick: () => { s.view = id; clearOut(); paint(); } }, w, id === best ? h('span', { class: 'bf-rec' }, 'recommended') : null, !can[id] ? h('span', { class: 'bf-cant' }, id === 'globe' && !globeOn ? 'coming soon' : 'not for this data') : null)));
       const levelRow = h('div', { class: 'bf-views bf-levels', role: 'group', 'aria-label': 'Place level' }, LV.map(l => h('button', {
         type: 'button', class: 'bf-view', 'data-level': l, title: lvOk(l) ? '' : lvWhy(l), disabled: !lvOk(l), 'aria-pressed': 'false',
         onclick: () => { s.level = l; paint(); } }, LEVEL_WORDS[l], !lvOk(l) ? h('span', { class: 'bf-cant' }, 'not in this data') : null)));
@@ -254,7 +261,7 @@
         h('h3', { class: 'bf-sub' }, 'Place level'), levelRow,
         vf ? h('p', { class: 'form-note', id: 'bf-level-note' }, vf.levels.why) : h('p', { class: 'form-note', id: 'bf-level-note' }, 'The engine has not been asked about this data yet, so the view is a map or lines and nothing else is sent.'),
         greyed.length ? [h('h3', { class: 'bf-sub' }, 'Why some choices are greyed out'), whyList] : null,
-        h('p', { class: 'form-note', id: 'bf-wait-note' }, 'The globe, world map, one state, the place level and 1 dot = N are new story fields of the engine (its branch is not merged yet). Until it is, the live worker refuses a film that uses them.'),
+        globeOn ? null : h('p', { class: 'form-note', id: 'bf-wait-note' }, 'The 3D globe is coming soon. One state, the place level and 1 dot = N are new story fields: they are saved with your film, and the drawing machine takes them once it is updated.'),
         h('p', { class: 'form-note' }, 'Colours are in the Look panel of the editor below.'),
         summary);
       const out = h('p', { class: 'form-note app-error', role: 'alert', hidden: true });
@@ -335,7 +342,8 @@
   // (film_types: a map for the globe, world, US and one-state views; a line for lines), because the compile refuses any other. The reason shown for a
   // greyed-out view is ENGINE's sentence when the engine said no, else the catalog's. A dataset the engine was not asked about keeps the page's rule (ruleCan).
   const FILM_WORDS = { map: 'a map', bars: 'bars', line: 'lines', paired: 'a paired chart' };
-  function viewChoices(d, vf, ruleCan = {}) {
+  // globeOn: the page's viewFieldsOnWorker(). While it is false the globe is never offered: it keeps the coming-soon words whatever the engine answers.
+  function viewChoices(d, vf, ruleCan = {}, globeOn = false) {
     const offered = Array.isArray(d && d.film_types) ? d.film_types : null;
     const say = offered && offered.length ? offered.map(t => FILM_WORDS[t] || t) : [];
     const list = say.length > 1 ? `${say.slice(0, -1).join(', ')} and ${say[say.length - 1]}` : say[0] || '';
@@ -347,8 +355,9 @@
       const ans = vf && vf.views && vf.views[CLIP_EKEY[id]];
       const engineOk = ans ? !!ans.ok : !!ruleCan[id];
       const catalogOk = id === 'line' ? lineOffered : mapOffered;
-      can[id] = engineOk && catalogOk;
-      whyNot[id] = can[id] ? '' : !engineOk ? (ans ? ans.why : 'This view cannot show this data.') : id === 'line' ? `Ryagram offers this data as ${list} for now, not as lines.` : catalogWhy;
+      const soon = id === 'globe' && !globeOn;
+      can[id] = engineOk && catalogOk && !soon;
+      whyNot[id] = can[id] ? '' : soon ? GLOBE_SOON : !engineOk ? (ans ? ans.why : 'This view cannot show this data.') : id === 'line' ? `Ryagram offers this data as ${list} for now, not as lines.` : catalogWhy;
     }
     return { can, whyNot, mapOffered, catalogWhy };
   }
@@ -372,5 +381,5 @@
     return story;
   }
 
-  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices };
+  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices, viewFieldsOnWorker, GLOBE_SOON };
 })();

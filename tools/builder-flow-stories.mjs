@@ -18,7 +18,7 @@ const post = async body => {
 // the page's own clipFields and viewChoices, loaded the way the browser loads the file
 export function pageFlow(root = new URL('..', import.meta.url)) {
   const win = {};
-  vm.runInNewContext(fs.readFileSync(new URL('assets/app-builder-flow.js', root), 'utf8'), { window: win, document: undefined, location: { search: '', hash: '' }, console });
+  vm.runInNewContext(fs.readFileSync(new URL('assets/app-builder-flow.js', root), 'utf8'), { window: win, document: undefined, location: { search: '', hash: '' }, console, URLSearchParams });
   return win.ryagramBuilderFlow;
 }
 
@@ -38,7 +38,7 @@ export async function allStories() {
     const states = vf.views.state.only_state ? [vf.views.state.only_state] : vf.states.map(([c]) => c);
     const levels = ['', ...['state', 'county', 'city'].filter(l => vf.levels.choices[l].ok)];
     const dots = vf.dots.ok ? ['', '1', '20000', String(vf.limits.dot_value_max)] : [''];
-    const { can } = viewChoices(d, vf);
+    const { can } = viewChoices(d, vf, {}, true);                                // as the page offers them once viewFieldsOnWorker is on (off, the globe is never sent)
     for (const view of ['globe', 'world', 'us', 'state', 'line']) {
       const key = { line: 'lines' }[view] || view;
       if (!vf.views[key].ok) continue;
