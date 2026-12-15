@@ -190,11 +190,11 @@ class SeriesRequests(unittest.TestCase):
 
     def test_the_dates(self):
         ok = [("2021", "2021"), ("2021-03", "2021-03"), ("2021-03-06", "2021-03-06"), ("2016-02-29", "2016-02-29"), ("2020", "2021-01-01"), ("2021-03", "2021-03-31"),
-              ("2021-03-20", "2021-03"), ("2021-06-15", "2021"), ("1900", "1900")]
+              ("2021-03-20", "2021-03"), ("2021-06-15", "2021"), ("1900", "1900"), ("2099", "2099"), ("2099-12-31", "2099-12-31")]
         for lo, hi in ok:
             self.assertIsNone(self.problem(counter(wc={"date_from": lo, "date_to": hi})), (lo, hi))
-        msg = "A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100."
-        for bad in ("2021-3", "03/06/2021", "last year", "2021-13", "2021-00", "2021-02-30", "2015-02-29", "1899", "2101", "2021-03-06T10", "", 2021, None, "2021-04-31"):
+        msg = "A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2099."
+        for bad in ("2021-3", "03/06/2021", "last year", "2021-13", "2021-00", "2021-02-30", "2015-02-29", "1899", "2100", "2100-01-01", "2101", "2021-03-06T10", "", 2021, None, "2021-04-31"):
             self.assertEqual(self.problem(counter(wc={"date_from": bad, "date_to": "2021"})), msg, ("from", bad))
             self.assertEqual(self.problem(counter(wc={"date_from": "2021", "date_to": bad})), msg, ("to", bad))
         for lo, hi in (("2022", "2021"), ("2021-04", "2021-03"), ("2021-03-07", "2021-03-06"), ("2021-04", "2021-03-31")):
@@ -229,9 +229,9 @@ class SeriesRequests(unittest.TestCase):
             ok += [("Trump", "events:" + name), ("Trump", f"events:{name}/2020")]
         for who, c in ok:
             self.assertIsNone(self.problem(counter(wc={"politician": [who], "container": c})), c)
-        notc = "That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural)."
+        notc = "That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020, speedrun:60 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural; a speed run is as many as fit in under a minute, from all their footage)."
         for c in ("year:1899", "year:2100", "year:20177", "year:abcd", "Year:2017", "year: 2017", "year:2017 ", "year", "2017", "decade:2010", "term:trump", "term:trump-10", "term:Trump-1", "campaign:trump-20",
-                  "events:", "events:rallies/20", "events:rallies/2020/x", "events:Rallies", "x" * 41, ""):
+                  "events:", "events:rallies/20", "events:rallies/2020/x", "events:Rallies", "speedrun:30", "speedrun:", "speedrun:060", "Speedrun:60", "x" * 41, ""):
             self.assertEqual(self.problem(counter(wc={"container": c})), notc, repr(c))
         for c in ("year:2017\nyear:2018", "https://example.org/a", "C:\\Users\\a"):
             self.assertIsNotNone(self.problem(counter(wc={"container": c})), repr(c))
@@ -247,6 +247,29 @@ class SeriesRequests(unittest.TestCase):
         for c in ("year:2017", "events:rallies/2020", "events:debates"):
             self.assertIsNone(self.problem(counter(wc={"politician": ["Trump", "Biden"], "container": c})), "a year or an event set suits several politicians")
         self.assertEqual(self.problem(short(word_counter={"politician": ["Trump"], "phrase": "x", "signature": False, "container": "year:2017"})), "Word counter fields go with the word counter only.")
+
+    def test_a_speed_run_is_one_politician_with_no_dates_and_no_context_tail(self):
+        self.assertIsNone(self.problem(counter(wc={"politician": ["Pence"], "container": "speedrun:60"})))
+        self.assertEqual(self.problem(counter(wc={"politician": ["Pence", "Obama"], "container": "speedrun:60"})), "A speed run is one politician.")
+        for dates in ({"date_from": "2018"}, {"date_to": "2018"}, {"date_from": "2018", "date_to": "2018"}):
+            self.assertEqual(self.problem(counter(wc=dict(dates, politician=["Pence"], container="speedrun:60"))), "A speed run reads all their footage: leave date_from and date_to out.", dates)
+        sigrun = counter(wc={"politician": ["Pence"], "container": "speedrun:60"})
+        del sigrun["series"]["word_counter"]["phrase"]
+        sigrun["series"]["word_counter"]["signature"] = True
+        self.assertIsNone(self.problem(sigrun), "signature phrases work with a speed run")
+        sigrun["series"]["word_counter"]["date_from"] = "2018"
+        self.assertEqual(self.problem(sigrun), "A speed run reads all their footage: leave date_from and date_to out.", "not even with signature true")
+        self.assertEqual(self.problem(counter(wc={"politician": ["Pence"], "container": "speedrun:60", "context_tail": True})), "A speed run is cut tight: leave the context tail off.")
+        self.assertIsNone(self.problem(counter(wc={"politician": ["Pence"], "container": "speedrun:60", "context_tail": False})))
+        self.assertIsNone(self.problem(counter(wc={"politician": ["Pence"], "container": "speedrun:60"}, **{"hook": "How many in Under A Minute?!"})))
+        self.assertEqual(self.problem(counter(wc={"politician": ["Pence"], "container": "speedrun:60"}, **{"hook": "Every one in 2018"})), "The title must name the container the clips come from: put 'under a minute' in it.")
+
+    def test_context_tail_is_a_true_or_false_and_nothing_else(self):
+        for v in (True, False):
+            self.assertIsNone(self.problem(counter(wc={"container": "year:2017", "context_tail": v})), v)
+        for bad in ("yes", "true", 1, 0, None, [True], {"a": 1}):
+            self.assertEqual(self.problem(counter(wc={"container": "year:2017", "context_tail": bad})), "The context tail is on or off.", repr(bad))
+        self.assertEqual(self.problem(short(word_counter={"politician": ["Trump"], "phrase": "x", "signature": False, "context_tail": True})), "Word counter fields go with the word counter only.")
 
     def test_a_custom_title_must_contain_the_containers_words(self):
         cases = [({"politician": ["Trump"], "container": "year:2017"}, "2017", "Every time Trump said it in 2017"),

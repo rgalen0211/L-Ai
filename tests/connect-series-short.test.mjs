@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { makeCompile } from '../supabase/functions/connect-core/ajv_adapter.ts';
 import { callTool } from '../supabase/functions/connect-core/dispatch.ts';
-import { CONTAINER_EVENT_SETS, CONTAINER_MAX_DAYS, SERIES_TEMPLATES, TITLE_LOOKS, TOOLS, containerMust, dateBounds, fmtDate, notWords } from '../supabase/functions/connect-core/tools.ts';
+import { CONTAINER_EVENT_SETS, CONTAINER_MAX_DAYS, SERIES_TEMPLATES, TITLE_LOOKS, TOOLS, containerMust, dateBounds, fmtDate, genericPhrase, notWords } from '../supabase/functions/connect-core/tools.ts';
 import { CONTAINER_KINDS, SERIES, TITLE_LOOKS as INTAKE_LOOKS, nextStep } from '../supabase/functions/connect-core/intake.ts';
 import { FakeWorld } from '../supabase/functions/connect-core/fake.ts';
 import { HELP_SOURCE } from '../supabase/functions/connect-core/help_source.ts';
@@ -49,7 +49,7 @@ test('the tool exists: a write tool, not read-only, a closed schema, no argument
   assert.deepEqual([...TITLE_LOOKS], REAL_LOOKS);
   assert.deepEqual(t.inputSchema.properties.title_look.enum, REAL_LOOKS);
   assert.deepEqual([...SERIES_TEMPLATES], ['cooking', 'history', 'history-counter', 'word-counter', 'amv']);
-  assert.deepEqual(Object.keys(t.inputSchema.properties.word_counter.properties), ['politician', 'container', 'date_from', 'date_to', 'phrase', 'signature', 'add_narration']);
+  assert.deepEqual(Object.keys(t.inputSchema.properties.word_counter.properties), ['politician', 'container', 'date_from', 'date_to', 'phrase', 'signature', 'context_tail', 'add_narration']);
   assert.doesNotMatch(JSON.stringify(t.inputSchema) + t.description, /western|ticker|blueprint|show-style|extra speaker/i, 'no look or field that AUTOPILOT does not have');
 });
 
@@ -143,19 +143,21 @@ test('a word counter takes a phrase OR signature, never both and never neither; 
   argsError(await call(A, 'set_series_short_request', WC(id, { politician: [] })), 'a word counter needs a politician');
 });
 
-test('a word counter\'s dates are the app\'s: a year, a month or a day; a real date between 1900 and 2100; not backwards; politicians named once, at most six', async () => {
+test('a word counter\'s dates are the app\'s: a year, a month or a day; a real date between 1900 and 2099 (the engine stops at 2099); not backwards; politicians named once, at most six', async () => {
   const { w, call } = world(); const id = await project(call);
   // with no container the dates ARE the container: both ends, at most a year (366 days) long
-  for (const [date_from, date_to] of [['2021', '2021'], ['2021-03', '2021-03'], ['2021-03-06', '2021-03-06'], ['2016-02-29', '2016-02-29'], ['2020', '2021-01-01'], ['2021-03', '2021-03-31'], ['2021-03-20', '2021-03'], ['2021-06-15', '2021']]) {
+  for (const [date_from, date_to] of [['2021', '2021'], ['2021-03', '2021-03'], ['2021-03-06', '2021-03-06'], ['2016-02-29', '2016-02-29'], ['2020', '2021-01-01'], ['2021-03', '2021-03-31'], ['2021-03-20', '2021-03'], ['2021-06-15', '2021'], ['2099', '2099'], ['2099-12-31', '2099-12-31'], ['1900', '1900-06']]) {
     const r = await call(A, 'set_series_short_request', WC(id, { date_from, date_to }));
     assert.equal(r.isError, undefined, JSON.stringify([date_from, date_to]) + ' ' + r.text);
     const wc = stored(w, id).request.series.word_counter;
     assert.deepEqual([wc.date_from, wc.date_to, 'container' in wc], [date_from, date_to, false]);
   }
-  for (const bad of ['2021-3', '03/06/2021', 'last year', '2021-13', '2021-00', '2021-02-30', '2015-02-29', '1800', '2101', '2021-03-06T10:00', '']) {
+  for (const bad of ['2021-3', '03/06/2021', 'last year', '2021-13', '2021-00', '2021-02-30', '2015-02-29', '1800', '2100', '2101', '2100-01-01', '2100-12', '2021-03-06T10:00', '']) {
     refused(await call(A, 'set_series_short_request', WC(id, { date_from: bad, date_to: '2021' })), /A date is a year/);
     refused(await call(A, 'set_series_short_request', WC(id, { date_from: '2021', date_to: bad })), /A date is a year/);
   }
+  assert.equal(dateBounds('2099-12-31').hi, '2099-12-31'); assert.equal(dateBounds('2100'), null); assert.equal(dateBounds('2100-01-01'), null); assert.equal(dateBounds('1899'), null);
+  assert.match((await call(A, 'set_series_short_request', WC(id, { date_from: '2100', date_to: '2100' }))).text, /between 1900 and 2099\./);
   refused(await call(A, 'set_series_short_request', WC(id, { date_from: '2022', date_to: '2021' })), /ends before it starts/);
   refused(await call(A, 'set_series_short_request', WC(id, { date_from: '2021-04', date_to: '2021-03' })), /ends before it starts/);
   refused(await call(A, 'set_series_short_request', WC(id, { date_from: '2021-03-07', date_to: '2021-03-06' })), /ends before it starts/);
@@ -490,8 +492,8 @@ test('the status of the other series requests: the template and the switches, no
 const walk = (answers) => { const k = {}; const seen = []; for (let i = 0; i < 20; i++) { const s = nextStep(k); seen.push(s); if (!s.asking) break; assert.ok(s.asking in answers, `unexpected question ${s.asking}`); Object.assign(k, { [s.asking]: answers[s.asking] }); } return seen; };
 
 test('a word counter is asked one question at a time, never twice, never for folders, a topic or a look, never a party, and ends by writing the request', () => {
-  const steps = walk({ kind: 'series_short', template: 'word-counter', have_app: true, speakers_named: true, look_for: 'phrase', container_kind: 'year', title_card: true, hook_caption: true });
-  assert.deepEqual(steps.map((s) => s.asking), ['kind', 'template', 'have_app', 'speakers_named', 'look_for', 'container_kind', 'title_card', 'hook_caption', null]);
+  const steps = walk({ kind: 'series_short', template: 'word-counter', have_app: true, speakers_named: true, look_for: 'phrase', container_kind: 'year', context_tail: false, title_card: true, hook_caption: true });
+  assert.deepEqual(steps.map((s) => s.asking), ['kind', 'template', 'have_app', 'speakers_named', 'look_for', 'container_kind', 'context_tail', 'title_card', 'hook_caption', null]);
   const last = steps.at(-1);
   assert.equal(last.step, 'write_series_request'); assert.match(last.then, /set_series_short_request/); assert.match(last.then, /add_narration only if they ask/); assert.match(last.then, /checked by a person/); assert.match(last.then, /no topic and no folders/);
   for (const s of steps) { if (s.ask) assert.equal((s.ask.match(/\?/g) ?? []).length <= 2, true, s.ask); assert.doesNotMatch((s.ask ?? '') + (s.options.join(' ')), /Democrat|Republican|opponent|versus|\bvs\b|\bpair/i, s.step); }
@@ -505,7 +507,7 @@ test('a word counter with no container: the intake ASKS for one, offers the kind
   const ask = nextStep(base);
   assert.equal(ask.step, 'wc_container'); assert.equal(ask.asking, 'container_kind');
   assert.deepEqual(ask.options, ['a year (for example 2017)', "a term of office (for example Trump's first term)", 'a campaign (for example Trump 2020)', 'one kind of event (for example all rallies)',
-    'one kind of event in one year (for example rallies in 2020)', 'a date range of at most one year', "I'm not sure: show me what my library has"]);
+    'one kind of event in one year (for example rallies in 2020)', 'a date range of at most one year', 'a speed run: as many as fit in under a minute, from all their footage (one politician)', "I'm not sure: show me what my library has"]);
   assert.match(ask.say, /NEVER guess or choose one for the person/); assert.match(ask.say, /only the Ryagram app can see/); assert.match(ask.say, /hit counts and seconds/); assert.match(ask.say, /container_kind open/);
   assert.match(ask.say, /ONE politician/); for (const set of Object.keys(CONTAINER_EVENT_SETS)) assert.ok(ask.say.includes(set), set);
   assert.deepEqual(ask.known.sort(), ['have_app', 'kind', 'look_for', 'speakers_named', 'template']);
@@ -513,17 +515,18 @@ test('a word counter with no container: the intake ASKS for one, offers the kind
   const sig = nextStep({ ...base, look_for: 'signature' });
   assert.equal(sig.step, 'wc_container'); assert.equal(sig.options.some((o) => /date range/.test(o)), false); assert.doesNotMatch(sig.ask, /date range/);
   // each answer moves on, none is guessed: the kind, then (only when needed) the dates, then the card
-  for (const kind of ['year', 'term', 'campaign', 'events', 'events_year', 'open']) assert.equal(nextStep({ ...base, container_kind: kind }).asking, 'title_card', kind);
+  for (const kind of ['year', 'term', 'campaign', 'events', 'events_year', 'open']) assert.equal(nextStep({ ...base, container_kind: kind }).asking, 'context_tail', kind);
+  assert.equal(nextStep({ ...base, container_kind: 'speedrun' }).asking, 'title_card', 'a speed run is cut tight: no context tail is asked, and no dates');
   const dates = nextStep({ ...base, container_kind: 'dates' });
   assert.equal(dates.step, 'wc_dates'); assert.equal(dates.asking, 'dates_chosen'); assert.match(dates.ask, /at most one year apart/);
-  assert.equal(nextStep({ ...base, container_kind: 'dates', dates_chosen: true }).asking, 'title_card');
+  assert.equal(nextStep({ ...base, container_kind: 'dates', dates_chosen: true, context_tail: false }).asking, 'title_card');
   const sigYear = nextStep({ ...base, look_for: 'signature', container_kind: 'year' });
   assert.equal(sigYear.step, 'wc_dates'); assert.match(sigYear.ask, /read for the phrases/);
-  assert.equal(nextStep({ ...base, look_for: 'signature', container_kind: 'open' }).asking, 'title_card');
-  assert.equal(nextStep({ ...base, look_for: 'signature', container_kind: 'year', dates_chosen: true }).asking, 'title_card');
+  assert.equal(nextStep({ ...base, look_for: 'signature', container_kind: 'open', context_tail: false }).asking, 'title_card');
+  assert.equal(nextStep({ ...base, look_for: 'signature', container_kind: 'year', dates_chosen: true, context_tail: false }).asking, 'title_card');
   // a container choice alone shows the Short is a series Short, and a bad kind is refused by the tool
   assert.equal(nextStep({ container_kind: 'year' }).kind, 'series_short');
-  assert.deepEqual([...CONTAINER_KINDS], ['year', 'term', 'campaign', 'events', 'events_year', 'dates', 'open']);
+  assert.deepEqual([...CONTAINER_KINDS], ['year', 'term', 'campaign', 'events', 'events_year', 'dates', 'speedrun', 'open']);
 });
 
 test('a look is asked only when the person wants a title card, and only the six real ones are offered; a hook line only when a caption is wanted', () => {
@@ -596,4 +599,104 @@ test('the Mac help entries are there and current: the same Mac pack the walk use
   assert.match(r.text, /Mac/); assert.doesNotMatch(r.text, /Ryagram-Setup-0\.2-beta\.exe/);
   const win = await call(A, 'get_help', { topic: 'install', platform: 'windows' });
   assert.match(win.text, /Ryagram-Setup-0\.2-beta\.exe/);
+});
+
+// ------------------------------------------------------------------------------------------------------------------------ a speed run and the context tail (AUTOPILOT 9013ac48, Ryan 12-14)
+
+test('speedrun:60 is a container that is a time limit: one politician, no dates, its words are "under a minute"', async () => {
+  assert.deepEqual(containerMust('speedrun:60', ['Mike Pence']), { ok: true, must: 'under a minute' });
+  for (const bad of ['speedrun:30', 'speedrun:', 'speedrun', 'speedrun:600', 'speedrun:060', 'Speedrun:60', 'speedrun:60 ', 'speedrun:60/2020']) assert.equal(containerMust(bad, ['Mike Pence']).ok, false, bad);
+  assert.equal(containerMust('speedrun:60', ['A', 'B']).why, 'A speed run is one politician.');
+  assert.equal(containerMust('speedrun:60', []).why, 'A speed run is one politician.');
+  assert.match(containerMust('speedrun:30', ['A']).why, /not a container\. Write one of: .*speedrun:60/);
+  const { w, call } = world(); const id = await project(call);
+  const r = await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60' }));
+  assert.equal(r.isError, undefined, r.text);
+  assert.deepEqual([r.data.container, r.data.container_open, r.data.context_tail, r.data.context_tail_suggested], ['speedrun:60', false, false, false]);
+  assert.deepEqual(stored(w, id).request.series.word_counter, { politician: ['Mike Pence'], container: 'speedrun:60', phrase: "here's the deal", signature: false });
+  assert.match(r.text, /one container \(speedrun:60\)/);
+  // signature phrases work for one politician; the AI may not choose footage dates for a speed run, which reads all of it
+  assert.equal((await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', phrase: undefined, signature: true }))).isError, undefined);
+  for (const dates of [{ date_from: '2018' }, { date_to: '2018' }, { date_from: '2018', date_to: '2018' }]) {
+    refused(await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', phrase: undefined, signature: true, ...dates })), /A speed run reads all their footage: leave date_from and date_to out\./);
+    refused(await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', ...dates })), /A speed run reads all their footage/);
+  }
+  refused(await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence', 'Barack Obama'], container: 'speedrun:60' })), /A speed run is one politician\./);
+  argsError(await call(A, 'set_series_short_request', WC(id, { container: 'speedrun:30' })), 'only 60 is a speed run');
+  // a custom hook must hold the words under a minute (case ignored); the default title is the engine's
+  assert.equal((await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60' }, { hook: "How many 'men and women' in Under A Minute?!" }))).isError, undefined);
+  refused(await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60' }, { hook: 'Every men and women in 2018' })), /put 'under a minute' in it/);
+});
+
+test('context_tail is a plain yes or no, off unless the person ticks it, never with a speed run; a generic phrase only SUGGESTS it', async () => {
+  const { w, call } = world(); const id = await project(call);
+  const off = await call(A, 'set_series_short_request', WC(id, { politician: ['Obama'], container: 'term:obama-2', phrase: 'middle class' }));
+  assert.equal(off.isError, undefined, off.text); assert.equal('context_tail' in stored(w, id).request.series.word_counter, false, 'not given: not stored, so the app uses its default (off)');
+  assert.deepEqual([off.data.context_tail, off.data.context_tail_suggested], [false, false]); assert.doesNotMatch(off.text, /generic/);
+  const sug = await call(A, 'set_series_short_request', WC(id, { politician: ['Obama'], container: 'term:obama-2', phrase: 'make sure' }));
+  assert.equal(sug.isError, undefined, sug.text);
+  assert.deepEqual([sug.data.context_tail, sug.data.context_tail_suggested], [false, true]);
+  assert.match(sug.text, /generic one, so suggest the context tail/); assert.match(sug.text, /stays off until they say yes/); assert.match(sug.text, /do not turn it on for them/);
+  assert.equal('context_tail' in stored(w, id).request.series.word_counter, false, 'a suggestion is never saved as a yes');
+  const on = await call(A, 'set_series_short_request', WC(id, { politician: ['Obama'], container: 'term:obama-2', phrase: 'make sure', context_tail: true }));
+  assert.deepEqual([on.data.context_tail, on.data.context_tail_suggested], [true, false]); assert.match(on.text, /Context tail is on/);
+  assert.equal(stored(w, id).request.series.word_counter.context_tail, true);
+  const no = await call(A, 'set_series_short_request', WC(id, { politician: ['Obama'], container: 'term:obama-2', phrase: 'make sure', context_tail: false }));
+  assert.deepEqual([no.data.context_tail, no.data.context_tail_suggested], [false, true]); assert.equal(stored(w, id).request.series.word_counter.context_tail, false);
+  // signature phrases are not known here: nothing is suggested (the app's plan says it)
+  assert.equal((await call(A, 'set_series_short_request', WC(id, { phrase: undefined, signature: true, container: 'year:2017' }))).data.context_tail_suggested, false);
+  // not with a speed run, in the engine's words
+  refused(await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', context_tail: true })), /A speed run is cut tight: leave the context tail off\./);
+  assert.equal((await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', context_tail: false }))).isError, undefined, 'false is the default');
+  assert.equal((await call(A, 'set_series_short_request', WC(id, { politician: ['Mike Pence'], container: 'speedrun:60', phrase: 'make sure' }))).data.context_tail_suggested, false, 'a speed run is cut tight: nothing is suggested');
+  for (const bad of ['yes', 1, 0, null, 'true']) argsError(await call(A, 'set_series_short_request', WC(id, { context_tail: bad })), JSON.stringify(bad));
+  argsError(await call(A, 'set_series_short_request', SHORT(id, { context_tail: true })), 'context_tail belongs inside word_counter');
+  // the status line says it
+  await call(A, 'set_series_short_request', WC(id, { politician: ['Obama'], container: 'term:obama-2', phrase: 'make sure', context_tail: true }));
+  const st = await call(A, 'get_compilation_status', { project_id: id });
+  assert.match(st.text, /context tail on/); assert.equal(st.data.request.series.context_tail, true);
+});
+
+test('generic phrases are the engine\'s: only small words and the generic list; one other word and it is not generic', () => {
+  for (const p of ['make sure', 'I promise', 'we will', 'going to', 'Make   SURE!', 'I\u2019ll', 'we have to', 'let me tell you', 'never ever', 'we are going to get it done']) assert.equal(genericPhrase(p), p !== 'I\u2019ll', p);
+  for (const p of ['middle class', 'men and women', 'law enforcement', 'other countries', 'make sure jobs', 'thank you', '', '   ', '!!!']) assert.equal(genericPhrase(p), false, p);
+});
+
+test('suggest_next_step: a speed run skips dates and the context tail; the context tail is asked once, never guessed, and refused with a speed run', async () => {
+  const base = { kind: 'series_short', template: 'word-counter', have_app: true, speakers_named: true, look_for: 'phrase' };
+  const ask = nextStep(base);
+  assert.ok(ask.options.includes('a speed run: as many as fit in under a minute, from all their footage (one politician)'));
+  assert.match(ask.say, /speedrun:60/); assert.match(ask.say, /one politician, no dates, no context tail/); assert.match(ask.then, /speedrun \(a speed run/);
+  const speed = nextStep({ ...base, container_kind: 'speedrun' });
+  assert.equal(speed.asking, 'title_card', 'no dates and no context tail are asked for a speed run');
+  const sigSpeed = nextStep({ ...base, look_for: 'signature', container_kind: 'speedrun' });
+  assert.equal(sigSpeed.asking, 'title_card', 'a speed run reads all footage: the footage dates are not asked');
+  const tail = nextStep({ ...base, container_kind: 'year' });
+  assert.equal(tail.step, 'wc_context_tail'); assert.equal(tail.asking, 'context_tail'); assert.deepEqual(tail.options, ['no, just the phrase', 'yes, run on to the end of the sentence']);
+  assert.match(tail.say, /make, sure, promise/); assert.match(tail.say, /never turn it on for them/); assert.match(tail.say, /another voice's turn/); assert.match(tail.ask, /off unless you say yes/);
+  assert.equal(nextStep({ ...base, container_kind: 'year', context_tail: false }).asking, 'title_card');
+  assert.equal(nextStep({ ...base, container_kind: 'year', context_tail: true }).asking, 'title_card');
+  assert.equal(nextStep({ ...base, container_kind: 'open' }).asking, 'context_tail');
+  const refuse = nextStep({ ...base, container_kind: 'speedrun', context_tail: true });
+  assert.equal(refuse.step, 'wc_context_tail_refused'); assert.equal(refuse.asking, 'context_tail'); assert.equal(refuse.reask, true); assert.equal(refuse.say, 'A speed run is cut tight: leave the context tail off.');
+  assert.deepEqual(refuse.known.sort(), ['container_kind', 'context_tail', 'have_app', 'kind', 'look_for', 'speakers_named', 'template']);
+  assert.equal(nextStep({ ...base, container_kind: 'speedrun', context_tail: false }).asking, 'title_card');
+  assert.equal(nextStep({ context_tail: true }).kind, 'series_short');
+  const dates = nextStep({ ...base, look_for: 'signature', container_kind: 'year' }); assert.equal(dates.step, 'wc_dates');
+  assert.equal(nextStep({ ...base, look_for: 'signature', container_kind: 'year', dates_chosen: true }).step, 'wc_context_tail');
+  const last = nextStep({ ...base, container_kind: 'speedrun', title_card: false, hook_caption: false });
+  assert.equal(last.step, 'write_series_request'); assert.match(last.then, /under a minute/); assert.match(last.then, /context_tail true only if they said yes, never with speedrun:60/); assert.match(last.then, /never with a speed run, which reads all their footage/);
+  // through the tool: the input is closed and takes a yes or no
+  const { call } = world();
+  const r = await call(A, 'suggest_next_step', { ...base, container_kind: 'speedrun', context_tail: true });
+  assert.equal(r.isError, undefined, r.text); assert.equal(r.data.step, 'wc_context_tail_refused'); assert.match(r.text, /A speed run is cut tight/);
+  argsError(await call(A, 'suggest_next_step', { ...base, context_tail: 'yes' }), 'a yes or no');
+  assert.equal((await call(A, 'suggest_next_step', { ...base, container_kind: 'speedrun' })).data.asking, 'title_card');
+  argsError(await call(A, 'suggest_next_step', { ...base, container_kind: 'speedrun:60' }), 'the kind is speedrun, not the container text');
+});
+
+test('2099 is the last year everywhere the connector reads a date: the schema words, the checks and the saved answer agree with the engine', () => {
+  assert.deepEqual([dateBounds('2099'), dateBounds('2100')].map((x) => x !== null), [true, false]);
+  assert.match(TOOLS.find((t) => t.name === 'set_series_short_request').inputSchema.properties.word_counter.properties.container.pattern, /\(19\|20\)\[0-9\]\{2\}/);
+  assert.equal(containerMust('year:2099', ['Trump']).ok, true);
 });

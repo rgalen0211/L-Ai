@@ -63,7 +63,7 @@ export interface SeriesRequest {
   title_card: boolean;
   title_look?: "sunny" | "history" | "cooking" | "counter" | "science" | "plain";
   hook_caption: boolean;
-  word_counter?: { politician: string[]; container?: string; date_from?: string; date_to?: string; phrase?: string; signature: boolean; add_narration?: string };
+  word_counter?: { politician: string[]; container?: string; date_from?: string; date_to?: string; phrase?: string; signature: boolean; context_tail?: boolean; add_narration?: string };
   amv?: { music_folder: string; cut_to_beat: boolean };
 }
 /** One thing for the person to get: what it is, where they might find it (a site's NAME, never an address), what it must contain, the NAME of the folder it goes in (one of the request's folders) and how many files to expect. */

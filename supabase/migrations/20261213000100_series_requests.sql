@@ -18,7 +18,7 @@ begin;
 create or replace function ryagram_private.series_request_problem(p jsonb) returns text
 language plpgsql immutable set search_path = '' as $$
 declare s jsonb := p -> 'series'; w jsonb; a jsonb; k text; e jsonb; tpl text; m text[]; d date; d_from date; d_to date; f text; cn text; ck text; cr text; must text; who text; tbl jsonb;
-        msg constant text := 'A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2100.';
+        msg constant text := 'A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2099.';
 begin
   if jsonb_typeof(s) is distinct from 'object' then
     return 'The series part of the request is not valid.';
@@ -82,7 +82,7 @@ begin
       return 'The word counter part is not valid.';
     end if;
     for k in select jsonb_object_keys(w) loop
-      if k <> all (array['politician', 'container', 'date_from', 'date_to', 'phrase', 'signature', 'add_narration']) then
+      if k <> all (array['politician', 'container', 'date_from', 'date_to', 'phrase', 'signature', 'context_tail', 'add_narration']) then
         return 'The word counter has a part Ryagram does not know: ' || left(k, 40) || '.';
       end if;
     end loop;
@@ -109,6 +109,9 @@ begin
     if (w ->> 'signature')::boolean and jsonb_array_length(w -> 'politician') <> 1 then
       return 'Signature phrases are found for one politician at a time.';
     end if;
+    if w ? 'context_tail' and jsonb_typeof(w -> 'context_tail') is distinct from 'boolean' then
+      return 'The context tail is on or off.';
+    end if;
     if w ? 'add_narration' then
       if jsonb_typeof(w -> 'add_narration') <> 'string' or char_length(btrim(w ->> 'add_narration')) not between 1 and 300 then
         return 'The narration line is 1 to 300 characters.';
@@ -123,7 +126,7 @@ begin
           return msg;
         end if;
         m := regexp_match(w ->> k, '^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$');
-        if m is null or m[1]::int not between 1900 and 2100 then
+        if m is null or m[1]::int not between 1900 and 2099 then
           return msg;
         end if;
         begin
@@ -144,13 +147,24 @@ begin
     -- ONE container (AUTOPILOT 4b16d850, ryagram/local/word_counter.py): a named one, or a date range of at most a year, or none yet (the app lists what the library supports and makes nothing until the person picks)
     if w ? 'container' then
       cn := case when jsonb_typeof(w -> 'container') = 'string' then w ->> 'container' end;
-      if cn is null or char_length(cn) > 40 or cn !~ '^(year:(19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(/(19|20)[0-9]{2})?)$' then
-        return 'That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural).';
+      if cn is null or char_length(cn) > 40 or cn !~ '^(year:(19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(/(19|20)[0-9]{2})?|speedrun:60)$' then
+        return 'That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020, speedrun:60 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural; a speed run is as many as fit in under a minute, from all their footage).';
       end if;
       ck := split_part(cn, ':', 1);
       cr := substr(cn, position(':' in cn) + 1);
       if ck = 'year' then
         must := cr;
+      elsif ck = 'speedrun' then
+        if jsonb_array_length(w -> 'politician') <> 1 then
+          return 'A speed run is one politician.';
+        end if;
+        if w ? 'date_from' or w ? 'date_to' then
+          return 'A speed run reads all their footage: leave date_from and date_to out.';
+        end if;
+        if (w ->> 'context_tail') = 'true' then
+          return 'A speed run is cut tight: leave the context tail off.';
+        end if;
+        must := 'under a minute';
       elsif ck in ('term', 'campaign') then
         if jsonb_array_length(w -> 'politician') <> 1 then
           return 'A ' || ck || ' belongs to one politician: choose a year or an event set for more than one.';
