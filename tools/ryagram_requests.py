@@ -100,6 +100,8 @@ def _clean(row) -> dict | None:
            "updated_at": _text(row.get("updated_at"), 40), "project_id": pid, "folders": names, "sha256": sha}
     if checklist:
         out["checklist"] = checklist
+    if is_series(req):
+        out["series"] = series_card(req.get("series"))     # AUTOPILOT 12-13: read BEFORE anything treats the phrase slot as words to look for (it is only a label here)
     if req.get("song") is True or req.get("mode") == "song":
         out["song"] = True              # FACES 12-06: a SONG request gets the song card (ryagram_song_requests), never the compilation card
     return out
@@ -193,7 +195,9 @@ class AiRequests:
 # ---------------------------------------------------------------------------------------------------- the run half (gap G1)
 REPORT_ROUTE = "/node/compilation-report"
 #: What the site's route takes, exactly (router.ts REPORT_KEYS). The engine's report key is `project_id` too (renamed on the engine side, v2): it is sent as it is, nothing is translated.
-REPORT_KEYS = ("project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code", "step_done", "step_total", "percent")
+REPORT_KEYS = ("project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code", "step_done", "step_total", "percent", "hits_confirmed")
+#: AUTOPILOT 12-13: hits_confirmed (true or false) is sent ONLY by a word counter run (a plain compilation's report is unchanged). The site's route takes it once BUILDER's column and route change are in
+#: (CONNECT 12-13 paper); until then only a word counter's report is refused, and a word counter request cannot be saved on the site before CONNECT's series migration is applied either.
 REPORT_STATES = ("planning", "matching", "building", "done", "failed", "cancelled")
 FINAL_STATES = ("done", "failed", "cancelled")
 #: The closed list of eleven (ryagram.local.compilation_report.ERROR_CODES), each with the person's words and the next step (FACES-COMPILATION-WORDS-1127).
@@ -442,6 +446,8 @@ def report_run(signin, payload, *, sha256=None) -> str:
         for k in ("matches", "clips"):
             if k in body and (isinstance(body[k], bool) or not isinstance(body[k], int) or body[k] < 0 or body[k] > COUNT_CAP):
                 return "app_refused"
+        if "hits_confirmed" in body and not isinstance(body["hits_confirmed"], bool):
+            return "app_refused"                                # a real yes or no only
         if "film_seconds" in body and (isinstance(body["film_seconds"], bool) or not isinstance(body["film_seconds"], (int, float)) or not 0 <= body["film_seconds"] <= SECONDS_CAP):
             return "app_refused"
         if any(k in body for k in PROGRESS_KEYS):                # BUILDER's four rules: whole numbers, in range, step_done only with step_total, and only with a running state
@@ -518,6 +524,7 @@ class RunReporter:
         self.open_refused = None                    # the site refused the OPENING report (a word of SERVER_REFUSALS): the run never began, nothing more is sent, and this first refusal stays the one shown
         self.started = False
         self.counts = {"matches": None, "clips": None, "film_seconds": None}
+        self.hits_confirmed = None                  # AUTOPILOT 12-13: a word counter run's yes or no (has a person ticked every hit); None = not a word counter, nothing sent
         self.progress = {}                          # the three whole numbers the site may be told while the run is going (clean_progress); never a name
         self.progress_off = False                   # the site answered 400 to a report that carried them (an older route): they are not sent again for this run
         self._progress_sent = {}                    # the numbers the site last TOOK
@@ -552,7 +559,11 @@ class RunReporter:
     def _do(self, state: str, error_code, counts) -> bool:
         for k, v in _clean_counts(counts).items():
             self.counts[k] = v                          # whole numbers within the caps, never a float: one odd number must not drop the whole report
+        if isinstance(counts.get("hits_confirmed"), bool):
+            self.hits_confirmed = counts["hits_confirmed"]      # AUTOPILOT 12-13: a word counter run only; never set, it is never sent
         p = {"project_id": self.project_id, "request_sha256": self.sha, "state": state, "error_code": error_code, **self.counts}
+        if self.hits_confirmed is not None:
+            p["hits_confirmed"] = self.hits_confirmed
         if self.local:
             self.sent.append(p)                         # kept in memory (the runner reads the last one); never handed to a sender
             self.started = True
@@ -949,6 +960,339 @@ def match_count_view(places, clips, videos, showing=None):
     return {"places": p, "videos": v, "words": words, "shown": showing_words(showing) if p else ""}
 
 
+# ---------------------------------------------------------------------------------------------------- AUTOPILOT 12-13: a SERIES Short request
+# CONNECT's set_series_short_request saves a request whose "series" part says which Short to make (L-Ai connect-series-shorts-1213). Such a request is NEVER a phrase search: its phrase slot only holds
+# a label (the topic, the typed phrase, "Signature phrases"). The app reads "series" first. A word counter runs the engine's own `word-counter` command on the person's library (Plan = --plan-only,
+# Build = the Short); the other templates are said in words and not run from a request yet. The report of a word counter carries hits_confirmed (has a person played and ticked every hit).
+SERIES_TEMPLATES = ("cooking", "history", "history-counter", "word-counter", "amv")
+SERIES_NAMES = {"cooking": "cooking", "history": "history", "history-counter": "history counter", "word-counter": "word counter", "amv": "music video"}
+TITLE_LOOKS = ("sunny", "history", "cooking", "counter", "science", "plain")
+MAX_POLITICIANS = 6
+HOOK_MAX = 90
+NARRATION_MAX = 300
+SERIES_PHRASE_MAX = 100
+_DAYISH = re.compile(r"^(19[0-9]{2}|20[0-9]{2})(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$")      # 1900 to 2099, the engine's own years (CC1 12-14 LOW)
+_PERSON_BAD = re.compile(r"[\x00-\x1f\x7f|=<>\\/:]")
+SERIES_NOT_HERE = "The app cannot make a {name} Short from a request yet: only a word counter runs from here. Nothing was run."
+SERIES_BAD = "This Short request could not be read: {why} Ask your AI to write it again."
+SERIES_NO_ENGINE = "This version of the Ryagram engine cannot make a word counter Short. Update the engine."
+SERIES_NO_LIBRARY = "A word counter needs your library, and this computer has no library index yet. Add footage to your library first."
+SERIES_TITLE_LABEL = "Title card (open on the title card; off: the Short starts straight on the first clip)"
+SERIES_HOOK_LABEL = "Hook caption (the title as words over the first 2 seconds)"
+SERIES_PICK_CHANGED = "You picked another phrase since the plan was made. Press Plan again."
+SERIES_SHARE_LOCKED = "Play and tick every clip in the hit list before you share this Short. The hit list is in the folder beside the film."
+# AUTOPILOT 12-14 (Ryan): every word counter Short has ONE container that unifies its clips. The ids, words and rules are CONNECT's word_counter.container (connect-core/tools.ts at b8dea68b), which are the
+# engine's (ryagram/local/word_counter.py at 4b16d850), no more and no fewer. With none, Plan shows the containers the person's library supports (the engine's list) and nothing is made until they pick.
+CONTAINER_TERMS = {"obama-1": "first term", "obama-2": "second term", "trump-1": "first term", "trump-2": "second term", "biden-1": "term"}
+CONTAINER_CAMPAIGNS = {"obama-2008": "2008 campaign", "obama-2012": "2012 campaign", "trump-2016": "2016 campaign", "trump-2020": "2020 campaign", "trump-2024": "2024 campaign", "biden-2020": "2020 campaign"}
+CONTAINER_EVENT_SETS = {"state-of-the-union": "State of the Union addresses", "weekly-address": "Weekly Addresses", "rallies": "rallies", "troops": "speeches to the troops",
+                        "press-conferences": "press conferences", "debates": "debates", "inaugural": "inaugural addresses"}
+CONTAINER_FORMAT = re.compile(r"^(?:year:(?:19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(?:/(?:19|20)[0-9]{2})?|speedrun:60)$")
+# AUTOPILOT 12-14 (Ryan): a SPEED RUN is a container that is a time limit (engine 9013ac48: the fastest clean hits from all of one politician's footage, cut tight, under a minute), and the CONTEXT
+# TAIL is a box (default off) that runs each clip on to the end of its sentence (at most 6 s). The words are the engine's; a speed run is never cut with the context tail.
+SPEEDRUN = "speedrun:60"
+SPEEDRUN_WORDS = "under a minute"
+CONTEXT_TAIL_LABEL = "Context tail (each clip runs on to the end of its sentence, at most 6 s, so you hear what was said)"
+_GENERIC = set("make sure promise promised going gonna want wanted need needed let tell told know think say said get got go come keep give take do done ever never always believe hope look".split())
+_SMALL = set("a an the and or but of to in on at for with by from as is are was were be been it its this that these those i you he she we they me him her us them my your his our their so if then "
+             "than not no do does did have has had will would can could just very there here what which who whom when where why how all any some uh um oh".split())
+SERIES_TAIL_CHANGED = "You changed the context tail since the plan was made. Press Plan again."
+SERIES_SPEED_TAIL = "A speed run is cut tight, so the context tail stays off."
+SERIES_OLD_SPEED = "This version of the Ryagram engine cannot make a speed run. Update the engine."
+SERIES_OLD_TAIL = "This version of the Ryagram engine has no context tail. Update the engine."
+
+
+def generic_phrase(phrase) -> bool:
+    """The engine's rule (word_counter.generic_phrase): every word of the phrase is a small word or one of the generic ones (make sure, I promise, we will): the context tail is suggested for it."""
+    if not isinstance(phrase, str):
+        return False
+    ws = [t for t in (re.sub(r"[^a-z0-9']", "", x.lower().replace("\u2019", "'")).strip("'") for x in phrase.split()) if t]      # the engine's norm_phrase
+    return bool(ws) and all(w in _SMALL or w in _GENERIC for w in ws)
+
+
+CONTAINER_MAX = 40
+CONTAINER_MAX_DAYS = 366
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SERIES_CONTAINER_CHANGED = "You picked another container since the plan was made. Press Plan again."
+SERIES_CHOOSE_CONTAINER = "Pick what unifies the clips (one year, one term, one campaign or one kind of event), then press Plan again. Nothing was made."
+
+
+def is_series(req) -> bool:
+    """A request that carries a series part (whatever is in it): it is never run as a phrase search."""
+    return isinstance(req, dict) and "series" in req
+
+
+def _person_ok(p) -> bool:
+    return isinstance(p, str) and 0 < len(p.strip()) <= 80 and not p.strip().startswith("-") and not _PERSON_BAD.search(p) and not _PATHISH.search(p) and not _LINKISH.search(p)
+
+
+def _words_ok(s, limit) -> bool:
+    return isinstance(s, str) and 0 < len(s.strip()) <= limit and not s.strip().startswith("-") and not re.search(r"[\x00-\x1f\x7f]", s) and not _PATHISH.search(s) and not _LINKISH.search(s)
+
+
+def _day_bounds(s):
+    """('YYYY-MM-DD' first day, last day) of a year, a month or a day; None when not one."""
+    if not isinstance(s, str) or not _DAYISH.match(s):
+        return None
+    y, m, d = (s.split("-") + [None, None])[:3]
+    if d:
+        return s, s
+    if m:
+        return f"{y}-{m}-01", f"{y}-{m}-31"
+    return f"{y}-01-01", f"{y}-12-31"
+
+
+def _last_day(y: int, m: int) -> int:
+    import calendar
+    return calendar.monthrange(y, m)[1]
+
+
+def _real_bounds(s):
+    """('YYYY-MM-DD' first day, last day) with the month's real last day (CONNECT's dateBounds); None when not a date."""
+    b = _day_bounds(s)
+    if b is None:
+        return None
+    y, m, d = (s.split("-") + [None, None])[:3]
+    if m and not d:
+        return b[0], f"{y}-{m}-{_last_day(int(y), int(m)):02d}"
+    if d:
+        try:
+            import datetime as _dt
+            _dt.date.fromisoformat(s)
+        except ValueError:
+            return None
+    return b
+
+
+def container_must(spec, people) -> tuple:
+    """(True, the words a title must contain) for one of the engine's containers, or (False, why) in words (CONNECT's containerMust). A term or a campaign belongs to ONE politician, by last name."""
+    if not isinstance(spec, str) or len(spec) > CONTAINER_MAX or not CONTAINER_FORMAT.match(spec):
+        return False, ("that is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020 (event sets: "
+                       + ", ".join(CONTAINER_EVENT_SETS) + ").")
+    kind, rest = spec.split(":", 1)
+    if kind == "speedrun":
+        if len(people) != 1:
+            return False, "a speed run is one politician."
+        return True, SPEEDRUN_WORDS
+    if kind == "year":
+        return True, rest
+    if kind in ("term", "campaign"):
+        table = CONTAINER_TERMS if kind == "term" else CONTAINER_CAMPAIGNS
+        if len(people) != 1:
+            return False, f"a {kind} belongs to one politician: choose a year or an event set for more than one."
+        who = (people[0].strip().split() or [""])[-1].lower()
+        own = [k for k in table if k.startswith(who + "-")]
+        if rest not in own:
+            return False, f"{kind}:{rest} is not one of this politician's {kind}s ({', '.join(kind + ':' + k for k in own) or 'none known for them'})."
+        return True, table[rest]
+    name = rest.split("/", 1)[0]
+    if name not in CONTAINER_EVENT_SETS:
+        return False, f"'{name[:30]}' is not an event set: choose one of {', '.join(CONTAINER_EVENT_SETS)}."
+    return True, CONTAINER_EVENT_SETS[name]
+
+
+def container_open(w) -> bool:
+    """A word counter request with no container yet (CONNECT's container_open): no container, and not a date range of its own (both ends, without signature)."""
+    return isinstance(w, dict) and not (isinstance(w.get("container"), str) and CONTAINER_FORMAT.match(w["container"])) and \
+        not (isinstance(w.get("date_from"), str) and isinstance(w.get("date_to"), str) and w.get("signature") is not True)
+
+
+def series_problem(s) -> str | None:
+    """None when a request's series part is one the app can read (the same rules CONNECT's tool writes by), else the reason in words."""
+    if not isinstance(s, dict):
+        return "the Short's settings are not a record."
+    t = s.get("template")
+    if t not in SERIES_TEMPLATES:
+        return "the kind of Short is not one Ryagram makes."
+    for k in ("title_card", "hook_caption"):
+        if s.get(k) is not None and not isinstance(s.get(k), bool):
+            return f"{k} is not yes or no."
+    if s.get("hook") is not None and not _words_ok(s["hook"], HOOK_MAX):
+        return f"the hook is not plain words of at most {HOOK_MAX} letters."
+    if s.get("title_look") is not None and s["title_look"] not in TITLE_LOOKS:
+        return "the title look is not one of " + ", ".join(TITLE_LOOKS) + "."
+    if t != "word-counter":
+        return None
+    w = s.get("word_counter")
+    if not isinstance(w, dict):
+        return "a word counter needs the politician and a phrase (or signature phrases)."
+    people = w.get("politician")
+    if not isinstance(people, list) or not 1 <= len(people) <= MAX_POLITICIANS or not all(_person_ok(p) for p in people):
+        return f"name 1 to {MAX_POLITICIANS} politicians, in plain words."
+    if len({p.strip().lower() for p in people}) != len(people):
+        return "each politician is named once."
+    lo = hi = None
+    for k in ("date_from", "date_to"):
+        if w.get(k) is not None:
+            b = _real_bounds(w[k])
+            if b is None:
+                return "a date is a year (2021), a month (2021-03) or a day (2021-03-06)."
+            lo, hi = (b[0], hi) if k == "date_from" else (lo, b[1])
+    if lo and hi and lo > hi:
+        return "the date range ends before it starts."
+    sig, phrase = w.get("signature") is True, w.get("phrase")
+    must = None                                     # the container (AUTOPILOT 12-14, CONNECT's rules in the same order and words)
+    if w.get("container") is not None:
+        ok, must = container_must(w["container"], [p.strip() for p in people])
+        if not ok:
+            return must
+        if w["container"] == SPEEDRUN and (lo or hi):
+            return "a speed run reads all their public-domain footage: leave date_from and date_to out."
+        if (lo or hi) and not sig:
+            return "a container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases."
+    elif not sig and (lo or hi):
+        if not (lo and hi):
+            return "a date range with no container needs both date_from and date_to, and is at most a year. Or choose a container."
+        import datetime as _dt
+        if (_dt.date.fromisoformat(hi) - _dt.date.fromisoformat(lo)).days > CONTAINER_MAX_DAYS:
+            return "a date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...)."
+        y0 = lo[:4]
+        must = y0 if (lo, hi) == (f"{y0}-01-01", f"{y0}-12-31") else f"{_MONTHS[int(lo[5:7]) - 1]} {int(lo[8:])}, {y0}"
+    hook = s.get("hook")
+    if hook is not None and must is None:
+        return "a custom title must contain the container's words, so the container comes first (or the title is left out)."
+    if hook is not None and must.lower() not in hook.lower():
+        return f"the title must name the container the clips come from: put '{must}' in it."
+    if w.get("signature") is not None and not isinstance(w.get("signature"), bool):
+        return "signature is not yes or no."
+    if phrase is not None and not _words_ok(phrase, SERIES_PHRASE_MAX):
+        return f"the phrase is not plain words of at most {SERIES_PHRASE_MAX} letters."
+    if sig == (phrase is not None):
+        return "give either a phrase to count or signature phrases, not both and not neither."
+    if sig and len(people) != 1:
+        return "signature phrases are found for one politician at a time."
+    if w.get("add_narration") is not None and not _words_ok(w["add_narration"], NARRATION_MAX):
+        return f"the narration is not plain words of at most {NARRATION_MAX} letters."
+    if w.get("context_tail") is not None and not isinstance(w.get("context_tail"), bool):
+        return "context_tail is not yes or no."
+    if w.get("context_tail") is True and w.get("container") == SPEEDRUN:
+        return "a speed run is cut tight: leave the context tail off."
+    return None
+
+
+def series_card(s) -> dict:
+    """What the request list shows of a series part: plain words only (the problem, when it cannot be read)."""
+    why = series_problem(s)
+    if why:
+        return {"template": "", "name": "Short", "problem": why}
+    out = {"template": s["template"], "name": SERIES_NAMES[s["template"]], "title_card": s.get("title_card") is True, "hook_caption": s.get("hook_caption") is True}
+    if s["template"] == "word-counter":
+        w = s["word_counter"]
+        out["politicians"] = [p.strip() for p in w["politician"]]
+        out["phrase"] = w.get("phrase") or ""
+        out["signature"] = w.get("signature") is True
+        out["dates"] = " to ".join(x for x in (w.get("date_from") or "", w.get("date_to") or "") if x) if (w.get("date_from") or w.get("date_to")) else ""
+        out["container"] = w.get("container") or ""
+        out["container_open"] = container_open(w)
+        out["narration"] = w.get("add_narration") is not None
+        out["context_tail"] = w.get("context_tail") is True
+        out["context_tail_suggested"] = generic_phrase(w.get("phrase"))
+    return out
+
+
+def word_counter_command(python, library, s, *, title_card: bool, hook_caption: bool, pick=None, plan_only: bool, films_dir=None, work_dir=None, container=None, context_tail=None) -> list:
+    """The engine's command line for a word counter request (series part `s`, already checked by series_problem). Every option is written `--flag=value`, so no politician, phrase or path can ever be
+    read as an option. Plan passes --plan-only; Build passes the films and work folders. With signature phrases the person's pick (1 to 5) is passed, the first one until they choose.
+    The container is the request's own, else the one the person picked from the engine's list (`container`); with none, the engine lists the containers and makes nothing.
+    The context tail is the person's choice on the card (`context_tail`), else the request's own; never with a speed run."""
+    w = s["word_counter"]
+    cmd = [str(python), "-m", "ryagram.local", "word-counter", f"--library={library}"]
+    cmd += [f"--politician={p.strip()}" for p in w["politician"]]
+    box = w.get("container") or container
+    if box:
+        cmd.append(f"--container={box}")
+    if w.get("date_from"):
+        cmd.append(f"--from={w['date_from']}")
+    if w.get("date_to"):
+        cmd.append(f"--to={w['date_to']}")
+    if w.get("signature") is True:
+        cmd += ["--signature", f"--pick={int(pick or 1)}"]
+    else:
+        cmd.append(f"--phrase={w['phrase'].strip()}")
+    if s.get("hook"):
+        cmd.append(f"--hook={s['hook'].strip()}")
+    narration = w.get("add_narration")
+    cmd.append("--title-card" if (title_card or narration) else "--no-title-card")      # a narration line is spoken over the title card, so the card is on with it
+    cmd.append("--hook-caption" if hook_caption else "--no-hook-caption")
+    if narration:
+        cmd.append(f"--add-narration={narration.strip()}")
+    if (context_tail if context_tail is not None else w.get("context_tail") is True) and box != SPEEDRUN:
+        cmd.append("--context-tail")
+    if plan_only:
+        cmd.append("--plan-only")
+    else:
+        cmd += [f"--films-dir={films_dir}", f"--work-dir={work_dir}"]
+    return cmd
+
+
+_WC_SIG = re.compile(r"^\s*([1-5])\. \"(.{1,100})\": ([0-9]+) times in ([0-9]+) recordings")
+_WC_PERSON = re.compile(r"^.{1,80}: '.{1,100}' ([0-9]+) time\(s\) in ([0-9]+) recording\(s\)$")
+_WC_ABOUT = re.compile(r"^about ([0-9]+) s, ([0-9]+) of ([0-9]+) clips shown$")
+_WC_MADE = re.compile(r"^made (.+\.mp4) \(([0-9]+) s\); hit list: ")
+_WC_BOX = re.compile(r"^\s+(\S{1,40})\s+([0-9]+) hit\(s\) in ([0-9]+) recording\(s\), about ([0-9]+) s, (enough|too few for a Short): \"(.{1,140})\"$")
+_WC_CHOOSE = "Nothing was made: choose a container."
+
+
+def word_counter_containers(lines, people) -> list | None:
+    """The engine's list of containers when none was named ([{spec, hits, recordings, seconds, enough, title}], tightest first, as the engine ordered them), or None when it did not print one.
+    Only containers the request rules take (container_must) are kept; the titles are the person's own library's words, shown on this computer only, never sent."""
+    lines = [x for x in (lines if isinstance(lines, (list, tuple)) else []) if isinstance(x, str)]
+    if _WC_CHOOSE not in (x.strip() for x in lines):
+        return None
+    out = []
+    for x in lines:
+        m = _WC_BOX.match(x.rstrip())
+        if m and container_must(m.group(1), people)[0] and len(out) < 40:
+            out.append({"spec": m.group(1), "hits": int(m.group(2)), "recordings": int(m.group(3)), "seconds": int(m.group(4)), "enough": m.group(5) == "enough", "title": _text(m.group(6), 140)})
+    return out
+
+
+def word_counter_plan_view(lines) -> dict | None:
+    """What a word counter Plan printed, as numbers and the signature phrases (the person's own library's words, shown on this computer only, never sent): {found, shown, seconds, recordings,
+    suggestions}. None when the fixed 'about N s, X of Y clips shown' line is missing."""
+    about, recordings, sugg = None, 0, []
+    for x in lines if isinstance(lines, (list, tuple)) else []:
+        if not isinstance(x, str):
+            continue
+        m = _WC_SIG.match(x)
+        if m:
+            sugg.append({"n": int(m.group(1)), "phrase": _text(m.group(2), 100), "count": int(m.group(3)), "recordings": int(m.group(4))})
+            continue
+        m = _WC_PERSON.match(x.strip())
+        if m:
+            recordings += int(m.group(2))
+            continue
+        m = _WC_ABOUT.match(x.strip())
+        if m:
+            about = m
+    if not about:
+        return None
+    seconds, shown, found = int(about.group(1)), int(about.group(2)), int(about.group(3))
+    s = lambda n, one, many: one if n == 1 else many      # noqa: E731
+    words = (f"Found {found} {s(found, 'time', 'times')}" + (f" in {recordings} {s(recordings, 'recording', 'recordings')}" if recordings else "") + "." +
+             (f" The Short shows {shown} of them, about {seconds} s." if shown < found else f" The Short shows {s(shown, 'it', 'all of them')}, about {seconds} s.")) if found else words_for("not_said")[0]
+    return {"places": found, "shown": shown, "seconds": seconds, "recordings": recordings, "suggestions": sugg[:5], "words": words}
+
+
+def word_counter_not_made(lines) -> str:
+    """The engine's own 'Not made: ...' sentence (missing footage says where public-domain copies are kept), cut down and with any path left out; '' when there is none. Shown on this computer only."""
+    for x in reversed(lines if isinstance(lines, (list, tuple)) else []):
+        if isinstance(x, str) and x.startswith("Not made: "):
+            t = _text(x[len("Not made: "):], 400)
+            return "" if _PATHISH.search(t) else t
+    return ""
+
+
+def hits_confirmed_of(sidecar) -> bool:
+    """True only when the Short's own record lists at least one hit and a person ticked every one heard (word-counter-confirm). Anything unreadable is False."""
+    try:
+        d = json.loads(Path(sidecar).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    hits = d.get("hits") if isinstance(d, dict) else None
+    return isinstance(hits, list) and bool(hits) and all(isinstance(h, dict) and h.get("heard") is True for h in hits)
+
+
 class _NoLocal:
     """Stands in when a runner was made without a local store: it holds no request, so a local id is simply not on the list."""
 
@@ -976,8 +1320,11 @@ class RequestRunner:
     belongs to a run this process holds."""
 
     def __init__(self, airq, signin, folders: FolderMap, *, engine_dir, work_dir, out_dir, python=None, popen=subprocess.Popen, kill=None, poll_s: float = 0.4, send=None,
-                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None, settings=None, local=None):
+                 probe=None, clock=time.time, state_file=None, page_grace_s: float = PAGE_GRACE_S, draft_max_s: float = DRAFT_MAX_S, reap_s: float = 5.0, heartbeat_s: float = HEARTBEAT_S, sleep=None, today=None, settings=None, local=None,
+                 library=None):
         self.airq, self.signin, self.folders = airq, signin, folders
+        self.library = Path(library) if library else None  # AUTOPILOT 12-13: the library index a word counter reads (default: RYAGRAM_LIBRARY_DIR/library.db, else <work>/library/library.db)
+        self._series_choice: dict = {}                      # AUTOPILOT 12-13: {project id: {title_card, hook_caption, pick}} the person changed on the card; in memory, never sent
         self.local = local                                  # CONNECT 12-03 (walk 5 A6): the requests written in this app (ryagram_local_requests.LocalRequests), or None
         self.settings = settings if settings is not None else RequestSettings()      # v19: the person's choices for Plan (an in-memory default when no file is given)
         self._today = today or (lambda: time.strftime("%Y-%m-%d"))       # the date in a film's name (injected for tests)
@@ -1036,6 +1383,10 @@ class RequestRunner:
             out["auto_built"] = True                  # the card shows the list of matches for review after an automatic Build
         if self._auto_due(j):
             out["auto_due"] = True                    # this plan may be built by the page, once, because the switch was on when it became ready
+        if j.get("series") is not None:
+            out["series"] = True                      # AUTOPILOT 12-13: a word counter run
+            if j["state"] == "built":
+                out["hits_confirmed"] = j.get("hits_confirmed") is True      # the card keeps Share shut until every hit is played and ticked
         if j["state"] == "built":
             out["film"] = Path(j["film"]).name        # the name only; the page opens the folder through the maker's own open-folder
         return out
@@ -1204,7 +1555,7 @@ class RequestRunner:
         """The per-request switch "Build automatically when the plan is ready": only for a plain compilation request this computer holds (a song request, or one not on the list, has none). It is
         saved in the app's own settings file, never sent. The sentence says so only while the switch is on."""
         got = self._src(project_id).request_for(project_id)
-        if not got or self._is_song(got[0]):
+        if not got or self._is_song(got[0]) or is_series(got[0]):
             return {"available": False}
         on = self.settings.auto_build(project_id)
         return {"available": True, "on": on, "label": AUTO_LABEL, "note": AUTO_NOTE if on else ""}
@@ -1225,7 +1576,7 @@ class RequestRunner:
         (it asked within the grace time), the draft found at least one place, and Build's own folder check would pass. Decided once, here, for this plan: a switch turned on later never reaches back."""
         pid = job["project_id"]
         got = self._src(pid).request_for(pid)
-        if not got or self._is_song(got[0]) or not self.settings.auto_build(pid):
+        if not got or self._is_song(got[0]) or is_series(got[0]) or not self.settings.auto_build(pid):
             return False
         if not (isinstance(found, dict) and isinstance(found.get("places"), int) and found["places"] >= 1):
             return False
@@ -1273,9 +1624,12 @@ class RequestRunner:
                 raise RunRefused("That request is not on this computer's list any more. Wait a moment for the list to refresh, then try again.")
             if seen == "changed":
                 raise RunRefused("Your AI changed this request since the list was read. The list has been read again: check the folders it shows, then press Plan.")
-            old = self.engine_problem()
-            if old:
-                raise RunRefused(old)                   # said before anything runs; nothing is reported to the site
+            if is_series(got[0]):
+                self._series_ready(got[0], project_id)  # AUTOPILOT 12-13: a series request is read first and is never a phrase search; a reason not to run is said in words, nothing is reported
+            else:
+                old = self.engine_problem()
+                if old:
+                    raise RunRefused(old)               # said before anything runs; nothing is reported to the site
             req, sha = got
             prev = self.last_rep                        # a run left open on the site (planned, never built) is closed before the next one starts
             rep = RunReporter(self.signin, project_id, sha, send=self._send, on_final=lambda ok, _p=project_id, _s=sha: self._clear_open(ok, _p, _s), clock=self.clock, sleep=self._sleep, on_open=None if _lr.is_local(project_id) else (lambda: self._save_open(project_id, sha)))      # a request made here holds nothing open on the site, so no open-run file
@@ -1286,6 +1640,8 @@ class RequestRunner:
             job = {"kind": "plan", "project_id": project_id, "rep": rep, "state": "planning", "sha": sha, "names": names, "cancelled": False, "phrase": req.get("phrase")}
             self.job = job
             self.touch()
+            if is_series(req):
+                return self._plan_series(job, req, prev, sha)
             bad = "request_invalid" if src.folders_dropped(project_id) else ("song_request" if req.get("song") is True or req.get("mode") == "song" else self._folder_problem(names, have))
             if bad:
                 return self._fail(job, bad, prev, CAP_WORDS if bad == "request_invalid" and src.folders_over_cap(project_id) else None)
@@ -1469,6 +1825,8 @@ class RequestRunner:
             j = self.job
             if not j or j["project_id"] != project_id or j["state"] != "drafted" or j["rep"].final:
                 raise RunRefused("Press Plan first for this request, and wait for it to say it is ready.")
+            if j.get("series") is not None:
+                return self._build_series(j, project_id)
             try:
                 edit = json.loads(Path(j["draft"]).read_text(encoding="utf-8"))["edit"]
             except Exception:  # noqa: BLE001
@@ -1493,6 +1851,200 @@ class RequestRunner:
             self.touch()
             self._bg(self._begin, j, None, "building", {k: j.get(k) for k in ("matches", "clips", "film_seconds")}, cmd)
         return {"started": True}
+
+    # --- AUTOPILOT 12-13: a series Short request (a word counter runs here; the other templates are said in words)
+    def _library(self) -> Path:
+        if self.library is not None:
+            return self.library
+        d = os.environ.get("RYAGRAM_LIBRARY_DIR")
+        return (Path(d) if d else self.work_dir / "library") / "library.db"
+
+    def _series_of(self, project_id):
+        got = self._src(project_id).request_for(project_id)
+        return got[0].get("series") if got and is_series(got[0]) else None
+
+    def _series_switches(self, project_id, s) -> tuple:
+        """(title card, hook caption) for this request: the person's choice on the card, else the request's own; a narration line keeps the title card on."""
+        ch = self._series_choice.get(project_id, {})
+        narr = s.get("template") == "word-counter" and isinstance(s.get("word_counter"), dict) and s["word_counter"].get("add_narration") is not None
+        tc = ch.get("title_card", s.get("title_card") is True)
+        return (tc or narr), ch.get("hook_caption", s.get("hook_caption") is True)
+
+    def _series_box(self, project_id, s):
+        """The container this request will run with: its own, else the person's pick on the card (None: not picked yet)."""
+        return s["word_counter"].get("container") or self._series_choice.get(project_id, {}).get("container")
+
+    def _series_tail(self, project_id, s) -> bool:
+        """The context tail as it will be used: the person's choice on the card, else the request's own; always off for a speed run."""
+        on = self._series_choice.get(project_id, {}).get("context_tail", s["word_counter"].get("context_tail") is True)
+        return bool(on) and self._series_box(project_id, s) != SPEEDRUN
+
+    def series_view(self, project_id: str) -> dict:
+        """What the card shows for a series request: its kind, the two switches (title card, hook caption) as they will be used, and for signature phrases the suggestions the last Plan found and the
+        person's pick. {"available": False} for any other request."""
+        s = self._series_of(project_id)
+        if s is None:
+            return {"available": False}
+        card = series_card(s)
+        if card.get("problem"):
+            return {"available": True, **card}
+        tc, hc = self._series_switches(project_id, s)
+        view = {"available": True, **card, "title_card": tc, "hook_caption": hc, "title_label": SERIES_TITLE_LABEL, "hook_label": SERIES_HOOK_LABEL,
+                "title_locked": card.get("narration") is True, "runs_here": s["template"] == "word-counter"}
+        j = self.job
+        mine = bool(j and j["project_id"] == project_id and j.get("series") is not None)
+        if card.get("signature"):
+            view["pick"] = self._series_choice.get(project_id, {}).get("pick", 1)
+            view["suggestions"] = list(j.get("suggestions") or []) if mine else []
+        if s["template"] == "word-counter" and card.get("container_open"):      # AUTOPILOT 12-14: no container in the request: the engine's list from the last Plan, and the person's pick
+            view["container_choice"] = self._series_choice.get(project_id, {}).get("container")
+            view["container_options"] = list(j.get("container_options") or []) if mine else []
+            view["speedrun_offer"] = len(card["politicians"]) == 1            # a speed run is offered on its own (the engine does not list it): one politician only
+        if s["template"] == "word-counter":                # AUTOPILOT 12-14: the context tail box (off by default), suggested for a generic phrase; never with a speed run
+            speed = self._series_box(project_id, s) == SPEEDRUN
+            view["speedrun"] = speed
+            view["context_tail"] = self._series_tail(project_id, s)
+            view["context_tail_label"] = CONTEXT_TAIL_LABEL
+            view["context_tail_locked"] = speed
+            view["context_tail_suggested"] = card["context_tail_suggested"] or bool(mine and j.get("tail_suggested"))
+        return view
+
+    def set_series_choice(self, project_id: str, key: str, value) -> dict:
+        """The person's choice on the card: title_card or hook_caption (a real yes or no), or pick (1 to 5, signature phrases only). Kept in memory for this request; a pick counts from the next Plan."""
+        s = self._series_of(project_id)
+        if s is None or series_problem(s):
+            raise RunRefused("That request is not a Short this computer can make.")
+        if key in ("title_card", "hook_caption"):
+            if value is not True and value is not False:
+                raise RunRefused("Bad request.")
+            if key == "title_card" and value is False and s.get("template") == "word-counter" and s["word_counter"].get("add_narration") is not None:
+                raise RunRefused("A narration line is spoken over the title card, so the title card stays on.")
+        elif key == "pick":
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5 or not (s.get("template") == "word-counter" and s["word_counter"].get("signature") is True):
+                raise RunRefused("Bad request.")
+        elif key == "container":           # one of the containers the last Plan listed for this request (never typed in), or a speed run (one politician), and only while the request names none
+            j = self.job
+            listed = {o["spec"] for o in ((j.get("container_options") or []) if j and j["project_id"] == project_id else []) if o.get("enough")}
+            wc = s["word_counter"] if s.get("template") == "word-counter" else None
+            if wc is not None and value == SPEEDRUN and container_open(wc) and len(wc["politician"]) == 1:
+                if self._series_choice.get(project_id, {}).get("context_tail", wc.get("context_tail") is True):
+                    raise RunRefused(SERIES_SPEED_TAIL + " Turn it off first.")
+            elif not (wc is not None and container_open(wc)) or not isinstance(value, str) or value not in listed:
+                raise RunRefused("Pick one of the containers Plan listed for this request.")
+        elif key == "context_tail":
+            if value is not True and value is not False or s.get("template") != "word-counter":
+                raise RunRefused("Bad request.")
+            if value is True and self._series_box(project_id, s) == SPEEDRUN:
+                raise RunRefused(SERIES_SPEED_TAIL)
+        else:
+            raise RunRefused("Bad request.")
+        j = self.job
+        if j and j["project_id"] == project_id and j.get("state") == "building":
+            raise RunRefused("The Short is being made now. Change this after it is done.")
+        self._series_choice.setdefault(project_id, {})[key] = value
+        return self.series_view(project_id)
+
+    def _series_ready(self, req, project_id: str = "") -> None:
+        """Raise RunRefused, in words, when this series request cannot be run here: it cannot be read, it is not a word counter, the engine has no word counter, or there is no library."""
+        s = req.get("series")
+        why = series_problem(s)
+        if why:
+            raise RunRefused(SERIES_BAD.format(why=why[0].upper() + why[1:]))
+        if s["template"] != "word-counter":
+            raise RunRefused(SERIES_NOT_HERE.format(name=SERIES_NAMES[s["template"]]))
+        if not self._can_flag("word-counter", "--politician"):
+            raise RunRefused(SERIES_NO_ENGINE)
+        pid = project_id
+        if self._series_box(pid, s) == SPEEDRUN and SPEEDRUN not in self._help.get("word-counter", ""):
+            raise RunRefused(SERIES_OLD_SPEED)
+        if self._series_tail(pid, s) and not self._can_flag("word-counter", "--context-tail"):
+            raise RunRefused(SERIES_OLD_TAIL)
+        if not self._library().is_file():
+            raise RunRefused(SERIES_NO_LIBRARY)
+
+    def _plan_series(self, job, req, prev, sha):
+        """Plan for a word counter (the caller holds the lock): the engine's word-counter --plan-only, on the person's library. Nothing is made."""
+        s = req["series"]
+        wd = self._fresh_wd(sha)
+        pd = self._fresh_plan(wd, sha)
+        sig = s["word_counter"].get("signature") is True
+        tc, hc = self._series_switches(job["project_id"], s)
+        job.update(series=s, wd=wd, pd=pd, draft=None, report_file=None, progress_file=None, ppos=0, progress=None, seen=0, stdout=[], auto=False, auto_taken=False,
+                   pick=self._series_choice.get(job["project_id"], {}).get("pick", 1) if sig else None)
+        job["container"] = None if s["word_counter"].get("container") else self._series_choice.get(job["project_id"], {}).get("container")
+        job["container_options"] = []
+        job["context_tail"], job["tail_suggested"] = self._series_tail(job["project_id"], s), False
+        cmd = word_counter_command(self.python, self._library(), s, title_card=tc, hook_caption=hc, pick=job["pick"], plan_only=True, container=job["container"],
+                                   context_tail=job["context_tail"])
+        self._bg(self._begin, job, prev, "planning", {}, cmd)
+        return {"started": True}
+
+    def _build_series(self, j, project_id):
+        """Build for a word counter plan (the caller holds the lock): the Short is made into the films folder; the switches are the ones on the card now."""
+        if j.get("pick") is not None and self._series_choice.get(project_id, {}).get("pick", 1) != j["pick"]:
+            raise RunRefused(SERIES_PICK_CHANGED)
+        if not j["series"]["word_counter"].get("container") and self._series_choice.get(project_id, {}).get("container") != j.get("container"):
+            raise RunRefused(SERIES_CONTAINER_CHANGED)
+        if self._series_tail(project_id, j["series"]) != bool(j.get("context_tail")):
+            raise RunRefused(SERIES_TAIL_CHANGED)
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        sw = self.work_dir / "series-work"
+        sw.mkdir(parents=True, exist_ok=True)
+        tc, hc = self._series_switches(project_id, j["series"])
+        cmd = word_counter_command(self.python, self._library(), j["series"], title_card=tc, hook_caption=hc, pick=j.get("pick"), plan_only=False, films_dir=self.out_dir, work_dir=sw,
+                                   container=j.get("container"), context_tail=bool(j.get("context_tail")))
+        j.update(kind="build", state="building", film=None, stdout=[], progress_file=None, ppos=0, progress=None)
+        j["rep"].clear_progress()
+        self.touch()
+        self._bg(self._begin, j, None, "building", {k: j.get(k) for k in ("matches", "clips")}, cmd)
+        return {"started": True}
+
+    def _series_finished(self, job, rc):
+        """A word counter run has ended (not cancelled): its printed lines say what was found or made. The report carries counts only, and on `done` hits_confirmed."""
+        rep = job["rep"]
+        said = word_counter_not_made(job["stdout"])
+        if job["kind"] == "plan":
+            job["tail_suggested"] = rc == 0 and any(isinstance(x, str) and x.startswith("note: ") and "is a generic phrase: tick context tail" in x for x in job["stdout"])
+            boxes = word_counter_containers(job["stdout"], [p.strip() for p in job["series"]["word_counter"]["politician"]]) if rc == 0 else None
+            if boxes is not None:                  # AUTOPILOT 12-14: no container: the engine listed them and made nothing; the person picks one on the card, then Plan again
+                sugg = (word_counter_plan_view(job["stdout"] + ["about 0 s, 0 of 0 clips shown"]) or {}).get("suggestions") or []
+                job.update(state="choose", error_code=None, container_options=boxes, suggestions=sugg, matches=None, clips=None)
+                job["words"], job["next"] = SERIES_CHOOSE_CONTAINER, ("" if any(b["enough"] for b in boxes) else "No container in your library has enough clips for a Short yet.")
+                rep.cancel()                       # the run on Ryagram ends: nothing was made, and nothing about the library is sent
+                return
+            view = word_counter_plan_view(job["stdout"]) if rc == 0 else None
+            if view is None or view["places"] == 0:
+                code = "not_said" if (said or (view is not None)) else ("request_invalid" if rc == 2 else "crash")
+                rep.fail(code)
+                job.update(state="failed", error_code=code)
+                job["words"], job["next"] = (said, "Nothing was made.") if said else words_for(code)
+                return
+            job.update(matches=view["places"], clips=view["shown"], suggestions=view["suggestions"])
+            rep.step("matching", matches=view["places"], clips=view["shown"])
+            with self._lock:
+                kept = not job["cancelled"]
+                if kept:
+                    job["state"], job["drafted_at"] = "drafted", self.clock()
+                    job["found"] = {"places": view["places"], "videos": view["recordings"] or None, "words": view["words"], "shown": ""}
+                    job["words"], job["next"] = "Ready to build. Nothing has been made yet.", ("Press Build." if rep.local else "Press Build. Keep this page open: if you close it, the plan is closed on Ryagram.")
+            if kept and not rep.local:
+                threading.Thread(target=lambda: self._guard(self._reap, job), daemon=True).start()
+            elif not kept:
+                rep.cancel()
+            return
+        made = [m for m in (_WC_MADE.match(x) for x in job["stdout"] if isinstance(x, str)) if m]
+        film = Path(made[-1].group(1)) if made else None
+        if rc == 0 and film is not None and film.is_file() and plain_film_name(film.name) and _norm(film.parent) == _norm(self.out_dir):
+            job["film"], job["film_seconds"] = film, float(made[-1].group(2))
+            confirmed = hits_confirmed_of(film.with_suffix(".short.json"))
+            rep.step("done", matches=job.get("matches"), clips=job.get("clips"), film_seconds=job["film_seconds"], hits_confirmed=confirmed)
+            job.update(state="built", error_code=None, hits_confirmed=confirmed)
+            self._remember_film(job["project_id"], film)
+            job["words"], job["next"] = "Your Short is on this computer.", ("Every clip is ticked heard." if confirmed else SERIES_SHARE_LOCKED)
+            return
+        rep.fail("build_failed")
+        job.update(state="failed", error_code="build_failed")
+        job["words"], job["next"] = (said, "Nothing was made.") if said else words_for("build_failed")
 
     def _burn(self, job):
         if job.get("pd") is not None:
@@ -1537,8 +2089,8 @@ class RequestRunner:
 
     def _drain(self, job):
         """Forward the lines the engine has written to its report file since last time (a plan only; a build is reported here, from its exit)."""
-        if job["kind"] != "plan":
-            return
+        if job["kind"] != "plan" or not job.get("report_file"):
+            return                                      # a build is reported from its exit; a word counter plan has no report file (the app reports it)
         try:
             lines = Path(job["report_file"]).read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -1595,6 +2147,9 @@ class RequestRunner:
         self._tail_progress(job, final=True)
         self._drain(job)
         job["progress"] = None
+        if job.get("series") is not None:
+            self._series_finished(job, rc)
+            return
         if job["kind"] == "plan":
             if rc == 0 and Path(job["draft"]).is_file():
                 found = self._found_view(job)

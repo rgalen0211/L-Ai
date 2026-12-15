@@ -1964,7 +1964,7 @@ check("v9 4 a lone step_done, step_done past step_total, step_total over 1000, a
       [res(b) for b in bad] == ["app_refused"] * len(bad) and len(sh.calls) == n0, [res(b) for b in bad])
 check("v9 4 rule 2: no report with an END state carries the numbers (done, failed, cancelled): the app refuses it itself", [res({"percent": 50}, s) for s in ("done", "failed", "cancelled")] == ["app_refused"] * 3 and len(sh.calls) == n0, [res({"percent": 50}, s) for s in ("done", "failed", "cancelled")])
 check("v9 4 rule 4: all three absent is today's report, unchanged", res({}) == "ok" and bool(sh.calls) and not set(sh.calls[-1][2]) & set(RR.PROGRESS_KEYS), sh.calls[-1:])
-check("v9 4 the route's keys are the old ones and exactly BUILDER's three new names", set(RR.REPORT_KEYS) - {"project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code"} == {"step_done", "step_total", "percent"}, RR.REPORT_KEYS)
+check("v9 4 the route's keys are the old ones, exactly BUILDER's three new names and AUTOPILOT 12-13 hits_confirmed (word counter runs only)", set(RR.REPORT_KEYS) - {"project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code"} == {"step_done", "step_total", "percent", "hits_confirmed"}, RR.REPORT_KEYS)
 
 # ---- (5) the reporter: the numbers go only with a running state, are cleared for the end, and never go faster than one report in 10 s
 si = SignIn()
