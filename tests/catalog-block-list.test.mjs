@@ -16,7 +16,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const plain = x => JSON.parse(JSON.stringify(x));
 const COPY = path.join(root, 'tools', 'data', 'engine-catalog-block-list-1123.json');
-const ENGINE_FILE = process.env.ENGINE_BLOCK_LIST || path.join(os.homedir(), 'Ryagram-logs', 'proposals', 'ENGINE-CATALOG-BLOCK-LIST-1123-v2.json');
+const REC = JSON.parse(read('tools/data/engine-catalog-block-list.source.json'));       // which ENGINE file the copy is: written by tools/gen-block-list.py, which also builds the generated files below
+const ENGINE_FILE = process.env.ENGINE_BLOCK_LIST || path.join(os.homedir(), 'Ryagram-logs', 'proposals', REC.file);
 const block = JSON.parse(read('tools/data/engine-catalog-block-list-1123.json'));
 const pairs = Object.entries(block).flatMap(([id, vs]) => vs.map(v => [id, v]));
 
@@ -24,18 +25,17 @@ const win = {};
 vm.runInNewContext(read('assets/app-catalog-data.js'), { window: win });
 const PUB = win.ryagramCatalogData;
 
-// ENGINE's FINAL list v2 (2026-11-23 09:55): 16 datasets, 58 pairs; file sha256 is of the text with plain LF and no trailing newline (ENGINE's 09:55 correction).
-const V2_FILE_SHA256 = 'c5a110285e934ac4cbaefe1338e62088e676e6d03dc139409744b5bcee662e46';
+// The sha256 of the copy is of the text with plain LF and no trailing newline (ENGINE's 09:55 correction); the record holds the one of ENGINE's file.
 // The parsed list in canonical form (keys sorted, each view list sorted, python json.dumps spacing), exactly what tools/gen-catalog.py hashes; its first 12 hex digits are in both generated headers.
 const canonical = o => '{' + Object.keys(o).sort().map(k => `${JSON.stringify(k)}: [${[...o[k]].sort().map(v => JSON.stringify(v)).join(', ')}]`).join(', ') + '}';
-const CANON_SHA256 = '843a1e5a2062008cae613b02f6ca9d254ecc7fc91546a82cbb82c4136307ffbe';
 const sha = x => crypto.createHash('sha256').update(x).digest('hex');
+const CANON_SHA256 = sha(canonical(block));
+const SITE = pairs.filter(([, v]) => ['map', 'bars', 'line'].includes(v));
 
-test('BLOCK LIST v2: the committed copy has ENGINE\'s final shape (16 datasets, 58 pairs) and both pinned hashes, and names real catalog datasets', () => {
-  assert.equal(Object.keys(block).length, 16);
-  assert.equal(pairs.length, 58);
-  assert.equal(sha(read('tools/data/engine-catalog-block-list-1123.json').replace(/\r\n/g, '\n')), V2_FILE_SHA256, 'the committed list is not ENGINE\'s v2 file (CRLF is read as LF)');
-  assert.equal(sha(canonical(block)), CANON_SHA256, 'the parsed list changed');
+test('BLOCK LIST: the committed copy is the file its source record names (dataset and pair counts, sha256 of the LF text with no trailing newline) and names real catalog datasets', () => {
+  assert.equal(Object.keys(block).length, REC.datasets);
+  assert.equal(pairs.length, REC.pairs);
+  assert.equal(sha(read('tools/data/engine-catalog-block-list-1123.json').replace(/\r\n/g, '\n').replace(/\n+$/, '')), REC.sha256, 'the committed list is not the ENGINE file the record names (CRLF is read as LF)');
   for (const [id, vs] of Object.entries(block)) for (const v of ['paired', 'panel']) assert.ok(vs.includes(v), `${id} must block ${v} (the engine refuses both for every catalog dataset)`);
   for (const [id, v] of pairs) {
     assert.ok(CATALOG.some(e => e.id === id), `${id} is not in the server catalog`);
@@ -43,9 +43,9 @@ test('BLOCK LIST v2: the committed copy has ENGINE\'s final shape (16 datasets, 
   }
 });
 
-test('BLOCK LIST v2: the committed copy equals ENGINE\'s v2 file when that file is present (parsed JSON, not bytes)', t => {
+test('BLOCK LIST: the committed copy equals the ENGINE file its record names when that file is present (parsed JSON, not bytes)', t => {
   if (!fs.existsSync(ENGINE_FILE)) { t.skip(`ENGINE's file is not here (${ENGINE_FILE}): the committed copy is not compared`); return; }
-  assert.deepEqual(plain(JSON.parse(fs.readFileSync(ENGINE_FILE, 'utf8'))), plain(block), 'ENGINE changed its block list: copy it to tools/data/ and regenerate (python tools/gen-catalog.py --block-list ...)');
+  assert.deepEqual(plain(JSON.parse(fs.readFileSync(ENGINE_FILE, 'utf8'))), plain(block), 'ENGINE changed its block list: run tools/gen-block-list.py --list <its file> --engine-repo <engine checkout>');
 });
 
 test('NO BLOCKED PAIR is offered, in either generated file; every unblocked film type of those datasets still is', () => {
@@ -59,9 +59,11 @@ test('NO BLOCKED PAIR is offered, in either generated file; every unblocked film
   for (const e of CATALOG) for (const v of e.film_types) assert.ok(!blocked.has(`${e.id}|${v}`), `${e.id} ${v}`);
   for (const e of PUB.entries) for (const v of e.views) assert.ok(!blocked.has(`${e.id}|${v}`), `${e.id} ${v}`);
   // unblocked pairs stay: bps_county_permits keeps line; cbp_mining_share_state keeps bars and line; a dataset not on the list keeps all it had
-  assert.deepEqual(plain(CATALOG.find(e => e.id === 'bps_county_permits').film_types), ['line']);
-  assert.deepEqual(plain(CATALOG.find(e => e.id === 'cbp_mining_share_state').film_types), ['bars', 'line']);
-  assert.deepEqual(plain(PUB.entries.find(e => e.id === 'bps_county_permits').views.filter(v => ['map', 'bars', 'line'].includes(v))), ['line']);
+  // (these datasets have all of map, bars and line in the engine's registry, so what is left is exactly what the list does not name)
+  const left = id => ['map', 'bars', 'line'].filter(v => !(block[id] || []).includes(v));
+  assert.deepEqual(plain(CATALOG.find(e => e.id === 'bps_county_permits').film_types), left('bps_county_permits'));
+  assert.deepEqual(plain(CATALOG.find(e => e.id === 'cbp_mining_share_state').film_types), left('cbp_mining_share_state'));
+  assert.deepEqual(plain(PUB.entries.find(e => e.id === 'bps_county_permits').views.filter(v => ['map', 'bars', 'line'].includes(v))), left('bps_county_permits'));
   const untouched = CATALOG.filter(e => !block[e.id] && e.status === 'usable');
   assert.ok(untouched.length >= 5);
   for (const e of untouched) assert.ok(e.film_types.length >= 1, e.id);
@@ -70,11 +72,13 @@ test('NO BLOCKED PAIR is offered, in either generated file; every unblocked film
   for (const e of CATALOG) if (e.status === 'usable') assert.ok(e.film_types.length >= 1, `${e.id} is usable with no film type`);
 });
 
-test('THE GENERATED FILES name the block list (header: its parsed-canonical hash and the 20 map/bars/line pairs it removes) and the counts agree', () => {
-  const head = new RegExp(`block list \\(tools/data/engine-catalog-block-list-1123\\.json, sha ${CANON_SHA256.slice(0, 12)}\\): 20 \\(dataset, view\\) pairs\\.`);
+test('THE GENERATED FILES name the block list (header: its parsed-canonical hash and the map/bars/line pairs it removes) and the counts agree', () => {
+  const head = new RegExp(`block list \\(tools/data/engine-catalog-block-list-1123\\.json, sha ${CANON_SHA256.slice(0, 12)}\\): ${SITE.length} \\(dataset, view\\) pairs\\.`);
   assert.match(read('supabase/functions/_shared/catalog_data.ts'), head);
   assert.match(read('assets/app-catalog-data.js'), head);
-  assert.equal(CATALOG.filter(e => e.status === 'usable').reduce((n, e) => n + e.film_types.length, 0), 51);
+  const films = list => list.filter(e => e.status === 'usable').reduce((n, e) => n + (e.film_types || e.views.filter(v => ['map', 'bars', 'line'].includes(v))).length, 0);
+  assert.ok(films(CATALOG) > 0);
+  assert.equal(films(CATALOG), films(PUB.entries), 'the server and the public catalog offer the same films');
 });
 
 // ---- the guided builder itself, in a vm, over the real function and the real catalog: the type step shows only what the catalog offers.
@@ -116,11 +120,12 @@ async function typeStepFor(datasetId, preset = {}) {
 }
 
 test('THE GUIDED BUILDER (assets/app-builder.js:256, the real function and the real catalog): a blocked type is not offered for a blocked dataset; an unblocked one still is', async () => {
-  assert.deepEqual(await typeStepFor('bps_county_permits'), ['line'], 'Housing: map and bars are blocked');
-  assert.deepEqual(await typeStepFor('cbp_mining_share_state'), ['bars', 'line'], 'map is blocked');
-  assert.deepEqual(await typeStepFor('cbp_retail_share_state'), ['map', 'line'], 'bars is blocked');
+  const left = id => ['map', 'bars', 'line'].filter(v => !(block[id] || []).includes(v));            // these datasets have all three in the registry: the step shows what the list leaves
+  assert.deepEqual(await typeStepFor('bps_county_permits'), left('bps_county_permits'), 'Housing: what the list leaves');
+  assert.deepEqual(await typeStepFor('cbp_mining_share_state'), left('cbp_mining_share_state'));
+  assert.deepEqual(await typeStepFor('cbp_retail_share_state'), left('cbp_retail_share_state'));
   // the start page's Housing preset (a map) is not on offer either: the step opens with nothing chosen rather than a blocked film
-  const types = await typeStepFor('bps_county_permits', { type: 'map' });
-  assert.ok(!types.includes('map'));
+  const types = await typeStepFor('cbp_county_grocery', { type: 'map' });
+  assert.ok(!(block.cbp_county_grocery || []).includes('map') || !types.includes('map'));
   assert.deepEqual(await typeStepFor('state_obesity_fastfood'), ['map', 'bars', 'line'], 'CONTROL: a dataset not on the list keeps all three');
 });

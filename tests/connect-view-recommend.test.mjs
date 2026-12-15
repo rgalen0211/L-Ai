@@ -250,7 +250,9 @@ test('dataset_id keeps the recommendation to the views that dataset can be drawn
   const good = await ask({ scale: 'county', place: 'Ohio', years: '2010', dataset_id: 'bea_cainc1_county_income_index' });
   assert.equal(good.data.step, 'picture'); assert.equal(good.data.recommended.view, 'county_map');
   assert.ok(good.data.already_known.includes('dataset'), 'a dataset id answers the dataset question');
-  const blocked = await ask({ scale: 'county', place: 'Ohio', years: '2010', dataset_id: 'bps_county_permits' });
+  const mapBlocked = Object.keys(BLOCKED_VIEWS).find((i) => BLOCKED_VIEWS[i].includes('map'));        // from the list, never named: ENGINE's v3 cleared the permits map
+  assert.ok(mapBlocked, 'no dataset on the block list has its map blocked: this test needs one');
+  const blocked = await ask({ scale: 'county', place: 'Ohio', years: '2010', dataset_id: mapBlocked });
   assert.equal(blocked.data.recommended.view, 'line'); assert.equal(blocked.data.recommended.why, 'this dataset cannot be drawn as a map here');
   assert.ok(!blocked.data.others.some((o) => o.view === 'county_map'));
   assert.ok(blocked.text.includes('I recommend a line chart, because this dataset cannot be drawn as a map here.'));

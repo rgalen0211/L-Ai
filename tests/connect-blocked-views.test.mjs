@@ -22,14 +22,17 @@ test('the generated TypeScript list is exactly the committed JSON list (no drift
 });
 
 test('a dataset where map and bars fail is offered as a line only, and says the others fail', async () => {
-  const r = await info('bps_county_permits');
-  assert.ok(!r.isError, r.text);
+  // chosen from the list (ENGINE's v3 cleared the permits map; a later list may clear others), never named: the first dataset the connector serves where both fail
+  let r;
+  for (const id of Object.keys(BLOCKED_VIEWS).filter((i) => ['map', 'bars'].every((v) => BLOCKED_VIEWS[i].includes(v)))) { r = await info(id); if (!r.isError) break; }
+  assert.ok(r && !r.isError, 'no dataset on the list fails both map and bars: this test needs one (' + (r && r.text) + ')');
   assert.deepEqual(viewsLine(r.text), ['line']);
   assert.match(r.text, /A map or bars view is known to FAIL for this dataset: do not offer it\./);
 });
 
 test('a dataset where only bars fail keeps the map and the line', async () => {
   const r = await info('bls_state_unemployment');
+  assert.ok(BLOCKED_VIEWS.bls_state_unemployment.includes('bars') && !BLOCKED_VIEWS.bls_state_unemployment.includes('map'), 'the list changed: pick another dataset where only bars fail');
   assert.deepEqual(viewsLine(r.text), ['line', 'map']);
   assert.match(r.text, /A bars view is known to FAIL for this dataset: do not offer it\./);
 });

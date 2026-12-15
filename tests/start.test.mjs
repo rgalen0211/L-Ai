@@ -185,7 +185,7 @@ test('EVERY START LINE maps to an OFFERED (dataset, view) (GAMES 11-23 vii): usa
     assert.ok(searchCatalog(p.words).some(r => (r.id || r) === p.dataset), `a keyword search finds ${p.dataset}`);
     if (impliedView(line.text)) assert.equal(p.view, impliedView(line.text), line.id);
   }
-  // the blocked county-permits map cannot be asked for by a start line
-  assert.ok(block.bps_county_permits.includes('map'));
+  // the permits start line is a line chart (ENGINE's v3 cleared the permits map, so the map may come back as a start line; this one never asked for it and stays what it was measured as)
+  assert.ok(!(block.bps_county_permits || []).includes('line'));
   assert.doesNotMatch(S.LINES.find(l => l.id === 'permits').text, /map/i);
 });

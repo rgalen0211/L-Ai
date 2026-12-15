@@ -14,7 +14,7 @@ const mutants = [
   ['dataset_info ignores the block list', TL, '(d.views.includes(v) && !failing.has(v))', '(d.views.includes(v))'],
   ['dataset_info no longer says which views fail', TL, '${knownBad.length ? ` A ${knownBad.join(" or ")} view is known to FAIL for this dataset: do not offer it.` : ""}', ''],
   ['the line is never offered', TL, 'v === "line" || (d.views', 'v !== "line" && (d.views'],
-  ['the generated list drops a blocked view (drift from the JSON)', BV, '"bps_county_permits": ["bars", "map", "paired", "panel", "shares"],', '"bps_county_permits": ["map", "paired", "panel", "shares"],'],
+  ['the generated list drops a blocked view (drift from the JSON)', BV, '"bps_county_permits": ["bars", "paired", "panel", "shares"],', '"bps_county_permits": ["paired", "panel", "shares"],'],
   ['the generated list is missing a dataset', BV, '  "bls_state_unemployment": ["bars", "paired", "panel", "shares"],\n', ''],
   ['the JSON list gains a pair the TypeScript list does not have', JS, '"bars",\n  "paired",\n  "panel"\n ],\n "bls_state_unemployment"', '"bars",\n  "paired",\n  "panel",\n  "shares"\n ],\n "bls_state_unemployment"'],
 ];

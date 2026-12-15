@@ -13,7 +13,8 @@ for (const f of ['app-catalog-data.js', 'app-templates.js', 'app-catalog.js', 'a
 }
 const K = ctx.window.ryagramCatalog;
 const FIXTURE = path.join(root, 'tools', 'data', 'engine-catalog-block-list-1123.json');
-const ENGINE_COPY = 'C:\\Users\\Ryan\\Ryagram-logs\\proposals\\ENGINE-CATALOG-BLOCK-LIST-1123-v2.json';
+const REC = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'data', 'engine-catalog-block-list.source.json'), 'utf8'));      // which ENGINE file the copy is (written by tools/gen-block-list.py)
+const ENGINE_COPY = path.join(process.env.USERPROFILE || process.env.HOME || '', 'Ryagram-logs', 'proposals', REC.file);
 const full = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 // The site builds map, bars and line only: `fixture` is the part of ENGINE's v2 list the site can offer (paired, panel and shares are for the worker and the seed).
 const SITE_VIEWS = ['map', 'bars', 'line'];
@@ -22,9 +23,10 @@ const pairs = o => Object.entries(o).flatMap(([id, views]) => views.map(v => `${
 // what the site blocked before this list: not in ENGINE's JSON, kept as they were
 const EARLIER = ['bls_state_unemployment/map', 'cbp_suppression/bars', 'state_obesity_fastfood/bars'];
 
-test('the one committed list is ENGINE\'s v2: 58 pairs, of which 20 are the map/bars/line films the site could offer; ENGINE\'s file (parsed JSON) must be the same', () => {
-  assert.equal(pairs(full).length, 58);
-  assert.equal(pairs(fixture).length, 20);
+test('the one committed list is the ENGINE file its source record names (pair and dataset counts as recorded); ENGINE\'s file (parsed JSON) must be the same', () => {
+  assert.equal(pairs(full).length, REC.pairs);
+  assert.equal(Object.keys(full).length, REC.datasets);
+  assert.equal(pairs(fixture).length, pairs(full).filter(p => SITE_VIEWS.includes(p.split('/')[1])).length);
   assert.equal(fs.existsSync(path.join(__dirname, 'fixtures', 'engine-catalog-block-list-1123.json')), false, 'a second committed copy came back: keep only tools/data/engine-catalog-block-list-1123.json');
   if (fs.existsSync(ENGINE_COPY)) assert.deepEqual(JSON.parse(fs.readFileSync(ENGINE_COPY, 'utf8')), full, 'ENGINE changed its list: copy it to tools/data and update app-catalog.js');
 });
@@ -52,10 +54,14 @@ test('a blocked view is never offered or built, and is not also listed as tested
   }
 });
 
-test('the catalog offers 48 films, not 68: 24 usable datasets with a period, each view the site builds and the engine passed', () => {
-  let n = 0;
-  for (const e of ctx.window.ryagramCatalogData.entries.filter(x => x.status === 'usable' && x.window)) n += K.viewChoices(e, []).filter(c => !c.blocked).length;
-  assert.equal(n, 48);
+test('the catalog offers every film the site builds and the engine passed: each usable dataset with a period, each view in the generated catalog, minus the earlier blocks that are not on ENGINE\'s list', () => {
+  let n = 0, want = 0;
+  for (const e of ctx.window.ryagramCatalogData.entries.filter(x => x.status === 'usable' && x.window)) {
+    n += K.viewChoices(e, []).filter(c => !c.blocked).length;
+    want += e.views.filter(v => ['map', 'bars', 'line'].includes(v) && !EARLIER.includes(`${e.id}/${v}`)).length;      // e.views is already without ENGINE's list (tools/gen-catalog.py --block-list)
+  }
+  assert.ok(n > 0);
+  assert.equal(n, want);
 });
 
 test('every ready-made start is a film the engine passed, and none is on the block list (Housing was a county map that failed legend_separability, also on the live engine)', () => {
