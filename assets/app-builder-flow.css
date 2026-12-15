@@ -1,0 +1,66 @@
+/* PROTOTYPE (GEO 12-14): the three-screen data-film builder (assets/app-builder-flow.js). The site's own dark tokens only (ryagram-ds.css). */
+.bf-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 16px; font-size: 13px; }
+.bf-steps li { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.12)); color: var(--muted, #9a99a3); }
+.bf-steps li.on { background: var(--accent, #ff8a3d); border-color: var(--accent, #ff8a3d); color: var(--accent-ink, #1a1008); font-weight: 600; }
+.bf-steps li.done { color: var(--ink-2, #c9c8c2); }
+.bf-card { background: var(--surface); border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: var(--radius, 14px); padding: 20px; }
+.bf-mech { padding: 14px 18px; }
+.bf-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.bf-ask label, .bf-lab, .bf-field label { display: block; font-weight: 600; margin: 0 0 6px; color: var(--ink, #f4f3ef); }
+.bf-ask #bf-q { width: 100%; font-size: 18px; padding: 12px 14px; box-sizing: border-box; }
+.bf-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0 16px; }
+.bf-limits select { width: 100%; }
+.bf-years { display: flex; align-items: center; gap: 8px; }
+.bf-years input { width: 6em; }
+.bf-own { background: var(--surface-2); border: 1px dashed var(--accent-2, #ffb27a); border-radius: var(--radius, 14px); padding: 20px; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+.bf-own h2 { margin: 0; font-size: 18px; }
+.bf-own p { margin: 0; color: var(--ink-2, #c9c8c2); }
+.bf-sample { margin-top: 14px; font-size: 14px; color: var(--muted, #9a99a3); }
+.bf-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+.bf-split h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.bf-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.1); color: var(--ink-2, #c9c8c2); font-weight: 600; }
+.bf-pill.bf-mock { background: rgba(255,138,61,.18); color: var(--accent-2, #ffb27a); }
+.bf-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.bf-ds h3 { margin: 0 0 4px; font-size: 17px; }
+.bf-ds .meta { margin: 0 0 8px; color: var(--muted, #9a99a3); font-size: 13px; }
+.bf-src { margin: 2px 0; font-size: 14px; color: var(--ink-2, #c9c8c2); overflow-wrap: anywhere; }
+.bf-src span { color: var(--muted, #9a99a3); }
+.bf-notes { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--accent-2, #ffb27a); }
+.bf-ds .button { margin-top: 10px; }
+.bf-mockcard { opacity: .7; border-style: dashed; }
+.bf-head { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 16px; }
+.bf-head > div:first-child { flex: 1 1 420px; min-width: 0; }
+.bf-head h1 { margin: 0 0 6px; font-size: clamp(24px, 3vw, 34px); }
+.bf-go { max-width: 300px; }
+.bf-go .form-note { margin: 6px 0 0; }
+.bf-mech h2 { margin: 0 0 12px; font-size: 18px; }
+.bf-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.bf-view { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line-2, rgba(255,255,255,.2)); background: transparent; color: var(--ink, #f4f3ef); font: inherit; cursor: pointer; }
+.bf-view[aria-pressed="true"] { border-color: var(--accent, #ff8a3d); background: rgba(255,138,61,.14); }
+.bf-view:disabled { opacity: .45; cursor: not-allowed; }
+.bf-rec { font-size: 11px; color: var(--accent-2, #ffb27a); font-weight: 600; }
+.bf-cant { font-size: 11px; color: var(--muted, #9a99a3); }
+.bf-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 14px 0 6px; }
+.bf-field input, .bf-field select { width: 100%; box-sizing: border-box; }
+.bf-summary { margin: 10px 0 0; font-weight: 600; color: var(--ink, #f4f3ef); }
+.bf-editor { margin-top: 20px; }
+/* the editor's own back link and project heading are the flow's here (the flow's header names the data) */
+.bf-editor > div > p:first-child, .bf-editor .le-top h1 { display: none !important; }
+.bf-tour { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.bf-tour-card { position: relative; max-width: 460px; width: 100%; background: var(--bg-2, #16151b); border: 1px solid var(--line-2, rgba(255,255,255,.2)); border-radius: var(--radius, 14px); padding: 24px; box-shadow: var(--shadow-2); }
+.bf-tour-card h2 { margin: 0 0 12px; }
+.bf-tour-card ol { padding-left: 20px; display: grid; gap: 8px; color: var(--ink-2, #c9c8c2); }
+.bf-x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--ink-2, #c9c8c2); font-size: 24px; cursor: pointer; line-height: 1; }
+@media (max-width: 760px) {
+  .bf-grid, .bf-split, .bf-limits { grid-template-columns: 1fr; }
+  .bf-fields { grid-template-columns: 1fr 1fr; }
+  .bf-go { max-width: none; width: 100%; }
+}
+
+/* Round 4 (ENGINE's view fields): the place-level row, the state choice and ENGINE's sentences for greyed-out choices */
+.bf-sub { font-size: 1rem; margin: 1.1rem 0 .5rem; }
+.bf-levels .bf-view { min-width: 7rem; }
+.bf-whynot { margin: .25rem 0 .75rem; }
+.bf-whynot li { margin: .35rem 0; color: var(--muted, #9a99a3); }
+.bf-whynot strong { color: var(--ink, #f4f3ef); }
+#bf-state-field[hidden] { display: none; }

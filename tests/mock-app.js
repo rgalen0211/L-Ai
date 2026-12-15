@@ -37,7 +37,7 @@
     // (A script, not a fetch: the app's policy lets the page connect only to Supabase.)
     // ?bars serves a REAL engine bar-race scene (first 2 seconds); ?stream serves the synthetic map as a STREAM (a head, then one chunk per period): every 150 ms, or by hand with ?streamstep
     // (window.ryagramMockStreamStep() lets the next chunk through; ?streamfail breaks the stream after the first chunk).
-    if (!/[?&]standin/.test(location.search || '')) window.ryagramMockLookBundle = () => (/[?&]nobundle/.test(location.search || '') ? Promise.reject(new Error('no bundle')) : new Promise((resolve, reject) => {
+    const mockLook = () => (/[?&]nobundle/.test(location.search || '') ? Promise.reject(new Error('no bundle')) : new Promise((resolve, reject) => {
       const q = location.search || '', banded = /[?&]banded/.test(q), bars = /[?&]bars/.test(q), streamed = /[?&]stream(?![a-z])/.test(q);
       const file = bars ? 'look-bars-scene' : streamed ? 'look-bundle-synthetic-stream' : `look-bundle-synthetic${banded ? '-banded' : ''}`;
       const key = bars ? 'RYAGRAM_MOCK_LOOK_BARS' : streamed ? 'RYAGRAM_MOCK_LOOK_STREAM' : banded ? 'RYAGRAM_MOCK_LOOK_BUNDLE_BANDED' : 'RYAGRAM_MOCK_LOOK_BUNDLE';           // ?banded serves the solid-band fixture
@@ -60,6 +60,9 @@
       sc.onerror = () => reject(new Error('no bundle'));
       document.body.append(sc);
     }));
+    // (GEO 12-14, Ryan: the new builder's editor shows the CHOSEN data, never this sample) the made-up bundle is not offered while the builder's screen 3 is open: the editor there opens the
+    // person's own draft film and takes the live site's path (its real frames, or a plain box and the film's own latest sheet). Everywhere else the mock is unchanged.
+    if (!/[?&]standin/.test(location.search || '')) Object.defineProperty(window, 'ryagramMockLookBundle', { configurable: true, get: () => (/^#\/make\/edit/.test(location.hash || '') ? undefined : mockLook) });
     // The Why this clip report (NEXT-WEB 185): the mock serves the real tool's output on a synthetic edit list (tests/fixtures/why-clip.PROVENANCE.txt); ?nowhy leaves the page with no source at all (the website), ?whyfail makes it fail.
     if (!/[?&]nowhy/.test(location.search || '')) window.ryagramMockWhyClip = () => (/[?&]whyfail/.test(location.search || '') ? Promise.reject(new Error('fail')) : new Promise((resolve, reject) => {
       if (window.RYAGRAM_MOCK_WHY_CLIP) { resolve(window.RYAGRAM_MOCK_WHY_CLIP); return; }
