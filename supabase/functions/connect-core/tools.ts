@@ -5,11 +5,12 @@ import storySchema from "../_shared/story_schema.ts";
 import { cleanText, DATASETS, TEMPLATES, build } from "../_shared/templates.ts";
 import { untrusted } from "../ai-editor/prompt.ts";
 import { textOk } from "./edit_state.ts";
-import { checkStoryStructured } from "./story_check.ts";
+import { checkStoryStructured, usesViewFields } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { allowedViews, CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
+import { allowedViews, CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, viewFieldsFor, type Known } from "./intake.ts";
+import { commas, fieldsSummary, NOT_ON_WORKER_YET, stateName, VIEW_FIELDS_ON_WORKER } from "./view_fields.ts";
 import { doneSentence, joinOr } from "../_shared/view_recommend.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
@@ -175,6 +176,16 @@ export function datasetInfoText(d: DsRecord, usable: boolean): { text: string; p
   const storyViews = ["line", "map", "bars"].filter((v) => v === "line" || (d.views.includes(v) && !failing.has(v)));
   const knownBad = ["map", "bars"].filter((v) => d.views.includes(v) && failing.has(v));
   L.push(`Views to use in a story for it: ${storyViews.join(", ")}. A line view works for every dataset.${knownBad.length ? ` A ${knownBad.join(" or ")} view is known to FAIL for this dataset: do not offer it.` : ""} (paired and panel need a measured keyframes_per_year that a connection cannot give.)`);
+  // ENGINE's answers about this dataset's views, place levels and dots (12-14; view_fields.ts): the engine's own sentences, passed through unchanged
+  const vf = fieldsSummary(d.id);
+  if (vf) {
+    const ok = vf.views.filter((v) => v.ok).map((v) => v.label);
+    L.push(`The engine's views for it: ${ok.length ? ok.join(", ") : "none"}.`);
+    for (const v of vf.views.filter((x) => !x.ok)) L.push(`Not ${v.label}: ${v.why}`);
+    L.push(`Place level: ${vf.levels.why}`);
+    L.push(`Dots (1 dot = N): ${vf.dots.ok ? `${vf.dots.why} N is a whole number from 1 to ${commas(vf.dots.dot_value_max)}.` : vf.dots.why}`);
+    L.push(vf.story_fields);
+  }
   const md = d.missing_data;
   L.push(`Missing data: ${md.absence_is_ambiguous ? "a missing value is ambiguous here" : "a missing value means no figure was published"}${md.note ? `. ${md.note}` : "."}`);
   if (d.method_breaks.length) {
@@ -201,7 +212,7 @@ const datasetInfoTool: ToolDef = {
     }
     const usable = Object.prototype.hasOwnProperty.call(DATASETS, id);
     const { text, problems } = datasetInfoText(d, usable);
-    return ok(untrusted("dataset-info", text), { dataset: d, usable_in_story: usable, problems });
+    return ok(untrusted("dataset-info", text), { dataset: d, usable_in_story: usable, problems, view_fields: fieldsSummary(id) });
   },
 };
 
@@ -210,6 +221,7 @@ const RULES = [
   "A title card needs a headline or a subhead, runs 0.5 to 12 seconds, headline up to 160 characters, subhead up to 320, credit line up to 160. No control or invisible characters.",
   "A data view names a catalog dataset, a view, and a start and end period (like 2016 or 2016-03). Start must not be after end. Only datasets in the catalog below can be used (or, if submit_prepared_data is among your tools, a table of the person's own that they have accepted in the Ryagram app); you cannot add data yourself, and if the person's subject is not in the catalog you say so plainly instead of swapping in another dataset.",
   "Clip ids must be unique within a story. The whole story is at most 256 KB.",
+  "A map clip may also carry three of the engine's own story fields in its \"settings\": \"extent\" {\"state\": \"FL\"} (one state of county data: the two-letter postal code), \"dot_value\" (a whole number from 1 to 1,000,000: 1 dot = N, for data that counts people or things) and \"level\" (state, county or city: the place level the data has). dataset_info says, for each dataset, which of the engine's views, levels and dots it can do, in the engine's own sentences; set_story refuses the rest in those sentences. The globe view is not in the story file yet.",
   "A paired or panel view needs \"keyframes_per_year\" in the clip's settings (how many pictures a year it draws, 2 to 24), which is measured for each film and cannot be measured here: use a line view (it works for every dataset; a map or bars only where dataset_info says the engine draws them) unless the person gives you that number.",
   "The ladder: a contact sheet (still frames; runs Ryagram's correctness checks), then a preview of at most 10 seconds, then the full render. A preview waits until the contact sheet of the same saved story is finished. A full render needs a contact sheet AND a preview of this exact story, made by the same engine version. Changing the story invalidates earlier sheets and previews.",
   "set_story checks everything it can and returns every failed check in plain words. Ryagram's render worker re-checks the story in full when a sheet or preview is made, and its verdict is final.",
@@ -252,20 +264,26 @@ const createProject: ToolDef = {
 
 // The view each data clip of a saved story uses, in the words of GAMES row C2 ("Done: {chosen view}."): the person's pick stands and is never argued with. The structured answer also says which view Ryagram would
 // recommend for that dataset and whether it is the one chosen, so a client can show it. A story does not say where the data is, so the recommendation here is from the dataset's own map areas.
-function chosenViews(story: unknown): { text: string; views: { dataset: string; view: string; label: string; recommended_view: string; matches_recommendation: boolean }[] } {
-  const out: { dataset: string; view: string; label: string; recommended_view: string; matches_recommendation: boolean }[] = [];
+type ChosenView = { dataset: string; view: string; label: string; recommended_view: string; matches_recommendation: boolean; one_state?: string; dot_value?: number; level?: string };
+function chosenViews(story: unknown): { text: string; views: ChosenView[] } {
+  const out: ChosenView[] = [];
   const clips = ((story as { sequence?: { clips?: unknown } } | null)?.sequence?.clips);
   if (!Array.isArray(clips)) return { text: "", views: out };
   for (const c of clips) {
-    const clip = c as { kind?: unknown; dataset?: unknown; view?: unknown };
+    const clip = c as { kind?: unknown; dataset?: unknown; view?: unknown; settings?: { extent?: { state?: unknown }; dot_value?: unknown; level?: unknown } };
     if (clip?.kind !== "render" || typeof clip.dataset !== "string" || typeof clip.view !== "string") continue;
     const d = DATASET_RECORDS.get(clip.dataset);
     if (!d || out.some((o) => o.dataset === clip.dataset && o.view === clip.view)) continue;   // the person's own uploaded data is not in the engine's records: nothing to compare
     const scale = scaleOfGeography(d.geography.noun, d.geography.label);
     const rec = recommendView({ scale: scale ?? undefined }, allowedViews(d.views, BLOCKED_VIEWS[d.id] ?? []));
     const pick = pictureOfStoryView(clip.view, scale);
-    const label = pick.picture !== null && pick.picture === rec.view ? rec.label : pick.label;
-    out.push({ dataset: clip.dataset, view: clip.view, label, recommended_view: rec.view, matches_recommendation: pick.picture === rec.view });
+    let label = pick.picture !== null && pick.picture === rec.view ? rec.label : pick.label;
+    // ENGINE's story fields (12-14): a clip that names one state is that state's map; dots and a place level ride along
+    const st = typeof clip.settings?.extent?.state === "string" ? clip.settings.extent.state.trim().toUpperCase() : "";
+    const oneState = clip.view === "map" && st ? stateName(st) : "";
+    if (oneState) label = `the ${oneState} map`;
+    out.push({ dataset: clip.dataset, view: clip.view, label, recommended_view: rec.view, matches_recommendation: pick.picture === rec.view,
+      ...(oneState ? { one_state: st } : {}), ...(typeof clip.settings?.dot_value === "number" ? { dot_value: clip.settings.dot_value } : {}), ...(typeof clip.settings?.level === "string" ? { level: clip.settings.level.trim().toLowerCase() } : {}) });
   }
   const labels = [...new Set(out.map((o) => o.label))];
   return { text: labels.length ? doneSentence(joinOr(labels)) : "", views: out };
@@ -303,8 +321,9 @@ const setStory: ToolDef = {
     }
     const saved = await ctx.data.saveStory(versionId, a.story);
     const vw = chosenViews(a.story);
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note} Earlier sheets and previews no longer match. Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}`,
-      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views });
+    const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ? ` ${NOT_ON_WORKER_YET}` : "";
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note} Earlier sheets and previews no longer match. Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}`,
+      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}) });
   },
 };
 
@@ -1233,6 +1252,9 @@ const suggestNextStep: ToolDef = {
     hook_named: { type: "boolean", description: "Series Short: true once they have given the hook line." },
     context_tail: { type: "boolean", description: "Word counter: whether each clip runs on to the end of its sentence (off unless they say yes; not with speedrun)." },
     dataset_id: { type: "string", pattern: "^[a-z0-9_]{1,100}$", description: "Optional: the catalog id of the dataset (from get_story_schema), so the recommended view is one that dataset can be drawn as." },
+    state: { type: "string", maxLength: 40, description: "Optional: the ONE state the person wants to look at (its two-letter postal code, like FL), for county data. Pass it only if they asked for one state; a place that names one state is read without it." },
+    dot_value: { type: "number", description: "Optional: the N of '1 dot = N' if the person asked for dots (a whole number). Never guess one; the engine says whether this data can draw dots." },
+    level: { type: "string", maxLength: 20, description: "Optional: the place level (state, county or city) if the person asked for one. Never guess one." },
   }),
   async run(a, ctx) {
     const { dataset_id: datasetId, ...rest } = a as Known & { dataset_id?: string };
@@ -1243,13 +1265,14 @@ const suggestNextStep: ToolDef = {
       views = allowedViews(rec.views, BLOCKED_VIEWS[rec.id] ?? []);
       if (rest.dataset === undefined) rest.dataset = rec.id;
     }
-    const step = nextStep(rest, views);
+    const step = nextStep(rest, views, typeof datasetId === "string" ? datasetId : undefined);
     if ((step.kind === "compilation" || step.kind === "series_short") && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {
       return ok("A compilation is made in the Ryagram desktop app, which is not open to this account yet. Tell the person plainly that a compilation is not available to them yet, and offer a data film instead (ask again with kind data_film).",
         { step: "not_available", asking: null, reask: false, ask: null, options: ["a data film instead"], say: null, then: "Continue with kind data_film if they want one.", kind: "compilation", already_known: step.known });
     }
     return ok(stepText(step), { step: step.step, asking: step.asking, reask: step.reask === true, ask: step.ask, options: step.options, say: step.say, then: step.then, kind: step.kind, already_known: step.known,
-      recommended: step.recommended ?? null, others: step.others ?? [], soon: step.soon ?? [], chosen: step.chosen ?? null });
+      recommended: step.recommended ?? null, others: step.others ?? [], soon: step.soon ?? [], chosen: step.chosen ?? null, clip: step.clip ?? null, extras: step.extras ?? [],
+      view_fields: typeof datasetId === "string" ? viewFieldsFor(rest, datasetId) : null });
   },
 };
 
