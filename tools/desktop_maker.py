@@ -1956,7 +1956,9 @@ JS = r"""(function () {
     let t = 'A ' + (v.name || 'series') + ' Short';
     if (v.template === 'word-counter') {
       t += ': ' + (v.politicians || []).join(', ') + (v.signature ? ', their signature phrases' : ' saying \u201c' + (v.phrase || '') + '\u201d') + (v.dates ? ' (' + v.dates + ')' : '');
-      t += v.container ? ', from ' + v.container : (v.container_open ? (v.container_choice ? ', from ' + v.container_choice + ' (your pick)' : ', no container picked yet') : '');
+      const box = v.container || (v.container_open ? v.container_choice : null);
+      t += box === 'speedrun:60' ? ', a speed run: as many as fit in under a minute' + (v.container ? '' : ' (your pick)') : (v.container ? ', from ' + v.container : (v.container_open ? (v.container_choice ? ', from ' + v.container_choice + ' (your pick)' : ', no container picked yet') : ''));
+      t += v.context_tail ? ', each clip to the end of its sentence' : '';
       t += v.narration ? ', with a narration line' : ', in their own voice';
     }
     return t;
@@ -2250,7 +2252,7 @@ JS = r"""(function () {
       const fp = filmPlayer(x.project_id);
       const playBtn = el('button', { type: 'button', class: 'button secondary', onclick: () => { playBtn.disabled = true; fp.open(true).then(() => { playBtn.disabled = false; }); } }, 'Ready player');
       const shareShut = run.series === true && run.hits_confirmed !== true;      // AUTOPILOT 12-13: a word counter Short is shared only once every hit is played and ticked heard
-      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), shareShut ? el('p', { class: 'note share-locked', role: 'status' }, 'Share opens when every clip in the hit list is played and ticked heard. The hit list is in the folder beside the film.') : null, el('div', { class: 'actions' }, openBtn, playBtn, window.ryagramShare && !shareShut ? window.ryagramShare.button({ name: run.film, source: { url: '/api/film-play?project=' + encodeURIComponent(x.project_id) + '&t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/request-open-folder', { project_id: x.project_id }) }) : null), fp.node) : null;
+      const filmBox = st === 'built' && run.film ? el('div', { class: 'film-card', role: 'group', 'aria-label': 'Your finished film' }, el('p', { class: 'film-label' }, filmLabel(run)), el('p', { class: 'note' }, 'File: ', el('span', { class: 'film-name' }, run.film)), shareShut ? el('p', { class: 'note share-locked', role: 'status' }, 'Share opens when every clip in the hit list is played and ticked heard. The hit list is in the folder beside the film.') : null, el('div', { class: 'actions' }, openBtn, playBtn, shareShut ? null : window.ryagramShare ? window.ryagramShare.button({ name: run.film, source: { url: '/api/film-play?project=' + encodeURIComponent(x.project_id) + '&t=' + encodeURIComponent(T), headers: {} }, openFolder: () => api('/api/request-open-folder', { project_id: x.project_id }) }) : null), fp.node) : null;
       // v19: the second listen to quiet stretches: a checkbox (on unless the person switched it off; only when this engine has the option) and, while it is on, the one sentence that listening can take longer
       // AUTOPILOT 12-13: a series Short request: what it is, its two switches (title card, hook caption) and, for signature phrases, the pick. Set as text only; the choices stay on this computer
       const ser = r.series && r.series.available ? r.series : null;
@@ -2260,18 +2262,27 @@ JS = r"""(function () {
         : el('p', { class: 'note series-pick-note' }, 'Press Plan to find their signature phrases. The first one is used until you pick another.')) : null;
       // AUTOPILOT 12-14: a word counter with no container: Plan lists what the library supports (hits and seconds, tightest first); the person picks one, then Plan again. Nothing is made before that
       const boxes = ser && ser.container_open ? (ser.container_options || []) : [];
-      const serBoxes = ser && ser.container_open ? (boxes.length ? el('fieldset', { class: 'series-container' }, el('legend', {}, 'What unifies the clips (pick one, then press Plan again)'),
+      const pickBox = spec => async ev => { if (!ev.isTrusted) return; try { await api('/api/request-series', { project_id: x.project_id, container: spec }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); };
+      // AUTOPILOT 12-14: a speed run is offered on its own (one politician): the clips are timed, not dated, so it is never in the engine's list
+      const speedRow = ser && ser.container_open && ser.speedrun_offer ? el('label', { class: 'series-container-row series-speedrun' }, el('input', { type: 'radio', name: 'box-' + x.project_id, 'data-k': 'box-speedrun:60', value: 'speedrun:60', checked: ser.container_choice === 'speedrun:60', disabled: busy, onchange: pickBox('speedrun:60') }),
+          ' A speed run: as many as fit in under a minute, the fastest clean ones from all their footage (dates do not matter)') : null;
+      const serBoxes = ser && ser.container_open ? el('div', { class: 'series-containers' }, (boxes.length || speedRow) ? el('fieldset', { class: 'series-container' }, el('legend', {}, 'What unifies the clips (pick one, then press Plan again)'),
           ...boxes.map(o => el('label', { class: 'series-container-row' + (o.enough ? '' : ' too-few') }, el('input', { type: 'radio', name: 'box-' + x.project_id, 'data-k': 'box-' + o.spec, value: o.spec, checked: o.spec === ser.container_choice, disabled: busy || !o.enough,
-            onchange: async ev => { if (!ev.isTrusted) return; try { await api('/api/request-series', { project_id: x.project_id, container: o.spec }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }),
-            ' ' + o.spec + ': ' + o.hits + ' hit' + (o.hits === 1 ? '' : 's') + ' in ' + o.recordings + ' recording' + (o.recordings === 1 ? '' : 's') + ', about ' + o.seconds + ' s' + (o.enough ? '' : ' (too few for a Short)') + ' \u2014 \u201c' + o.title + '\u201d')))
-        : el('p', { class: 'note series-container-note' }, 'No container is picked yet. Press Plan to see what your library has (a year, a term, a campaign or one kind of event), with hits and seconds. Nothing is made until you pick one.')) : null;
+            onchange: pickBox(o.spec) }),
+            ' ' + o.spec + ': ' + o.hits + ' hit' + (o.hits === 1 ? '' : 's') + ' in ' + o.recordings + ' recording' + (o.recordings === 1 ? '' : 's') + ', about ' + o.seconds + ' s' + (o.enough ? '' : ' (too few for a Short)') + ' \u2014 \u201c' + o.title + '\u201d')), speedRow) : null,
+        boxes.length || ser.container_choice ? null : el('p', { class: 'note series-container-note' }, 'No container is picked yet. Press Plan to see what your library has (a year, a term, a campaign or one kind of event), with hits and seconds. Nothing is made until you pick one.')) : null;
+      // AUTOPILOT 12-14: the context tail box (off by default); suggested for a generic phrase; locked off for a speed run
+      const serTail = ser && ser.template === 'word-counter' && ser.context_tail_label ? el('div', { class: 'series-tail' },
+        el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-tail', checked: !!ser.context_tail, disabled: busy || !!ser.context_tail_locked, onchange: serSet('context_tail') }), ' ' + ser.context_tail_label),
+        ser.context_tail_locked ? el('p', { class: 'note series-tail-note' }, 'A speed run is cut tight, so the context tail stays off.')
+          : (ser.context_tail_suggested && !ser.context_tail ? el('p', { class: 'note series-tail-note' }, 'Suggested for this phrase: it says little on its own, so the end of each sentence shows what was said. Press Plan again after you tick it.') : null)) : null;
       const serBox = ser ? (ser.problem ? el('p', { class: 'note series-problem' }, 'This Short request could not be read: ' + ser.problem) : el('div', { class: 'series-box', role: 'group', 'aria-label': 'Your Short' },
         el('p', { class: 'note series-sum' }, seriesSum(ser)),
         ser.runs_here ? null : el('p', { class: 'note series-not-here' }, 'The app cannot make a ' + ser.name + ' Short from a request yet: only a word counter runs from here.'),
         el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-title', checked: !!ser.title_card, disabled: busy || !!ser.title_locked, onchange: serSet('title_card') }), ' ' + ser.title_label),
         ser.title_locked ? el('p', { class: 'note' }, 'A narration line is spoken over the title card, so the title card stays on.') : null,
         el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', 'data-k': 'series-hook', checked: !!ser.hook_caption, disabled: busy, onchange: serSet('hook_caption') }), ' ' + ser.hook_label),
-        serPick, serBoxes)) : null;
+        serTail, serPick, serBoxes)) : null;
       const hole = r.hole && r.hole.available && !ser ? r.hole : null;
       const holeBox = hole ? el('div', { class: 'hole-pass' }, el('label', { class: 'logswitch' }, el('input', { type: 'checkbox', checked: !!hole.on, disabled: busy, onchange: async ev => { if (!ev.isTrusted) return; const bx = ev.currentTarget; bx.disabled = true; try { await api('/api/request-hole-pass', { on: bx.checked }); msg.textContent = ''; } catch (e) { msg.textContent = e.message; } draw(); } }), ' ' + hole.label), hole.note ? el('p', { class: 'note hole-note' }, hole.note) : null) : null;
       const needs = (r.folders || []).some(f => !f.chosen);
@@ -4021,9 +4032,9 @@ def request_run_status(project_id: str) -> dict:
 
 def request_series(body: dict) -> dict:
     """AUTOPILOT 12-13: the person's choice on a series Short card: exactly project_id and ONE of title_card, hook_caption (a real yes or no), pick (1 to 5) or container (12-14: one of the
-    containers the last Plan listed). Kept in memory here; nothing is sent."""
+    containers the last Plan listed, or speedrun:60) or context_tail (12-14: a real yes or no). Kept in memory here; nothing is sent."""
     keys = set(body) - {"project_id"}
-    if len(keys) != 1 or not keys <= {"title_card", "hook_caption", "pick", "container"}:
+    if len(keys) != 1 or not keys <= {"title_card", "hook_caption", "pick", "container", "context_tail"}:
         raise Problem("Bad request.")
     k = keys.pop()
     return _run_call(_runner().set_series_choice, _run_project(body), k, body[k])

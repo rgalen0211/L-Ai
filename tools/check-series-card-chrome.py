@@ -9,7 +9,9 @@ no network). Everything named here is invented. The browser and the server are c
   S4 Build makes the Short; while its hits are not all ticked heard the card says so and has NO Share button; once they are, the note is gone
   S5 no page error, nothing asked of any address but this computer's
   S6 (12-14) no container in the request: Plan shows the engine's containers with hits and seconds, makes nothing and Build stays shut; too-few ones cannot be picked; a press picks one,
-     Plan and Build pass it as --container"""
+     Plan and Build pass it as --container
+  S7 (12-14) the speed run and the context tail: a speed run row is offered for one politician (never in the engine's list); the context tail box is off by default; a press ticks
+     it and Plan passes --context-tail; a speed run cannot be picked while it is on; once picked, the tail is locked off and Plan passes --container=speedrun:60 with no tail"""
 import importlib.util
 import io
 import json
@@ -47,7 +49,8 @@ PID = "33333333-2222-3333-4444-555555555555"
 SHA = "ab" * 32
 SERIES = {"template": "word-counter", "title_card": False, "hook_caption": False, "word_counter": {"politician": ["Alpha Person"], "signature": True}}
 REQ = {"schema": "ryagram.compilation-request/0", "phrase": "Signature phrases", "search": "every", "folders": [], "song": False, "clean_cuts": False, "rules": [], "texts": [], "note": "", "series": SERIES}
-HELP = "usage: ryagram-local word-counter [-h] --library LIBRARY --politician\n  --politician SPEAKER[|SHOWN NAME[|PARTY]]\n"
+HELP = ("usage: ryagram-local word-counter [-h] --library LIBRARY --politician\n                                  [--context-tail | --no-context-tail]\n  --politician SPEAKER[|SHOWN NAME[|PARTY]]\n"
+        "  --container CONTAINER  what unifies the clips: year:2017, ..., or speedrun:60 (a speed run)\n")          # engine 9013ac48's shape
 
 
 class FakeSignIn:
@@ -158,6 +161,10 @@ try:
               "S2 a person's press turns the title card on, and the app holds it")
         check(any(p[0] == "request-series" and json.loads(p[1]) == {"project_id": PID, "title_card": True} for p in posts), "S2 the door is asked with exactly the project and the one switch")
         check("Press Plan to find their signature phrases" in pg.inner_text(CARD + " .series-box"), "S3 before Plan the card says Plan finds their signature phrases")
+        tl = pg.locator(CARD + " [data-k=series-tail]")
+        check(tl.count() == 1 and not tl.is_checked() and not tl.is_disabled() and "Context tail" in pg.inner_text(CARD + " .series-tail"), "S7 the context tail box is there, off by default")
+        sr = pg.locator(CARD + " [data-k='box-speedrun:60']")
+        check(sr.count() == 1 and not sr.is_checked() and "A speed run: as many as fit in under a minute" in pg.inner_text(CARD + " .series-container"), "S7 a speed run is offered before any Plan")
         pg.locator(CARD + " button[data-k=plan]").click()
         check(waitf("() => document.querySelectorAll('#airq-list .series-pick input[type=radio]').length === 2", 30000), "S3 after Plan the two signature phrases are a pick list")
         check(len(eng.cmds) == 1 and "--plan-only" in eng.cmds[0] and "--pick=1" in eng.cmds[0], f"S3 Plan ran the word counter with the first pick ({eng.cmds[:1]})")
@@ -168,7 +175,7 @@ try:
               "S3 a press picks the second")
         check(waitf("() => { const s = document.querySelector('#airq-list .req-state'); return s && s.textContent === 'Pick a container'; }") and run.status().get("state") == "choose",
               "S6 Plan with no container: the card asks for a container and nothing was made")
-        boxes = pg.locator(CARD + " .series-container input[type=radio]")
+        boxes = pg.locator(CARD + " .series-container input[type=radio]:not([data-k='box-speedrun:60'])")
         btxt = pg.inner_text(CARD + " .series-container") if boxes.count() else ""
         check(boxes.count() == 3 and "year:2017: 11 hits in 4 recordings, about 32 s" in btxt and "(too few for a Short)" in btxt, f"S6 the containers are listed with hits and seconds ({btxt[:200]!r})")
         check(not boxes.nth(0).is_disabled() and not boxes.nth(1).is_disabled() and boxes.nth(2).is_disabled(), "S6 one with too few clips cannot be picked")
@@ -176,7 +183,7 @@ try:
         rpt = [b for (r, b) in fake.calls if r == RQ.REPORT_ROUTE]
         check(rpt and rpt[-1].get("state") == "cancelled", f"S6 the run on Ryagram ended cancelled ({rpt[-1] if rpt else None})")
         boxes.nth(0).click()
-        check(waitf("() => { const r = document.querySelectorAll('#airq-list .series-container input[type=radio]'); return r.length === 3 && r[0].checked; }") and run.series_view(PID).get("container_choice") == "year:2017",
+        check(waitf("() => { const r = document.querySelectorAll('#airq-list .series-container input[type=radio]'); return r.length === 4 && r[0].checked; }") and run.series_view(PID).get("container_choice") == "year:2017",
               "S6 a press picks year:2017, and the app holds it")
         check(any(p[0] == "request-series" and json.loads(p[1]) == {"project_id": PID, "container": "year:2017"} for p in posts), "S6 the door is asked with exactly the project and the container")
         pg.locator(CARD + " button[data-k=plan]").click()
@@ -205,6 +212,36 @@ try:
         has_share = pg.evaluate("() => !!window.ryagramShare")
         n_ctl = pg.locator(CARD + " .film-card .actions > *").count()
         check(n_ctl == (3 if has_share else 2), f"S4 and Share is offered again when this page has the share box ({n_ctl} controls, share box {has_share})")
+        # S7 the context tail, then a speed run
+        n = len(eng.cmds)
+        pg.locator(CARD + " [data-k=series-tail]").click()
+        check(waitf("() => document.querySelector('[data-k=series-tail]') && document.querySelector('[data-k=series-tail]').checked") and run.series_view(PID).get("context_tail") is True,
+              "S7 a press ticks the context tail, and the app holds it")
+        check(any(p[0] == "request-series" and json.loads(p[1]) == {"project_id": PID, "context_tail": True} for p in posts), "S7 the door is asked with exactly the project and the tail")
+        check("each clip to the end of its sentence" in pg.inner_text(CARD + " .series-sum"), "S7 the card line says each clip runs to the end of its sentence")
+        pg.locator(CARD + " button[data-k=plan]").click()
+        end = time.time() + 30
+        while time.time() < end and not (len(eng.cmds) > n and run.status().get("state") == "drafted"):
+            time.sleep(0.1)
+        check(len(eng.cmds) == n + 1 and "--context-tail" in eng.cmds[-1] and "--container=year:2017" in eng.cmds[-1], f"S7 Plan passes --context-tail ({eng.cmds[-1][-6:]})")
+        waitf("() => { const s = document.querySelector('#airq-list .req-state'); return s && s.textContent === 'Ready to build'; }")
+        pg.locator(CARD + " [data-k='box-speedrun:60']").click()
+        pg.wait_for_timeout(800)
+        check(run.series_view(PID).get("container_choice") == "year:2017" and "speed run is cut tight" in card_text(), "S7 a speed run cannot be picked while the tail is on, said in words")
+        pg.locator(CARD + " [data-k=series-tail]").click()
+        waitf("() => document.querySelector('[data-k=series-tail]') && !document.querySelector('[data-k=series-tail]').checked")
+        pg.locator(CARD + " [data-k='box-speedrun:60']").click()
+        check(waitf("() => { const b = document.querySelector('[data-k=\"box-speedrun:60\"]'); const t = document.querySelector('[data-k=series-tail]'); return b && b.checked && t && t.disabled; }")
+              and run.series_view(PID).get("container_choice") == "speedrun:60", "S7 the speed run is picked; the tail box is locked off")
+        check("a speed run: as many as fit in under a minute (your pick)" in pg.inner_text(CARD + " .series-sum") and "cut tight" in pg.inner_text(CARD + " .series-tail"),
+              "S7 the card line and the tail note say it is a speed run")
+        check("No container is picked yet" not in card_text(), "S7 once the speed run is picked the card no longer says no container is picked")
+        n = len(eng.cmds)
+        pg.locator(CARD + " button[data-k=plan]").click()
+        end = time.time() + 30
+        while time.time() < end and not (len(eng.cmds) > n and run.status().get("state") == "drafted"):
+            time.sleep(0.1)
+        check(len(eng.cmds) == n + 1 and "--container=speedrun:60" in eng.cmds[-1] and "--context-tail" not in eng.cmds[-1], f"S7 Plan passes --container=speedrun:60 and no tail ({eng.cmds[-1][-6:]})")
         check(not errors, f"S5 no page error ({errors[:2]})")
         check(not outside, f"S5 nothing asked of any address but this computer's ({outside[:2]})")
         pg.screenshot(path=str(tmp / "series-card.png"), full_page=False)

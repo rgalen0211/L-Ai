@@ -12,6 +12,9 @@
     H  report_run: hits_confirmed is a real yes or no only; a plain compilation's report carries no hits_confirmed
     I  the container (AUTOPILOT 12-14, CONNECT's word_counter.container at b8dea68b): read by CONNECT's rules; passed as --container; with none, Plan shows the engine's list (hits and
        seconds) and makes nothing; the person picks a listed one on the card, Plan again uses it, Build uses it; a pick changed after the plan says press Plan again
+    J  speed run and context tail (AUTOPILOT 12-14, engine 9013ac48, the fields posted to CONNECT 19:00): speedrun:60 (one politician, no dates, never with the context tail, the title
+       holds 'under a minute'), offered on the card for an open request; context_tail (yes or no, off by default, suggested for a generic phrase), passed as --context-tail, Build
+       refuses a tail changed after the plan; an engine without them is refused in words; dates stop at 2099 (CC1 12-14 LOW)
     py -I -B tests/test_app_series_requests.py          (exit 0 = every check passed)"""
 from __future__ import annotations
 
@@ -75,6 +78,8 @@ class Engine:
         if "word-counter" not in cmd:
             raise AssertionError("a series request ran something other than word-counter: " + " ".join(cmd[:4]))
         lines = []
+        if arg(cmd, "--container") == "speedrun:60" and "--context-tail" in cmd:
+            return FakeProc(1, "Not made: A speed run is cut tight: leave the context tail off.\n")
         if "--signature" in cmd:
             lines += ["Alpha Person's signature phrases in 5 recording(s):", '  1. "never ever": 20 times in 5 recordings (3.1 per 10,000 words; other speakers 0.2)',
                       '  2. "big deal": 9 times in 4 recordings (1.4 per 10,000 words; other speakers 0.3)']
@@ -86,6 +91,8 @@ class Engine:
                       f"  {'term:trump-1':<32} {3:>3} hit(s) in 1 recording(s), about 9 s, too few for a Short: \"a term the rules do not give this person\"",
                       "Nothing was made: choose a container."]
             return FakeProc(0, "\n".join(lines) + "\n")
+        if "--signature" in cmd and arg(cmd, "--pick") == "1" and "--context-tail" not in cmd and arg(cmd, "--container") != "speedrun:60":
+            lines.append("note: 'never ever' is a generic phrase: tick context tail so each clip runs on to the end of its sentence (at most 6 s) and the viewer hears what was said.")
         lines += [f"Alpha Person: 'big deal' {self.found} time(s) in 5 recording(s)", f"about 30 s, {min(self.found, 10)} of {self.found} clips shown"]
         if "--plan-only" in cmd:
             return FakeProc(0, "\n".join(lines) + "\n")
@@ -115,6 +122,8 @@ class SignIn:
 
 
 HELP = "usage: ryagram.local draft-request [--report-file R] [--project P] [--preview] [--request-sha256 HEX]\nusage: ryagram-local word-counter [-h] --library LIBRARY --politician\n  --politician SPEAKER[|SHOWN NAME[|PARTY]]\n"      # the real argparse shape (checked against the engine 12-13)
+HELP_NEW = HELP + ("                                  [--context-tail | --no-context-tail]\n  --container CONTAINER\n                        what unifies the clips: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address,\n"
+                   "                        events:rallies/2020, or speedrun:60 (a speed run: the fastest clean hits)\n  --context-tail, --no-context-tail\n")      # engine 9013ac48's shape
 
 
 def make(tmp, series, *, help_text=HELP, library=True):
@@ -349,6 +358,85 @@ with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent.parent.
     run.plan(PID)
     run.join()
     check("I37 a request's own container is passed as written", arg(eng.cmds[0], "--container") == "year:2019" and run.status().get("state") == "drafted", eng.cmds[0])
+
+    # ---- J speed run and context tail (AUTOPILOT 12-14)
+    check("J1 dates stop at 2099 (the engine's years): 2099 is read, 2100 is said in words",
+          RR.series_problem(trump(date_from="2099", date_to="2099")) is None and all(isinstance(RR.series_problem(trump(date_from=d, date_to="2099-12")), str) for d in ("2100", "2100-01", "2100-01-01"))
+          and RR.series_problem({**trump(), "word_counter": {"politician": ["Donald Trump"], "signature": True, "container": "year:2017", "date_from": "2099"}}) is None
+          and isinstance(RR.series_problem({**trump(), "word_counter": {"politician": ["Donald Trump"], "signature": True, "container": "year:2017", "date_from": "2100"}}), str),
+          RR.series_problem(trump(date_from="2100", date_to="2100")))
+    sp = trump(container="speedrun:60")
+    check("J2 a speed run is read; the card names it, not open", RR.series_problem(sp) is None and RR.series_card(sp)["container"] == "speedrun:60" and RR.series_card(sp)["container_open"] is False,
+          (RR.series_problem(sp), RR.series_card(sp)))
+    check("J3 a custom title that holds 'under a minute' is read", RR.series_problem({**sp, "hook": "How many times can he say it in UNDER A MINUTE?!"}) is None, RR.series_problem({**sp, "hook": "x in under a minute"}))
+    BADS = {"J4 a speed run for two politicians": {**sp, "word_counter": {"politician": ["Donald Trump", "Joe Biden"], "phrase": "x", "signature": False, "container": "speedrun:60"}},
+            "J5 a speed run with dates": trump(container="speedrun:60", date_from="2017", date_to="2017"),
+            "J6 a speed run with signature and footage dates": {**sp, "word_counter": {"politician": ["Donald Trump"], "signature": True, "container": "speedrun:60", "date_from": "2017"}},
+            "J7 a speed run with the context tail": trump(container="speedrun:60", context_tail=True),
+            "J8 a speed run title without 'under a minute'": {**sp, "hook": "How many times can he say it?"},
+            "J9 another time limit": trump(container="speedrun:30"), "J10 context_tail that is not yes or no": trump(container="year:2017", context_tail="yes")}
+    for name, sr in BADS.items():
+        why = RR.series_problem(sr)
+        check(name + " is said in words", isinstance(why, str) and why.endswith("."), why)
+    check("J11 the context tail with a container is read, and the card says it",
+          RR.series_problem(trump(container="year:2017", context_tail=True)) is None and RR.series_card(trump(container="year:2017", context_tail=True))["context_tail"] is True
+          and RR.series_card(trump(container="year:2017"))["context_tail"] is False)
+    check("J12 the tail is suggested for a generic typed phrase only (the engine's rule)",
+          [RR.series_card(trump(container="year:2017", phrase=p))["context_tail_suggested"] for p in ("make sure", "I promise", "we will", "big deal", "men and women")] == [True, True, True, False, False])
+    cm = lambda sr, **k: RR.word_counter_command("py", "lib.db", sr, title_card=False, hook_caption=False, plan_only=True, **k)  # noqa: E731
+    check("J13 the command: --container=speedrun:60; --context-tail from the request or the card; never with a speed run",
+          "--container=speedrun:60" in cm(sp) and "--context-tail" not in cm(sp) and "--context-tail" in cm(trump(container="year:2017", context_tail=True))
+          and "--context-tail" in cm(trump(container="year:2017"), context_tail=True) and "--context-tail" not in cm(trump(container="year:2017", context_tail=True), context_tail=False)
+          and "--context-tail" not in cm(trump(), container="speedrun:60", context_tail=True), cm(sp))
+    si, run, eng = make(tmp, {**WC_PHRASE, "word_counter": {**WC_PHRASE["word_counter"], "container": "speedrun:60"}})
+    check("J14 an engine with no speed run: refused in words, nothing run", refused(run.plan, PID) == RR.SERIES_OLD_SPEED and eng.cmds == [], eng.cmds)
+    si, run, eng = make(tmp, {**WC_PHRASE, "word_counter": {**WC_PHRASE["word_counter"], "context_tail": True}})
+    check("J15 an engine with no context tail: refused in words, nothing run", refused(run.plan, PID) == RR.SERIES_OLD_TAIL and eng.cmds == [], eng.cmds)
+    si, run, eng = make(tmp, {**WC_PHRASE, "word_counter": {**WC_PHRASE["word_counter"], "container": "speedrun:60"}}, help_text=HELP_NEW)
+    v = run.series_view(PID)
+    check("J16 a request's own speed run: the tail is locked off on the card, and cannot be ticked", v.get("speedrun") is True and v.get("context_tail") is False and v.get("context_tail_locked") is True
+          and refused(run.set_series_choice, PID, "context_tail", True) == RR.SERIES_SPEED_TAIL, v)
+    run.plan(PID)
+    run.join()
+    run.build(PID)
+    run.join()
+    check("J17 Plan and Build pass --container=speedrun:60 and no tail; the Short is made",
+          [arg(c, "--container") for c in eng.cmds] == ["speedrun:60"] * 2 and not any("--context-tail" in c for c in eng.cmds) and run.status().get("state") == "built", (eng.cmds, run.status()))
+    si, run, eng = make(tmp, WC_SIG, help_text=HELP_NEW)              # open, one politician
+    v = run.series_view(PID)
+    check("J18 an open request for one politician offers the speed run before any Plan, the tail off", v.get("speedrun_offer") is True and v.get("context_tail") is False
+          and v.get("context_tail_label") == RR.CONTEXT_TAIL_LABEL, v)
+    run.set_series_choice(PID, "context_tail", True)
+    check("J19 with the tail ticked, a speed run pick is refused in words", (refused(run.set_series_choice, PID, "container", "speedrun:60") or "").startswith(RR.SERIES_SPEED_TAIL))
+    run.set_series_choice(PID, "context_tail", False)
+    v = run.set_series_choice(PID, "container", "speedrun:60")
+    check("J20 the speed run is picked (never listed by the engine); the tail is locked off", v.get("container_choice") == "speedrun:60" and v.get("context_tail_locked") is True, v)
+    run.plan(PID)
+    run.join()
+    check("J21 Plan passes the picked speed run and is ready to build", arg(eng.cmds[-1], "--container") == "speedrun:60" and run.status().get("state") == "drafted", (eng.cmds[-1], run.status()))
+    si2, run2, eng2 = make(tmp, {**WC_SIG, "word_counter": {"politician": ["Alpha Person", "Beta Person"], "phrase": "big deal", "signature": False}}, help_text=HELP_NEW)
+    check("J22 two politicians: no speed run offered, and a pick of it is refused", run2.series_view(PID).get("speedrun_offer") is False
+          and refused(run2.set_series_choice, PID, "container", "speedrun:60") is not None)
+    si, run, eng = make(tmp, WC_SIG_BOX, help_text=HELP_NEW)          # signature, events:rallies; the engine's note says 'never ever' is generic
+    run.plan(PID)
+    run.join()
+    check("J23 the engine's note after Plan: the tail is suggested on the card (still off)", run.series_view(PID).get("context_tail_suggested") is True and run.series_view(PID).get("context_tail") is False,
+          run.series_view(PID))
+    D.STATE["runner"] = run
+    v = D.request_series({"project_id": PID, "context_tail": True})
+    check("J24 the door takes the tail as a real yes; text or another key with it is refused", v.get("context_tail") is True and refused(D.request_series, {"project_id": PID, "context_tail": "yes"}) is not None
+          and refused(D.request_series, {"project_id": PID, "context_tail": True, "pick": 1}) is not None, v)
+    check("J25 a tail changed after the plan: Build says press Plan again, nothing run", refused(run.build, PID) == RR.SERIES_TAIL_CHANGED and len(eng.cmds) == 1, eng.cmds)
+    run.plan(PID)
+    run.join()
+    run.build(PID)
+    run.join()
+    check("J26 Plan again and Build both pass --context-tail; the Short is made", all("--context-tail" in c for c in eng.cmds[1:]) and len(eng.cmds) == 3 and run.status().get("state") == "built",
+          (eng.cmds, run.status()))
+    si, run, eng = make(tmp, WC_PHRASE, help_text=HELP_NEW)
+    run.plan(PID)
+    run.join()
+    check("J27 no note from the engine, a phrase that is not generic: not suggested", run.series_view(PID).get("context_tail_suggested") is False and "--context-tail" not in eng.cmds[0], eng.cmds[0])
 
 # ---- H report_run
 class Cap:
