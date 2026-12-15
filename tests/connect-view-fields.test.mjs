@@ -89,15 +89,20 @@ test('ENGINE\'s sentences, word for word (ENGINE-VIEW-FIELDS-1214.md section 3)'
   assert.deepEqual([dots.ok, dots.dot_value, dots.why], [true, 20000, '1 dot = 20,000 unemployed.']);
 });
 
-test('the answers a story may use: the story file takes extent, dot_value and level; it refuses the globe view and state_insets', () => {
+test('the answers a story may use: the story file takes the engine\'s own clips, the globe view and state_insets included (ENGINE 64498080)', () => {
   const us = vf.viewSupport('bps_county_permits', 'us');
   assert.deepEqual(us.clip, { kind: 'render', view: 'map', settings: { state_insets: true } }, 'the engine\'s own clip');
   const s = vf.storyClipOf(us);
-  assert.deepEqual(s.clip, { view: 'map' });
-  assert.match(s.note, /state_insets/);
+  assert.deepEqual(s.clip, { view: 'map', settings: { state_insets: true } });
+  assert.equal(s.note, undefined);
   const g = vf.storyClipOf(vf.viewSupport('bps_county_permits', 'globe'));
-  assert.equal(g.clip, null);
-  assert.equal(g.note, vf.GLOBE_NOT_IN_STORY);
+  assert.deepEqual(g.clip, { view: 'globe' });
+  assert.equal(vf.storyClipOf(vf.viewSupport('bps_us_unit_mix', 'globe')).clip, null, 'a refused globe has no clip');
+  assert.equal(vf.clipViewProblem('bps_us_unit_mix', 'globe'), vf.viewSupport('bps_us_unit_mix', 'globe').why);
+  assert.equal(vf.clipViewProblem('bps_county_permits', 'globe'), '');
+  assert.equal(vf.clipViewProblem('bps_us_unit_mix', 'map'), '', 'only the globe is asked here');
+  assert.equal(vf.clipViewProblem('bps_us_unit_mix', 'globe', true), '', 'own data is not in the table');
+  assert.equal(vf.clipViewProblem('nope', 'globe'), '', 'not in the table: nothing invented');
   assert.deepEqual(vf.storyClipOf(vf.viewSupport('bps_county_permits', 'state', null, 'OH')).clip, { view: 'map', settings: { extent: { state: 'OH' } } });
   assert.deepEqual(vf.storyClipOf(vf.viewSupport('bps_county_permits', 'lines')).clip, { view: 'line' });
   assert.equal(vf.storyClipOf(vf.viewSupport('bps_county_permits', 'world')).clip, null, 'a refused view has no clip');

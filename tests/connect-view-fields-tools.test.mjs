@@ -1,7 +1,7 @@
 // ENGINE's story fields for the VIEW (12-14: settings.extent = one state, settings.dot_value = 1 dot = N, settings.level = state, county or city) in the connector's data-film tools and intake.
 // Ryan: "the AI recommends a view from the data, the user chooses", "ENGINE's plain refusal sentences passed through", "match GEO's builder fields". What is proved here:
 //   set_story accepts the three fields on a map clip and saves them; every refusal is the engine's own sentence, word for word (the same ones the equivalence test pins to the engine's Python), at the clip's field path;
-//   the story file's closed schema is still what it was (an unknown key, the globe view and state_insets are refused: the connector never tells an AI to write them);
+//   the vendored story schema is still what it was (an unknown key is refused) while the globe view and settings.state_insets (ENGINE 64498080: the worker's story file takes them) are saved as the engine's own clips;
 //   suggest_next_step recommends a view from the data and the engine's answers, never picks one for the person, never guesses a state, a dot number or a level, passes the engine's sentence on when it says no,
 //   and hands over the clip's view and settings for the picture the person chose; dataset_info and get_story_schema carry the engine's answers and the rule.
 import test from 'node:test';
@@ -110,21 +110,66 @@ test('an extent on a data set the engine says cannot draw one state, a place lev
   assert.ok(messages(lvl).includes('Clip 1, level: A place level is for a map picture, and this clip is a line chart. Use the map view, or leave level out.'));
 });
 
-test('the story file is still what it was: an unknown key, the globe view and state_insets are refused (the connector never offers them as story fields)', async () => {
+test('an unknown key is still refused, and the globe view and settings.state_insets are SAVED: the worker\'s story file takes them since ENGINE 64498080 (the saved story keeps the engine\'s own clip)', async () => {
   const call = world();
   let r = await save(call, story({ colour: 'red' }));
   assert.equal(r.data.saved, false);
   assert.ok(r.data.errors.some((e) => e.code === 'unknown_field' && /colour/.test(e.message)));
   r = await save(call, story({ state_insets: true }));
-  assert.equal(r.data.saved, false);
-  assert.ok(r.data.errors.some((e) => e.code === 'unknown_field' && /state_insets/.test(e.message)), 'ENGINE\'s US-map clip carries state_insets and the worker\'s story file refuses it');
+  assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
+  assert.match(r.text, /drawing machine takes them only once it has been updated/, 'the live worker does not have them yet: said, as for the other fields');
+  r = await save(call, story({ state_insets: false }));
+  assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
   r = await save(call, story(null, 'globe'));
-  assert.equal(r.data.saved, false);
-  assert.ok(r.data.errors.some((e) => /view/.test(e.where) && /must be one of: map, bars, line, paired, panel, shares/.test(e.message)), JSON.stringify(messages(r)));
+  assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
+  assert.equal(r.data.view_fields_on_worker, false, 'a globe clip also waits for the worker update');
   // a mixed settings: the new field is judged on its own, the schema still judges the rest
-  r = await save(call, story({ extent: { state: 'OH' }, colour: 'red' }));
+  r = await save(call, story({ extent: { state: 'OH' }, state_insets: true, colour: 'red' }));
   assert.equal(r.data.errors.length, 1);
   assert.match(r.data.errors[0].message, /colour/);
+  // a view the story file does not know is still refused
+  r = await save(call, story(null, 'cube'));
+  assert.equal(r.data.saved, false);
+  assert.ok(r.data.errors.some((e) => /view/.test(e.where) && /must be one of: map, bars, line, paired, panel, shares/.test(e.message)), JSON.stringify(messages(r)));
+});
+
+test('the globe and the insets are judged by the engine: data that cannot be drawn as the globe or the U.S. map is refused in the engine\'s sentence, at the clip\'s field', () => {
+  // no dataset of the story catalog refuses the globe, so the data here is one the engine's table has and the catalog does not (bps_us_unit_mix: building sizes, not places); the catalog sentence is set aside
+  const mix = 'bps_us_unit_mix';
+  const NOT_CATALOG = /not in the Ryagram catalog/;
+  const msgs = (s) => extraProblems(s).filter((m) => !NOT_CATALOG.test(m));
+  assert.deepEqual(msgs(story(null, 'globe', mix)), [`Clip 1, view: ${vf.viewSupport(mix, 'globe').why}`]);
+  assert.deepEqual(msgs(story({ state_insets: true }, 'map', mix)), [`Clip 1, state_insets: ${vf.viewSupport(mix, 'us').why}`]);
+  assert.deepEqual(msgs(story({ state_insets: false }, 'map', mix)), [], 'insets turned off need nothing from the data');
+  assert.deepEqual(msgs(story(null, 'globe')), [], 'data the engine can draw as the globe');
+  assert.deepEqual(msgs(story({ state_insets: 'yes' })), ["Clip 1, state_insets: The U.S. map's insets (Alaska and Hawaii) are on or off: use true or false, not 'yes'."]);
+  assert.deepEqual(msgs(story({ state_insets: true }, 'line')), ["Clip 1, state_insets: The U.S. map's insets is for a map picture, and this clip is a line chart. Use the map view, or leave state_insets out."]);
+  assert.deepEqual(msgs(story({ state_insets: true }, 'globe')), ["Clip 1, state_insets: The U.S. map's insets is for a map picture, and this clip is the globe view. Use the map view, or leave state_insets out."]);
+  const own = new Set(['u_0123456789abcdef01234567']);
+  assert.deepEqual(extraProblems(story(null, 'globe', 'u_0123456789abcdef01234567'), own), [], 'a person\'s own data is not in the engine\'s table: the engine checks it when it builds');
+  const st = checkStoryStructured(story(null, 'globe', mix), compile(storySchema));
+  assert.ok(st.errors.some((e) => e.path === '/sequence/clips/0/view' && e.code === 'view_field' && e.message === `Clip 1, view: ${vf.viewSupport(mix, 'globe').why}`), JSON.stringify(st.errors));
+  assert.ok(!st.errors.some((e) => /must be one of/.test(e.message)), 'the vendored schema does not object to the globe');
+  const si = checkStoryStructured(story({ state_insets: true }, 'map', mix), compile(storySchema));
+  assert.ok(si.errors.some((e) => e.path === '/sequence/clips/0/settings/state_insets' && e.code === 'view_field'), JSON.stringify(si.errors));
+  assert.ok(!si.errors.some((e) => e.code === 'unknown_field'), 'the vendored schema does not object to state_insets');
+});
+
+test('EVERY clip the engine hands over, for every dataset it can draw, is a story the connector saves (the engine\'s own clips are story clips)', () => {
+  let n = 0;
+  for (const id of vf.FIELD_DATASETS) {
+    for (const v of vf.VIEWS) {
+      const a = vf.viewSupport(id, v, null, v === 'state' ? (vf.datasetFields(id).views.state.only_state || 'FL') : null);
+      if (!a.ok) continue;
+      const clip = vf.storyClipOf(a).clip;
+      assert.deepEqual(clip, { view: a.clip.view, ...(a.clip.settings ? { settings: a.clip.settings } : {}) }, `${id} ${v}: the story clip is the engine's clip`);
+      const s = story(clip.settings ?? null, clip.view, id, '2019', '2022');
+      const probs = checkStory(s, compile(storySchema)).filter((m) => !/not in the Ryagram catalog|needs "keyframes_per_year"/.test(m));
+      assert.deepEqual(probs, [], `${id} ${v}: ${JSON.stringify(probs)}`);
+      n++;
+    }
+  }
+  assert.ok(n > 200, `checked ${n} clips`);
 });
 
 test('a story with none of the new fields is checked exactly as before (nothing is peeled)', () => {
@@ -135,12 +180,17 @@ test('a story with none of the new fields is checked exactly as before (nothing 
 });
 
 test('peelViewFields copies, never changes the story, and leaves other settings and other clips alone', () => {
-  const s = story({ extent: { state: 'OH' }, dot_value: 5, level: 'county', line_top_n: 3 });
+  const s = story({ extent: { state: 'OH' }, dot_value: 5, level: 'county', state_insets: true, line_top_n: 3 });
   s.sequence.clips.push({ kind: 'title', id: 't', seconds: 2, headline: 'x' });
   const before = JSON.stringify(s);
   const p = peelViewFields(s);
   assert.equal(JSON.stringify(s), before, 'the story is untouched');
   assert.deepEqual(p.sequence.clips[0].settings, { line_top_n: 3 });
+  const g = story(null, 'globe');
+  const gp = peelViewFields(g);
+  assert.equal(gp.sequence.clips[0].view, 'map', 'the vendored schema sees the globe as a map');
+  assert.equal(g.sequence.clips[0].view, 'globe', 'the story itself keeps the globe');
+  assert.equal(usesViewFields(g), true);
   assert.equal(p.sequence.clips[1], s.sequence.clips[1]);
   assert.equal(usesViewFields(s), true);
   assert.equal(usesViewFields({ sequence: { clips: [{ kind: 'title', settings: { extent: 1 } }] } }), false, 'a title card has no such settings');
@@ -266,19 +316,19 @@ test('state-level data and ONE state: the engine\'s sentence says why the one-st
   assert.deepEqual(chosen.data.clip, { view: 'map' }, 'no one-state extent for data the engine says is published by state only');
 });
 
-test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story may carry (the globe has none, US has no state_insets)', async () => {
+test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story carries (the engine\'s own: the globe view and the U.S. map\'s state_insets too)', async () => {
   const call = world();
   const r = await call('suggest_next_step', { ...OH, picture: 'county_map' });
   const by = Object.fromEntries(r.data.view_fields.views.map((v) => [v.view, v]));
   assert.deepEqual(Object.keys(by), ['globe', 'world', 'us', 'state', 'lines']);
   assert.equal(by.world.ok, false);
   assert.match(by.world.why, /so a world map would show nothing for the rest of the world/);
-  assert.deepEqual(by.us.story_clip, { view: 'map' });
+  assert.deepEqual(by.us.story_clip, { view: 'map', settings: { state_insets: true } });
   assert.deepEqual(by.us.clip.settings, { state_insets: true }, 'the engine\'s own clip is shown as it is');
-  assert.match(by.us.story_note, /state_insets/);
+  assert.equal(by.us.story_note, undefined, 'nothing is left out of the clip, so nothing to explain');
   assert.equal(by.globe.ok, true);
-  assert.equal(by.globe.story_clip, null);
-  assert.equal(by.globe.story_note, vf.GLOBE_NOT_IN_STORY);
+  assert.deepEqual(by.globe.story_clip, { view: 'globe' });
+  assert.equal(by.globe.story_note, undefined);
   assert.deepEqual(by.state.story_clip, { view: 'map', settings: { extent: { state: 'OH' } } });
   assert.equal(by.state.needs_state, undefined, 'the state is known');
   assert.deepEqual(by.lines.story_clip, { view: 'line' });
@@ -333,9 +383,9 @@ test('dataset_info carries the engine\'s answers for the dataset, in the engine\
 test('get_story_schema tells the AI the three fields, and the story file\'s schema is untouched', async () => {
   const call = world();
   const r = await call('get_story_schema', {});
-  assert.ok(r.data.rules.some((x) => /"extent"/.test(x) && /"dot_value"/.test(x) && /"level"/.test(x) && /globe view is not in the story file yet/.test(x)));
+  assert.ok(r.data.rules.some((x) => /"extent"/.test(x) && /"dot_value"/.test(x) && /"level"/.test(x) && /"state_insets"/.test(x) && /"view": "globe"/.test(x) && !/not in the story file/.test(x)));
   const props = r.data.schema.properties.sequence.properties.clips.items.oneOf[1].properties.settings.properties;
-  assert.ok(!('extent' in props) && !('dot_value' in props) && !('level' in props), 'the vendored story schema is the worker\'s file: it is regenerated by the engine\'s export, never edited here');
+  assert.ok(!('extent' in props) && !('dot_value' in props) && !('level' in props) && !('state_insets' in props), 'the vendored story schema is the worker\'s file: it is regenerated by the engine\'s export, never edited here');
 });
 
 test('the tool\'s own input fields: state, dot_value and level are accepted, other things are not, and the tool count is unchanged', async () => {
