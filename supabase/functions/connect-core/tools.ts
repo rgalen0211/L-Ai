@@ -9,7 +9,8 @@ import { checkStoryStructured } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
+import { allowedViews, CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
+import { doneSentence, joinOr } from "../_shared/view_recommend.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
 import { makeHelpTools } from "./help_tools.ts";
@@ -249,6 +250,27 @@ const createProject: ToolDef = {
   },
 };
 
+// The view each data clip of a saved story uses, in the words of GAMES row C2 ("Done: {chosen view}."): the person's pick stands and is never argued with. The structured answer also says which view Ryagram would
+// recommend for that dataset and whether it is the one chosen, so a client can show it. A story does not say where the data is, so the recommendation here is from the dataset's own map areas.
+function chosenViews(story: unknown): { text: string; views: { dataset: string; view: string; label: string; recommended_view: string; matches_recommendation: boolean }[] } {
+  const out: { dataset: string; view: string; label: string; recommended_view: string; matches_recommendation: boolean }[] = [];
+  const clips = ((story as { sequence?: { clips?: unknown } } | null)?.sequence?.clips);
+  if (!Array.isArray(clips)) return { text: "", views: out };
+  for (const c of clips) {
+    const clip = c as { kind?: unknown; dataset?: unknown; view?: unknown };
+    if (clip?.kind !== "render" || typeof clip.dataset !== "string" || typeof clip.view !== "string") continue;
+    const d = DATASET_RECORDS.get(clip.dataset);
+    if (!d || out.some((o) => o.dataset === clip.dataset && o.view === clip.view)) continue;   // the person's own uploaded data is not in the engine's records: nothing to compare
+    const scale = scaleOfGeography(d.geography.noun, d.geography.label);
+    const rec = recommendView({ scale: scale ?? undefined }, allowedViews(d.views, BLOCKED_VIEWS[d.id] ?? []));
+    const pick = pictureOfStoryView(clip.view, scale);
+    const label = pick.picture !== null && pick.picture === rec.view ? rec.label : pick.label;
+    out.push({ dataset: clip.dataset, view: clip.view, label, recommended_view: rec.view, matches_recommendation: pick.picture === rec.view });
+  }
+  const labels = [...new Set(out.map((o) => o.label))];
+  return { text: labels.length ? doneSentence(joinOr(labels)) : "", views: out };
+}
+
 const setStory: ToolDef = {
   name: "set_story", title: "Save the story", scope: "write", readOnly: false, destructive: true, idempotent: true,
   description: "Checks a story against Ryagram's rules and saves it as the project's working version only if every check passes. Otherwise nothing is saved and every failed check is listed in plain words. Saving a story makes earlier sheets and previews out of date.",
@@ -280,8 +302,9 @@ const setStory: ToolDef = {
       note = ` The earlier version was ${pv.view.version.state} and stays as it was; this is the new version r${number}.`;
     }
     const saved = await ctx.data.saveStory(versionId, a.story);
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note} Earlier sheets and previews no longer match. Next: make_contact_sheet (it also runs the full correctness checks).`,
-      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256 });
+    const vw = chosenViews(a.story);
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note} Earlier sheets and previews no longer match. Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}`,
+      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views });
   },
 };
 
@@ -1184,7 +1207,7 @@ const suggestNextStep: ToolDef = {
   name: "suggest_next_step", title: "What to ask the person next", scope: "read", readOnly: true, idempotent: true,
   description: "Tells you the ONE next question to put to a person who wants to make something, or the next thing to do, from what they have already told you. Pass every detail they have already given, "
     + "even in their first message (a county map of building permits in Ohio since 2010 answers the kind, the scale, the place, the topic, the years and the picture): it never asks again for a detail you pass. "
-    + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what to tell the person when their subject is not in the catalog. It changes nothing and reads nothing of the person's.",
+    + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what to tell the person when their subject is not in the catalog. When it reaches the picture it recommends a view from where the data is (for example the Ohio map for data about Ohio) in words you can pass on, and names the other views that are also available; the person may pick any of them. Pass dataset_id (a catalog id) to keep the recommendation to the views that dataset can be drawn as. It changes nothing and reads nothing of the person's.",
   inputSchema: obj({
     kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), series_short (a cooking, history, history counter or word counter Short, or an AMV music video, made from the person's own videos), or department (a part of Ryagram that is coming soon)." },
     scale: { type: "string", enum: [...SCALES], description: "How big a place: city, county, state, country or world." },
@@ -1209,14 +1232,24 @@ const suggestNextStep: ToolDef = {
     hook_caption: { type: "boolean", description: "Series Short: whether they want the hook line shown as words over the first 2 seconds." },
     hook_named: { type: "boolean", description: "Series Short: true once they have given the hook line." },
     context_tail: { type: "boolean", description: "Word counter: whether each clip runs on to the end of its sentence (off unless they say yes; not with speedrun)." },
+    dataset_id: { type: "string", pattern: "^[a-z0-9_]{1,100}$", description: "Optional: the catalog id of the dataset (from get_story_schema), so the recommended view is one that dataset can be drawn as." },
   }),
   async run(a, ctx) {
-    const step = nextStep(a as Known);
+    const { dataset_id: datasetId, ...rest } = a as Known & { dataset_id?: string };
+    let views: string[] | undefined;
+    if (typeof datasetId === "string") {
+      const rec = DATASET_RECORDS.get(datasetId);
+      if (!rec) return refuse(`There is no dataset "${datasetId}" in the engine's records. get_story_schema lists the datasets you can draw today; pass its id as dataset_id, or leave dataset_id out.`, "not_found");
+      views = allowedViews(rec.views, BLOCKED_VIEWS[rec.id] ?? []);
+      if (rest.dataset === undefined) rest.dataset = rec.id;
+    }
+    const step = nextStep(rest, views);
     if ((step.kind === "compilation" || step.kind === "series_short") && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {
       return ok("A compilation is made in the Ryagram desktop app, which is not open to this account yet. Tell the person plainly that a compilation is not available to them yet, and offer a data film instead (ask again with kind data_film).",
         { step: "not_available", asking: null, reask: false, ask: null, options: ["a data film instead"], say: null, then: "Continue with kind data_film if they want one.", kind: "compilation", already_known: step.known });
     }
-    return ok(stepText(step), { step: step.step, asking: step.asking, reask: step.reask === true, ask: step.ask, options: step.options, say: step.say, then: step.then, kind: step.kind, already_known: step.known });
+    return ok(stepText(step), { step: step.step, asking: step.asking, reask: step.reask === true, ask: step.ask, options: step.options, say: step.say, then: step.then, kind: step.kind, already_known: step.known,
+      recommended: step.recommended ?? null, others: step.others ?? [], soon: step.soon ?? [], chosen: step.chosen ?? null });
   },
 };
 

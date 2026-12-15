@@ -7,6 +7,8 @@
 //      answer says so (reask: true).
 // Free text the AI passes (place, dataset, years) is never echoed back: the answer holds fixed sentences only.
 
+import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
+
 export const KINDS = ["data_film", "compilation", "series_short", "department"] as const;
 export const SCALES = ["city", "county", "state", "country", "world"] as const;
 export const PICTURES = ["county_map", "state_map", "prism_map", "line", "bars", "paired", "globe"] as const;
@@ -31,6 +33,11 @@ export interface Known {
   music_named?: boolean; cut_to_beat?: boolean; title_card?: boolean; title_look?: (typeof TITLE_LOOKS)[number]; hook_caption?: boolean; hook_named?: boolean;
 }
 
+/** A view the person can see offered: the picture id and the plain words for it. */
+export interface ViewOption { view: Picture; label: string }
+/** The recommendation a step carries (Ryan 12-09): a suggestion from the data, never a forced choice. */
+export interface Recommended { view: Picture; label: string; why: string; wanted_view: ViewId; coming_soon: boolean; checked: boolean }
+
 export interface Step {
   step: string;                         // an id, for the AI and for tests
   asking: string | null;                // the one field this step asks about, or null when it asks nothing
@@ -41,6 +48,10 @@ export interface Step {
   then: string;                         // what the AI does next (tool names), once the person has answered
   kind: Kind | null;                    // the kind as far as it is known (given or inferred)
   known: string[];                      // the fields this answer treats as already answered
+  recommended?: Recommended;            // the picture steps only: the view Ryagram suggests from what is known (the person may choose any other)
+  others?: ViewOption[];                // the other views that are also available
+  soon?: string[];                      // what is coming soon (never offered)
+  chosen?: ViewOption & { recommended: boolean }; // the last step only: the view the person chose, and whether it is the recommended one
 }
 
 const PICTURE_WORDS: Record<string, string> = {
@@ -52,12 +63,129 @@ const SCALE_PICTURES: Record<string, Picture[]> = {
 };
 const APP_OPTIONS = ["yes, I have it on Windows", "yes, I have it on a Mac", "no, I don't have it yet"];
 const NOT_DRAWN_SCALE = "Ryagram draws state and county pictures today. A city picture and a whole-country or world picture are not drawn yet.";
-const GLOBE = "The 3D interactive globe is coming soon. It is not available yet, so do not promise it.";
+const GLOBE = "It is coming soon and is not available yet, so do not promise it or a date.";
 // Ryan walked a real ChatGPT chat on 11-20 (median age by state) and met the CATALOG-ONLY GAP: the subject was not one of the datasets Ryagram draws, and nothing told the AI what to say. These words are that answer.
 // They are true whether or not the connector offers submit_prepared_data (Q634): they name it only as "if it is among your tools". tests/connect-catalog-gap.test.mjs pins them to the real catalog.
 export const CATALOG_SAYS = "Ryagram draws only the datasets in the catalog that get_story_schema lists: today obesity and fast food by state, residential building permits by county, state unemployment, and the share of private-sector jobs in each industry by state.";
 export const NO_MATCH = "If none of them fits the subject the person named, or the years they asked for, tell them so plainly and name the closest catalog subjects; never swap in a different dataset without saying so, never invent a dataset id, and do not build a film that is not the one they asked for. "
   + "If submit_prepared_data is among your tools, a table of their own subject can be handed over with it for them to look at and accept in the Ryagram app; if it is not, say that this subject cannot be made through this connection yet.";
+
+// ---------------------------------------------------------------------------------------------- the recommended view (Ryan 12-09)
+// A person may put their data on ANY view Ryagram draws; Ryagram only RECOMMENDS one from the data (data for Ohio alone: the Ohio county map), names the others as available, and never forces a choice.
+// recommendView is PURE. The place is free text, so it is only READ against the fixed list of state names below; no word the AI passed is ever echoed (the state named in a sentence comes from this list).
+// This text is NOT an answer line of the places-question tools: tools.ts keeps its own claim-word check for those, and nothing here is passed through it (tests/connect-view-recommend.test.mjs proves both).
+const US_PLACES = ["Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",
+  "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota",
+  "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming"];
+const PLACE_PATTERNS: [string, RegExp][] = [...US_PLACES].sort((a, b) => b.length - a.length).map((n) => [n, new RegExp(`\\b${n.toLowerCase().replace(/ /g, "\\s+")}\\b`, "g")]);
+const DC_WORDS = /\bwashington\s*,?\s*d\.?\s?c\b\.?|\bdistrict\s+of\s+columbia\b/g;
+// a county that is named like a state (Washington County) is a county, not a second state
+const STATE_NAMED_COUNTY = new RegExp("\\b(" + [...US_PLACES].sort((a, b) => b.length - a.length).map((n) => n.toLowerCase().replace(/ /g, "\\s+")).join("|") + ")\\s+county\\b", "g");
+const ALL_WORDS =/\b(all|every|each|nationwide|national|entire|whole|country)\b|\b(the\s+)?(us|u\.s\.|usa|united\s+states|america)\b/;
+const FILLER_WORDS = /\b(the|of|in|and|or|plus|all|only|just|for|from|state|states|counties|county|my|data)\b/g;
+const NOT_WORDS =/\b(except|excluding|without|besides|other\s+than|not)\b/;
+export type PlaceKind = "none" | "one" | "several" | "all" | "other";
+export interface PlaceRead { kind: PlaceKind; states: string[] }
+
+/** What a place the person named amounts to: one state, several states, everywhere, something else (a county, a town), or nothing said. Never a guess: "except" or "not" makes it "other". */
+export function readPlace(place: string | undefined): PlaceRead {
+  const text = typeof place === "string" ? place.toLowerCase().trim() : "";
+  if (!text) return { kind: "none", states: [] };
+  if (NOT_WORDS.test(text)) return { kind: "other", states: [] };
+  const found: string[] = [];
+  let rest = ` ${text} `;
+  rest = rest.replace(STATE_NAMED_COUNTY, " ");
+  const noDc = rest.replace(DC_WORDS, " ");
+  if (noDc !== rest) found.push("District of Columbia");
+  rest = noDc;
+  for (const [name, re] of PLACE_PATTERNS) {
+    re.lastIndex = 0;
+    if (re.test(rest)) { re.lastIndex = 0; found.push(name); rest = rest.replace(re, " "); }
+  }
+  const states = [...new Set(found)];
+  // a state name only counts when the phrase is nothing but state names and plain joining words: "Kansas City", "Missouri River", "Georgia (country)" and "New York City" lie inside or beside a state (or are another place), so they read as something else
+  if (states.length > 0 && rest.replace(FILLER_WORDS, " ").replace(/[^a-z]/g, "").length > 0) return { kind: "other", states: [] };
+  if (states.length === 1) return { kind: "one", states };
+  if (states.length > 1) return { kind: "several", states };
+  if (ALL_WORDS.test(text)) return { kind: "all", states: [] };
+  return { kind: "other", states: [] };
+}
+
+const SOON = ["the 3D interactive globe"];
+const GLOBE_LABEL = "the 3D interactive globe";
+// what a picture needs from the dataset's list of usable views (line needs nothing: it works for every dataset)
+const NEEDS: Record<Picture, string[]> = { county_map: ["map"], state_map: ["map"], prism_map: ["living"], line: [], bars: ["bars"], paired: ["paired"], globe: ["globe"] };
+const DRAWN_NOW: Picture[] = ["county_map", "state_map", "prism_map", "line", "bars", "paired"];
+const NOT_DRAWN_LABEL: Record<string, string> = { city: "a city map", country: "a country map", world: "the world map" };
+
+/** The views a dataset may be drawn as in a story: line always, then the engine's list minus the pairs ENGINE's list says fail. A map AND bars together make the paired view unless that pair is blocked. */
+export function allowedViews(engineViews: readonly string[], blocked: readonly string[] = []): string[] {
+  const bad = new Set(blocked);
+  const out = ["line"];
+  for (const v of engineViews) if (!bad.has(v) && !out.includes(v)) out.push(v);
+  if (out.includes("map") && out.includes("bars") && !bad.has("paired") && !out.includes("paired")) out.push("paired");
+  return out;
+}
+
+/** What the data covers, as far as the person has said: the input of the shared recommender (supabase/functions/_shared/view_recommend.ts). */
+export function extentOf(known: Pick<Known, "scale" | "place">): Extent {
+  const pl = readPlace(known.place);
+  const s = known.scale;
+  if (s === "world") return { kind: "countries" };
+  if (s === undefined) return { kind: "none" };
+  if (s === "city") return { kind: "unspecified", unit: "city" };
+  if (pl.kind === "one") return { kind: "one_state", state: pl.states[0] };
+  if (pl.kind === "several" || pl.kind === "all") return { kind: "states" };
+  return { kind: "unspecified", unit: s };
+}
+
+export interface Recommendation {
+  view: Picture;            // the picture id that is recommended (always one the engine draws today and the dataset allows)
+  label: string;            // the view in GAMES' words: "the Ohio map", "the U.S. map", "a line chart"
+  why: string;              // the reason, from the data's extent only
+  others: Picture[];        // the other views available now
+  soon: string[];           // coming soon (never recommended, never offered)
+  wanted: ViewId;           // the view the shared rule asked for (it may be coming soon)
+  comingSoon: boolean;      // the wanted view is not built yet, so the closest drawn view is recommended
+  checked: boolean;         // the dataset's own list of views was used
+}
+
+/** The one view Ryagram recommends from what is known, with the others that are also available. datasetViews is the dataset's allow-list (allowedViews), or undefined when the dataset is not known yet.
+ *  The rules are the shared table in _shared/view_recommend.ts (one state: its map; several states: the U.S. map; no place: a line chart; a view not built is never recommended). */
+export function recommendView(known: Pick<Known, "scale" | "place">, datasetViews?: readonly string[]): Recommendation {
+  const ok = (p: Picture): boolean => !datasetViews || NEEDS[p].every((n) => datasetViews.includes(n));
+  const usable: ViewId[] | undefined = datasetViews ? (["line", ...(datasetViews.includes("map") ? ["state_map", "us_map"] : [])] as ViewId[]) : undefined;
+  const r = recommendFromExtent(extentOf(known), BUILT_IN_CONNECTOR, usable);
+  // the maps are drawn at the scale the film is at: county and city at the county level, state and country at the state level
+  const mapPicture: Picture = known.scale === "state" || known.scale === "country" ? "state_map" : "county_map";
+  const view: Picture = r.view === "line" ? "line" : mapPicture;
+  const ex = extentOf(known);
+  // US maps cannot draw data for countries, the world or ocean tracks: such a view is not listed for that data at all
+  const usMapsDraw = ex.kind !== "countries" && ex.kind !== "tracks" && !(ex.kind === "unspecified" && ex.unit === "country");
+  const base: Picture[] = (known.scale === "county" ? SCALE_PICTURES.county : known.scale === "state" ? SCALE_PICTURES.state : DRAWN_NOW).filter((p) => usMapsDraw || p === "line" || p === "bars");
+  return { view, label: viewLabel(r.view, r.state), why: r.why, others: base.filter((p) => p !== view && ok(p)), soon: [...SOON], wanted: r.wanted, comingSoon: r.comingSoon, checked: datasetViews !== undefined };
+}
+
+/** The views available now, in words: the recommended one and the others. */
+const nowWords = (r: Recommendation): string[] => [r.view, ...r.others].map((p) => PICTURE_WORDS[p]);
+const recommendedOf = (r: Recommendation): Recommended => ({ view: r.view, label: r.label, why: r.why, wanted_view: r.wanted, coming_soon: r.comingSoon, checked: r.checked });
+const optionsOf = (r: Recommendation): ViewOption[] => r.others.map((p) => ({ view: p, label: PICTURE_WORDS[p] }));
+/** The sentence the AI tells the person (GAMES row C1). */
+export const recommendLine = (r: Recommendation): string => recommendSentence(r.label, r.why, r.others.map((p) => PICTURE_WORDS[p]));
+
+/** The scale a catalog dataset's own map areas are at: counties, states, or none. */
+export function scaleOfGeography(noun: string, label: string): "county" | "state" | null {
+  if (/^count(y|ies)$/i.test(noun)) return "county";
+  if (/^states?$/i.test(noun) || /\bUS state\b/i.test(label)) return "state";
+  return null;
+}
+
+/** The picture a story view amounts to, given the scale of the dataset's map areas (a story's "map" is a county map or a state map by the dataset). */
+export function pictureOfStoryView(view: string, scale: "county" | "state" | null): { picture: Picture | null; label: string } {
+  if (view === "map") return scale === "county" ? { picture: "county_map", label: PICTURE_WORDS.county_map } : scale === "state" ? { picture: "state_map", label: PICTURE_WORDS.state_map } : { picture: null, label: "a map" };
+  if (view === "line" || view === "bars" || view === "paired") return { picture: view, label: PICTURE_WORDS[view] };
+  return { picture: null, label: view === "panel" ? "a panel view" : "the view you chose" };
+}
 
 export function inferKind(k: Known): Kind | null {
   if (k.kind) return k.kind;
@@ -71,7 +199,7 @@ export function inferKind(k: Known): Kind | null {
 
 const present = (k: Known): string[] => (Object.entries(k) as [string, unknown][]).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([f]) => f);
 
-export function nextStep(input: Known): Step {
+export function nextStep(input: Known, datasetViews?: readonly string[]): Step {
   const k: Known = {}; for (const [f, v] of Object.entries(input) as [keyof Known, unknown][]) if (v !== undefined && v !== null && v !== "") (k as Record<string, unknown>)[f] = v;
   const kind = inferKind(k);
   const known = present(k);
@@ -202,8 +330,9 @@ export function nextStep(input: Known): Step {
       then: "Pass scale (and place if they named one), then continue with suggest_next_step." });
   }
   if (k.scale !== "county" && k.scale !== "state") {
-    return mk({ step: "scale_not_drawn", asking: "scale", reask: true, ask: "Would you like to look at it by state or by county instead?", options: ["by state", "by county"], say: NOT_DRAWN_SCALE,
-      then: "Pass scale as state or county, then continue with suggest_next_step." });
+    const rec = recommendView(k, datasetViews);
+    return mk({ step: "scale_not_drawn", asking: "scale", reask: true, ask: "Would you like to look at it by state or by county instead?", options: ["by state", "by county"], say: `${notReadySentence(NOT_DRAWN_LABEL[k.scale] ?? "that picture", nowWords(rec))} ${NOT_DRAWN_SCALE}`,
+      then: "Pass scale as state or county, then continue with suggest_next_step.", recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon });
   }
   if (k.place === undefined) {
     return mk({ step: "place", asking: "place", ask: k.scale === "county" ? "Which state or counties do you want to look at?" : "Which states do you want to look at, or all of them?", options: [], say: null,
@@ -218,25 +347,30 @@ export function nextStep(input: Known): Step {
       then: "Pass years, then continue with suggest_next_step." });
   }
   const allowed = SCALE_PICTURES[k.scale];
+  const rec = recommendView(k, datasetViews);
+  const shown = { recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon };
   if (k.picture === undefined) {
-    return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: allowed.map((p) => PICTURE_WORDS[p]), say: "A line chart works for every dataset; a map or a ranked bar race only for some (ask dataset_info for the dataset: it lists the views to use), so offer the line first and never promise a map or bars before you have looked. The 3D interactive globe is coming soon and is not offered yet.",
-      then: "Pass picture as county_map, state_map, prism_map, line, bars or paired, then continue with suggest_next_step." });
+    return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: allowed.map((p) => PICTURE_WORDS[p]), say: "A line chart works for every dataset; a map or a ranked bar race works for some (ask dataset_info for the dataset, or pass dataset_id here: it lists the views to use), so check before you promise a map or bars. The 3D interactive globe is coming soon and is not offered yet.",
+      then: "Pass picture as county_map, state_map, prism_map, line, bars or paired, then continue with suggest_next_step. Whichever view the person picks is the one to build.", ...shown });
   }
   if (k.picture === "globe") {
-    return mk({ step: "picture_coming_soon", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: allowed.map((p) => PICTURE_WORDS[p]), say: GLOBE,
-      then: "Pass picture as one of the options, then continue with suggest_next_step." });
+    return mk({ step: "picture_coming_soon", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: allowed.map((p) => PICTURE_WORDS[p]), say: `${notReadySentence(GLOBE_LABEL, nowWords(rec))} ${GLOBE}`,
+      then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
   }
   if (!allowed.includes(k.picture)) {
     return mk({ step: "picture_not_for_scale", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: allowed.map((p) => PICTURE_WORDS[p]),
-      say: `That picture does not fit a ${k.scale}-level film. These do.`, then: "Pass picture as one of the options, then continue with suggest_next_step." });
+      say: `That picture does not fit a ${k.scale}-level film. These do.`, then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
   }
-  return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: null,
+  const chosenLabel = k.picture === rec.view ? rec.label : PICTURE_WORDS[k.picture];
+  return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(chosenLabel),
+    chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown,
     then: `Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
 }
 
 export function stepText(s: Step): string {
   const lines: string[] = [];
   if (s.say) lines.push(s.say);
+  if (s.recommended && s.step !== "confirm_and_build") lines.push(`Tell the person: ${recommendSentence(s.recommended.label, s.recommended.why, (s.others ?? []).map((o) => o.label))}`);
   if (s.ask) lines.push(`Ask the person (one question only): ${s.ask}`);
   if (s.options.length) lines.push("Offer: " + s.options.join("; ") + ".");
   lines.push(`Then: ${s.then}`);
