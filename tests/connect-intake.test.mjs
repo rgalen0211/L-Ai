@@ -18,12 +18,12 @@ function ask(args) {
   return callTool('suggest_next_step', args, p, { data: w.data('u-a'), policy: w.policy(), deps: { compile } });
 }
 
-test('the first question is the basic one, with the three answers, and nothing else', () => {
+test('the first question is the basic one, with the four answers, and nothing else', () => {
   const s = nextStep({});
   assert.equal(s.step, 'kind'); assert.equal(s.asking, 'kind');
   assert.match(s.ask, /data film/); assert.match(s.ask, /compilation/);
-  assert.equal(s.options.length, 3);
-  assert.match(s.options[2], /coming soon/);
+  assert.equal(s.options.length, 4);
+  assert.match(s.options[2], /series Short/); assert.match(s.options[3], /coming soon/);
 });
 
 test('a department that is not built is said plainly, and nothing is started in it', () => {
@@ -95,9 +95,9 @@ test('a picture that does not fit the scale is not accepted: a county film canno
   assert.equal(nextStep({ scale: 'state', place: 'Ohio', dataset: 'r', years: '2010', picture: 'paired' }).step, 'confirm_and_build');
 });
 
-test('a compilation: the Windows desktop app first, then folder NAMES, then the phrase (a song is not offered), then the request is written', () => {
+test('a compilation: the desktop app (Windows or a Mac) first, then folder NAMES, then the phrase (a song is not offered), then the request is written', () => {
   const k = { kind: 'compilation' };
-  assert.equal(nextStep(k).asking, 'have_app'); assert.match(nextStep(k).ask, /desktop app for Windows/);
+  assert.equal(nextStep(k).asking, 'have_app'); assert.match(nextStep(k).ask, /Windows or on a Mac/); assert.doesNotMatch(nextStep(k).ask, /app for Windows/);
   k.have_app = false;
   const g = nextStep(k);
   assert.equal(g.step, 'get_app'); assert.match(g.say, /videos never leave it/); assert.equal(g.ask, null);

@@ -9,12 +9,12 @@ import { checkStoryStructured } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { KINDS, nextStep, PICTURES, SCALES, stepText, type Known } from "./intake.ts";
+import { CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, PICTURES, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, type Known } from "./intake.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
 import { makeHelpTools } from "./help_tools.ts";
 import { homeView } from "./home_panel.ts";
-import { LIMITS, type ChecklistItem, type CompilationRequest, type Data, type GeoRow, type LocalNode, type ToolCtx, type ToolDef, type ToolResult } from "./types.ts";
+import { LIMITS, type ChecklistItem, type CompilationRequest, type Data, type GeoRow, type LocalNode, type SeriesRequest, type ToolCtx, type ToolDef, type ToolResult } from "./types.ts";
 
 const UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 const uuid = { type: "string", pattern: UUID };
@@ -383,6 +383,267 @@ const setCompilationRequest: ToolDef = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------- series Shorts and AMV (CONNECT 12-13; rebased 12-13 on AUTOPILOT's autopilot-shorts-creator-1212 at cbfa249b)
+// A series Short (cooking, history, history counter, word counter) or an AMV is made by the Ryagram desktop app on the person's own computer, like every compilation. This tool writes the REQUEST as
+// DATA only: the template, the topic, the NAMES of the person's folders, and switches. The AI cannot send a video, a picture, a recipe, a song or a file, and it cannot name one by where it is.
+// The request is saved in the same place as a compilation request (under the key "series"); the app reads it, the person checks it there and builds the film themself.
+// The names of the fields are AUTOPILOT's own (the topic file's title_card, title_look, hook, hook_caption; the word-counter command's --politician, --from, --to, --phrase, --signature, --add-narration).
+
+export const SERIES_TEMPLATES = ["cooking", "history", "history-counter", "word-counter", "amv"] as const;
+/** The title looks AUTOPILOT has (ryagram/local/title_cards.py THEMES), no more and no fewer; none is a stand-in for another. */
+export const TITLE_LOOKS = ["sunny", "history", "cooking", "counter", "science", "plain"] as const;
+/** The line a saved AMV request carries in the phrase slot every request has: an AMV has no phrase. */
+export const AMV_PHRASE = "A music video from my own clips";
+/** The line a saved word counter that looks for signature phrases carries in the phrase slot: the phrase is picked in the app. */
+export const SIGNATURE_PHRASE = "Signature phrases";
+const MAX_POLITICIANS = 6;
+const HOOK_MAX = 90;
+const NARRATION_MAX = 300;
+/** A name that ends like a file (a video, a song, a picture, a document, a table, a recipe, a zip): a folder or a person is NAMED, a file never is. */
+const FILE_NAME = /[.](mp4|m4v|mov|mkv|avi|webm|wmv|flv|rmvb|mpg|mpeg|ts|mp3|m4a|wav|flac|ogg|aac|wma|srt|vtt|json|txt|md|pdf|docx?|rtf|csv|xlsx?|png|jpe?g|gif|webp|bmp|svg|db|sqlite|zip|rar|7z|exe|py|js|html?)$/i;
+/** A pasted file or a data blob: a data address, or one long unbroken run of base64-like letters. */
+const DATA_BLOB = /(^|[^a-z])data:|[A-Za-z0-9+/=]{60,}/i;
+const hasControl = (s: string) => [...s].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
+
+/** Why this text is not plain words (a new line, a place on a computer, a link, a pasted file or blob), or null when it is words. cleanText would flatten a pasted file into one line, so the raw text is looked at. */
+export function notWords(raw: string): string | null {
+  if (hasControl(raw)) return "It holds a new line or another control character. Write one short line of words, never the contents of a file.";
+  if (looksLikePlace(raw)) return "It names a place on a computer. Write words: folders are named, never located.";
+  if (looksLikeLink(raw)) return "It holds a web address or a link. Ryagram follows no links and downloads nothing: write words.";
+  if (DATA_BLOB.test(raw)) return "It looks like the contents of a file or a data blob. Write plain words, never file contents.";
+  return null;
+}
+const DATE_PART = /^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$/;
+/** A word counter's date, the way the app reads it: a year (2021), a month (2021-03) or a day (2021-03-06). Returns the first and the last day it covers, or null when it is not a real date between 1900 and 2099 (the engine's dates stop at 2099). */
+export function dateBounds(s: unknown): { lo: string; hi: string } | null {
+  const m = typeof s === "string" ? DATE_PART.exec(s) : null;
+  if (!m) return null;
+  const y = Number(m[1]);
+  if (y < 1900 || y > 2099) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (m[2] === undefined) return { lo: `${m[1]}-01-01`, hi: `${m[1]}-12-31` };
+  const mo = Number(m[2]);
+  if (mo < 1 || mo > 12) return null;
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  if (m[3] === undefined) return { lo: `${m[1]}-${m[2]}-01`, hi: `${m[1]}-${m[2]}-${pad(last)}` };
+  const d = Number(m[3]);
+  if (d < 1 || d > last) return null;
+  return { lo: s as string, hi: s as string };
+}
+
+/** AUTOPILOT's containers (ryagram/local/word_counter.py at 4b16d850): every word counter Short has ONE container, so clips are never pooled from scattered events across years. The ids and words are theirs, no more and no fewer. */
+export const CONTAINER_TERMS: Readonly<Record<string, string>> = { "obama-1": "first term", "obama-2": "second term", "trump-1": "first term", "trump-2": "second term", "biden-1": "term" };
+export const CONTAINER_CAMPAIGNS: Readonly<Record<string, string>> = { "obama-2008": "2008 campaign", "obama-2012": "2012 campaign", "trump-2016": "2016 campaign", "trump-2020": "2020 campaign", "trump-2024": "2024 campaign", "biden-2020": "2020 campaign" };
+export const CONTAINER_EVENT_SETS: Readonly<Record<string, string>> = { "state-of-the-union": "State of the Union addresses", "weekly-address": "Weekly Addresses", "rallies": "rallies", "troops": "speeches to the troops",
+  "press-conferences": "press conferences", "debates": "debates", "inaugural": "inaugural addresses" };
+/** A date range with no container is a container only when it is at most this many days long. */
+export const CONTAINER_MAX_DAYS = 366;
+/** A speed run (AUTOPILOT 9013ac48, Ryan 12-14): the container is a time limit. speedrun:60 is the only one; the title says the words in this table. */
+export const CONTAINER_SPEEDRUNS: Readonly<Record<string, string>> = { "60": "under a minute" };
+/** The shape of a container (AUTOPILOT's: year:YYYY, term:ID, campaign:ID, events:SET, events:SET/YYYY or speedrun:60); the ids are checked against the tables above. */
+export const CONTAINER_FORMAT = /^(?:year:(?:19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(?:\/(?:19|20)[0-9]{2})?|speedrun:60)$/;
+export const CONTAINER_MAX = 40;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A day the way the app writes it in a title: Mar 6, 2021. */
+export function fmtDate(iso: string): string { const [y, m, d] = iso.split("-"); return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`; }
+/** The words a custom title must contain for this container, or why the container is not one of AUTOPILOT's. A term or a campaign belongs to ONE politician, by their last name. */
+export function containerMust(spec: string, people: string[]): { ok: true; must: string } | { ok: false; why: string } {
+  const no = (why: string) => ({ ok: false as const, why });
+  if (spec.length > CONTAINER_MAX || !CONTAINER_FORMAT.test(spec)) return no(`That is not a container. Write one of: year:2017, term:trump-1, campaign:trump-2020, events:weekly-address, events:rallies/2020, speedrun:60 (event sets: ${Object.keys(CONTAINER_EVENT_SETS).join(", ")}; a speed run is as many as fit in under a minute, from all their footage).`);
+  const colon = spec.indexOf(":"), kind = spec.slice(0, colon), rest = spec.slice(colon + 1);
+  if (kind === "year") return { ok: true, must: rest };
+  if (kind === "speedrun") {
+    if (!Object.hasOwn(CONTAINER_SPEEDRUNS, rest)) return no(`'${spec}' is not a speed run: write speedrun:60 (as many as fit in under a minute).`);
+    if (people.length !== 1) return no("A speed run is one politician.");
+    return { ok: true, must: CONTAINER_SPEEDRUNS[rest] };
+  }
+  if (kind === "term" || kind === "campaign") {
+    const table = kind === "term" ? CONTAINER_TERMS : CONTAINER_CAMPAIGNS;
+    if (people.length !== 1) return no(`A ${kind} belongs to one politician: choose a year or an event set for more than one.`);
+    const who = (people[0].trim().split(/\s+/).pop() ?? "").toLowerCase();
+    const own = Object.keys(table).filter((k) => k.startsWith(who + "-"));
+    if (!own.includes(rest)) return no(`${kind}:${rest} is not one of this politician's ${kind}s (${own.map((k) => kind + ":" + k).join(", ") || "none known for them"}).`);
+    return { ok: true, must: table[rest] };
+  }
+  const slash = rest.indexOf("/"), name = slash < 0 ? rest : rest.slice(0, slash);
+  if (!Object.hasOwn(CONTAINER_EVENT_SETS, name)) return no(`'${name.slice(0, 30)}' is not an event set: choose one of ${Object.keys(CONTAINER_EVENT_SETS).join(", ")}.`);
+  return { ok: true, must: CONTAINER_EVENT_SETS[name] };
+}
+
+/** The engine's small words (ryagram/local/word_counter.py STOP at 9013ac48) and the generic ones (GENERIC): a phrase made only of these says little on its own, so the context tail is suggested for it. */
+const WC_STOP = new Set("a an the and or but of to in on at for with by from as is are was were be been it its this that these those i you he she we they me him her us them my your his our their so if then than not no do does did have has had will would can could just very there here what which who whom when where why how all any some uh um oh".split(" "));
+const WC_GENERIC = new Set("make sure promise promised going gonna want wanted need needed let tell told know think say said get got go come keep give take do done ever never always believe hope look".split(" "));
+/** True when every word of the phrase is a small word or a generic one (the engine's generic_phrase). A phrase with no words in it is not generic. */
+export function genericPhrase(phrase: string): boolean {
+  const ws = phrase.split(/\s+/).map((x) => x.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, "")).filter((x) => x.length > 0);
+  return ws.length > 0 && ws.every((w) => WC_STOP.has(w) || WC_GENERIC.has(w));
+}
+
+const setSeriesShortRequest: ToolDef = {
+  name: "set_series_short_request", title: "Ask for a series Short or an AMV", scope: "write", readOnly: false, destructive: true, idempotent: true,
+  description: "Writes down a request for a series Short (cooking, history, history-counter or word-counter) or an AMV on one of the person's projects. It is DATA only: the template, the topic, the NAMES of folders the person has "
+    + "already chosen in their Ryagram desktop app (Windows or Mac), and switches. The AI cannot see or send videos, pictures, recipes, songs or file paths, and a folder, a politician or a topic is never a path, a link, a file name or the contents of a file. "
+    + "Nothing is built from here and no credit is used: the person opens the Ryagram desktop app on their own computer, checks the request and builds the film there. The desktop app is not open to everyone yet: ask the person first whether they have it. "
+    + "word-counter counts every time a politician said a phrase, in public-domain footage in the person's own library, in the politician's own voice: name the politician as the person's library names the voice (one by default; more only if the person asks, of any party: "
+    + "never force a pairing and never name a party), and give either a phrase or signature true (Ryagram finds the phrases that politician repeats most, for ONE politician, and the person picks one in the app). "
+    + "Every Short has ONE container that unifies its clips, so clips are never pooled from scattered events across years: a year (year:2017), a term (term:trump-1), a campaign (campaign:trump-2020), one kind of event (events:rallies), that kind of event in one year (events:rallies/2020), or a date range of at most one year (date_from and date_to). A term or a campaign is for one politician only. If the person has not chosen one, leave container out: the app then lists the containers their library supports, with hit counts, and makes nothing until they pick, so never choose one for them. A custom hook must contain the container's words (the year, first term, rallies...). Every hit must be checked by a person in the app before the Short can be shared. A word counter has no topic and no folders: it uses the person's library. Narration is off unless the person asks for a line (add_narration), which is spoken over the title card, so the title card is then on. "
+    + "A title card is OFF for a Short unless the person asks for one. title_look is one of AUTOPILOT's six looks (sunny, history, cooking, counter, science, plain; a word counter always uses counter); left out, the template's own look is used. "
+    + "hook is the Short's title line (at most 90 letters) and hook_caption shows it as words over the first 2 seconds (off by default). "
+    + "amv makes a music video cut to the beat from the person's own clips and their own song: the music folder is named here, and the person confirms in the app that the song is theirs to use. Saving it again replaces the project's saved request.",
+  inputSchema: obj({
+    project_id: uuid,
+    template: { type: "string", enum: [...SERIES_TEMPLATES], description: "cooking, history, history-counter, word-counter, or amv (a music video)." },
+    topic: { type: "string", minLength: 1, maxLength: 200, description: "What the Short is about, in words (for example: the Wright brothers' first flight). Not used for a word-counter or an amv." },
+    folders: { type: "array", minItems: 1, maxItems: MAX_FOLDERS, items: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] } }, description: "The NAMES of the person's folders, as the desktop app shows them (for an amv: the clip folders). Never paths, never file names. Not used for a word-counter." },
+    title_card: { type: "boolean", description: "Open on the title card. Default false: a Short opens straight on its first picture or clip." },
+    title_look: { type: "string", enum: [...TITLE_LOOKS], description: "The look of the title card and panels: sunny, history, cooking, counter, science or plain. Not for a word-counter (always counter) or an amv." },
+    hook: { type: "string", minLength: 1, maxLength: HOOK_MAX, description: "Optional: the Short's title line. Words only, at most 90 letters, never a file name or 'part 2'." },
+    hook_caption: { type: "boolean", description: "Show the hook as words over the first 2 seconds. Default false. Needs a hook (a word counter makes its own)." },
+    word_counter: obj({
+      politician: { type: "array", minItems: 1, maxItems: MAX_POLITICIANS, items: { type: "string", minLength: 1, maxLength: 80 }, description: "The politician by name as the person's library names the voice; add more only if the person asks (any party, never a forced pairing)." },
+      container: { type: "string", maxLength: CONTAINER_MAX, pattern: "^(year:(19|20)[0-9]{2}|term:[a-z]+-[0-9]|campaign:[a-z]+-[0-9]{4}|events:[a-z-]+(/(19|20)[0-9]{2})?|speedrun:60)$", description: "Optional but needed before anything is made: what unifies the clips. year:2017, term:trump-1, campaign:trump-2020, events:weekly-address or events:rallies/2020 (event sets: state-of-the-union, weekly-address, rallies, troops, press-conferences, debates, inaugural), or speedrun:60 (a speed run: the fastest clean hits from all their footage that fit in under a minute; one politician, no dates, not with context_tail; the title says under a minute). Never guess: leave it out until the person chooses." },
+      date_from: { type: "string", description: "Optional: the start of a date range of at most one year when there is no container (a year, a month or a day written year-month-day); with signature true, only footage from this date is read for the phrases." },
+      date_to: { type: "string", description: "Optional: the end of that date range, written the same way." },
+      phrase: { type: "string", minLength: 1, maxLength: 100, description: "The phrase to count. Give this OR signature true, never both." },
+      signature: { type: "boolean", description: "Find the politician's signature phrases (for one politician); the person picks one in the app. Default false." },
+      context_tail: { type: "boolean", description: "Each clip runs on to the end of its sentence (at most 6 seconds after the phrase, never into another voice's turn), so the viewer hears what was said. Default false; the person ticks it, never you. Suggest it for a generic phrase like make sure or I promise (the answer says when). Not with speedrun:60." },
+      add_narration: { type: "string", minLength: 1, maxLength: NARRATION_MAX, description: "Optional: a line of text-to-speech over the title card. Default none: no narration, no AI voice. Turns the title card on." },
+    }, ["politician"]),
+    amv: obj({
+      music_folder: { type: "string", pattern: NAME_PATTERN, not: { enum: [".", ".."] }, description: "The NAME of the person's music folder, as the desktop app shows it." },
+      cut_to_beat: { type: "boolean", description: "Cut the clips to the beat of the song. Default true." },
+    }, ["music_folder"]),
+    note: { type: "string", maxLength: 500, description: "A sentence for the person to read when they open the request." },
+  }, ["project_id", "template"]),
+  async run(a, ctx) {
+    { const gate = await noDesktopApp(ctx, "A series Short request", true); if (gate) return gate; }
+    const template = String(a.template) as (typeof SERIES_TEMPLATES)[number];
+    const bad = (why: string) => refuse(why + " Nothing was saved.", "args");
+    const wc = a.word_counter as Record<string, unknown> | undefined;
+    const am = a.amv as Record<string, unknown> | undefined;
+    const isWc = template === "word-counter", isAmv = template === "amv";
+    // the template and its own fields: a field that does not belong to the template is refused, never silently dropped
+    if (wc !== undefined && !isWc) return bad("word_counter only goes with the word-counter template.");
+    if (isWc && wc === undefined) return bad("A word counter needs word_counter: the politician and a phrase (or signature).");
+    if (am !== undefined && !isAmv) return bad("amv only goes with the amv template.");
+    if (isAmv && am === undefined) return bad("An AMV needs amv: the NAME of the music folder.");
+    if (isAmv && (a.title_card !== undefined || a.title_look !== undefined || a.hook !== undefined || a.hook_caption !== undefined || a.topic !== undefined)) return bad("An AMV has no topic, title card, title look, hook or hook caption.");
+    if (isWc && (a.topic !== undefined || a.folders !== undefined)) return bad("A word counter has no topic and no folders: it uses the person's library. Use hook for its title line.");
+    if (isWc && a.title_look !== undefined) return bad("A word counter always uses the counter look.");
+    if (!isWc && !isAmv && a.topic === undefined) return bad("Give the topic: what the Short is about.");
+    if (!isWc && a.folders === undefined) return bad("Name at least one of the person's folders.");
+    const hookCaption = a.hook_caption === true;
+    if (hookCaption && a.hook === undefined && !isWc) return bad("A hook caption shows the hook: give the hook line too.");
+    // every text, as the raw text (cleanText would flatten a pasted file into one line)
+    const topicRaw = a.topic === undefined ? null : String(a.topic);
+    const hookRaw = a.hook === undefined ? null : String(a.hook);
+    const noteRaw = String(a.note ?? "");
+    const narrRaw = wc && wc.add_narration !== undefined ? String(wc.add_narration) : null;
+    for (const [label, raw] of [["The topic", topicRaw], ["The hook", hookRaw], ["The note", noteRaw || null], ["The narration line", narrRaw]] as [string, string | null][]) {
+      const why = raw === null ? null : notWords(raw);
+      if (why) return bad(`${label}: ${why}`);
+    }
+    const topic = topicRaw === null ? null : cleanText(topicRaw, 200);
+    if (topicRaw !== null && !topic) return bad("Give the topic: what the Short is about.");
+    const hook = hookRaw === null ? null : cleanText(hookRaw, HOOK_MAX);
+    if (hookRaw !== null && (!hook || hook.length > HOOK_MAX || /\bpart\s*[0-9]+\b/i.test(hook) || FILE_NAME.test(hook))) return bad("The hook must be a short line of words (at most 90 letters), not a file name and not 'part 2'.");
+    const note = cleanText(noteRaw, 500);
+    // the folders: the same rules as a compilation request, and a folder is never named like a file
+    const folders = isWc ? [] : [...new Set(((a.folders as string[] | undefined) ?? []).map((f) => f.trim()).filter(Boolean))];
+    if (!isWc && !folders.length) return bad("Name at least one of the person's folders.");
+    if (folders.some((f) => f === "." || f === "..")) return bad("A folder is a NAME, never '.' or '..'.");
+    for (const f of folders) {
+      const why = notWords(f);
+      if (why) return bad(`A folder is a NAME. ${why}`);
+      if (FILE_NAME.test(f)) return bad("A folder is a NAME like 'Cooking clips', never a file name.");
+    }
+    let titleCard = a.title_card === true;
+    const series: SeriesRequest = { template, title_card: titleCard, hook_caption: hookCaption };
+    if (topic !== null) series.topic = topic;
+    if (hook !== null) series.hook = hook;
+    if (a.title_look !== undefined) series.title_look = a.title_look as SeriesRequest["title_look"];
+    let narrationNote = "", containerNote = "", containerSaved: string | null = null, containerOpen = false, contextTailSuggested = false, contextTailOn = false;
+    let phraseSlot = topic ?? AMV_PHRASE;
+    if (isWc && wc) {
+      const name = (v: unknown) => cleanText(v, 80);
+      const peopleRaw = ((wc.politician as unknown[] | undefined) ?? []).map((v) => String(v));
+      const phraseRaw = wc.phrase === undefined ? null : String(wc.phrase);
+      for (const p of peopleRaw) { const why = notWords(p); if (why) return bad(`A politician is named in words. ${why}`); if (FILE_NAME.test(p.trim())) return bad("A politician is named in words, never a file name."); }
+      if (phraseRaw !== null) { const why = notWords(phraseRaw); if (why) return bad(`The phrase: ${why}`); }
+      const people = peopleRaw.map(name);
+      if (!people.length || people.some((p) => !p)) return bad("Name the politician.");
+      const seen = new Set<string>();
+      for (const p of people) { if (seen.has(p.toLowerCase())) return bad("Each politician is named once."); seen.add(p.toLowerCase()); }
+      const phrase = phraseRaw === null ? null : cleanText(phraseRaw, 100);
+      const signature = wc.signature === true;
+      if (phraseRaw !== null && !phrase) return bad("Give the phrase to count, or signature true.");
+      if ((phrase === null) === !signature) return bad("Give either a phrase to count or signature true, not both and not neither.");
+      if (signature && people.length !== 1) return bad("Signature phrases are found for one politician at a time.");
+      const lo = wc.date_from === undefined ? null : dateBounds(wc.date_from), hi = wc.date_to === undefined ? null : dateBounds(wc.date_to);
+      if ((wc.date_from !== undefined && !lo) || (wc.date_to !== undefined && !hi)) return bad("A date is a year (2021), a month (2021-03) or a day (2021-03-06), between 1900 and 2099.");
+      if (lo && hi && lo.lo > hi.hi) return bad("The date range ends before it starts.");
+      // ONE container (AUTOPILOT 4b16d850): a named one, or a date range of at most a year, or none yet (the app lists what the library supports and makes nothing until the person picks)
+      const containerRaw = wc.container === undefined ? null : String(wc.container);
+      let must: string | null = null;
+      if (containerRaw !== null) {
+        const cm = containerMust(containerRaw, people);
+        if (!cm.ok) return bad(cm.why);
+        const speed = containerRaw.startsWith("speedrun:");
+        if (speed && (lo || hi)) return bad("A speed run reads all their footage: leave date_from and date_to out.");
+        if (speed && wc.context_tail === true) return bad("A speed run is cut tight: leave the context tail off.");
+        if ((lo || hi) && !signature) return bad("A container sets the dates itself: leave date_from and date_to out. They are only allowed with signature true, where they choose the footage read for the phrases.");
+        must = cm.must;
+      } else if (!signature && (lo || hi)) {
+        if (!(lo && hi)) return bad("A date range with no container needs both date_from and date_to, and is at most a year. Or choose a container.");
+        if ((Date.parse(hi.hi) - Date.parse(lo.lo)) / 86400000 > CONTAINER_MAX_DAYS) return bad("A date range is a container only when it is at most a year. For longer, choose a term or a campaign (term:..., campaign:...) or an event set (events:...).");
+        const y0 = lo.lo.slice(0, 4);
+        must = lo.lo === `${y0}-01-01` && hi.hi === `${y0}-12-31` ? y0 : fmtDate(lo.lo);
+      }
+      if (hook !== null && must === null) return bad("A custom title must contain the container's words, so choose the container first (container, or a date range of at most a year), or leave hook out.");
+      if (hook !== null && must !== null && !hook.toLowerCase().includes(must.toLowerCase())) return bad(`The title must name the container the clips come from: put '${must}' in it.`);
+      containerSaved = containerRaw;
+      if (wc.context_tail !== undefined && typeof wc.context_tail !== "boolean") return bad("The context tail is on or off.");
+      const contextTail = wc.context_tail === true;
+      contextTailSuggested = !contextTail && phrase !== null && !(containerRaw ?? "").startsWith("speedrun:") && genericPhrase(phrase);
+      containerOpen = containerRaw === null && must === null;
+      containerNote = containerRaw !== null ? ` The clips come from one container (${containerRaw}).` : must !== null ? " The clips come from the date range, one container of at most a year."
+        : " No container is chosen yet: the Ryagram app lists the containers the person's library supports, with hit counts, and makes nothing until the person picks one. Do not choose one for them.";
+      const tailNote = contextTail ? " Context tail is on: each clip runs on to the end of its sentence, at most 6 seconds." : contextTailSuggested ? " The phrase is a generic one, so suggest the context tail to the person (each clip runs on to the end of its sentence, at most 6 seconds, so the viewer hears what was said). It stays off until they say yes: ask them, and do not turn it on for them." : "";
+      containerNote += tailNote;
+      const narration = narrRaw === null ? null : cleanText(narrRaw, NARRATION_MAX);
+      if (narrRaw !== null && !narration) return bad("Give the narration line, or leave add_narration out.");
+      if (narration && !titleCard) { titleCard = true; series.title_card = true; narrationNote = " A narration line is spoken over the title card, so the title card is on."; }
+      series.word_counter = { politician: people, ...(containerRaw !== null ? { container: containerRaw } : {}), ...(wc.date_from !== undefined ? { date_from: String(wc.date_from) } : {}), ...(wc.date_to !== undefined ? { date_to: String(wc.date_to) } : {}),
+        ...(phrase !== null ? { phrase } : {}), signature, ...(wc.context_tail !== undefined ? { context_tail: contextTail } : {}), ...(narration ? { add_narration: narration } : {}) };
+      contextTailOn = contextTail;
+      phraseSlot = phrase ?? SIGNATURE_PHRASE;
+    }
+    if (isAmv && am) {
+      const music = String(am.music_folder).trim();
+      const why = notWords(music);
+      if (!music || music === "." || music === "..") return bad("Name the music folder.");
+      if (why) return bad(`The music folder is a NAME. ${why}`);
+      if (FILE_NAME.test(music)) return bad("The music folder is a NAME, never a song file's name.");
+      if (folders.includes(music)) return bad("The music folder and the clip folders are different folders.");
+      series.amv = { music_folder: music, cut_to_beat: am.cut_to_beat !== false };
+    }
+    if (!(await ctx.policy.hit(ctx.principal, "compilation_requests", LIMITS.compilationRequestsPerDayPerUser, 86400))) {
+      return refuse(`You can send ${LIMITS.compilationRequestsPerDayPerUser} compilation requests a day through a connection. Try tomorrow.`, "rate");
+    }
+    const request: CompilationRequest = { schema: "ryagram.compilation-request/0", phrase: phraseSlot, search: "every", folders, song: false, clean_cuts: false, rules: [], texts: [], note, series };
+    const saved = await ctx.data.saveCompilationRequest(String(a.project_id), request);
+    if (!saved) return NOT_YOURS("project");
+    const what = isAmv ? "an AMV (a music video cut from their own clips)" : isWc ? "a word counter Short" : `a ${template} Short about ${untrusted("topic", topic ?? "")}`;
+    return ok(`Saved the request for ${what}${folders.length ? `, for ${folders.length} folder${folders.length === 1 ? "" : "s"}` : ""}. `
+      + "Nothing has been built and no credit was used. If the person has the Ryagram desktop app (it is not open to everyone yet), it shows the request there and they check it and build the film on their own computer; their videos never leave it."
+      + narrationNote + containerNote + " "
+      + (isWc ? "Every counted hit has to be checked by a person in the app before the Short can be shared. " : "")
+      + (isAmv ? "The person confirms in the app that the song is theirs to use. " : "")
+      + "If they do not have the app, tell them plainly that this is not available to them yet.",
+      { saved: true, project_id: String(a.project_id), request_sha256: saved.sha256, template, folders: folders.length, title_card: titleCard, ...(series.title_look ? { title_look: series.title_look } : {}), hook_caption: hookCaption, ...(isWc ? { container: containerSaved, container_open: containerOpen, context_tail: contextTailOn, context_tail_suggested: contextTailSuggested } : {}) });
+  },
+};
+
 // ---------------------------------------------------------------------------------------------- the Compilations department (CONNECT 11-27; contract: proposals/CONNECT-DEPT-COMPILATIONS-1127.md)
 // A compilation is found and built on the PERSON'S OWN computer, from clips that never leave it. The site holds only the request (data) and the small reports the person's computer sends back (a state and counts).
 // So these tools read that request and those reports; none can start a search, ask for matches, make a preview or spend a credit, because the server has nothing to search and nothing to render.
@@ -425,7 +686,24 @@ const RUN_STATES = new Set(["planning", "matching", "building", "done", "failed"
 const cleanCount = (v: unknown, max = 1_000_000): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null);
 const plainText = (v: unknown, n: number): string => (typeof v === "string" ? cleanText(v, n) ?? "" : "");
 
-export interface CompilationSummary { phrase: string; search: string | null; folders: string[]; song: boolean; clean_cuts: boolean; rules: number; texts: number; cards: number; checklist: number; note: string }
+export interface CompilationSummary { phrase: string; search: string | null; folders: string[]; song: boolean; clean_cuts: boolean; rules: number; texts: number; cards: number; checklist: number; note: string; series?: SeriesSummary }
+/** A series request as the AI may see it again: the template, the switches and counts. The speakers, the phrase and the dates are the AI's own words and are not repeated; nothing from the person's videos is ever here. */
+export interface SeriesSummary { template: string; topic: string; title_card: boolean; title_look: string | null; hook: boolean; hook_caption: boolean; politicians: number; date_range: boolean; container: string | null; container_open: boolean; context_tail: boolean; looks_for: "phrase" | "signature" | null; narration: boolean; cut_to_beat: boolean | null }
+const SERIES_SET = new Set<string>(SERIES_TEMPLATES);
+const LOOK_SET = new Set<string>(TITLE_LOOKS);
+function summariseSeries(raw: unknown, safe: (s: string) => string): SeriesSummary | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.template !== "string" || !SERIES_SET.has(r.template)) return null;
+  const w = r.word_counter && typeof r.word_counter === "object" && !Array.isArray(r.word_counter) ? r.word_counter as Record<string, unknown> : null;
+  const m = r.amv && typeof r.amv === "object" && !Array.isArray(r.amv) ? r.amv as Record<string, unknown> : null;
+  return { template: r.template, topic: safe(plainText(r.topic, 200)), title_card: r.title_card === true, title_look: typeof r.title_look === "string" && LOOK_SET.has(r.title_look) ? r.title_look : null,
+    hook: typeof r.hook === "string" && r.hook.length > 0, hook_caption: r.hook_caption === true, politicians: w && Array.isArray(w.politician) ? Math.min(w.politician.length, MAX_POLITICIANS) : 0,
+    date_range: !!w && (typeof w.date_from === "string" || typeof w.date_to === "string"),
+    container: w && typeof w.container === "string" && w.container.length <= CONTAINER_MAX && CONTAINER_FORMAT.test(w.container) ? w.container : null,
+    container_open: !!w && !(typeof w.container === "string" && CONTAINER_FORMAT.test(w.container)) && !(typeof w.date_from === "string" && typeof w.date_to === "string" && w.signature !== true), context_tail: !!w && w.context_tail === true, looks_for: w ? (w.signature === true ? "signature" : "phrase") : null,
+    narration: !!w && typeof w.add_narration === "string" && w.add_narration.length > 0, cut_to_beat: m ? m.cut_to_beat !== false : null };
+}
 /** The request as the AI may see it again: words and counts only. A phrase or folder name that looks like a place on a computer is dropped, every text is cut, the note is cut at 200 characters, nothing else is kept. */
 export function summariseRequest(req: unknown): CompilationSummary | null {
   if (!req || typeof req !== "object" || Array.isArray(req)) return null;
@@ -433,8 +711,9 @@ export function summariseRequest(req: unknown): CompilationSummary | null {
   const safe = (s: string) => (s && !looksLikePlace(s) ? s : "");
   const folders = (Array.isArray(r.folders) ? r.folders : []).map((f) => plainText(f, 81)).filter((f) => f && f.length <= 80 && !looksLikePlace(f) && !/[\\/:]/.test(f)).slice(0, 10);
   const count = (v: unknown) => (Array.isArray(v) ? Math.min(v.length, 50) : 0);
+  const series = summariseSeries(r.series, safe);
   return { phrase: safe(plainText(r.phrase, 200)), search: r.search === "every" || r.search === "words" ? r.search : null, folders, song: r.song === true, clean_cuts: r.clean_cuts === true,
-    rules: count(r.rules), texts: count(r.texts), cards: count(r.cards), checklist: count(r.checklist), note: safe(plainText(r.note, 200)) };
+    rules: count(r.rules), texts: count(r.texts), cards: count(r.cards), checklist: count(r.checklist), note: safe(plainText(r.note, 200)), ...(series ? { series } : {}) };
 }
 
 /** The state of the build on the person's own computer, in plain words. Counts only; the film itself is on that computer. */
@@ -451,6 +730,23 @@ export function runWords(run: { state: string; matches: number | null; clips: nu
     case "cancelled": return "Stopped: the person stopped it on their computer.";
     default: return `Stopped: ${(run.error_code !== null && Object.hasOwn(COMPILATION_STOPPED, run.error_code) ? COMPILATION_STOPPED[run.error_code] : null) ?? "the Ryagram app reported a problem it has no plain words for"}.`;
   }
+}
+
+/** The first line of a status for a series Short or an AMV: the template, the topic (the AI's own words, marked untrusted), the switches and the folder names. */
+function seriesHead(sr: SeriesSummary, folders: string[]): string {
+  const f = folders.length ? `${folders.length} folder${folders.length === 1 ? "" : "s"} (${folders.map((x) => untrusted("folder-name", x)).join(", ")})` : "no folders";
+  if (sr.template === "amv") return `AMV request (a music video cut ${sr.cut_to_beat === false ? "without following" : "to"} the beat); ${f}.`;
+  const card = sr.title_card ? `title card on${sr.title_look ? ", " + sr.title_look + " look" : ""}` : `no title card${sr.title_look ? ", " + sr.title_look + " look" : ""}`;
+  const caption = sr.hook_caption ? ", with the hook as a caption" : "";
+  if (sr.template === "word-counter") return `Series Short request: word-counter; ${sr.politicians} politician${sr.politicians === 1 ? "" : "s"}${sr.container ? ", container " + sr.container : sr.container_open ? ", no container yet (the app lists what the library supports)" : ", a date range"}, ${sr.looks_for === "signature" ? "signature phrases" : "one phrase"}, narration ${sr.narration ? "on" : "off"}${sr.context_tail ? ", context tail on" : ""}; ${card}${caption}; uses the person's library.`;
+  return `Series Short request: ${sr.template} about ${untrusted("topic", sr.topic || "(no words)")}; ${card}${caption}; ${f}.`;
+}
+/** A word counter's hits, from what the person's computer reported: a COUNT and a yes or no, never a word or a file name from the person's videos. */
+function hitsLine(run: { state: string; matches: number | null; hits_confirmed: boolean | null } | null): string {
+  if (!run || run.matches === null) return "Hits found so far: not reported yet. Every hit has to be checked by a person in the Ryagram app before the Short can be shared.";
+  const n = `${run.matches} hit${run.matches === 1 ? "" : "s"}`;
+  const c = run.hits_confirmed === true ? "every hit has been confirmed by a person" : run.hits_confirmed === false ? "not every hit is confirmed yet: a person has to check them in the Ryagram app before the Short can be shared" : "whether every hit is confirmed has not been reported yet";
+  return `Hits found: ${n}; ${c}.`;
 }
 
 const getCompilationStatus: ToolDef = {
@@ -475,13 +771,15 @@ const getCompilationStatus: ToolDef = {
     if (!summary) return ok("This project has no compilation request yet. Use set_compilation_request to write one; the person then builds the film in the Ryagram app on their own computer.", { project_id: String(a.project_id), has_request: false, credits: 0, looked_up: true });
     const rr = row.run && typeof row.run === "object" ? row.run : null;
     const state = rr && RUN_STATES.has(String(rr.state)) ? String(rr.state) : null;
-    const run = rr && state ? { state, matches: cleanCount(rr.matches), clips: cleanCount(rr.clips), film_seconds: cleanCount(rr.film_seconds, 86_400), error_code: typeof rr.error_code === "string" && /^[a-z0-9_]{1,40}$/.test(rr.error_code) ? rr.error_code : null } : null;
+    const run = rr && state ? { state, matches: cleanCount(rr.matches), clips: cleanCount(rr.clips), film_seconds: cleanCount(rr.film_seconds, 86_400), error_code: typeof rr.error_code === "string" && /^[a-z0-9_]{1,40}$/.test(rr.error_code) ? rr.error_code : null, hits_confirmed: typeof rr.hits_confirmed === "boolean" ? rr.hits_confirmed : null } : null;
     const current = rr?.current === true;                  // a run whose 'current' is null (no stored request hash) is NOT shown as current (security review 11-27 L2)
-    const head = `Compilation request: ${untrusted("phrase", summary.phrase || "(no words)")}${summary.search ? `, ${summary.search === "every" ? "every time it is said" : "the words in this order"}` : ""}; ${summary.folders.length} folder${summary.folders.length === 1 ? "" : "s"}${summary.folders.length ? " (" + summary.folders.map((f) => untrusted("folder-name", f)).join(", ") + ")" : ""}; ${summary.rules} picture rule${summary.rules === 1 ? "" : "s"}, ${summary.texts} text${summary.texts === 1 ? "" : "s"}, ${summary.cards} card${summary.cards === 1 ? "" : "s"}.`;
+    const sr = summary.series ?? null;
+    const head = sr ? seriesHead(sr, summary.folders) : `Compilation request: ${untrusted("phrase", summary.phrase || "(no words)")}${summary.search ? `, ${summary.search === "every" ? "every time it is said" : "the words in this order"}` : ""}; ${summary.folders.length} folder${summary.folders.length === 1 ? "" : "s"}${summary.folders.length ? " (" + summary.folders.map((f) => untrusted("folder-name", f)).join(", ") + ")" : ""}; ${summary.rules} picture rule${summary.rules === 1 ? "" : "s"}, ${summary.texts} text${summary.texts === 1 ? "" : "s"}, ${summary.cards} card${summary.cards === 1 ? "" : "s"}.`;
     const note = summary.note ? ` Note on the request: ${untrusted("request-note", summary.note)}` : "";
-    return ok(`${head}${note}\nWhere it stands: ${runWords(run, current)}\nNo credit is used for a compilation.`,
+    const hitsWords = sr && sr.template === "word-counter" ? "\n" + hitsLine(run && current ? run : null) : "";
+    return ok(`${head}${note}\nWhere it stands: ${runWords(run, current)}${hitsWords}\nNo credit is used for a compilation.`,
       { project_id: String(a.project_id), has_request: true, request: (({ note: _note, ...rest }) => rest)(summary), request_text_is_untrusted: true, request_sha256: typeof row.sha256 === "string" && /^[0-9a-f]{64}$/.test(row.sha256) ? row.sha256 : null,
-        run: run && current ? { state: run.state, matches: run.matches, clips: run.clips, film_seconds: run.film_seconds, error_code: run.error_code } : null,
+        run: run && current ? { state: run.state, matches: run.matches, clips: run.clips, film_seconds: run.film_seconds, error_code: run.error_code, ...(sr && sr.template === "word-counter" ? { hits: run.matches, hits_confirmed: run.hits_confirmed } : {}) } : null,
         run_is_for_an_earlier_request: !!run && !current, film_stays_on_the_persons_computer: true, credits: 0, looked_up: true });
   },
 };
@@ -888,20 +1186,33 @@ const suggestNextStep: ToolDef = {
     + "even in their first message (a county map of building permits in Ohio since 2010 answers the kind, the scale, the place, the topic, the years and the picture): it never asks again for a detail you pass. "
     + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what to tell the person when their subject is not in the catalog. It changes nothing and reads nothing of the person's.",
   inputSchema: obj({
-    kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), or department (a part of Ryagram that is coming soon)." },
+    kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), series_short (a cooking, history, history counter or word counter Short, or an AMV music video, made from the person's own videos), or department (a part of Ryagram that is coming soon)." },
     scale: { type: "string", enum: [...SCALES], description: "How big a place: city, county, state, country or world." },
     place: { type: "string", maxLength: 100, description: "The place the person named, in their words." },
     dataset: { type: "string", maxLength: 100, description: "What they want to measure, in their words (for example building permits)." },
     years: { type: "string", maxLength: 40, description: "The years they want, in their words." },
     picture: { type: "string", enum: [...PICTURES], description: "The picture they asked for. globe is accepted only so you can be told it is coming soon." },
-    have_app: { type: "boolean", description: "Compilation: whether they have the Ryagram desktop app for Windows." },
+    have_app: { type: "boolean", description: "Compilation or series Short: whether they have the Ryagram desktop app (Windows or Mac)." },
     folders_named: { type: "boolean", description: "Compilation: true once they have told you the NAMES of their video folders." },
     chose: { type: "string", maxLength: 20, description: "Compilation: pass phrase once the person has given you the phrase to look for (every time it is said in their videos). Anything else is not offered and you are asked again." },
     department: { type: "string", maxLength: 60, description: "A part of Ryagram they asked for that you do not see a tool for." },
+    template: { type: "string", enum: [...SERIES], description: "Series Short: cooking, history, history-counter, word-counter or amv (a music video cut to the beat)." },
+    topic_named: { type: "boolean", description: "Series Short: true once they have told you what the Short is about." },
+    speakers_named: { type: "boolean", description: "Word counter: true once they have named the politician (and any others, of any party)." },
+    container_kind: { type: "string", enum: [...CONTAINER_KINDS], description: "Word counter: what unifies the clips: year, term, campaign, events (all of one kind of event), events_year (one kind of event in one year), dates (a date range of at most one year) speedrun (a speed run: as many as fit in under a minute, from all their footage) or open (they want to see what their library supports)." },
+    dates_chosen: { type: "boolean", description: "Word counter: true once they have given the two dates of the range (or, with signature phrases, the footage dates to read, or said all footage)." },
+    look_for: { type: "string", enum: [...LOOK_FOR], description: "Word counter: phrase (they name one) or signature (Ryagram finds the phrases the politician repeats most)." },
+    music_named: { type: "boolean", description: "AMV: true once they have named the music folder." },
+    cut_to_beat: { type: "boolean", description: "AMV: whether to cut the clips to the beat." },
+    title_card: { type: "boolean", description: "Series Short: whether they want a title card (off unless they say yes)." },
+    title_look: { type: "string", enum: [...INTAKE_LOOKS], description: "Series Short: the title card look (sunny, history, cooking, counter, science or plain), once title_card is true." },
+    hook_caption: { type: "boolean", description: "Series Short: whether they want the hook line shown as words over the first 2 seconds." },
+    hook_named: { type: "boolean", description: "Series Short: true once they have given the hook line." },
+    context_tail: { type: "boolean", description: "Word counter: whether each clip runs on to the end of its sentence (off unless they say yes; not with speedrun)." },
   }),
   async run(a, ctx) {
     const step = nextStep(a as Known);
-    if (step.kind === "compilation" && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {
+    if ((step.kind === "compilation" || step.kind === "series_short") && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {
       return ok("A compilation is made in the Ryagram desktop app, which is not open to this account yet. Tell the person plainly that a compilation is not available to them yet, and offer a data film instead (ask again with kind data_film).",
         { step: "not_available", asking: null, reask: false, ask: null, options: ["a data film instead"], say: null, then: "Continue with kind data_film if they want one.", kind: "compilation", already_known: step.known });
     }
@@ -1586,7 +1897,7 @@ const listMyData: ToolDef = {
   },
 };
 
-export const TOOLS: ToolDef[] = [whoami, listProjects, getStory, createProject, getSchema, datasetInfoTool, setStory, setCompilationRequest, getCompilationStatus, openCompilationsPage, contactSheet, preview, fullRender, jobStatus, filmLink, getEditState, setLook, editTracks, undoMine, requestDownload, listDownloads, submitPrepared, listMyData, suggestNextStep, costEstimate, requestFootage, getClipExplanations, getDraftMessages, whatIsWithin, geoAnswer, placeQuestion, forecastSeries, forecastAnswer, ...makeEditorTools(friendlyError), openRyagramHome];
+export const TOOLS: ToolDef[] = [whoami, listProjects, getStory, createProject, getSchema, datasetInfoTool, setStory, setCompilationRequest, setSeriesShortRequest, getCompilationStatus, openCompilationsPage, contactSheet, preview, fullRender, jobStatus, filmLink, getEditState, setLook, editTracks, undoMine, requestDownload, listDownloads, submitPrepared, listMyData, suggestNextStep, costEstimate, requestFootage, getClipExplanations, getDraftMessages, whatIsWithin, geoAnswer, placeQuestion, forecastSeries, forecastAnswer, ...makeEditorTools(friendlyError), openRyagramHome];
 // GAMES (CONNECT 11-27): two read-only tools in games_tools.ts, each gated by the account's own `games` switch; one line of their own so department branches merge cleanly
 TOOLS.push(...makeGamesTools());
 // HELP (CONNECT 12-05): get_help, read-only, steps from the one help source (help_source.ts is generated from help-source/setup-help.json); one line of its own

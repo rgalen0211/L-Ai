@@ -95,6 +95,10 @@ class SongOpen(comp.Compilations):
         old = OLD.read_text(encoding="utf-8").replace("\r\n", "\n")
         body = old[old.index("create function ryagram_private.compilation_request_problem"):]
         body = body[body.index("$$") + 2:body.index("end $$;")]
+        # 20261213000100 (series requests, CONNECT) also edits the checker, in three exact pieces: take them out before comparing with 000300's own text
+        before = (before.replace("'checklist', 'series']) then", "'checklist']) then")
+                  .replace("  -- SERIES REQUESTS (20261213000100): a series Short or an AMV part is judged by series_request_problem.\n  if p ? 'series' and ryagram_private.series_request_problem(p) is not null then\n    return ryagram_private.series_request_problem(p);\n  end if;\n", "")
+                  .replace("not between (case when p #>> '{series,template}' = 'word-counter' then 0 else 1 end) and 8 then", "not between 1 and 8 then"))
         self.assertIn(body.strip("\n"), before, "after the undo the checker is 20261127000300's own text")
         for role in ("anon", "authenticated", "service_role"):                         # create or replace kept the checker closed to every API role
             self.assertFalse(self.admin("select has_function_privilege(%s, 'ryagram_private.compilation_request_problem(jsonb)', 'execute')", role), role)

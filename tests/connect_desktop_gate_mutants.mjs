@@ -18,7 +18,7 @@ const mutants = [
   ['the gate lets an account without the app through', TL, 'if (w.desktop_app !== false) return null;', 'return null;'],
   ['an older server that does not say is refused (fail closed)', TL, 'if (w.desktop_app !== false) return null;', 'if (w.desktop_app === true) return null;'],
   ['the refusal saves nothing but does not say so', TL, 'NOTHING was saved or written down. ', ''],
-  ['the compilation question no longer checks the account', TL, 'if (step.kind === "compilation" && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {', 'if (false) {'],
+  ['the compilation question no longer checks the account', TL, 'if ((step.kind === "compilation" || step.kind === "series_short") && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {', 'if (false) {'],
   ['the MCP face calls unlisted tools by name again', MC, 'preparedData: preparedDataOn(deps.mcpApp), listedOnly: true };', 'preparedData: preparedDataOn(deps.mcpApp) };'],
   ['the REST face calls unlisted tools by name again', RS, 'deps: deps.deps, listedOnly: true };', 'deps: deps.deps };'],
   ['the full render loses its polite refusal', DP, ' && name !== "request_full_render"', ''],
