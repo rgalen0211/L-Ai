@@ -4,8 +4,6 @@ and that SQL test must then FAIL on an assertion (an error or a timeout is not a
     pgvenv/Scripts/python tests/block_list_sql_mutants.py [--check-targets]
 Its own small runner (tests/waiting_sql_mutants.py refuses a test that starts two servers, and this one starts two, one after the other). One disposable server at a time, started and deleted by the test
 itself; this runner stops at once if a postgres process or a pgserver folder is left behind. ONE runner at a time in a tree.
-NOT covered here: that the INSERT half adds a pair ENGINE put on the list. v3 adds no pair to v2, so no database state can tell; the node test checks the generated rows, and the first list that adds a pair is
-the time to add that mutant (the SQL test already compares the whole table with the list).
 """
 import os
 import re
@@ -24,6 +22,10 @@ MUTANTS = [
     ("a pair ENGINE cleared stays in the table", DEL, "where false"),
     ("the delete matches the dataset only", "l.dataset = b.dataset and l.view = b.view)", "l.dataset = b.dataset)"),
     ("the delete takes every row", DEL, "where true"),
+    ("a pair ENGINE added (v4 county maps) is never inserted", "from l\non conflict (dataset, view) do nothing;", "from l where false\non conflict (dataset, view) do nothing;"),
+    ("one state is never matched", "\n          or (b.view = 'map_state' and c ->> 'view' = 'map' and coalesce(c #>> '{settings,extent,state}', '') <> ''))", ")"),
+    ("every map is a one-state map", " and coalesce(c #>> '{settings,extent,state}', '') <> ''", ""),
+    ("map_state blocks any view of the dataset", "b.view = 'map_state' and c ->> 'view' = 'map' and", "b.view = 'map_state' and"),
 ]
 
 

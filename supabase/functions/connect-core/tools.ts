@@ -175,7 +175,8 @@ export function datasetInfoText(d: DsRecord, usable: boolean): { text: string; p
   const failing = new Set(BLOCKED_VIEWS[d.id] ?? []);
   const storyViews = ["line", "map", "bars"].filter((v) => v === "line" || (d.views.includes(v) && !failing.has(v)));
   const knownBad = ["map", "bars"].filter((v) => d.views.includes(v) && failing.has(v));
-  L.push(`Views to use in a story for it: ${storyViews.join(", ")}. A line view works for every dataset.${knownBad.length ? ` A ${knownBad.join(" or ")} view is known to FAIL for this dataset: do not offer it.` : ""} (paired and panel need a measured keyframes_per_year that a connection cannot give.)`);
+  const oneStateBad = d.views.includes("map") && !failing.has("map") && failing.has("map_state");   // ENGINE's v4 token: the U.S. map passes, ONE state of it does not
+  L.push(`Views to use in a story for it: ${storyViews.join(", ")}. A line view works for every dataset.${knownBad.length ? ` A ${knownBad.join(" or ")} view is known to FAIL for this dataset: do not offer it.` : ""}${oneStateBad ? " One state of the map (settings.extent) is known to FAIL for this dataset: draw the whole U.S. map, never one state." : ""} (paired and panel need a measured keyframes_per_year that a connection cannot give.)`);
   // ENGINE's answers about this dataset's views, place levels and dots (12-14; view_fields.ts): the engine's own sentences, passed through unchanged
   const vf = fieldsSummary(d.id);
   if (vf) {

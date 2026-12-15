@@ -52,7 +52,10 @@ RB200 = core.ROOT / "rollbacks" / "20261123000200_queue_cap_per_owner_rollback.s
 BLOCK_JSON = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list-1123.json"
 BLOCK_RECORD = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list.source.json"
 # The pair the scenarios plant and clear is taken from ENGINE's list, never named: ENGINE's v3 cleared the county permits map, and a later list may clear others. The first dataset (in the list's order) whose map is blocked.
-BLOCKED_DS = next(d for d, views in json.loads(BLOCK_JSON.read_text(encoding="utf-8")).items() if "map" in views)
+BLOCK_LIST = json.loads(BLOCK_JSON.read_text(encoding="utf-8"))
+BLOCKED_DS = next(d for d, views in BLOCK_LIST.items() if "map" in views)
+# ENGINE's v4 token map_state: the U.S. map of the dataset passes, ONE state of it does not. A dataset that has map_state and not map.
+STATE_DS = next(d for d, views in BLOCK_LIST.items() if "map_state" in views and "map" not in views)
 SUBMIT = "public.submit_job(uuid, public.job_type, jsonb, uuid, uuid)"                   # pipe1's, never touched
 SIG8 = "(uuid, uuid, public.job_type, jsonb, uuid, uuid, public.job_state, uuid)"
 WRAPPER = "ryagram_private.submit_job_for" + SIG8
@@ -295,6 +298,31 @@ class QueueCapBlockedViews(unittest.TestCase):
         self.refused(OTHER, "select id from submit_render_order(%s::jsonb, %s, %s)", st, "orderkey-c", "preview",
                      words=VIEW_WORDS, code="PTVEW")
         self.assertEqual(self.admin("select count(*) from render_orders"), 0)
+
+    def test_a_one_state_map_is_refused_only_where_map_state_is_blocked(self):
+        def story(dataset, view="map", state=None):
+            clip = {"kind": "render", "view": view, "dataset": dataset}
+            if state:
+                clip["settings"] = {"extent": {"state": state}}
+            return json.dumps({"schema": 1, "engine": "sequence", "name": "t", "sequence": {"clips": [clip]}})
+
+        def version_of(spec, who=RYAN):
+            d = self.db.as_(who)
+            vid = d.one("select id from create_version(%s)", d.one("insert into projects (title) values ('p') returning id"))
+            d.one("update versions set story_spec = %s::jsonb where id = %s returning id", spec, vid)
+            return vid
+        sheet = "select id from submit_job(%s, 'contact_sheet', '{}')"
+
+        def passes(vid):                                                                # a refusal here is a failed expectation, not an error
+            try:
+                return self.submit(vid, "contact_sheet")
+            except psycopg.Error as e:
+                self.fail(f"refused, but must pass: {e}")
+        self.admin("update ops_settings set queue_cap_per_owner = 20 returning 1")      # this test queues four sheets; the cap is not what it looks at
+        self.refused(RYAN, sheet, version_of(story(STATE_DS, state="OH")), words=VIEW_WORDS, code="PTVEW")
+        self.assertIsNotNone(passes(version_of(story(STATE_DS))), "the whole U.S. map of the same dataset passes")
+        self.assertIsNotNone(passes(version_of(story(STATE_DS, view="line", state="OH"))), "a line clip is not a one-state map, whatever its settings say")
+        self.assertIsNotNone(passes(version_of(story("test_standard", state="OH"))), "one state of a dataset that is not blocked passes")
 
     def test_a_full_film_is_not_checked_here(self):
         self.admin("update ops_settings set auto_render = true returning 1")

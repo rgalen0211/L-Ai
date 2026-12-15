@@ -151,7 +151,7 @@ test('measured combinations: blocked views are not built, drawn-and-passing ones
       const e = D.entries.find(x => x.id === id);
       assert.ok(e, id);
       // a view measured ok but now on the ENGINE block list is no longer offered (the internal MEASURED list is not loaded by the app)
-      const gone = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'data', 'engine-catalog-block-list-1123.json'), 'utf8'))[id] || []);
+      const gone = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'data', 'engine-catalog-offers.json'), 'utf8'))[id] || []);
       for (const view of Array.isArray(v) ? v : Object.keys(v)) assert.ok(e.views.includes(view) || gone.has(view), `${id}/${view}`);
     }
   }

@@ -64,6 +64,30 @@
   },
   "state_obesity_fastfood": {
    "bars": "states missing in some years make the rows jump"
+  },
+  "cbp_utilities_employment": {
+   "map": "one county the map expects never gets a figure, so the engine\u2019s check stops this map"
+  },
+  "cbp_utilities_establishments": {
+   "map": "one county the map expects never gets a figure, so the engine\u2019s check stops this map"
+  },
+  "cbp_utilities_share": {
+   "map": "one county the map expects never gets a figure, so the engine\u2019s check stops this map"
+  },
+  "county_population_2000s": {
+   "map": "county populations change too slowly for a map to show any change, so it is not offered"
+  },
+  "county_population_2010s": {
+   "map": "county populations change too slowly for a map to show any change, so it is not offered"
+  },
+  "county_population_2020s": {
+   "map": "county populations change too slowly for a map to show any change, so it is not offered"
+  },
+  "tx_county_income": {
+   "map": "the engine\u2019s dot and legend checks do not pass for this Texas county set yet, so it is not offered"
+  },
+  "tx_county_income_real": {
+   "map": "the engine\u2019s dot and legend checks do not pass for this Texas county set yet, so it is not offered"
   }
  }
 }

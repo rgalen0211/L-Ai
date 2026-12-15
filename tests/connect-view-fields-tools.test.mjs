@@ -14,6 +14,7 @@ import { nextStep, stepText, stateCodeOfKnown, viewFieldsFor } from '../supabase
 import { checkStory, checkStoryStructured, extraProblems, peelViewFields, usesViewFields } from '../supabase/functions/connect-core/story_check.ts';
 import storySchema from '../supabase/functions/_shared/story_schema.ts';
 import * as vf from '../supabase/functions/connect-core/view_fields.ts';
+import { BLOCKED_VIEWS } from '../supabase/functions/_shared/blocked_views.ts';
 
 const compile = makeCompile(Ajv2020);
 const A = { tokenHash: 'h-a', userId: 'u-a', clientId: 'client-a' };
@@ -220,9 +221,15 @@ test('the plain checkStory and the structured check agree', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------- suggest_next_step
+// ENGINE's v4 blocks the map AND one state of cbp_county_establishments (the only county dataset that counts things and draws one state; the Texas sets are blocked too), so the tests of the one-state FIELDS lift that
+// block on it for their own run (BLOCKED_VIEWS is a plain object), and the tests after them prove what the block does. Tests in a file run one after another.
+const lifted = (id, fn) => async () => {
+  const saved = BLOCKED_VIEWS[id]; delete BLOCKED_VIEWS[id];
+  try { await fn(); } finally { BLOCKED_VIEWS[id] = saved; }
+};
 const OH = { kind: 'data_film', scale: 'county', place: 'Ohio', dataset: 'grocery stores', years: '2010 to 2020', dataset_id: 'cbp_county_establishments' };
 
-test('the AI RECOMMENDS the Ohio map from the data and the person CHOOSES: the engine\'s one-state field comes with the choice', async () => {
+test('the AI RECOMMENDS the Ohio map from the data and the person CHOOSES: the engine\'s one-state field comes with the choice', lifted('cbp_county_establishments', async () => {
   const call = world();
   const first = await call('suggest_next_step', OH);
   assert.equal(first.data.step, 'picture');
@@ -241,9 +248,9 @@ test('the AI RECOMMENDS the Ohio map from the data and the person CHOOSES: the e
   assert.deepEqual(line.data.clip, { view: 'line' });
   assert.match(line.text, /Done: a line chart\./);
   assert.equal(line.data.chosen.recommended, false);
-});
+}));
 
-test('NEVER GUESSED: no state, no dots, no level unless the person asked (a whole-US map has no extent; dots are offered, never added)', async () => {
+test('NEVER GUESSED: no state, no dots, no level unless the person asked (a whole-US map has no extent; dots are offered, never added)', lifted('cbp_county_establishments', async () => {
   const call = world();
   const all = await call('suggest_next_step', { ...OH, place: 'all states', picture: 'county_map' });
   assert.deepEqual(all.data.clip, { view: 'map' });
@@ -253,9 +260,9 @@ test('NEVER GUESSED: no state, no dots, no level unless the person asked (a whol
   const rate = await call('suggest_next_step', { kind: 'data_film', scale: 'county', place: 'all states', dataset: 'permits', years: '2010', dataset_id: 'bps_county_permits', picture: 'county_map' });
   assert.ok(!(rate.data.extras ?? []).some((e) => /dots/.test(e)), 'a rate is never offered as dots');
   assert.equal(rate.data.view_fields.dots.ok, false);
-});
+}));
 
-test('what the person ASKED for rides along: an explicit state beats the place words, dots and a level are put in the clip', async () => {
+test('what the person ASKED for rides along: an explicit state beats the place words, dots and a level are put in the clip', lifted('cbp_county_establishments', async () => {
   const call = world();
   const r = await call('suggest_next_step', { ...OH, picture: 'county_map', state: 'fl', dot_value: 50, level: 'county' });
   assert.deepEqual(r.data.clip, { view: 'map', settings: { extent: { state: 'FL' }, level: 'county', dot_value: 50 } });
@@ -265,7 +272,7 @@ test('what the person ASKED for rides along: an explicit state beats the place w
   assert.equal(stateCodeOfKnown({ place: 'Ohio and Indiana' }), '');
   assert.equal(stateCodeOfKnown({ state: 'Florida', place: 'Ohio' }), '');
   assert.equal(stateCodeOfKnown({}), '');
-});
+}));
 
 test('ENGINE\'S SENTENCE PASSED THROUGH when the engine says no: the step asks again, in the engine\'s words', async () => {
   const call = world();
@@ -316,7 +323,7 @@ test('state-level data and ONE state: the engine\'s sentence says why the one-st
   assert.deepEqual(chosen.data.clip, { view: 'map' }, 'no one-state extent for data the engine says is published by state only');
 });
 
-test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story carries (the engine\'s own: the globe view and the U.S. map\'s state_insets too)', async () => {
+test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story carries (the engine\'s own: the globe view and the U.S. map\'s state_insets too)', lifted('cbp_county_establishments', async () => {
   const call = world();
   const r = await call('suggest_next_step', { ...OH, picture: 'county_map' });
   const by = Object.fromEntries(r.data.view_fields.views.map((v) => [v.view, v]));
@@ -345,7 +352,7 @@ test('view_fields in the answer: the five views, each with the engine\'s ok and 
   assert.equal(txi.data.view_fields.views.find((v) => v.view === 'state').example_state, 'TX', 'Texas-only data: the example is Texas');
   const without = await call('suggest_next_step', { kind: 'data_film', scale: 'county', place: 'Ohio' });
   assert.equal(without.data.view_fields, null, 'no dataset_id, no engine answers: nothing invented');
-});
+}));
 
 test('the old intake is unchanged for everyone who passes none of the new fields', () => {
   const k = { scale: 'county', place: 'Ohio', dataset: 'permits', years: '2010 to 2020' };
@@ -405,4 +412,28 @@ test('the engine\'s own limits are the ones the connector enforces', () => {
   assert.equal(vf.stateName('dc'), 'District of Columbia');
   assert.equal(vf.stateCodeOf('new york'), 'NY');
   assert.equal(vf.stateCodeOf('Narnia'), '');
+});
+
+test('v4: ENGINE blocks the map and one state of the county establishments, so the AI is told so and is never given an extent for it', async () => {
+  assert.deepEqual([...BLOCKED_VIEWS.cbp_county_establishments].sort(), ['map', 'map_state']);
+  const call = world();
+  const info = await call('dataset_info', { dataset_id: 'cbp_county_establishments' });
+  assert.match(info.text, /Views to use in a story for it: line, bars\./);
+  assert.match(info.text, /A map view is known to FAIL for this dataset: do not offer it\./);
+  const r = await call('suggest_next_step', { ...OH, picture: 'county_map' });
+  assert.notEqual(r.data.recommended.view_id, 'state_map', 'no Ohio map is recommended for it');
+  assert.ok(!r.data.clip || !r.data.clip.settings || !r.data.clip.settings.extent, 'and no extent is put in a clip for it');
+});
+
+test('v4 map_state: a dataset whose U.S. map passes but one state does not is told that, and gets the whole map, never an extent, even when the person names a state', async () => {
+  const id = Object.keys(BLOCKED_VIEWS).find((i) => BLOCKED_VIEWS[i].includes('map_state') && !BLOCKED_VIEWS[i].includes('map'));
+  assert.ok(id, 'no dataset has map_state without map: this test needs one');
+  const call = world();
+  const info = await call('dataset_info', { dataset_id: id });
+  assert.ok(!info.isError, info.text);
+  assert.match(info.text, /Views to use in a story for it: line, map/);
+  assert.match(info.text, /One state of the map \(settings\.extent\) is known to FAIL for this dataset: draw the whole U\.S\. map, never one state\./);
+  const r = await call('suggest_next_step', { kind: 'data_film', scale: 'county', place: 'Ohio', dataset: 'x', years: '2010', dataset_id: id, picture: 'county_map', state: 'oh' });
+  assert.equal(r.isError, undefined, r.text);
+  assert.deepEqual(r.data.clip, { view: 'map' }, 'the whole map, with no extent');
 });

@@ -19,6 +19,8 @@ const full = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 // The site builds map, bars and line only: `fixture` is the part of ENGINE's v2 list the site can offer (paired, panel and shares are for the worker and the seed).
 const SITE_VIEWS = ['map', 'bars', 'line'];
 const fixture = Object.fromEntries(Object.entries(full).map(([id, vs]) => [id, vs.filter(v => SITE_VIEWS.includes(v))]).filter(([, vs]) => vs.length));
+const OFFERS = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'data', 'engine-catalog-offers.json'), 'utf8'));      // ENGINE's list plus the county maps that did not pass in both windows (tools/gen-block-list.py)
+const offerSite = Object.fromEntries(Object.entries(OFFERS).map(([id, vs]) => [id, vs.filter(v => SITE_VIEWS.includes(v))]).filter(([, vs]) => vs.length));
 const pairs = o => Object.entries(o).flatMap(([id, views]) => views.map(v => `${id}/${v}`)).sort();
 // what the site blocked before this list: not in ENGINE's JSON, kept as they were
 const EARLIER = ['bls_state_unemployment/map', 'cbp_suppression/bars', 'state_obesity_fastfood/bars'];
@@ -35,7 +37,8 @@ test('MEASURED.blocked holds every map/bars/line pair of the list, plus only the
   const blocked = Object.fromEntries(Object.entries(K.MEASURED.blocked).map(([id, o]) => [id, Object.keys(o)]));
   const have = pairs(blocked);
   for (const p of pairs(fixture)) assert.ok(have.includes(p), `${p} is on ENGINE's block list but the catalog still offers it`);
-  assert.deepEqual(have.filter(p => !pairs(fixture).includes(p)).sort(), EARLIER, 'a block that is not on ENGINE\'s list and not one of the earlier three');
+  for (const p of pairs(offerSite)) assert.ok(have.includes(p), `${p} is not offered (v4: map only where ENGINE passed it in both windows) but the catalog still offers it`);
+  assert.deepEqual(have.filter(p => !pairs(offerSite).includes(p)).sort(), EARLIER, 'a block that is not on the offers list and not one of the earlier three');
   for (const [id, o] of Object.entries(K.MEASURED.blocked)) for (const [v, why] of Object.entries(o)) assert.ok(/^[a-z]/.test(why) && !/\s{2}/.test(why), `${id}/${v} needs a plain reason`);
 });
 
