@@ -313,12 +313,15 @@
         const types = d.film_types;
         if (!types.includes(s.type)) s.type = '';
         if (!s.type && preset.type && types.includes(preset.type)) s.type = preset.type;
-        return [h('h2', { tabindex: '-1' }, 'What kind of film?'), h('div', { class: 'builder-list', role: 'radiogroup', 'aria-label': 'Film type' }, types.map(id => {
+        // The view rule (Ryan 12-09): the person may pick ANY view; Ryagram recommends one from the data and pre-selects it (a choice the person already made, or a preset, always wins).
+        const VR = window.ryagramViewRecommend, rec = VR && VR.forBuilder ? VR.forBuilder(d) : null;
+        if (!s.type && rec && types.includes(rec.type)) s.type = rec.type;
+        return [h('h2', { tabindex: '-1' }, 'What kind of film?'), h('p', { class: 'builder-view-label', id: 'bd-view-label' }, VR ? VR.WORDS.label : 'Film type'), h('div', { class: 'builder-list', role: 'radiogroup', 'aria-labelledby': 'bd-view-label' }, types.map(id => {
           const [label, note] = typeWords(id);
           return h('label', { class: `builder-card${s.type === id ? ' is-chosen' : ''}` }, h('input', { type: 'radio', name: 'bd-type', value: id, ...(s.type === id ? { checked: true } : {}),
-            onchange: () => { s.type = id; compiled = null; draw(); } }), h('strong', {}, label), h('span', { class: 'meta' }, note),
+            onchange: () => { s.type = id; compiled = null; draw(); } }), h('span', { class: 'builder-title' }, h('strong', {}, label), rec && rec.type === id ? h('span', { class: 'builder-tag builder-tag-recommended' }, VR.WORDS.tag) : null), h('span', { class: 'meta' }, note),
             id === 'map' && d.continuous_colour ? h('span', { class: 'meta' }, `Drawn in continuous colour, because these areas are too small to hatch.`) : null);
-        })), d.missing_is_ambiguous ? h('p', { class: 'form-note' }, 'In this source a missing value does not say whether it is zero or withheld; the film says so.') : null,
+        }).concat(rec ? rec.soon.map(v => h('label', { class: 'builder-card is-soon', 'aria-disabled': 'true' }, h('input', { type: 'radio', name: 'bd-type-soon', value: v.id, disabled: true }), h('span', { class: 'builder-title' }, h('strong', {}, v.label.charAt(0).toUpperCase() + v.label.slice(1)), h('span', { class: 'builder-tag builder-tag-soon' }, VR.WORDS.soon)))) : [])), rec ? h('p', { class: 'form-note builder-view-line' }, rec.line) : null, d.missing_is_ambiguous ? h('p', { class: 'form-note' }, 'In this source a missing value does not say whether it is zero or withheld; the film says so.') : null,
           problems('type'), nav(() => go(4), { disabled: !s.type })];
       }
 

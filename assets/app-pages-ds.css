@@ -289,3 +289,13 @@ body:has(.home-films) footer{margin-top:8px}
 @media(max-width:640px){:is(body.ryagram-ds.ryagram-look,body) .app-main:has(.offer-list) .offer .meta{flex:1 1 auto}:is(body.ryagram-ds.ryagram-look,body) .app-main:has(.offer-list) .offer .button{margin-left:auto}}
 /* Phone tap floor (WEB 11-21: measured 40 / 35-40 / 17 / 18-20 px at 390): the film card's Open button, the back links (All projects and the like), the tutorial link on the builder, the source links and the licence fold are 44 px tall to press at 520 px and under. Desktop is untouched. */
 @media(max-width:520px){:is(body.ryagram-ds.ryagram-look,body) .app-main :is(.film-card-actions .button,a.back,.builder-sample-link a){display:inline-flex;align-items:center;min-height:44px!important}:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-source p a{display:inline-flex;align-items:center;min-height:44px!important;margin:-13px 0}:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-source summary{display:flex;align-items:center;min-height:44px!important}:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-source:not(.builder-source-fold) summary{margin:-5px 0}}
+
+/* The view picker on the film-type step (Ryan 12-09): the label, the Recommended tag, the Coming soon cards, the line under the list. */
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-view-label{margin:6px 0 8px;font-weight:600}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:.8125rem;font-weight:600;border:1px solid currentColor}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-tag-recommended{color:#8fd19e}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-tag-soon{color:#b9b9c4}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-card.is-soon{opacity:.7;cursor:default}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-view-line{margin-top:10px}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-card .builder-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+:is(body.ryagram-ds.ryagram-look,body) .app-main .builder-card .builder-tag{margin-left:0}
