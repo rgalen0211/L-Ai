@@ -253,7 +253,7 @@ class ConnectCompilationStatus(core.Base):
         self.assertIs(run["current"], True)
         ten = {"id", "state", "matches", "clips", "film_seconds", "error_code", "started_at", "updated_at", "ended_at", "current"}
         progress = {"percent", "step_total", "step_done"}                           # added by migration 20261128000200 (three integers); a tree without it has the ten only
-        self.assertTrue(ten <= set(run) <= ten | progress, "BUILDER's ten fields, plus at most the three progress integers, and nothing else: " + str(sorted(set(run) ^ ten)))
+        self.assertTrue(ten <= set(run) - {"hits_confirmed"} <= ten | progress, "BUILDER's ten fields, plus at most the three progress integers, and nothing else: " + str(sorted(set(run) ^ ten)))
         self.run_sql("insert into public.compilation_runs (owner_id, project_id, request_sha256, state, matches, started_at) values (%s, %s, %s, 'building', 1, now())", BOB, p, sha1)      # a row filed under another owner is never shown
         self.assertEqual(self.get(a, p)["run"]["state"], "matching")
         self.save(a, p, dict(REQ, phrase="another invented phrase"))

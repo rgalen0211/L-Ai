@@ -40,7 +40,11 @@ export class NodeSql implements NodeDb {
   // migrations/20261127000300_compilations_for_everyone.sql (NOT APPLIED until Ryan applies it, live step 81)
   // with progress: the 11-argument form (migrations/20261128000100); without: the 8-argument form, so a report with no progress works before and after that migration
   async compilationReport(accessHash: string, projectId: string, requestSha256: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
-                          progress?: CompilationProgress | null) {
+                          progress?: CompilationProgress | null, hitsConfirmed?: boolean | null) {
+    if (typeof hitsConfirmed === "boolean") {                // migrations/20261213000200: the 12-argument form, only when the app sent a yes or no (a word counter's done)
+      return Number(await this.scalar("node_compilation_report", ["text", "uuid", "text", "text", "int", "int", "numeric", "text", "int", "int", "int", "boolean"],
+                                      [accessHash, projectId, requestSha256, state, matches, clips, filmSeconds, errorCode, progress?.stepDone ?? null, progress?.stepTotal ?? null, progress?.percent ?? null, hitsConfirmed]));
+    }
     if (progress) {
       return Number(await this.scalar("node_compilation_report", ["text", "uuid", "text", "text", "int", "int", "numeric", "text", "int", "int", "int"],
                                       [accessHash, projectId, requestSha256, state, matches, clips, filmSeconds, errorCode, progress.stepDone, progress.stepTotal, progress.percent]));

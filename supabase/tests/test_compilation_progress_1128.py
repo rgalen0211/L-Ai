@@ -51,7 +51,7 @@ class Progress(comp.Compilations):
     def test_the_runs_table_has_exactly_the_three_new_whole_number_columns(self):
         cols = {r[0]: r[1] for r in self.d().execute("select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs'").fetchall()}
         self.assertEqual(set(cols), {"id", "owner_id", "project_id", "request_sha256", "state", "matches", "clips", "film_seconds", "error_code", "started_at", "updated_at", "ended_at",
-                                     "step_done", "step_total", "percent"})
+                                     "step_done", "step_total", "percent"} | ({"hits_confirmed"} if "hits_confirmed" in cols else set()))   # BUILDER 12-13: 20261213000200 adds one boolean after this file
         self.assertEqual({cols[k] for k in ("step_done", "step_total", "percent")}, {"integer"})
 
     def test_numbers_kept_while_running_and_read_back_by_the_page(self):
@@ -121,6 +121,9 @@ class Progress(comp.Compilations):
         self.assertTrue(self.admin("select has_function_privilege('node_runner', 'public.node_compilation_report(text,uuid,text,text,int,int,numeric,text)', 'execute')"))
 
     def test_steps_85_and_81_pass_after_and_the_undo_round_trips_exactly(self):
+        # BUILDER 12-13: step 85 counts exactly 15 columns, so it is read with 20261213000200 (hits_confirmed, a 16th) undone, as the state it was written for
+        if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'hits_confirmed')"):
+            self.d().execute((core.ROOT / "rollbacks" / "20261213000200_compilation_hits_confirmed_rollback.sql").read_text(encoding="utf-8"))
         self.assertEqual(self.step(STEP85)[0][1].split(":")[0], "PASS")
         self.assertEqual(self.step(STEP81)[0][1].split(":")[0], "PASS", "step 81 (this branch) still PASS after the progress change")
         defs = lambda: self.admin("select string_agg(p.oid::regprocedure::text || ' ' || md5(pg_get_functiondef(p.oid)), ' | ' order by p.oid::regprocedure::text) "

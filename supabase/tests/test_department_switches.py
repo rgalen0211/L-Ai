@@ -43,6 +43,8 @@ class DepartmentSwitches(unittest.TestCase):
         """The files written AFTER 000250 that sit on it go first, newest first: progress (20261128000100), then compilations (20261127000300), whose own rule
         is "undo me before 000250". This suite was written before 000300 existed (red on the train since 11-27)."""
         rb = core.ROOT / "rollbacks"
+        if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'hits_confirmed')"):
+            self.d().execute((core.ROOT / "rollbacks" / "20261213000200_compilation_hits_confirmed_rollback.sql").read_text(encoding="utf-8"))   # BUILDER 12-13: hits_confirmed sits on progress, so it goes first
         if self.admin("select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'compilation_runs' and column_name = 'percent')"):
             self.d().execute((rb / "20261128000100_compilation_progress_rollback.sql").read_text(encoding="utf-8"))
         if self.admin("select to_regprocedure('ryagram_private.compilations_on(uuid)') is not null"):

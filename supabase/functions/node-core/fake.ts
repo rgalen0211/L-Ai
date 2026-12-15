@@ -177,9 +177,10 @@ export class FakeNodeWorld implements NodeDb {
   compilationsOn = new Set<string>();
   runs: { id: number; owner: string; project_id: string; sha: string; state: string; matches: number | null; clips: number | null; film_seconds: number | null; error_code: string | null; started: number }[] = [];
   async compilationReport(accessHash: string, projectId: string, sha: string, state: string, matches: number | null, clips: number | null, filmSeconds: number | null, errorCode: string | null,
-                          progress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null): Promise<number> {
+                          progress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null, hitsConfirmed: boolean | null = null): Promise<number> {
     this.calls.push("node_compilation_report");
     this.lastProgress = progress;
+    this.lastHits = hitsConfirmed;
     const { owner } = this.actor(accessHash);
     if (!this.compilationsOn.has(owner)) throw err("42501", "Compilations are not open for this account yet.");
     if (!["planning", "matching", "building", "done", "failed", "cancelled"].includes(state)) throw err("22023", "That is not a compilation state.");
@@ -233,6 +234,7 @@ export class FakeNodeWorld implements NodeDb {
   }
   /** the progress the route passed on with the last report (null = none: the 8-argument call) */
   lastProgress: { stepDone: number | null; stepTotal: number | null; percent: number | null } | null = null;
+  lastHits: boolean | null = null;   // migrations/20261213000200
   /** download plans by owner (the tests fill it), and what the app told about them */
   dlPlans: { owner: string; id: string; request: Record<string, unknown>; state: string; receipt: Record<string, unknown> | null }[] = [];
   async downloadPlans(accessHash: string): Promise<DownloadPlanRow[]> {
