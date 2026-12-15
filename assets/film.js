@@ -101,7 +101,9 @@
     const R = window.ryagramFilmRemix;
     if (!R || !R.eligible(page, window.ryagramConfig)) return null;
     const campaign = encodeURIComponent(sampleName ? `remix_${sampleName}` : 'remix');
-    return R.section(page, { h, funnel: window.ryagramFunnel, fetchJson: async u => { const r = await fetch(u); if (!r.ok) throw new Error('status ' + r.status); return r.json(); },
+    // Geo Zoom compare (GEO 12-15): its own switch, zoomCompare, exactly true (OFF: not in ryagram-config.js); ?zoomcompare turns it on for LOCAL checks only
+    const compare = R.compareOn(window.ryagramConfig) || (local && params.has('zoomcompare'));
+    return R.section(page, { h, compare, funnel: window.ryagramFunnel, fetchJson: async u => { const r = await fetch(u); if (!r.ok) throw new Error('status ' + r.status); return r.json(); },
       cta: `/ryagram/?utm_source=film_page&utm_medium=remix&utm_campaign=${campaign}#waitlist` });
   }
 
