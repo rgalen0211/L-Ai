@@ -2544,6 +2544,8 @@ if D10 is not None:
     check("v10 5 the page draws the count and the file name from the run, says 'Open the folder', and writes no markup", "run.found" in js10 and "run.film" in js10 and "'Open the folder'" in js10 and ".innerHTML" not in js10, None)
     check("v10 5 there is no 'Copy file name' button (not asked for)", "Copy file name" not in js10, None)
     JS_FILM = r"""
+// the real page runs in a browser, where window exists; the Share button (window.ryagramShare) is not loaded in this harness, so the film card draws without it
+global.window = {};
 const pend = []; global.setTimeout = (fn, ms) => { pend.push(fn); return 1; }; global.clearTimeout = () => {};
 const el = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(), textContent: '', hidden: false, value: 0, isConnected: true, addEventListener() {}, replaceChildren(...k) { this.kids = k.flat().map(x => x === null ? 'null' : x); } });       // like the real DOM: a null given to replaceChildren is written as the word null
 const RUN = %s; const CALLS = [];
