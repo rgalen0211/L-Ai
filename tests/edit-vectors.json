@@ -9,7 +9,13 @@
   "choropleth.low",
   "choropleth.high",
   "state.outline_width",
-  "sequence.theme"
+  "sequence.theme",
+  "sequence.transition",
+  "sequence.transition_seconds",
+  "title.fade",
+  "title.align",
+  "layout.insets",
+  "state.perimeter_glow"
  ],
  "ops": [
   "set_look",

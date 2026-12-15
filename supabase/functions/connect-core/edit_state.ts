@@ -17,6 +17,13 @@ export const LOOK_KEYS: LookKey[] = [
   { key: "choropleth.high", kind: "colour" },
   { key: "state.outline_width", kind: "number", min: 0, max: 4 },
   { key: "sequence.theme", kind: "enum", choices: ["light", "dark"] },
+  // The film controls (RENDERER 12-15): fields the worker's story schema already has (ENGINE 64498080). Twin of assets/app-editor-core.js and the migration's rows.
+  { key: "sequence.transition", kind: "enum", choices: ["cut", "crossfade", "fade"] },
+  { key: "sequence.transition_seconds", kind: "number", min: 0, max: 3 },
+  { key: "title.fade", kind: "number", min: 0, max: 2 },
+  { key: "title.align", kind: "enum", choices: ["center", "left"] },
+  { key: "layout.insets", kind: "bool" },
+  { key: "state.perimeter_glow", kind: "number", min: 0, max: 1 },
 ];
 
 export const LIMITS_EDIT = Object.freeze({ opsPerCall: 20, opsPerMinute: 60, opsPerDay: 600, undoneWindowMs: 10 * 60 * 1000, maxDraftBytes: 256 * 1024 });

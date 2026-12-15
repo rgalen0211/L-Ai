@@ -1,6 +1,7 @@
 {
   "what": "The live preview editor's op vocabulary, as cases. Run by BOTH supabase/tests/test_live_editor.py (ryagram_private.edit_op_problem, the authority) and tests/connect-edit-tools.test.mjs (connect-core/edit_state.ts, its twin), so the two cannot drift. 'word' must appear in the refusal's sentence. The SQL run adds the three extra_look_keys as rows of edit_look_keys; the node run adds them to LOOK_KEYS.",
   "look_keys": ["choropleth.high", "choropleth.low", "network.base_color", "network.color", "network.context_color", "page.background", "sequence.theme", "state.fill", "state.outline_width"],
+  "film_look_keys": ["layout.insets", "sequence.transition", "sequence.transition_seconds", "state.perimeter_glow", "title.align", "title.fade"],
   "extra_look_keys": [
     { "key": "test.shape", "kind": "enum", "choices": ["circle", "square"] },
     { "key": "test.width", "kind": "number", "min": 0, "max": 8 },

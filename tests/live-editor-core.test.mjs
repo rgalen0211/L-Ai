@@ -180,7 +180,7 @@ test('the ops the page sends are exactly the closed list, and every one of them 
   assert.deepEqual(plain(E.OPS), ['set_look', 'unset_look', 'move_clip', 'trim_clip', 'reorder_clip', 'set_clip_text', 'delete_clip', 'add_clip', 'set_clip_style', 'set_music', 'set_rule', 'delete_rule', 'set_film_look']);
   const s = E.newState(base());
   for (const op of E.OPS) assert.equal(typeof E.check(s, { op }), 'string', op + ' with no arguments must be refused');
-  assert.deepEqual(plain(Object.keys(E.LOOK_KEYS).sort()), ['choropleth.high', 'choropleth.low', 'network.base_color', 'network.color', 'network.context_color', 'page.background', 'sequence.theme', 'state.fill', 'state.outline_width']);
+  assert.deepEqual(plain(Object.keys(E.LOOK_KEYS).sort()), ['choropleth.high', 'choropleth.low', 'layout.insets', 'network.base_color', 'network.color', 'network.context_color', 'page.background', 'sequence.theme', 'sequence.transition', 'sequence.transition_seconds', 'state.fill', 'state.outline_width', 'state.perimeter_glow', 'title.align', 'title.fade']);
   const sk = E.newState({ look: {} });
   assert.equal(E.check(sk, { op: 'set_look', key: 'state.outline_width', value: 4 }), null);
   assert.equal(typeof E.check(sk, { op: 'set_look', key: 'state.outline_width', value: 4.1 }), 'string');

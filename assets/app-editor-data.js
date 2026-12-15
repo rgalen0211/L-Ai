@@ -46,7 +46,7 @@
     const l = look || {}, so = {};
     if (l['choropleth.low'] !== undefined || l['choropleth.high'] !== undefined) { so.choropleth = {}; if (l['choropleth.low'] !== undefined) so.choropleth.low = l['choropleth.low']; if (l['choropleth.high'] !== undefined) so.choropleth.high = l['choropleth.high']; }
     if (l['page.background'] !== undefined) so.page = { background: l['page.background'] };
-    if (l['state.outline_width'] !== undefined) so.state = { outline_width: l['state.outline_width'] };
+    if (l['state.outline_width'] !== undefined || l['state.perimeter_glow'] !== undefined) { so.state = {}; if (l['state.outline_width'] !== undefined) so.state.outline_width = l['state.outline_width']; if (l['state.perimeter_glow'] !== undefined) so.state.perimeter_glow = l['state.perimeter_glow']; }
     const seq = { style_overrides: so };
     if (l['sequence.theme'] !== undefined) seq.theme = l['sequence.theme'];
     return seq;
@@ -151,11 +151,46 @@
     if (!Array.isArray(h.period_list) || !h.period_list.length || !Array.isArray(h.canvas) || h.canvas.length !== 2 || !Array.isArray(h.table) || !h.defs || !Number.isFinite(h.fps) || h.fps <= 0 || !Number.isFinite(h.frames_per_period) || h.frames_per_period < 1) return 'The film’s drawing data is incomplete.';
     return null;
   }
+  // THE FILM CONTROLS (RENDERER 12-15): what the person can change live besides colours. Every row is a key the draft ACCEPTS (edit_look_keys, migration 20261215000100; the person's AI uses the same keys
+  // through set_look) and a field the worker's story schema already has. `where` says what the preview can show: 'glow' = the picture changes only when this film has a glow to hide; 'film' = it changes the
+  // film (borders, fades, speed, title place, insets) and the still picture cannot show it (the drawer ignores border width), so the panel's small sketch shows motion and title place instead. Nothing here touches the data. Labels and legend have NO key in the worker yet, so they are named in FILM_WAITING.
+  const FILM_ROWS = [
+    { key: 'state.outline_width', label: 'Borders', kind: 'toggle', on: null, off: 0, where: 'picture', group: 'Layers' },
+    { key: 'state.perimeter_glow', label: 'Glow around the map', kind: 'toggle', on: 1, off: 0, where: 'glow', group: 'Layers' },
+    { key: 'layout.insets', label: 'Alaska and Hawaii insets', kind: 'toggle', on: true, off: false, where: 'film', group: 'Layers' },
+    { key: 'sequence.transition', label: 'Change between scenes', kind: 'choice', choices: [['cut', 'Cut'], ['crossfade', 'Crossfade'], ['fade', 'Dip to black']], where: 'film', group: 'Motion' },
+    { key: 'sequence.transition_seconds', label: 'Transition speed (seconds)', kind: 'number', min: 0, max: 3, step: 0.1, where: 'film', group: 'Motion' },
+    { key: 'title.fade', label: 'Title fade (seconds)', kind: 'number', min: 0, max: 2, step: 0.1, where: 'film', group: 'Titles' },
+    { key: 'title.align', label: 'Title position', kind: 'choice', choices: [['center', 'Centre'], ['left', 'Left']], where: 'film', group: 'Titles' }
+  ];
+  const FILM_WAITING = ['Place names (labels)', 'Colour key (legend)', 'Caption position'];
+  const FILM_KEYS = FILM_ROWS.map(r => r.key).filter(k => k !== 'state.outline_width');
+  // The film controls a draft's look holds, as the story fields the final film reads (per clip kind). Pure; the worker's schema is the judge of the values.
+  function clipLook(look) {
+    const l = look || {}, out = { transition: undefined, title: {}, state_insets: undefined };
+    if (l['sequence.transition'] !== undefined || l['sequence.transition_seconds'] !== undefined) {
+      out.transition = {};
+      if (l['sequence.transition'] !== undefined) out.transition.kind = l['sequence.transition'];
+      else out.transition.kind = 'crossfade';                                  // seconds with no kind: the worker needs a kind; a crossfade is the gentlest and is said in the panel
+      if (l['sequence.transition_seconds'] !== undefined) out.transition.seconds = l['sequence.transition_seconds'];
+    }
+    if (l['title.fade'] !== undefined) out.title.fade = l['title.fade'];
+    if (l['title.align'] !== undefined) out.title.align = l['title.align'];
+    if (l['layout.insets'] !== undefined) out.state_insets = l['layout.insets'];
+    return out;
+  }
+  // The sketch's numbers: how long the scene change lasts and how the title sits, from the same look keys. Cut is instant; 'crossfade' and 'fade' last the seconds the person set (or 1 when only the kind is set).
+  function sketchOf(look) {
+    const l = look || {}, kind = l['sequence.transition'] || (l['sequence.transition_seconds'] !== undefined ? 'crossfade' : 'cut'), sec = kind === 'cut' ? 0 : (l['sequence.transition_seconds'] !== undefined ? l['sequence.transition_seconds'] : 1);
+    return { kind, seconds: sec, titleFade: l['title.fade'] !== undefined ? l['title.fade'] : 0.5, align: l['title.align'] === 'left' ? 'left' : 'center', insets: l['layout.insets'] !== false };
+  }
+  // A layer is the film's own until the person hides it (borders 0, glow 0, insets false); toggleOn is false only for those saved off values.
+  function toggleOn(row, look) { const v = (look || {})[row.key]; return v === undefined ? true : row.key === 'layout.insets' ? v !== false : !(v === 0); }
   // What the person's AI changed, in words for a list: only values of a known SHAPE are shown (a colour, a theme name, a small number); anything else is said without being repeated, because the AI's text is data, not words to display.
-  const VALUE = /^(#[0-9a-fA-F]{6}|dark|light|\d{1,3}(\.\d{1,2})?)$/;
+  const VALUE = /^(#[0-9a-fA-F]{6}|dark|light|cut|crossfade|fade|center|left|true|false|\d{1,3}(\.\d{1,2})?)$/;
   function describeOps(ops) {
     return (Array.isArray(ops) ? ops : []).slice(0, 12).map(o => {
-      const row = o && ROWS.find(r => r[0] === o.key), label = row ? row[1] : null;
+      const row = o && (ROWS.find(r => r[0] === o.key) || (FILM_ROWS.find(r => r.key === o.key) ? [o.key, FILM_ROWS.find(r => r.key === o.key).label] : null)), label = row ? row[1] : null;
       if (o && o.op === 'set_look') return label ? `${label}: ${VALUE.test(String(o.value)) ? (o.value === 'dark' ? 'Dark' : o.value === 'light' ? 'Light' : o.value) : 'a new value'}` : 'A setting this editor does not show';
       if (o && o.op === 'unset_look') return label ? `${label}: back to the film’s own` : 'A setting this editor does not show';
       return 'A change to the film';
@@ -167,7 +202,8 @@
     if (keys.includes('page.background')) out.push('Make the page white', 'Make the page black');
     if (keys.includes('sequence.theme')) out.push('Switch to the light theme');
     if (keys.includes('choropleth.low') && keys.includes('choropleth.high')) out.push('Use colours that are easy to tell apart if you are colour-blind');
-    return out.slice(0, 4);
+    out.push('Fade between scenes over two seconds', 'Put the titles on the left');   // the film controls (the person's AI has them through set_look)
+    return out.slice(0, 5);
   }
-  window.ryagramEditorData = { hasRamp, describeOps, suggestions, barsPartial, isBars, noRamp, streamProblem, ROWS, WAITING, PRESETS, DARK_PAGE, cautions, story, honoured, rowsFor, bandColours, isBanded, hasLight, presetOps, presetOf, defaults, warnings, timeline, pictureFor, bundleProblem, rgbHex, hexRgb };
+  window.ryagramEditorData = { FILM_ROWS, FILM_WAITING, FILM_KEYS, clipLook, toggleOn, sketchOf, hasRamp, describeOps, suggestions, barsPartial, isBars, noRamp, streamProblem, ROWS, WAITING, PRESETS, DARK_PAGE, cautions, story, honoured, rowsFor, bandColours, isBanded, hasLight, presetOps, presetOf, defaults, warnings, timeline, pictureFor, bundleProblem, rgbHex, hexRgb };
 })();

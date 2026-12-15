@@ -19,7 +19,15 @@
     // the map views' keys (WORKER's schema accepts them today; CONNECT's edit_look_keys holds them): checked here so an AI's change to them is applied, not skipped
     'choropleth.low': COLOR, 'choropleth.high': COLOR,
     'state.outline_width': v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 4,
-    'sequence.theme': v => v === 'light' || v === 'dark'
+    'sequence.theme': v => v === 'light' || v === 'dark',
+    // The film controls (RENDERER 12-15, Ryan's data-film editor suite): fades, transition speed, title position, the map's insets and the perimeter glow. Each is a field the worker's story schema
+    // already has (ENGINE 64498080: transition kind and seconds 0 to 3, title fade 0 to 2 and align, state_insets, perimeter_glow 0 to 1). Twin: edit_state.ts and the migration's edit_look_keys rows.
+    'sequence.transition': v => v === 'cut' || v === 'crossfade' || v === 'fade',
+    'sequence.transition_seconds': v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 3,
+    'title.fade': v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 2,
+    'title.align': v => v === 'center' || v === 'left',
+    'layout.insets': v => typeof v === 'boolean',
+    'state.perimeter_glow': v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
   });
   // The vocabulary is CONNECT's (tests/edit-op-cases.json is run by both the SQL and TypeScript checks): the data mode's set_look / unset_look and the compilation mode's clip ops plus add_clip.
   const OPS = ['set_look', 'unset_look', 'move_clip', 'trim_clip', 'reorder_clip', 'set_clip_text', 'delete_clip', 'add_clip', 'set_clip_style', 'set_music', 'set_rule', 'delete_rule', 'set_film_look'];
@@ -1372,6 +1380,49 @@
           btn('Use the film’s own colours', 'secondary', async () => { if (await applyMany(set.map(key => ({ op: 'unset_look', key })), true)) say('The film’s own colours are back. Undo takes your colours back.'); }, { 'data-reset-colours': '1', disabled: locked || set.length === 0 })));
         return out;
       }
+      // ---- Film controls (RENDERER 12-15, Ryan's editor suite): layers, motion and titles, in the SAME Look panel, made only of set_look / unset_look (the ops the person's AI has too, through set_look).
+      // Each row is a key the draft accepts (edit_look_keys) and a field the worker's story schema has; none touches the data. The map picture changes at once for borders and glow; the rest are saved in the
+      // draft and the still picture cannot show them, which each row says. Place names and the colour key have no setting in the worker yet, so they are named, not offered.
+      function filmControls() {
+        if (!DD.FILM_ROWS) return [];
+        const touched = new Set(ed.aiTouched()), look = ed.state.look;
+        const mark = key => (touched.has('look:' + key) ? h('span', { class: 'le-aimark' }, ' \u00b7 by your AI') : null);
+        const note = r => (r.where === 'glow' ? 'The picture changes when this film has a glow; the sketch above does not show it.' : 'Saved in your draft. The still picture cannot show this one; see the sketch above.');
+        const rows = DD.FILM_ROWS.map(r => {
+          const id = `le-film-${r.key.replace(/\./g, '-')}`;
+          if (r.kind === 'toggle') {                                                // a layer is either the film's own or hidden by the person: only "hidden" is ever saved, and a click on it puts the film's own back
+            const hidden = !DD.toggleOn(r, look);
+            const b = btn(hidden ? 'Hidden. Show again' : 'Hide', 'secondary', () => apply(hidden ? { op: 'unset_look', key: r.key } : { op: 'set_look', key: r.key, value: r.off }), { id, 'aria-pressed': String(hidden), 'aria-label': `${r.label}: ${hidden ? 'hidden, press to show it again' : 'press to hide it'}`, disabled: locked });
+            return h('div', { class: 'le-row le-row-has-note', 'data-key': r.key }, h('label', { for: id }, r.label, mark(r.key)), b, h('span', { class: 'meta' }, `${hidden ? 'Hidden by you.' : 'Not changed: the film\u2019s own.'} ${note(r)}`));
+          }
+          if (r.kind === 'choice') {
+            const sel = h('select', { id, disabled: locked }, [['', 'The film\u2019s own'], ...r.choices].map(([v, t]) => h('option', { value: v }, t)));
+            sel.value = look[r.key] !== undefined ? look[r.key] : '';
+            sel.addEventListener('change', () => apply(sel.value === '' ? { op: 'unset_look', key: r.key } : { op: 'set_look', key: r.key, value: sel.value }));
+            return h('div', { class: 'le-row le-row-has-note', 'data-key': r.key }, h('label', { for: id }, r.label, mark(r.key)), sel, h('span', { class: 'meta' }, note(r)));
+          }
+          const n = h('input', { type: 'number', id, min: String(r.min), max: String(r.max), step: String(r.step), placeholder: 'the film\u2019s own', value: look[r.key] !== undefined ? String(look[r.key]) : '', disabled: locked });
+          n.addEventListener('change', () => {
+            const raw = String(n.value).trim(), v = Number(raw), good = ed.state.look[r.key];
+            if (raw === '') { apply({ op: 'unset_look', key: r.key }); return; }
+            if (Number.isFinite(v) && v >= r.min && v <= r.max) { apply({ op: 'set_look', key: r.key, value: v }); return; }
+            n.value = good !== undefined ? String(good) : ''; say(`${r.label} is from ${r.min} to ${r.max}.`);
+          });
+          return h('div', { class: 'le-row le-row-has-note', 'data-key': r.key }, h('label', { for: id }, r.label, mark(r.key)), n, h('span', { class: 'meta' }, `From ${r.min} to ${r.max}. ${note(r)}`));
+        });
+        // The sketch: scene A turning into scene B over the seconds set, then a title sitting where it is set and fading in over the title fade. Drawn with plain boxes, never your data or your film.
+        const sk = DD.sketchOf(look), still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const stage = h('div', { class: 'le-sketch', role: 'img', 'aria-label': `Sketch only, not your film. Scene change: ${sk.kind === 'cut' ? 'a cut' : `${sk.kind === 'fade' ? 'a fade through black' : 'a crossfade'} over ${sk.seconds} seconds`}. Title: ${sk.align === 'left' ? 'on the left' : 'in the centre'}, fading in over ${sk.titleFade} seconds.` },
+          h('div', { class: 'le-sk-a' }, 'Scene A'), h('div', { class: 'le-sk-b' }, 'Scene B'), h('div', { class: `le-sk-t le-sk-${sk.align}` }, 'Title'));
+        stage.style.setProperty('--le-sk-sec', `${sk.seconds}s`); stage.style.setProperty('--le-sk-tfade', `${sk.titleFade}s`); stage.dataset.kind = sk.kind;
+        const play = () => { stage.classList.remove('le-sk-go'); void stage.offsetWidth; if (!still) stage.classList.add('le-sk-go'); };
+        const sketch = h('div', { class: 'le-sketch-box' }, h('h3', {}, 'Sketch of the change'), stage, btn('Play the sketch', 'secondary small', play, { disabled: still }),
+          h('p', { class: 'meta' }, still ? 'Your device asks for less motion, so the sketch stays still.' : 'A sketch, not your film. It shows the speed and the title place you chose.'));
+        const group = name => [h('h3', {}, name), ...DD.FILM_ROWS.map((r, i) => (r.group === name ? rows[i] : null)).filter(Boolean)];
+        return [h('div', { class: 'le-film-controls', role: 'group', 'aria-label': 'Layers, motion and titles' }, sketch, ...group('Layers'), ...group('Motion'), ...group('Titles'),
+          ...DD.FILM_WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the engine'))),
+          h('p', { class: 'meta' }, 'None of these change your data. Undo takes any of them back.'))];
+      }
       function paintBundleLook() {
         const touched = new Set(ed.aiTouched()), look = ed.state.look, dflt = DD.defaults(bundle, look), cur = DD.presetOf(look, bundle);
         const rows = DD.rowsFor(RL, bundle).map(([key, label, kind]) => {
@@ -1404,7 +1455,7 @@
             DD.barsPartial(bundle) ? h('p', { class: 'meta' }, `This preview holds only the first ${Math.round(bundle.frames / bundle.fps * 10) / 10} seconds of the film.`) : null)] : []),
           ...(DD.isBanded(bundle) ? [h('div', { class: 'le-bands', 'data-key': 'bands' }, h('p', { class: 'meta' }, DD.hasRamp(bundle) ? 'This film colours its areas in solid bands. The bands follow the low and high colours below; the swatches show the film’s own bands, and the picture shows yours.' : 'This film colours its areas in solid bands, so the low and high colours do not apply. The bands are shown here; changing them waits for the worker, and the moving dots keep their colour.'),
             h('div', { class: 'le-band-row' }, DD.bandColours(bundle).map((c, i) => { const sw = h('span', { class: 'le-swatch', role: 'img', 'aria-label': `Band ${i + 1}: ${c}` }); sw.style.background = c; return sw; })))] : []),
-          ...colourTools(DD.rowsFor(RL, bundle).map(r => r[0])), h('h3', {}, 'Colours'), ...rows, ...DD.WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the worker'))),
+          ...colourTools(DD.rowsFor(RL, bundle).map(r => r[0])), h('h3', {}, 'Colours'), ...rows, ...filmControls(), ...DD.WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the worker'))),
           h('p', { class: 'le-free' }, 'Free. Nothing here uses credits. Only the final button does.'));
       }
       // The Look rows a person's own film on the website can really change (WEB 11-20, from ENGINE's LOOK-OPTIONS-1120): every row below is a key the shared draft ACCEPTS (edit_look_keys: sequence.theme, state.outline_width,
@@ -1450,7 +1501,7 @@
             return h('div', { class: 'le-row' }, h('label', { for: input.id }, label, touched.has('look:' + key) ? h('span', { class: 'le-aimark' }, ' · by your AI') : null), input);
           }),
           ...(LOOK_ROWS.some(([k]) => ed.state.look[k] === undefined) ? [h('p', { class: 'meta le-defaults' }, lookNote("A colour this film has not changed is shown in the editor's own starting colour. The film's own colours are not shown here yet."))] : []),
-          ...(realFilm ? extraLookRows() : WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the engine')))),
+          ...(realFilm ? extraLookRows() : WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the engine')))), ...filmControls(),
           h('p', { class: 'le-free' }, 'Free. Nothing here uses credits. Only the final button does.'));
       }
 
