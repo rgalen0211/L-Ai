@@ -18,8 +18,7 @@ window.ryagramBuilderSample = {
   "film_types": [
    "map",
    "bars",
-   "line",
-   "paired"
+   "line"
   ]
  },
  "dataset": {
@@ -47,8 +46,7 @@ window.ryagramBuilderSample = {
   "film_types": [
    "map",
    "bars",
-   "line",
-   "paired"
+   "line"
   ],
   "measures": [
    {

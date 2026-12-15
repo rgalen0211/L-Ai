@@ -186,27 +186,23 @@
       d = { ...d, geography: typeof d.geography === 'string' ? d.geography : (d.geography && d.geography.label) || '' };
       // ENGINE's answers (views, place levels, dots: ryagram/maprace/viewfields.py, asked once per dataset by tools/gen-view-fields.py and carried by the describe answer). Every ok, every
       // greyed-out sentence and every clip field below is the engine's. A dataset the engine was not asked about keeps the page's own view rule and sends no new field.
-      const EKEY = { globe: 'globe', world: 'world', us: 'us', state: 'state', line: 'lines' };
+      const EKEY = CLIP_EKEY;                                                    // the page's view ids to ENGINE's view words (one list, beside clipFields)
       const rule = views(d, a);
-      const can = {}, whyNot = {};
-      for (const [id] of VIEWS) {
-        const ans = vf && vf.views && vf.views[EKEY[id]];
-        can[id] = ans ? !!ans.ok : !!rule.can[id];
-        whyNot[id] = ans ? (ans.ok ? '' : ans.why) : (rule.can[id] ? '' : 'This view cannot show this data.');
-      }
+      const { can, whyNot, mapOffered, catalogWhy } = viewChoices(d, vf, rule.can);
       const onlyState = vf && vf.views && vf.views.state && vf.views.state.only_state || '';
       const best = can[rule.best] ? rule.best : (['us', 'world', 'state', 'line', 'globe'].find(id => can[id]) || 'line');
-      const bestWhy = best === rule.best ? rule.why : 'This is the first view the engine can draw this data with.';
+      const bestWhy = best === rule.best ? rule.why : 'This is the first view Ryagram can make of this data.';
       const LV = ['state', 'county', 'city'];
-      const lvOk = l => !!(vf && vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok);
-      const lvWhy = l => (vf && vf.levels && vf.levels.choices && vf.levels.choices[l] ? vf.levels.choices[l].why : '');
-      const dotsOk = !!(vf && vf.dots && vf.dots.ok);
+      // a place level and dots are drawn on a map only: when Ryagram offers this data on no map, they are greyed out with that reason
+      const lvOk = l => mapOffered && !!(vf && vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok);
+      const lvWhy = l => (!mapOffered ? catalogWhy : vf && vf.levels && vf.levels.choices && vf.levels.choices[l] ? vf.levels.choices[l].why : '');
+      const dotsOk = mapOffered && !!(vf && vf.dots && vf.dots.ok);
       const DOT_MAX = (vf && vf.limits && vf.limits.dot_value_max) || 1000000;   // ENGINE's settings.dot_value: a whole number from 1 to 1,000,000
       const STATES = (vf && vf.states) || [];
       const monthly = d.period && d.period.cadence === 'monthly';
       const yr = x => String(x || '').slice(0, 4);
       const s = { view: best, from: a.from || yr(d.period && d.period.from), to: a.to || yr(d.period && d.period.to) || '', pace: PACE.start, dot: '', level: LV.find(lvOk) || '', state: onlyState };
-      const MAPS = ['us', 'state', 'world'];                                    // the views that draw a map of areas, where dots and a place level apply
+      const MAPS = CLIP_MAPS;                                                    // the views that draw a map of areas, where dots and a place level apply
       const stateName = code => (STATES.find(([c]) => c === code) || [code, code])[1];
       let clearOut = () => {};                                                  // the first-picture message goes once the person changes a choice
       const summary = h('p', { class: 'bf-summary', role: 'status', id: 'bf-summary' });
@@ -225,7 +221,7 @@
         viewNote.textContent = (s.view === best ? `Recommended: ${bestWhy}` : `You chose ${vw[1]}. Ryagram recommends ${VIEWS.find(([id]) => id === best)[1]}: ${bestWhy}`) + (said ? ` ${said}` : '');
         stateBox.hidden = s.view !== 'state';
         dotBox.disabled = !(dotsOk && MAPS.includes(s.view));
-        dotNote.textContent = !dotsOk ? (vf && vf.dots ? vf.dots.why : 'The engine has not been asked about dots for this data.')
+        dotNote.textContent = !dotsOk ? (!mapOffered ? catalogWhy : vf && vf.dots ? vf.dots.why : 'The engine has not been asked about dots for this data.')
           : MAPS.includes(s.view) ? `${vf.dots.why} Type a whole number from 1 to ${DOT_MAX.toLocaleString('en-US')}, or leave it empty for no dots.` : 'Dots are drawn on the US map, one state or the world map, not on this view.';
       };
       const viewRow = h('div', { class: 'bf-views', role: 'group', 'aria-label': 'View' }, VIEWS.map(([id, w, tip]) => h('button', {
@@ -242,8 +238,9 @@
       const dotBox = dotField.querySelector('input');
       const dotNote = h('p', { class: 'form-note', id: 'bf-dot-note' });
       // ENGINE's plain answers for every greyed-out choice, said once under the panel (a disabled button cannot be hovered on a phone)
-      const greyed = [...VIEWS.filter(([id]) => !can[id]).map(([id, w]) => [w, whyNot[id]]), ...LV.filter(l => vf && !lvOk(l)).map(l => [`${LEVEL_WORDS[l]} level`, lvWhy(l)]), ...(vf && !dotsOk ? [['1 dot = N', vf.dots.why]] : [])];
-      whyList.replaceChildren(...greyed.map(([w, why]) => h('li', {}, h('strong', {}, `${w}: `), why)));
+      const greyed = [...VIEWS.filter(([id]) => !can[id]).map(([id, w]) => [w, whyNot[id]]), ...LV.filter(l => vf && !lvOk(l)).map(l => [`${LEVEL_WORDS[l]} level`, lvWhy(l)]), ...(vf && !dotsOk ? [['1 dot = N', mapOffered ? vf.dots.why : catalogWhy]] : [])];
+      const byWhy = new Map(); for (const [w, why] of greyed) byWhy.set(why, [...(byWhy.get(why) || []), w]);   // one line per reason: choices greyed out for the same reason share it
+      whyList.replaceChildren(...[...byWhy].map(([why, ws]) => h('li', {}, h('strong', {}, `${ws.join(', ')}: `), why)));
       const mech = h('section', { class: 'bf-card bf-mech', 'aria-labelledby': 'bf-mech-h' },
         h('h2', { id: 'bf-mech-h' }, 'Your film'),
         viewRow, viewNote,
@@ -276,19 +273,7 @@
         const years = {}; if (yearOf(s.from)) years.start = yearOf(s.from); if (yearOf(s.to, true)) years.end = yearOf(s.to, true);
         if (Object.keys(years).length) req.years = years;
         const story = (await data.builderCompile(req)).story;
-        const clip = (story.sequence && story.sequence.clips || []).find(c => c && c.kind === 'render');
-        if (!clip) return story;
-        clip.hold_seconds = s.pace;
-        const ans = vf && vf.views && vf.views[EKEY[view]];
-        if (ans && ans.ok) {
-          if (ans.clip && ans.clip.view) clip.view = ans.clip.view;
-          const set = { ...(clip.settings || {}), ...((ans.clip && ans.clip.settings) || {}) };
-          if (view === 'state') set.extent = { state: s.state };
-          if (MAPS.includes(view) && s.level && lvOk(s.level)) set.level = s.level;
-          if (MAPS.includes(view) && dotsOk && s.dot) set.dot_value = Number(s.dot);
-          if (Object.keys(set).length) clip.settings = set;
-        }
-        return story;
+        return clipFields(story, { view, state: s.state, level: s.level, dot: s.dot, pace: s.pace }, vf);
       }
       // The draft film of this data, made once per tab and dataset: the editor below opens on it, and the first picture is made from it. No job, no credit.
       const drafts = () => { try { return JSON.parse(window.sessionStorage.getItem(DRAFTS) || '{}') || {}; } catch { return {}; } };
@@ -343,5 +328,49 @@
     return { view };
   }
 
-  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY };
+  // ENGINE's clip fields on a compiled story (one function, so a test can build every story the page sends and run the worker's own check on it:
+  // tests/builder-flow-worker-stories.test.mjs). choice = { view: globe|world|us|state|line, state, level, dot, pace }; vf = the describe answer's view_fields.
+  // A view, level or dot the engine said no to is never written; the clip keeps what the compile made.
+  // Which views screen 3 offers for one dataset: ENGINE must be able to draw it (view_fields) AND Ryagram's own catalog must offer that kind of film
+  // (film_types: a map for the globe, world, US and one-state views; a line for lines), because the compile refuses any other. The reason shown for a
+  // greyed-out view is ENGINE's sentence when the engine said no, else the catalog's. A dataset the engine was not asked about keeps the page's rule (ruleCan).
+  const FILM_WORDS = { map: 'a map', bars: 'bars', line: 'lines', paired: 'a paired chart' };
+  function viewChoices(d, vf, ruleCan = {}) {
+    const offered = Array.isArray(d && d.film_types) ? d.film_types : null;
+    const say = offered && offered.length ? offered.map(t => FILM_WORDS[t] || t) : [];
+    const list = say.length > 1 ? `${say.slice(0, -1).join(', ')} and ${say[say.length - 1]}` : say[0] || '';
+    const mapOffered = !offered || offered.includes('map');
+    const lineOffered = !offered || offered.includes('line');
+    const catalogWhy = `Ryagram offers this data as ${list} for now, not on a map.`;
+    const can = {}, whyNot = {};
+    for (const id of ['globe', 'world', 'us', 'state', 'line']) {
+      const ans = vf && vf.views && vf.views[CLIP_EKEY[id]];
+      const engineOk = ans ? !!ans.ok : !!ruleCan[id];
+      const catalogOk = id === 'line' ? lineOffered : mapOffered;
+      can[id] = engineOk && catalogOk;
+      whyNot[id] = can[id] ? '' : !engineOk ? (ans ? ans.why : 'This view cannot show this data.') : id === 'line' ? `Ryagram offers this data as ${list} for now, not as lines.` : catalogWhy;
+    }
+    return { can, whyNot, mapOffered, catalogWhy };
+  }
+
+  const CLIP_MAPS = ['us', 'state', 'world'];
+  const CLIP_EKEY = { globe: 'globe', world: 'world', us: 'us', state: 'state', line: 'lines' };
+  function clipFields(story, choice, vf) {
+    const clip = (story && story.sequence && story.sequence.clips || []).find(c => c && c.kind === 'render');
+    if (!clip) return story;
+    if (choice.pace) clip.hold_seconds = choice.pace;
+    const ans = vf && vf.views && vf.views[CLIP_EKEY[choice.view]];
+    if (!ans || !ans.ok) return story;
+    const lvOk = l => !!(vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok);
+    const map = CLIP_MAPS.includes(choice.view);
+    if (ans.clip && ans.clip.view) clip.view = ans.clip.view;
+    const set = { ...(clip.settings || {}), ...((ans.clip && ans.clip.settings) || {}) };
+    if (choice.view === 'state') set.extent = { state: choice.state };
+    if (map && choice.level && lvOk(choice.level)) set.level = choice.level;
+    if (map && vf.dots && vf.dots.ok && choice.dot) set.dot_value = Number(choice.dot);
+    if (Object.keys(set).length) clip.settings = set;
+    return story;
+  }
+
+  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices };
 })();
