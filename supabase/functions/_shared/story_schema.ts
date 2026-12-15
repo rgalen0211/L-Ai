@@ -9,6 +9,50 @@ const schema: Record<string, unknown> = {
     1
    ]
   },
+  "brand": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "channel": {
+     "type": "string",
+     "maxLength": 60,
+     "pattern": "^(?!.*(?:https?:|www\\.|://|[\\\\]|\\.(?:download|digital|network|website|agency|casino|crypto|online|review|social|stream|studio|click|cloud|email|games|media|ninja|party|press|rocks|space|store|today|trade|video|world|asia|blog|chat|club|date|guru|host|info|life|link|live|loan|mobi|name|news|page|shop|site|tech|tips|tube|wang|work|zone|app|bet|bid|bio|biz|cam|com|dev|edu|eth|fun|gov|icu|ink|int|lol|men|mil|net|org|pro|tel|top|vip|win|wtf|xxx|xyz|ac|ai|am|ar|at|au|be|br|ca|cc|ch|cn|co|cz|de|dk|ee|es|eu|fi|fm|fr|gg|gl|gr|hk|id|ie|im|in|io|it|jp|ke|kr|ly|me|mx|ng|nl|no|nz|ph|pl|pt|ru|se|sg|sh|so|th|to|tv|tw|uk|us|vn|ws|za)\\b|(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+\\.(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+/)).*$"
+    },
+    "handle": {
+     "type": "string",
+     "maxLength": 31,
+     "pattern": "^@[A-Za-z0-9._-]{3,30}$"
+    },
+    "credit_line": {
+     "type": "string",
+     "maxLength": 160,
+     "pattern": "^(?!.*(?:https?:|www\\.|://|[\\\\]|\\.(?:download|digital|network|website|agency|casino|crypto|online|review|social|stream|studio|click|cloud|email|games|media|ninja|party|press|rocks|space|store|today|trade|video|world|asia|blog|chat|club|date|guru|host|info|life|link|live|loan|mobi|name|news|page|shop|site|tech|tips|tube|wang|work|zone|app|bet|bid|bio|biz|cam|com|dev|edu|eth|fun|gov|icu|ink|int|lol|men|mil|net|org|pro|tel|top|vip|win|wtf|xxx|xyz|ac|ai|am|ar|at|au|be|br|ca|cc|ch|cn|co|cz|de|dk|ee|es|eu|fi|fm|fr|gg|gl|gr|hk|id|ie|im|in|io|it|jp|ke|kr|ly|me|mx|ng|nl|no|nz|ph|pl|pt|ru|se|sg|sh|so|th|to|tv|tw|uk|us|vn|ws|za)\\b|(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+\\.(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+/)).*$"
+    },
+    "logo_asset": {
+     "type": "string",
+     "maxLength": 36,
+     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+   },
+   "required": []
+  },
+  "outro": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "seconds": {
+     "type": "number",
+     "minimum": 5,
+     "maximum": 20
+    },
+    "next_line": {
+     "type": "string",
+     "maxLength": 80,
+     "pattern": "^(?!.*(?:https?:|www\\.|://|[\\\\]|\\.(?:download|digital|network|website|agency|casino|crypto|online|review|social|stream|studio|click|cloud|email|games|media|ninja|party|press|rocks|space|store|today|trade|video|world|asia|blog|chat|club|date|guru|host|info|life|link|live|loan|mobi|name|news|page|shop|site|tech|tips|tube|wang|work|zone|app|bet|bid|bio|biz|cam|com|dev|edu|eth|fun|gov|icu|ink|int|lol|men|mil|net|org|pro|tel|top|vip|win|wtf|xxx|xyz|ac|ai|am|ar|at|au|be|br|ca|cc|ch|cn|co|cz|de|dk|ee|es|eu|fi|fm|fr|gg|gl|gr|hk|id|ie|im|in|io|it|jp|ke|kr|ly|me|mx|ng|nl|no|nz|ph|pl|pt|ru|se|sg|sh|so|th|to|tv|tw|uk|us|vn|ws|za)\\b|(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+\\.(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]+/)).*$"
+    }
+   },
+   "required": []
+  },
   "name": {
    "type": "string",
    "maxLength": 64,
@@ -119,6 +163,34 @@ const schema: Record<string, unknown> = {
            "maximum": 1000000000
           }
          ]
+        },
+        "diverging": {
+         "anyOf": [
+          {
+           "enum": [
+            false
+           ]
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "midpoint": {
+             "type": "number",
+             "minimum": -1000000000,
+             "maximum": 1000000000
+            },
+            "mid": {
+             "type": "string",
+             "maxLength": 7,
+             "pattern": "^#[0-9a-fA-F]{6}$"
+            }
+           },
+           "required": [
+            "midpoint"
+           ]
+          }
+         ]
         }
        },
        "required": []
@@ -180,6 +252,31 @@ const schema: Record<string, unknown> = {
          "maximum": 4
         },
         "fill": {
+         "type": "string",
+         "maxLength": 7,
+         "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "metal_finish": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "metal_finish_style": {
+         "enum": [
+          "county"
+         ]
+        },
+        "perimeter_glow": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "perimeter_glow_radius": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 40
+        },
+        "perimeter_glow_colour": {
          "type": "string",
          "maxLength": 7,
          "pattern": "^#[0-9a-fA-F]{6}$"
@@ -572,7 +669,8 @@ const schema: Record<string, unknown> = {
            "line",
            "paired",
            "panel",
-           "shares"
+           "shares",
+           "globe"
           ]
          },
          "start": {
@@ -928,6 +1026,35 @@ const schema: Record<string, unknown> = {
             "type": "number",
             "minimum": 1.6,
             "maximum": 10
+           },
+           "extent": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "state": {
+              "type": "string",
+              "maxLength": 2,
+              "pattern": "^[A-Za-z]{2}$"
+             }
+            },
+            "required": [
+             "state"
+            ]
+           },
+           "dot_value": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+           },
+           "level": {
+            "enum": [
+             "state",
+             "county",
+             "city"
+            ]
+           },
+           "state_insets": {
+            "type": "boolean"
            }
           },
           "required": []
@@ -951,6 +1078,35 @@ const schema: Record<string, unknown> = {
           },
           "required": [
            "kind"
+          ]
+         },
+         "forecast": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "to": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+           },
+           "method": {
+            "enum": [
+             "linear",
+             "log",
+             "moving_average"
+            ]
+           },
+           "window": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 10
+           },
+           "across_breaks": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "to"
           ]
          }
         },
@@ -993,7 +1149,9 @@ const schema: Record<string, unknown> = {
   "callout ids unique within a clip",
   "what depends on the dataset or the run: a callout's period, entity, reading time and overlap; network_context.at; shares_order naming every band; the shares view only on a dataset with a composition",
   "free text: the worker tests Unicode categories (Cc, Cf, Cs, Co, Cn); the schema's pattern blocks the common ones only",
-  "the story at most 256 KB, no duplicate keys, no NaN or Infinity"
+  "the story at most 256 KB, no duplicate keys, no NaN or Infinity",
+  "brand and outro text: no link in any letter case (the pattern is case-sensitive), and brand.channel, brand.handle and brand.credit_line may not name the product (the 'Ryagram' rule, ryagram.profile.brand)",
+  "the live look (the ENGINE checks these at render time, not the worker): choropleth.diverging needs choropleth.mode 'solid'; state.metal_finish_style 'county' needs choropleth low, high and diverging.mid"
  ]
 };
 export default schema;

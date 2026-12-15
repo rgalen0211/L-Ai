@@ -667,7 +667,8 @@
                       "line",
                       "paired",
                       "panel",
-                      "shares"
+                      "shares",
+                      "globe"
                     ]
                   },
                   "start": {
@@ -1023,6 +1024,35 @@
                         "type": "number",
                         "minimum": 1.6,
                         "maximum": 10.0
+                      },
+                      "extent": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "maxLength": 2,
+                            "pattern": "^[A-Za-z]{2}$"
+                          }
+                        },
+                        "required": [
+                          "state"
+                        ]
+                      },
+                      "dot_value": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "level": {
+                        "enum": [
+                          "state",
+                          "county",
+                          "city"
+                        ]
+                      },
+                      "state_insets": {
+                        "type": "boolean"
                       }
                     },
                     "required": []
