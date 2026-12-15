@@ -42,8 +42,15 @@ test('every template on every offered dataset builds a story in the worker schem
   assert.deepEqual([...views].sort(), ['bars', 'line', 'map']);              // paired is not built: it needs keyframes_per_year measured (tests/paired-guard.test.mjs)
 });
 
-test('state maps keep hatching; the county permits map is no longer a template pair (legend check fails it) and the Bars template is gone', () => {
-  assert.throws(() => T.build('map', 'bps_county_permits', ''), /isn.t offered for this template/);
+test('state maps keep hatching; the county permits map is a template pair again (ENGINE v3), dark, solid continuous colour; the Bars template is gone', () => {
+  const c = T.build('map', 'bps_county_permits', '');   // BUILDER 12-15 (Ryan): ENGINE's v3 list clears the county permits map
+  assert.equal(c.sequence.theme, 'dark');
+  assert.deepEqual(plain(c.sequence.style_overrides), { choropleth: { mode: 'solid', continuous: true } }, 'county shapes are too small to hatch');
+  const r = c.sequence.clips[1];
+  assert.deepEqual([r.kind, r.view, r.dataset, r.start, r.end], ['render', 'map', 'bps_county_permits', '2002', '2024'], 'the map starts 2002 until ENGINE separates the pre-2002 key');
+  assert.deepEqual([T.DATASETS.bps_county_permits.start, T.DATASETS.bps_county_permits.end], ['1990', '2024'], 'the dataset window (the catalog and the line view) is unchanged');
+  assert.equal(T.build('map', 'state_obesity_fastfood', '').sequence.clips[1].start, '2011', 'the window is for the county permits map only');
+  assert.equal(c.sequence.clips[0].headline, 'Residential building permits per 1,000 residents, by county');
   assert.equal(T.TEMPLATES.find(x => x.id === 'bars'), undefined);
   assert.equal(T.build('map', 'state_obesity_fastfood', '').sequence.style_overrides, undefined);
 });

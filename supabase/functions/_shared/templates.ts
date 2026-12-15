@@ -42,7 +42,11 @@ export const TEMPLATES = [
   { id: "line", view: "line", label: "Line", blurb: "How a handful of places move over time.",
     datasets: ["bls_state_unemployment"], settings: { line_top_n: 6 } as Record<string, unknown> | undefined, confirmed: true },
   { id: "map", view: "map", label: "Map", blurb: "Where it is high and low, and how that shifts.",
-    datasets: ["state_obesity_fastfood"], settings: undefined, confirmed: true },   // 2026-11-23: no county permits map and no Bars template: the engine's own checks fail them (ENGINE-CATALOG-BLOCK-LIST-1123.json); same as assets/app-templates.js
+    datasets: ["state_obesity_fastfood", "bps_county_permits"], settings: undefined, confirmed: true,
+    // years: a template's own window for one dataset, over the dataset's. The county permits map starts in 2002 (Ryan 12-15): over 1990 to 2001 the engine's
+    // legend_separability fails (Broomfield 'not applicable' and 'Connecticut: not shown' are the same empty colour, 0.0 dE); 2002 to 2024 passes every check.
+    // Back to 1990 once ENGINE separates those two in the key and a 1990 to 2024 sheet passes. The Line template keeps 1990 to 2024.
+    years: { bps_county_permits: { start: "2002" } } as Record<string, { start?: string; end?: string }> },   // county permits map back 2026-12-15 (ENGINE block list v3 clears it; dark like every template, the dataset's own solid continuous colour); still no Bars template (the engine's checks fail it); same as assets/app-templates.js
   { id: "paired", view: "paired", label: "Paired", blurb: "A map and a bar race side by side, one timeline.",
     datasets: ["state_obesity_fastfood"], settings: undefined, confirmed: true,
     unmeasured: true },   // a paired film needs keyframes_per_year MEASURED for its own story (Ryan 2026-09-28): never offered, never built here
@@ -88,7 +92,8 @@ export function build(templateId: string, datasetId: string, headline: unknown) 
   const d = DATASETS[datasetId];
   const title = cleanText(headline, 160) || cleanText((t as { headline?: string }).headline, 160) || cleanText(d.headline, 160)
     || cleanText(d.label, 160);
-  const render: Record<string, unknown> = { kind: "render", id: "main", dataset: datasetId, view: t.view, start: d.start, end: d.end,
+  const w = ((t as { years?: Record<string, { start?: string; end?: string }> }).years || {})[datasetId] || {};
+  const render: Record<string, unknown> = { kind: "render", id: "main", dataset: datasetId, view: t.view, start: w.start || d.start, end: w.end || d.end,
                                             transition: { kind: "crossfade", seconds: 0.6 } };
   if (t.settings) render.settings = { ...t.settings };
   const extra = t as { hold?: number; style?: Record<string, unknown> };
