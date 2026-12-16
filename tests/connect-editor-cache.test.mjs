@@ -92,7 +92,8 @@ const REVIEWED = {
   'assets/app-editor-draft.js': {},
   'assets/preview/text-layout.js': {},
   'assets/app-editor-timeline.js': { padStart: 1, toLowerCase: 1 },          // reviewed 2026-11-13 (WEB): padStart is called on String(Math.floor(...)) and toLowerCase on String(ev.key || ''), both always strings
-  'assets/app-editor.js': { padStart: 2, split: 1, trim: 3, toLowerCase: 3 },          // toLowerCase: 3 since 2026-11-27 (WEB): the shortcut handler's `String(ev.key).toLowerCase()` (wrapped in String, always a string)
+  'assets/app-editor.js': { padStart: 2, split: 1, trim: 4, toLowerCase: 3 },          // toLowerCase: 3 since 2026-11-27 (WEB): the shortcut handler's `String(ev.key).toLowerCase()` (wrapped in String, always a string)
+  // trim: 4 since 2026-12-15 (RENDERER): the film-control number boxes' `String(n.value).trim()` (wrapped in String, always a string)
   // (previous note)          // trim: 3 since 2026-11-20 (WEB): the Border width box's `String(num.value).trim() !== ''` (wrapped in String, always a string)
   'tools/chat-editor/live-host.js': { trimStart: 1, startsWith: 3, trim: 2 },
 };

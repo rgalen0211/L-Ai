@@ -281,7 +281,7 @@ test('the MCP face lists all four tools with honest read-only hints, and serves 
 
 // ------------------------------------------------------------------------------------------------ the TypeScript twin agrees with the SQL on every shared case
 test('the twin of the op vocabulary gives the same answer as the SQL on all shared cases, and the five look keys match the migration\'s', () => {
-  assert.deepEqual(LOOK_KEYS.map((k) => k.key).sort(), [...CASES.look_keys].sort());
+  assert.deepEqual(LOOK_KEYS.map((k) => k.key).sort(), [...CASES.look_keys, ...CASES.film_look_keys].sort());   // the nine of the base migration + the six film controls (migration 20261215000100)
   const added = CASES.extra_look_keys.map((k) => ({ ...k }));
   LOOK_KEYS.push(...added);
   try {

@@ -88,3 +88,22 @@
 .le-group{margin:8px 0}.le-group h3{margin:6px 0}.le-bgchoices{display:flex;flex-wrap:wrap;gap:8px}.le-bgchoices .button,.le-group>.button{min-height:44px}.le-bgchoices .button[aria-pressed=true]{outline:2px solid var(--accent,#c9a66b)}
 /* CLIP-FILM WALK 11-27: on a phone the top buttons sit three to a row (five rows became three) so the picture comes up the page */
 @media (max-width:560px){.le-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.le-top>h1,.le-top>.le-pro-switch{grid-column:1/-1}.le-top>.le-pill{grid-column:1/2;min-width:0}.le-top>.button.primary{grid-column:span 2}.le-top .button{padding-left:4px;padding-right:4px;font-size:.85rem;white-space:normal;overflow-wrap:anywhere;line-height:1.15}.le-top>.le-pro-switch{justify-self:start}}
+
+/* Film controls (RENDERER 12-15): the sketch of scene change and title place. Plain boxes; reduced motion keeps it still (the script does not add le-sk-go). */
+.le-sketch-box { margin: .5rem 0; position: sticky; top: 0; z-index: 2; padding: .4rem 0; background: var(--soft, #23232d); }   /* stays in view while the rows below are changed */
+.le-sketch { position: relative; width: 100%; max-width: 20rem; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid currentColor; border-radius: .4rem; background: #000; color: #fff; font-size: .8rem; }
+.le-sketch > div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.le-sk-a { background: #2b4a7a; }
+.le-sk-b { background: #7a4a2b; opacity: 0; }
+.le-sk-t { inset: auto 0 12% 0; padding: 0 8%; font-weight: 700; opacity: 1; }
+.le-sk-t.le-sk-left { justify-content: flex-start; }
+.le-sketch.le-sk-go .le-sk-b { animation: le-sk-in var(--le-sk-sec) linear forwards; }
+.le-sketch.le-sk-go[data-kind="cut"] .le-sk-b { animation: le-sk-cut 0s linear forwards; }
+.le-sketch.le-sk-go[data-kind="fade"] .le-sk-a { animation: le-sk-out calc(var(--le-sk-sec) / 2) linear forwards; }
+.le-sketch.le-sk-go[data-kind="fade"] .le-sk-b { animation: le-sk-in-late var(--le-sk-sec) linear forwards; }
+.le-sketch.le-sk-go .le-sk-t { animation: le-sk-title var(--le-sk-tfade) linear both; }
+@keyframes le-sk-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes le-sk-cut { from { opacity: 1; } to { opacity: 1; } }
+@keyframes le-sk-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes le-sk-in-late { 0%, 50% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes le-sk-title { from { opacity: 0; } to { opacity: 1; } }

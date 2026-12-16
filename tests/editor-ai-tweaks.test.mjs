@@ -26,7 +26,7 @@ test('the suggestions are only things this film can really change', () => {
   const old = J(D.suggestions(RL, { ...banded, ramp: undefined }));
   assert.ok(old.includes('Make the page white') && !old.some(t => /colour-blind|light theme/.test(t)), 'an older banded bundle that records no ramp ignores low and high: only the page');
   assert.ok(s.includes('Make the page black') && s.includes('Switch to the light theme') && !s.some(t => /colour-blind/.test(t)), 'a bar race: page and theme only');
-  assert.ok(m.length <= 4);
+  assert.ok(m.length <= 5);   // four colour asks and the film-control asks (fades, titles) share five places
 });
 
 test('what the AI changed is said in words, and only values of a known shape are repeated', () => {
