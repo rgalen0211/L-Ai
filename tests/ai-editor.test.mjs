@@ -98,7 +98,7 @@ test('the Edge Function builds exactly the templates the app builds', () => {
       count++;
     }
   }
-  assert.equal(count, 84);   // was 92: the two dropped pairs (the county permits Map and the Bars template) x 4 headlines
+  assert.equal(count, 88);   // was 92, then 84 (the county permits Map and the Bars template dropped 11-23); 88 with the county permits Map back (ENGINE v3, BUILDER 12-15) x 4 headlines
 });
 
 test('only signed-in people, from our pages, with the switch on and under the daily cap', async () => {

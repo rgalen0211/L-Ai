@@ -22,9 +22,10 @@ test('the server template list offers no block-listed (dataset, view) pair that 
   assert.ok(checked >= 3, 'too few template pairs were checked');
 });
 
-test('the Bars template on bls_state_unemployment is gone while ENGINE\'s list blocks it, and the server list has no permits Map template (ENGINE\'s v3 cleared that block: adding one is a separate decision)', () => {
+test('the Bars template on bls_state_unemployment is gone while ENGINE\'s list blocks it, and the server list offers the permits Map template now that ENGINE\'s v3 cleared it (Ryan 12-15)', () => {
   const offers = (id, d) => shared.TEMPLATES.some(t => t.id === id && t.datasets.includes(d));
-  assert.equal(offers('map', 'bps_county_permits'), false, 'nobody added a permits Map template; if one is added it must not be on the list');
+  assert.equal(offers('map', 'bps_county_permits'), true, 'the permits Map template (BUILDER 12-15)');
+  assert.equal(blocked('bps_county_permits', 'map'), false, 'offered only while the list does not refuse it');
   assert.equal(shared.TEMPLATES.some(t => t.id === 'bars'), false);
   assert.ok(blocked('bls_state_unemployment', 'bars'), 'the block list no longer names the Bars template: it may come back');
   assert.ok(!blocked('bps_county_permits', 'map') || !offers('map', 'bps_county_permits'));

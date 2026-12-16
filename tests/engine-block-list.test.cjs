@@ -78,13 +78,15 @@ test('every ready-made start is a film the engine passed, and none is on the blo
   assert.doesNotMatch(B.READY_MADE.map(r => r.blurb).join(' '), /county by county/);
 });
 
-test('no template pair that a stranger can be offered is on the block list (Map on county permits and Bars on state unemployment were dropped)', () => {
+test('no template pair that a stranger can be offered is on the block list (Bars on state unemployment stays dropped; Map on county permits is back with v3)', () => {
   const on = pairs(fixture);
   const T = ctx.window.ryagramTemplates;
   const cfg = {}; vm.runInNewContext(fs.readFileSync(path.join(root, 'assets', 'ryagram-config.js'), 'utf8'), { window: cfg });
   for (const t of T.TEMPLATES.filter(x => !x.unmeasured && !x.flag)) for (const d of t.datasets) assert.ok(!on.includes(`${d}/${t.view}`), `template ${t.id} offers ${d}/${t.view}, which the engine refuses`);
   assert.equal(T.TEMPLATES.find(x => x.id === 'bars'), undefined);
-  assert.ok(!T.TEMPLATES.find(x => x.id === 'map').datasets.includes('bps_county_permits'));
+  // BUILDER 12-15 (Ryan): ENGINE's v3 list clears the county permits map, so the Map template offers it again; the loop above still fails if the list refuses it
+  assert.ok(T.TEMPLATES.find(x => x.id === 'map').datasets.includes('bps_county_permits'));
+  assert.ok(!on.includes('bps_county_permits/map'), 'the committed block list no longer refuses the county permits map');
 });
 
 test('the Industry template stays OFF while 11 of its sector bars are on the block list, and its switch carries the warning where someone would flip it', () => {
