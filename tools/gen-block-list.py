@@ -8,7 +8,7 @@ What it writes (each only when it would change):
   tools/data/engine-catalog-block-list.source.json       which ENGINE file the copy is (name, sha256 of its text with LF and no trailing newline, pair and dataset counts)
   supabase/functions/_shared/blocked_views.ts            what the connector's dataset_info subtracts from the views an AI may use
   assets/app-catalog.js                                  the MEASURED.blocked block (the app catalog's blocked map/bars/line films, with their plain reasons from tools/data/engine-catalog-block-reasons.json)
-  supabase/migrations/20261215000100_blocked_story_views_sync.sql   (--migration PATH to name another) the database's blocked_story_views table brought to the list: insert what is new, delete what ENGINE cleared. Idempotent.
+  supabase/migrations/20261213000300_blocked_story_views_sync.sql   (--migration PATH to name another) the database's blocked_story_views table brought to the list: insert what is new, delete what ENGINE cleared. Idempotent.
 and, when --engine-repo (or RYAGRAM_ENGINE_REPO) names an engine git checkout that has the catalog's engine commit:
   assets/app-catalog-data.js, supabase/functions/_shared/catalog_data.ts, supabase/catalog_sources_seed.sql   the map / bars / line offers of the catalog (tools/gen-catalog.py --block-list), from the SAME
   engine commit the catalog already pins (read from assets/app-catalog-data.js), with the vendored story schema (supabase/pipe1/story.schema.json, which must be the file catalog_data.ts pins) and
@@ -42,7 +42,7 @@ APP_DATA = ROOT / "assets" / "app-catalog-data.js"
 CATALOG_TS = ROOT / "supabase" / "functions" / "_shared" / "catalog_data.ts"
 SEED_SQL = ROOT / "supabase" / "catalog_sources_seed.sql"
 PIPE1_SCHEMA = ROOT / "supabase" / "pipe1" / "story.schema.json"
-MIGRATION = ROOT / "supabase" / "migrations" / "20261215000100_blocked_story_views_sync.sql"
+MIGRATION = ROOT / "supabase" / "migrations" / "20261213000300_blocked_story_views_sync.sql"
 OFFERS = ROOT / "tools" / "data" / "engine-catalog-offers.json"
 CLASSES = ROOT / "tools" / "data" / "engine-county-offer-classes.json"
 VIEWS = ("map", "bars", "line", "paired", "panel", "shares", "map_state")   # the views ENGINE's list may name (gen-catalog.py BLOCK_VIEWS); map_state (v4) = the U.S. map is offered but ONE state of it is not

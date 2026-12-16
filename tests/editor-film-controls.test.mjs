@@ -27,10 +27,10 @@ test('the six film-control keys are the same in the page core, the panel rows, t
   const rowKeys = D.FILM_ROWS.map(r => r.key).filter(k => k !== 'state.outline_width');
   assert.deepEqual([...rowKeys].sort(), [...NEW].sort());
   const ts = read('supabase/functions/connect-core/edit_state.ts');
-  const mig = read('supabase/migrations/20261215000100_film_control_look_keys.sql');
+  const mig = read('supabase/migrations/20261213000400_film_control_look_keys.sql');
   for (const k of NEW) { assert.ok(ts.includes(`key: "${k}"`), `${k} in the twin`); assert.ok(mig.includes(`('${k}',`), `${k} in the migration`); }
   assert.ok(/stand_in/.test(mig) && /on conflict \(key\) do nothing/.test(mig), 'idempotent rows');
-  assert.ok(fs.existsSync(path.join(here, '..', 'supabase/rollbacks/20261215000100_film_control_look_keys_rollback.sql')));
+  assert.ok(fs.existsSync(path.join(here, '..', 'supabase/rollbacks/20261213000400_film_control_look_keys_rollback.sql')));
 });
 
 test('every good value is accepted and every out-of-range or wrong-shaped value is refused, by the page core', () => {
@@ -90,7 +90,7 @@ test('wiring: both Look panels show the controls, labels and legend are named as
   const src = read('assets/app-editor.js');
   assert.match(src, /\.\.\.rows, \.\.\.filmControls\(\)/); assert.match(src, /'waiting for the engine'\)\)\)\), \.\.\.filmControls\(\),/);
   assert.deepEqual([...D.FILM_WAITING], ['Place names (labels)', 'Colour key (legend)', 'Caption position']);
-  for (const f of ['supabase/migrations/20261215000100_film_control_look_keys.sql', 'supabase/rollbacks/20261215000100_film_control_look_keys_rollback.sql']) assert.equal([...read(f)].filter(c => c.charCodeAt(0) > 126 || (c.charCodeAt(0) < 32 && !'\n\r\t'.includes(c))).length, 0, f);
+  for (const f of ['supabase/migrations/20261213000400_film_control_look_keys.sql', 'supabase/rollbacks/20261213000400_film_control_look_keys_rollback.sql']) assert.equal([...read(f)].filter(c => c.charCodeAt(0) > 126 || (c.charCodeAt(0) < 32 && !'\n\r\t'.includes(c))).length, 0, f);
   // the page files keep their own non-ASCII lines (curly apostrophes in older words); the lines this change added are ASCII and hold no control character
   for (const f of ['assets/app-editor-core.js', 'assets/app-editor-data.js', 'assets/app-editor.js', 'assets/app-editor.css']) assert.equal([...read(f)].filter(c => c.charCodeAt(0) < 32 && !'\n\r\t'.includes(c)).length, 0, f);
   assert.ok(!/(Ryagram)/.test(D.FILM_ROWS.map(r => r.label).join(' ')));
