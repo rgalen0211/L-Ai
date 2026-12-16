@@ -13,7 +13,8 @@ const R = 'supabase/functions/film-page/remix.ts', P = 'supabase/functions/film-
 const mutants = [
   ['an upload gets the block', R, 'if (uploaded) return null;', 'if (false) return null;'],
   ['one clip with no file does not spoil the film', R, 'if (!file) return null;', 'if (!file) continue;'],
-  ['a prototype key counts as a dataset', R, 'Object.hasOwn(REMIX_PLACES, id)', 'id in REMIX_PLACES'],
+  // the places lookup and the whole source check (its own hasOwn guards) stand in front of a prototype key; the mutant opens both, so it proves the pair, not one of them
+  ['a prototype key counts as a dataset', R, ['Object.hasOwn(REMIX_PLACES, id)', 'id in REMIX_PLACES', '    if (!Object.hasOwn(DATASET_SOURCE, id as string) || !Object.hasOwn(PLACES_SOURCE, file) || DATASET_SOURCE[id as string] !== PLACES_SOURCE[file]) return null;   // another source than the places file\'s: never mixed in one comparison\n', ''], null],
   ['a clip that draws nothing counts', R, '(c as { kind?: unknown }).kind !== "render") continue;', 'false) continue;'],
   ['a film with no clips gets the block', R, 'return places.size === 1 ? block([...places][0]) : null;', 'return block("county-population");'],
   ['a county population dataset is not listed', R, '  county_population_2020s: "county-population",\n', ''],
@@ -29,6 +30,10 @@ const mutants = [
   ['publishing ignores the upload flag', P, 'remixOf(ctx.story, ctx.uploaded_data)', 'remixOf(ctx.story, false)'],
   ['the visitor gets no block', P, 'video_url: video, poster_url: poster, ...(remix ? { remix } : {}) }', 'video_url: video, poster_url: poster }'],
   ['the block stays inside the summary the page shows', P, 'return reply(200, { title: film.title, summary, published_at', 'return reply(200, { title: film.title, summary: film.summary, published_at'],
+  ['the source rule is dropped (any listed dataset passes)', R, ' || DATASET_SOURCE[id as string] !== PLACES_SOURCE[file]) return null;', ') return null;'],
+  ['Census data is labelled BEA', R, '  county_population_2010s: "census",', '  county_population_2010s: "bea",'],
+  ['the places file is labelled Census', R, '{ "county-population": "bea" }', '{ "county-population": "census" }'],
+  ['the BEA dataset is not listed', R, '  bea_cainc1_county_income_index: "county-population",\n', ''],
   ['the stored block is handed over as it is', P, 'const remix = remixFromSummary(film.summary);', 'const remix = (film.summary as { remix?: unknown } | null)?.remix;'],
 ];
 
@@ -41,6 +46,7 @@ function fresh() {
   fs.cpSync(path.join(root, 'tests', 'fixtures'), path.join(scratch, 'tests', 'fixtures'), { recursive: true });
   for (const s of SUITES) fs.copyFileSync(path.join(root, 'tests', s), path.join(scratch, 'tests', s));
   fs.cpSync(path.join(root, 'film'), path.join(scratch, 'film'), { recursive: true });
+  fs.copyFileSync(path.join(root, 'supabase', 'catalog_sources_seed.sql'), path.join(scratch, 'supabase', 'catalog_sources_seed.sql'));
   if (fs.existsSync(path.join(root, 'package.json'))) fs.copyFileSync(path.join(root, 'package.json'), path.join(scratch, 'package.json'));
 }
 fresh();
@@ -51,9 +57,11 @@ for (const [name, file, from, to] of mutants) {
   fresh();
   const target = path.join(scratch, file);
   const src = fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n');
-  const n = src.split(from).length - 1;
-  if (n !== 1) { console.log(`BROKEN MUTANT (text found ${n} times, need 1): ${name}`); missed++; continue; }
-  fs.writeFileSync(target, src.replace(from, () => to));
+  const pairs = Array.isArray(from) ? [[from[0], from[1]], [from[2], from[3]]] : [[from, to]];
+  let out = src, bad = false;
+  for (const [f, t] of pairs) { const n = out.split(f).length - 1; if (n !== 1) { console.log(`BROKEN MUTANT (text found ${n} times, need 1): ${name}`); bad = true; break; } out = out.replace(f, () => t); }
+  if (bad) { missed++; continue; }
+  fs.writeFileSync(target, out);
   const caught = run(scratch).status !== 0;
   console.log(`${caught ? 'caught ' : 'MISSED '} ${name}`);
   if (!caught) missed++;

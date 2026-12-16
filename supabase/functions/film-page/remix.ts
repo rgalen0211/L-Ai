@@ -1,17 +1,34 @@
 // "See this for your county?" on a published film page (GEO 12-15, assets/film-remix.js): the page needs a `remix` block next to its summary, naming the public places file
 // (/film/remix/<places>.json) the visitor's county is taken from. The sample films carry it by hand; this gives it to PUBLISHED films too, from what the film is made of.
-// A film gets the block only when ALL of this holds: it is made from public data (never an upload), every dataset its story draws is one that has a places file, and they all
-// share the one file. Today the only places file is the county population pack (BEA population and Census county outlines), so only the county population datasets are listed;
-// a dataset joins this list in the same change that adds its places file under film/remix/. Nothing in the block comes from the film's values.
+// A film gets the block only when ALL of this holds: it is made from public data (never an upload), every dataset its story draws has a places file, they all share the one file, AND
+// each dataset's source is the same as the places file's source (BEA with BEA, Ryan 12-15): a Census intercensal film is never compared with BEA numbers in one answer.
+// Today the only places file is the county pack (BEA population, Census outlines; film/remix/county-population.json says so in source_line), so its source is BEA and the one
+// dataset that qualifies is BEA's county income index. The Census county population datasets use the same counties and are listed WITH their source so the refusal is the rule's, not an omission.
+// A dataset joins in the change that adds its places file under film/remix/. Nothing in the block comes from the film's values.
 const REF = /^[a-z0-9-]{1,40}$/;
+
+export type Source = "bea" | "census";
 
 /** dataset id -> the places file (without .json) that holds its counties. */
 export const REMIX_PLACES: Readonly<Record<string, string>> = {
+  bea_cainc1_county_income_index: "county-population",
   county_population_1990s: "county-population",
   county_population_2000s: "county-population",
   county_population_2010s: "county-population",
   county_population_2020s: "county-population",
 };
+
+/** dataset id -> who publishes its numbers (tests/film-page-remix.test.mjs checks this against supabase/catalog_sources_seed.sql). */
+export const DATASET_SOURCE: Readonly<Record<string, Source>> = {
+  bea_cainc1_county_income_index: "bea",
+  county_population_1990s: "census",
+  county_population_2000s: "census",
+  county_population_2010s: "census",
+  county_population_2020s: "census",
+};
+
+/** places file -> who publishes the numbers in it (checked against that file's source_line). */
+export const PLACES_SOURCE: Readonly<Record<string, Source>> = { "county-population": "bea" };
 
 export interface Remix { version: 1; public: true; kind: "county"; film_ref: string; places: string }
 
@@ -28,6 +45,7 @@ export function remixOf(story: unknown, uploaded: boolean): Remix | null {
     const id = (c as { dataset?: unknown }).dataset;
     const file = typeof id === "string" && Object.hasOwn(REMIX_PLACES, id) ? REMIX_PLACES[id] : null;
     if (!file) return null;                                         // one clip from a dataset with no places file: the whole film has no county remix
+    if (!Object.hasOwn(DATASET_SOURCE, id as string) || !Object.hasOwn(PLACES_SOURCE, file) || DATASET_SOURCE[id as string] !== PLACES_SOURCE[file]) return null;   // another source than the places file's: never mixed in one comparison
     places.add(file);
   }
   return places.size === 1 ? block([...places][0]) : null;
