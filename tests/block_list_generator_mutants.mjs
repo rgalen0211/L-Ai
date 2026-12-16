@@ -66,7 +66,7 @@ const mutants = [
 const copy = (rel) => { fs.mkdirSync(path.dirname(path.join(scratch, rel)), { recursive: true }); fs.cpSync(path.join(root, rel), path.join(scratch, rel), { recursive: true }); };
 function fresh() {
   fs.rmSync(scratch, { recursive: true, force: true });
-  for (const rel of ['tools/gen-block-list.py', 'tools/gen-catalog.py', 'tools/data', 'supabase/functions/_shared', 'supabase/pipe1/story.schema.json', 'supabase/migrations/20261215000100_blocked_story_views_sync.sql',
+  for (const rel of ['tools/gen-block-list.py', 'tools/gen-catalog.py', 'tools/data', 'supabase/functions/_shared', 'supabase/pipe1/story.schema.json', 'supabase/migrations/20261213000300_blocked_story_views_sync.sql',
     'supabase/catalog_sources_seed.sql', 'assets/app-catalog.js', 'assets/app-catalog-data.js', 'assets/app-templates.js', 'package.json', ...SUITES]) if (fs.existsSync(path.join(root, rel))) copy(rel);
 }
 function run() {

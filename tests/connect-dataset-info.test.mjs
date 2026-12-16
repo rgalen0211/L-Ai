@@ -49,7 +49,8 @@ test('a county dataset: the record is returned whole, with years, area changes, 
   assert.match(r.text, /Changes to the areas: \d+ declared/);
   assert.match(r.text, /ct_planning_regions from 2024/);
   assert.match(r.text, /Measures: Per capita personal income/);
-  assert.match(r.text, /Views to use in a story for it: line, bars\. A line view works for every dataset\. A map view is known to FAIL for this dataset: do not offer it\./);   // v4: its map passes in one time span only, so the map is not offered
+  assert.match(r.text, /Views to use in a story for it: [a-z, ]*map[a-z, ]*\. A line view works for every dataset\./);   // ENGINE's list does not block its map (it passes in one time span only: the render preflight decides)
+  assert.doesNotMatch(r.text, /known to FAIL/);
   assert.match(r.text, /Method breaks: \d+/);
 });
 

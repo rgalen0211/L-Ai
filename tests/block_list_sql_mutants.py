@@ -1,4 +1,4 @@
-"""Must-fail proof for the database sync migration that tools/gen-block-list.py writes (supabase/migrations/20261215000100_blocked_story_views_sync.sql) as seen by
+"""Must-fail proof for the database sync migration that tools/gen-block-list.py writes (supabase/migrations/20261213000300_blocked_story_views_sync.sql) as seen by
 supabase/tests/test_queue_cap_blocked_views.py (the blocked_story_views table must equal ENGINE's list once every migration has run): each mutant breaks ONE part of the migration in a scratch copy
 and that SQL test must then FAIL on an assertion (an error or a timeout is not a catch). CONNECT 2026-12-15. Run from the repo root with the pgserver venv and TEMP on D:
     pgvenv/Scripts/python tests/block_list_sql_mutants.py [--check-targets]
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MIG = "supabase/migrations/20261215000100_blocked_story_views_sync.sql"
+MIG = "supabase/migrations/20261213000300_blocked_story_views_sync.sql"
 SCRATCH = ROOT / ".mut_block_list_sql"
 RUN_TMP = Path(os.environ.get("TEMP", str(ROOT))) / f"block_list_sql-mut-{os.getpid()}"
 

@@ -221,7 +221,7 @@ test('the plain checkStory and the structured check agree', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------- suggest_next_step
-// ENGINE's v4 blocks the map AND one state of cbp_county_establishments (the only county dataset that counts things and draws one state; the Texas sets are blocked too), so the tests of the one-state FIELDS lift that
+// ENGINE's v4 blocks one state of cbp_county_establishments (the only county dataset that counts things and draws one state; the Texas sets' maps are blocked too), so the tests of the one-state FIELDS lift that
 // block on it for their own run (BLOCKED_VIEWS is a plain object), and the tests after them prove what the block does. Tests in a file run one after another.
 const lifted = (id, fn) => async () => {
   const saved = BLOCKED_VIEWS[id]; delete BLOCKED_VIEWS[id];
@@ -414,12 +414,12 @@ test('the engine\'s own limits are the ones the connector enforces', () => {
   assert.equal(vf.stateCodeOf('Narnia'), '');
 });
 
-test('v4: ENGINE blocks the map and one state of the county establishments, so the AI is told so and is never given an extent for it', async () => {
-  assert.deepEqual([...BLOCKED_VIEWS.cbp_county_establishments].sort(), ['map', 'map_state']);
+test('v4: ENGINE blocks one state of the county establishments (the U.S. map is offered), so the AI is told so and is never given an extent for it', async () => {
+  assert.deepEqual([...BLOCKED_VIEWS.cbp_county_establishments].sort(), ['map_state']);
   const call = world();
   const info = await call('dataset_info', { dataset_id: 'cbp_county_establishments' });
-  assert.match(info.text, /Views to use in a story for it: line, bars\./);
-  assert.match(info.text, /A map view is known to FAIL for this dataset: do not offer it\./);
+  assert.match(info.text, /Views to use in a story for it: [a-z, ]*map[a-z, ]*\./);
+  assert.match(info.text, /One state of the map \(settings\.extent\) is known to FAIL for this dataset: draw the whole U\.S\. map, never one state\./);
   const r = await call('suggest_next_step', { ...OH, picture: 'county_map' });
   assert.notEqual(r.data.recommended.view_id, 'state_map', 'no Ohio map is recommended for it');
   assert.ok(!r.data.clip || !r.data.clip.settings || !r.data.clip.settings.extent, 'and no extent is put in a clip for it');
