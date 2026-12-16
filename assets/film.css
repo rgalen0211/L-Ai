@@ -32,6 +32,10 @@
 #remix-canvas{width:100%;height:auto;border-radius:12px;background:#14141a}
 .film-remix-error{color:#9b2c2c;margin:0}.film-remix-final{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.film-remix-final p{margin:0;flex:1 1 240px}
 .film-remix .button{min-height:44px}
+/* Geo Zoom compare (GEO 12-15): the county, its state and the nation; a narrow screen scrolls the table in its own box */
+.film-remix-compare{min-width:0}.film-remix-compare h3{margin:4px 0 8px}.film-remix-table-wrap{overflow-x:auto;max-width:100%}
+.film-remix-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.film-remix-table th,.film-remix-table td{padding:6px 10px;text-align:right;border-bottom:1px solid rgba(127,127,127,.3);white-space:nowrap}
+.film-remix-table th[scope=row],.film-remix-table thead th:first-child{text-align:left}
 .film-page .page-nav a{display:inline-flex;align-items:center;min-height:44px}
 /* Share your film (WEB 12-02; assets/film-share.js): orange primary only for Copy link, 44px taps, one column at 390 */
 .film-share{margin:0 0 28px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}

@@ -119,9 +119,112 @@
     ctx.fillText(`${measure.label} (${measure.unit})`, w - 24, tall ? h * 0.5 + 8 : 60 + 0);
   }
 
+  // ---- GEO ZOOM MODE 1, COMPARE (GEO 12-15, Ryan's line): the chosen county beside its state and the nation, from the film's OWN files, in the browser -----------
+  // No new data and nothing off this site: the county and state figures are the state file's own (the film's label, e.g. Observed); the nation is the sum of the
+  // state figures of EVERY state file the film's places index lists (Calculated), and a year any state leaves out has no nation figure (never a partial sum).
+  // The total is named by what it covers (e.g. "The 50 states and DC"), never "United States". The words are new: DRAFT FOR RYAN'S YES (CMP below).
+  // Behind its own switch zoomCompare, exactly true only (a film page has no account, so 'account' means off); local checks only: ?zoomcompare on localhost (film.js).
+  const CMP = {
+    open: 'Compare with the state and the nation',
+    stop: 'Stop comparing',
+    loading: n => `Adding up the ${n} state figures from this film's own files.`,
+    heading: (county, st) => `Compare: ${county}, ${st}`,
+    year: 'Year',
+    share: 'Share of the state',
+    change: (a, b) => `Change, ${a} to ${b}`,
+    nation: (n, dc) => `The ${n} states${dc ? ' and DC' : ''}`,
+    notIn: 'Puerto Rico and the other territories are not in this film\'s files, so they are not in this total.',
+    method: label => `The county and state figures are the source's own (${label}). The nation is the state figures added up, and the share and the change are worked out from them (Calculated).`,
+    noFigure: 'no figure',
+    failed: 'The state figures could not all be loaded just now, so there is no comparison. Try again in a minute.',
+    chart: y => `Change since ${y}, percent`,
+    on: (county, st, nation) => `Comparing ${county}, ${st} with the state and ${nation.charAt(0).toLowerCase()}${nation.slice(1)}.`,
+  };
+  const compareOn = cfg => !!cfg && cfg.zoomCompare === true;
+
+  // the nation, year by year: the sum of every state's own figure, or null for a year any state leaves out (or a state file that is missing)
+  function nationSeries(packs, n) {
+    return Array.from({ length: n }, (_, i) => (packs.length && packs.every(p => p && Array.isArray(p.state_pop) && typeof p.state_pop[i] === 'number')
+      ? packs.reduce((a, p) => a + p.state_pop[i], 0) : null));
+  }
+  const nationName = states => CMP.nation(states.filter(s => s.state !== '11').length, states.some(s => s.state === '11'));
+  // the rows the table shows: the first year, every year ending in 0, and the last year (56 rows would not fit a phone)
+  const tableYears = years => years.map((y, i) => [y, i]).filter(([y, i]) => i === 0 || i === years.length - 1 || y % 10 === 0).map(([, i]) => i);
+  const pct = (a, b) => `${b >= a ? '+' : ''}${(100 * (b - a) / a).toFixed(1)}%`;
+  const shareOf = (part, whole) => (typeof part === 'number' && typeof whole === 'number' && whole > 0 ? `${(100 * part / whole).toFixed(1)}%` : CMP.noFigure);
+  // the change is said between the first and the last year where the county, the state and the nation ALL have a figure, so the three are over the same years
+  function commonSpan(series) {
+    const ok = i => series.every(v => typeof v[i] === 'number' && v[i] > 0);
+    let a = -1, b = -1;
+    for (let i = 0; i < series[0].length; i++) if (ok(i)) { if (a < 0) a = i; b = i; }
+    return a < 0 || a === b ? null : [a, b];
+  }
+  function compareRows(place, statePop, nation, years) {
+    const rows = tableYears(years).map(i => ({ year: years[i], county: place.pop[i], state: statePop[i], nation: nation[i], share: shareOf(place.pop[i], statePop[i]) }));
+    const span = commonSpan([place.pop, statePop, nation]);
+    const change = span && { from: years[span[0]], to: years[span[1]], county: pct(place.pop[span[0]], place.pop[span[1]]), state: pct(statePop[span[0]], statePop[span[1]]), nation: pct(nation[span[0]], nation[span[1]]) };
+    return { rows, change, span };
+  }
+
+  // the picture, re-centred: the map zooms in on the county (its neighbours around it for context), and the chart puts the county, the state and the nation on ONE
+  // scale, the change since the first common year in percent, growing year by year to index i
+  const CMP_COLOURS = ['#f28c28', '#8fb6ea', '#d8d8de'];
+  function compareFrame(ctx, w, h, pack, place, years, lines, names, span, i) {
+    const tall = h > w, f = tall ? 2 : 1;
+    ctx.fillStyle = '#14141a'; ctx.fillRect(0, 0, w, h);
+    const mapBox = tall ? [24, 120, w - 48, h * 0.45 - 130] : [24, 64, w * 0.42 - 24, h - 96];
+    const chartBox = tall ? [150, h * 0.45 + 190, w - 180, h * 0.55 - 280] : [w * 0.5 + 90, 150, w * 0.5 - 120, h - 190];
+    const lit = new Set(place.members), fix = pack.usps === 'AK' ? (x => (x > 0 ? x - 360 : x)) : (x => x);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const m of place.members) for (const r of pack.shapes[m] || []) for (const [x, y] of r) { const X = fix(x); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2, half = Math.max(x1 - x0, y1 - y0, 0.05) * 1.6;      // the county about a third of the box: its neighbours show around it
+    x0 = cxm - half; x1 = cxm + half; y0 = cym - half; y1 = cym + half;
+    const k = Math.cos(cym * Math.PI / 180), s = Math.min(mapBox[2] / Math.max(1e-6, (x1 - x0) * k), mapBox[3] / Math.max(1e-6, y1 - y0));
+    const ox = mapBox[0] + (mapBox[2] - (x1 - x0) * k * s) / 2, oy = mapBox[1] + (mapBox[3] - (y1 - y0) * s) / 2;
+    const P = ([x, y]) => [ox + (fix(x) - x0) * k * s, oy + (y1 - y) * s];
+    ctx.save(); ctx.beginPath(); ctx.rect(mapBox[0], mapBox[1], mapBox[2], mapBox[3]); ctx.clip();
+    for (const pass of [false, true]) for (const [id, rings] of Object.entries(pack.shapes)) {
+      if (lit.has(id) !== pass) continue;
+      ctx.beginPath();
+      for (const r of rings) r.forEach((pt, j) => { const [X, Y] = P(pt); if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+      ctx.fillStyle = pass ? '#f28c28' : '#2e2e38'; ctx.fill(); ctx.strokeStyle = pass ? '#ffd9b0' : '#14141a'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#f2f2ee'; ctx.textAlign = 'left'; ctx.font = `700 ${24 * f}px system-ui,sans-serif`;
+    let size = 24 * f; const head = CMP.heading(shortName(place.name), pack.name);
+    while (size > 12 && ctx.measureText(head).width > w - 48) { size -= 2; ctx.font = `700 ${size}px system-ui,sans-serif`; }
+    ctx.fillText(head, 24, 40 * f);
+    if (!span) return;
+    const [a, b] = span, idx = lines.map(v => v.map((x, j) => (j >= a && j <= b && typeof x === 'number' ? 100 * (x - v[a]) / v[a] : null)));
+    const all = idx.flat().filter(v => v !== null), hi = Math.max(0, ...all), lo = Math.min(0, ...all), room = Math.max(1, hi - lo);
+    const [cx, cy, cw, ch] = chartBox, X = j => cx + ((j - a) / Math.max(1, b - a)) * cw, Y = v => cy + ch - ((v - lo) / room) * ch;
+    ctx.strokeStyle = '#55555f'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, Y(0)); ctx.lineTo(cx + cw, Y(0)); ctx.stroke();     // 0%: no change
+    idx.forEach((v, n) => {
+      ctx.strokeStyle = CMP_COLOURS[n]; ctx.lineWidth = n ? 2 : 3; ctx.beginPath();
+      let pen = false;
+      for (let j = a; j <= Math.min(i, b); j++) { if (v[j] === null) { pen = false; continue; } if (pen) ctx.lineTo(X(j), Y(v[j])); else ctx.moveTo(X(j), Y(v[j])); pen = true; }
+      ctx.stroke();
+    });
+    ctx.font = `400 ${16 * f}px system-ui,sans-serif`; ctx.fillStyle = '#b8b8c0';
+    ctx.textAlign = 'left'; ctx.fillText(String(years[a]), cx, cy + ch + 24 * f);
+    ctx.textAlign = 'right'; ctx.fillText(String(years[b]), cx + cw, cy + ch + 24 * f);
+    const said = v => `${v >= 0 ? '+' : ''}${Math.round(v)}%`;
+    if (hi > 0) ctx.fillText(said(hi), cx - 8, cy + 6 * f); if (lo < 0) ctx.fillText(said(lo), cx - 8, cy + ch); ctx.fillText('0%', cx - 8, Y(0) + 6 * f);      // 0% is said once, never twice on one line
+    ctx.textAlign = 'left'; ctx.fillText(CMP.chart(years[a]), cx, cy - 84 * f);
+    names.forEach((nm, n) => {                                                        // the key: one row per line, its colour and its whole name (shrunk to fit, never cut)
+      const ly = cy - (60 - 20 * n) * f;
+      ctx.fillStyle = CMP_COLOURS[n]; ctx.fillRect(cx, ly - 8 * f, 16 * f, 4 * f);
+      ctx.fillStyle = '#f2f2ee';
+      let sz = 14 * f; ctx.font = `400 ${sz}px system-ui,sans-serif`;
+      while (sz > 9 && ctx.measureText(nm).width > cw - 24 * f) { sz -= 1; ctx.font = `400 ${sz}px system-ui,sans-serif`; }
+      ctx.fillText(nm, cx + 22 * f, ly);
+    });
+  }
+
   function section(page, deps) {
     const { h, cta, funnel, fetchJson } = deps;
-    const state = { opened: false, places: null };
+    const cmpOn = deps.compare === true;
+    const state = { opened: false, places: null, shown: null, cmp: false, packs: null };
     const err = h('p', { class: 'film-remix-error', role: 'alert', hidden: true });
     const stateSel = h('select', { id: 'remix-state', 'aria-label': 'Your state', disabled: true }, h('option', { value: '' }, 'Choose your state'));
     const countySel = h('select', { id: 'remix-county', 'aria-label': 'Your county', disabled: true }, h('option', { value: '' }, 'Choose your county'));
@@ -130,13 +233,40 @@
     const live = h('p', { class: 'film-meta', id: 'remix-live', role: 'status' });
     const src = h('p', { class: 'film-meta', id: 'remix-source', hidden: true });                  // per-state data: the source line, in text, under the picture
     const left = h('p', { class: 'film-meta', id: 'remix-left', hidden: true });                   // per-state data: places the source publishes that are not listed, and why
+    const cmpBtn = h('button', { type: 'button', class: 'button secondary', id: 'remix-compare', 'aria-expanded': 'false', hidden: true }, CMP.open);
+    const cmpBox = h('div', { class: 'film-remix-compare', id: 'remix-compare-box', hidden: true });
     const final = h('div', { class: 'film-remix-final', hidden: true },
       h('p', {}, 'Like it? Make the full film for your county. That needs an account and uses credits.'),
       h('a', { class: 'button primary', id: 'remix-final', href: cta }, 'Make the final film'));
     const picker = h('div', { class: 'film-remix-picker', hidden: true },
-      h('label', {}, 'State ', stateSel), h('label', {}, 'County ', countySel), left, go, err, canvas, live, src, final);
-    const open = h('button', { type: 'button', class: 'button secondary', id: 'remix-open', 'aria-expanded': 'false' }, 'See your county');
+      h('label', {}, 'State ', stateSel), h('label', {}, 'County ', countySel), left, go, err, canvas, live, src, cmpOn ? cmpBtn : null, cmpOn ? cmpBox : null, final);      // switch off: the page is as before
+    const open = h('button', { type: 'button', class: 'button secondary', id: 'remix-open', 'aria-expanded': 'false' }, 'See this for your county?');
     const fail = text => { err.textContent = text; err.hidden = false; };
+    const endCompare = () => { state.cmp = false; cmpBox.hidden = true; cmpBox.replaceChildren(); cmpBtn.textContent = CMP.open; cmpBtn.setAttribute('aria-expanded', 'false'); };
+    // one animation at a time: a new pick, or compare on or off, stops the old one
+    const animate = (n, draw) => {
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const run = state.run = {};
+      let i = still ? n - 1 : 0;
+      const tick = () => { if (state.run !== run) return; draw(i); if (i < n - 1) { i++; setTimeout(tick, 70); } };
+      tick();
+    };
+    // every state file the index lists, each checked like the one the viewer picked; null if any fails (then there is no nation total)
+    async function allPacks() {
+      if (state.packs) return state.packs;
+      const list = state.places.states, years = state.places.years;
+      try {
+        const packs = await Promise.all(list.map(async e => {
+          if (state.pack && state.pack.state === e.state) return state.pack;
+          const url = stateUrl(page.remix.places, e.file);
+          const p = url && await fetchJson(url);
+          if (!p || !packOk(p, years) || p.state !== e.state) throw new Error('shape');
+          return p;
+        }));
+        state.packs = packs;
+        return packs;
+      } catch { return null; }
+    }
 
     open.addEventListener('click', async () => {
       picker.hidden = !picker.hidden; open.setAttribute('aria-expanded', String(!picker.hidden));
@@ -157,6 +287,7 @@
     });
     stateSel.addEventListener('change', async () => {
       countySel.replaceChildren(h('option', { value: '' }, 'Choose your county')); go.disabled = true;
+      endCompare(); cmpBtn.hidden = true; state.shown = null;
       if (state.places?.per_state === true) {
         countySel.disabled = true; left.hidden = true; err.hidden = true; state.pack = null;
         const entry = state.places.states.find(x => x.state === stateSel.value), url = entry && stateUrl(page.remix.places, entry.file);
@@ -182,6 +313,48 @@
       countySel.disabled = !s;
     });
     countySel.addEventListener('change', () => { go.disabled = !countySel.value; });
+    const sizeCanvas = () => {
+      const narrow = (canvas.parentNode && canvas.parentNode.clientWidth) ? canvas.parentNode.clientWidth < 600 : false;
+      canvas.width = narrow ? 720 : 960; canvas.height = narrow ? 900 : 440;
+    };
+    function showPlace() {
+      const { pack, place, years } = state.shown;
+      live.textContent = lineFor(place, years, state.places.measure, state.places.label);
+      src.textContent = state.places.source_line; src.hidden = false;
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return;
+      sizeCanvas();
+      animate(years.length, i => countyFrame(ctx, canvas.width, canvas.height, pack, place, years, i, state.places.measure));
+    }
+    cmpBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      const shown = state.shown;
+      if (!shown || !cmpOn) return;
+      if (state.cmp) { endCompare(); showPlace(); return; }
+      live.textContent = CMP.loading(state.places.states.length);
+      const packs = await allPacks();
+      if (state.shown !== shown) return;                                           // the viewer picked another place while the states loaded
+      if (!packs) { fail(CMP.failed); live.textContent = lineFor(shown.place, shown.years, state.places.measure, state.places.label); return; }
+      const { pack, place, years } = shown, nation = nationSeries(packs, years.length), nName = nationName(state.places.states);
+      const { rows, change, span } = compareRows(place, pack.state_pop, nation, years);
+      const cName = shortName(place.name), th = (t, scope = 'col') => h('th', { scope }, t), cell = v => h('td', {}, typeof v === 'number' ? num(v) : CMP.noFigure);
+      const table = h('table', { class: 'film-remix-table', id: 'remix-compare-table' },
+        h('thead', {}, h('tr', {}, th(CMP.year), th(cName), th(pack.name), th(nName), th(CMP.share))),
+        h('tbody', {}, rows.map(r => h('tr', {}, th(String(r.year), 'row'), cell(r.county), cell(r.state), cell(r.nation), h('td', {}, r.share))),
+          change ? h('tr', { id: 'remix-compare-change' }, th(CMP.change(change.from, change.to), 'row'), h('td', {}, change.county), h('td', {}, change.state), h('td', {}, change.nation), h('td', {}, '')) : null));
+      cmpBox.replaceChildren(
+        h('h3', { id: 'remix-compare-head', tabindex: '-1' }, CMP.heading(cName, pack.name)),
+        h('div', { class: 'film-remix-table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'remix-compare-head' }, table),
+        h('p', { class: 'film-meta', id: 'remix-compare-method' }, CMP.method(state.places.label)),
+        h('p', { class: 'film-meta', id: 'remix-compare-notin' }, CMP.notIn));
+      cmpBox.hidden = false; state.cmp = true;
+      cmpBtn.textContent = CMP.stop; cmpBtn.setAttribute('aria-expanded', 'true');
+      live.textContent = CMP.on(cName, pack.name, nName);
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return;
+      sizeCanvas();
+      animate(years.length, i => compareFrame(ctx, canvas.width, canvas.height, pack, place, years, [place.pop, pack.state_pop, nation], [cName, pack.name, nName], span, i));
+    });
     go.addEventListener('click', () => {
       err.hidden = true;
       if (state.places?.per_state === true) {
@@ -190,17 +363,10 @@
         if (!spec || !place) { fail('That place is not in the list.'); return; }
         if (funnel) funnel.filmEvent('preview_created');
         canvas.hidden = false; final.hidden = false;
-        live.textContent = lineFor(place, years, state.places.measure, state.places.label);
-        src.textContent = state.places.source_line; src.hidden = false;
-        const ctx = canvas.getContext && canvas.getContext('2d');
-        if (!ctx) return;
-        const narrow = (canvas.parentNode && canvas.parentNode.clientWidth) ? canvas.parentNode.clientWidth < 600 : false;
-        canvas.width = narrow ? 720 : 960; canvas.height = narrow ? 900 : 440;
-        const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const run = state.run = {};                                                // a new pick stops the old animation
-        let i = still ? years.length - 1 : 0;
-        const tick = () => { if (state.run !== run) return; countyFrame(ctx, canvas.width, canvas.height, pack, place, years, i, state.places.measure); if (i < years.length - 1) { i++; setTimeout(tick, 70); } };
-        tick();
+        endCompare();
+        state.shown = { pack, place, years };
+        cmpBtn.hidden = !(cmpOn && !place.whole);                                  // compare is for a county; the whole state has nothing under it to set beside
+        showPlace();
         return;
       }
       const s = (state.places?.states || []).find(x => x.fips === stateSel.value), c = s && s.counties.find(x => x.fips === countySel.value);
@@ -225,5 +391,6 @@
       open, picker);
   }
 
-  window.ryagramFilmRemix = { eligible, buildSpec, section, frame, stateUrl, packOk, placeOf, lineFor, countyFrame };
+  window.ryagramFilmRemix = { eligible, buildSpec, section, frame, stateUrl, packOk, placeOf, lineFor, countyFrame,
+    compareOn, nationSeries, nationName, tableYears, compareRows, compareFrame, CMP };
 })();

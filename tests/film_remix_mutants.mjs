@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.mut-fr');
-const SUITES = ['film-remix.test.mjs', 'film-remix-county-1206.test.mjs', 'film-remix-behaviour-1207.test.mjs'];
+const SUITES = ['film-remix.test.mjs', 'film-remix-county-1206.test.mjs', 'film-remix-behaviour-1207.test.mjs', 'film-remix-compare-1215.test.mjs'];
 const FR = 'assets/film-remix.js';
 const mutants = [
   // the privacy gate: a film made from a customer's own data never gets the button
@@ -38,8 +38,21 @@ const mutants = [
   ['a file for another state is drawn', FR, ' || pack.state !== want) throw', ') throw'],
   ['the left-out list goes in as HTML', FR, 'left.textContent = `Not in the list:', 'left.innerHTML = `Not in the list:'],
   ['the old animation keeps drawing after a new pick', FR, 'if (state.run !== run) return; ', ''],
-  ['reduced motion is ignored', FR, 'let i = still ? years.length - 1 : 0;', 'let i = 0;'],
+  ['reduced motion is ignored', FR, 'let i = still ? n - 1 : 0;', 'let i = 0;'],
   ['a gap year is drawn through', FR, 'if (v === null) { pen = false; continue; }', 'if (v === null) { continue; }'],
+  // Geo Zoom compare (GEO 12-15): tests/film-remix-compare-1215.test.mjs
+  ['compare: a truthy switch counts as on', FR, 'cfg.zoomCompare === true', '!!cfg.zoomCompare'],
+  ['compare: shown with the switch off', FR, 'cmpBtn.hidden = !(cmpOn && !place.whole);', 'cmpBtn.hidden = place.whole;'],
+  ['compare: offered for the whole state', FR, 'cmpBtn.hidden = !(cmpOn && !place.whole);', 'cmpBtn.hidden = !cmpOn;'],
+  ['compare: the nation is a partial sum', FR, "packs.every(p => p && Array.isArray(p.state_pop) && typeof p.state_pop[i] === 'number')", 'packs.length'],
+  ['compare: the nation is named United States', FR, "nation: (n, dc) => `The ${n} states${dc ? ' and DC' : ''}`,", "nation: () => 'United States',"],
+  ['compare: the change spans years one of the three lacks', FR, 'const ok = i => series.every(v => typeof v[i] === \'number\' && v[i] > 0);', 'const ok = i => typeof series[0][i] === \'number\' && series[0][i] > 0;'],
+  ['compare: the share is of the nation', FR, 'share: shareOf(place.pop[i], statePop[i])', 'share: shareOf(place.pop[i], nation[i])'],
+  ['compare: a state file that names another state is used', FR, " || p.state !== e.state) throw new Error('shape');", ") throw new Error('shape');"],
+  ['compare: a late arrival is drawn under the new place', FR, 'if (state.shown !== shown) return;', ''],
+  ['compare: a state that fails to load is left out of the total', FR, "const p = url && await fetchJson(url);\n          if (!p || !packOk(p, years) || p.state !== e.state) throw new Error('shape');",
+    "const p = url && await fetchJson(url).catch(() => null);\n          if (p && (!packOk(p, years) || p.state !== e.state)) throw new Error('shape');"],
+  ['compare: a new state keeps the old comparison', FR, "      endCompare(); cmpBtn.hidden = true; state.shown = null;\n", ''],
 ];
 
 // NOT COVERED: faults no test catches, kept out of the run so the gap stays visible. Empty since GEO 12-07: GAMES' seven are in `mutants` above.
