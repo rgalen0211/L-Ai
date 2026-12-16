@@ -1,0 +1,257 @@
+{
+ "bps_county_permits": [
+  "bars",
+  "paired",
+  "panel",
+  "shares",
+  "map"
+ ],
+ "bea_sainc1_state_income_index": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "bls_state_unemployment": [
+  "bars",
+  "paired",
+  "panel",
+  "shares"
+ ],
+ "cbp_county_grocery": [
+  "map",
+  "bars",
+  "paired",
+  "panel",
+  "shares"
+ ],
+ "cbp_accommodation_food_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_admin_support_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_arts_share_state": [
+  "map",
+  "bars",
+  "paired",
+  "panel",
+  "shares"
+ ],
+ "cbp_construction_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_finance_share_state": [
+  "map",
+  "bars",
+  "paired",
+  "panel",
+  "shares"
+ ],
+ "cbp_management_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_mining_share_state": [
+  "map",
+  "paired",
+  "panel",
+  "shares"
+ ],
+ "cbp_other_services_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_professional_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_retail_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_utilities_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_wholesale_share_state": [
+  "bars",
+  "paired",
+  "panel"
+ ],
+ "cbp_county_establishments": [
+  "map_state",
+  "map"
+ ],
+ "cbp_finance_employment": [
+  "map_state",
+  "map"
+ ],
+ "cbp_finance_establishments": [
+  "map_state",
+  "map"
+ ],
+ "cbp_health_care_employment": [
+  "map_state",
+  "map"
+ ],
+ "cbp_other_services_employment": [
+  "map_state",
+  "map"
+ ],
+ "cbp_professional_establishments": [
+  "map_state"
+ ],
+ "cbp_real_estate_establishments": [
+  "map_state"
+ ],
+ "cbp_retail_employment": [
+  "map_state",
+  "map"
+ ],
+ "cbp_utilities_employment": [
+  "map"
+ ],
+ "cbp_utilities_establishments": [
+  "map"
+ ],
+ "cbp_utilities_share": [
+  "map"
+ ],
+ "county_population_2000s": [
+  "map"
+ ],
+ "county_population_2010s": [
+  "map"
+ ],
+ "county_population_2020s": [
+  "map"
+ ],
+ "tx_county_income": [
+  "map"
+ ],
+ "tx_county_income_real": [
+  "map"
+ ],
+ "bea_cainc1_county_income_index": [
+  "map"
+ ],
+ "bps_county_unit_share_1": [
+  "map"
+ ],
+ "bps_county_unit_share_2to4": [
+  "map"
+ ],
+ "bps_county_unit_share_5plus": [
+  "map"
+ ],
+ "cbp_accommodation_food_employment": [
+  "map_state"
+ ],
+ "cbp_accommodation_food_establishments": [
+  "map_state"
+ ],
+ "cbp_admin_support_employment": [
+  "map"
+ ],
+ "cbp_admin_support_establishments": [
+  "map_state"
+ ],
+ "cbp_arts_employment": [
+  "map"
+ ],
+ "cbp_arts_establishments": [
+  "map_state"
+ ],
+ "cbp_arts_share": [
+  "map"
+ ],
+ "cbp_construction_employment": [
+  "map"
+ ],
+ "cbp_construction_establishments": [
+  "map"
+ ],
+ "cbp_education_employment": [
+  "map"
+ ],
+ "cbp_education_establishments": [
+  "map"
+ ],
+ "cbp_education_share": [
+  "map"
+ ],
+ "cbp_health_care_establishments": [
+  "map"
+ ],
+ "cbp_information_employment": [
+  "map"
+ ],
+ "cbp_information_share": [
+  "map"
+ ],
+ "cbp_management_employment": [
+  "map"
+ ],
+ "cbp_management_establishments": [
+  "map"
+ ],
+ "cbp_management_share": [
+  "map"
+ ],
+ "cbp_manufacturing_employment": [
+  "map"
+ ],
+ "cbp_manufacturing_share": [
+  "map"
+ ],
+ "cbp_mining_employment": [
+  "map"
+ ],
+ "cbp_mining_establishments": [
+  "map"
+ ],
+ "cbp_mining_share": [
+  "map"
+ ],
+ "cbp_other_services_establishments": [
+  "map"
+ ],
+ "cbp_professional_employment": [
+  "map"
+ ],
+ "cbp_real_estate_employment": [
+  "map"
+ ],
+ "cbp_real_estate_share": [
+  "map"
+ ],
+ "cbp_retail_establishments": [
+  "map"
+ ],
+ "cbp_transportation_employment": [
+  "map"
+ ],
+ "cbp_transportation_establishments": [
+  "map_state"
+ ],
+ "cbp_transportation_share": [
+  "map_state"
+ ],
+ "cbp_wholesale_employment": [
+  "map"
+ ],
+ "county_population_1990s": [
+  "map"
+ ]
+}

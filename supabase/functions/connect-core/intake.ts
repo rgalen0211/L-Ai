@@ -8,6 +8,7 @@
 // Free text the AI passes (place, dataset, years) is never echoed back: the answer holds fixed sentences only.
 
 import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
+import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
 import { checkExtent, clipFieldProblems, datasetFields, dotSupport, fieldsSummary, NOT_ON_WORKER_YET, stateCodeOf, stateName, viewChoices, viewSupport, VIEW_FIELDS_ON_WORKER, type View, type ViewChoice } from "./view_fields.ts";
 
 export const KINDS = ["data_film", "compilation", "series_short", "department"] as const;
@@ -459,7 +460,10 @@ function clipFor(k: Known, datasetId: string | undefined, choices: readonly View
     const code = stateCodeOfKnown(k);
     const stateOk = code && choices?.find((c) => c.view === "state")?.ok === true;
     // one state of a county dataset: the engine's extent; a place that names one state for state-level data stays the whole map (the engine refuses one state of it)
-    if (stateOk && k.scale === "county" && datasetId && viewSupport(datasetId, "state", null, code).ok) settings.extent = { state: code };
+    // ENGINE's v4 list names map_state for a dataset whose U.S. map passes but whose ONE state does not: the whole map is the clip then, never an extent
+    const noOneState = datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");
+    if (noOneState) { /* no extent */ }
+    else if (stateOk && k.scale === "county" && datasetId && viewSupport(datasetId, "state", null, code).ok) settings.extent = { state: code };
     else if (k.state !== undefined && code) settings.extent = { state: code };
     if (k.level !== undefined) settings.level = k.level;
     if (k.dot_value !== undefined) settings.dot_value = k.dot_value;

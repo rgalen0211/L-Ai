@@ -1,0 +1,7 @@
+{
+ "file": "ENGINE-CATALOG-BLOCK-LIST-1215-v4.json",
+ "sha256": "fc04fbef063f89ec727d4fc28b9a00a59e113cf2734b6cca6cefbc3e3dbd859a",
+ "datasets": 32,
+ "pairs": 73,
+ "note": "sha256 of ENGINE's file text with LF and no trailing newline; tools/gen-block-list.py wrote the files built from it"
+}

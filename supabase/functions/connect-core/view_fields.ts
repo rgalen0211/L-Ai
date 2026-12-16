@@ -158,31 +158,27 @@ export function placeLevels(id: string): { ok: boolean; levels: string[]; drawn_
 }
 
 // ---------------------------------------------------------------------------------------------- what the connector's story file takes TODAY (the connector's own facts, named as such)
-/** CONNECTOR'S OWN FACT, from ENGINE's worker schema (ryagram/worker/schema.py at engine head 0b143149): a render clip's `view` is one of map, bars, line, paired, panel, shares, so a story cannot say "globe";
- *  and `settings` is closed, so it cannot say `state_insets`. `extent`, `dot_value` and `level` ARE settings keys there. ENGINE's clip for the globe and for the US map carries the two the story file refuses. */
-export const STORY_REFUSES = { globe_view: true, state_insets: true } as const;
-export const GLOBE_NOT_IN_STORY = "The engine can draw the globe, but a saved story cannot ask for it yet: the story file has no view called globe. Offer another view.";
-/** CONNECTOR'S OWN FACT: false until the drawing machine (the worker) runs an engine that takes the three fields; while it is false every answer that uses them says so. Flip it when WORKER's update has them. */
+/** ENGINE's worker story file (ryagram/worker/schema.py at engine head 64498080) takes what the engine's own clips carry: a render clip's `view` may be "globe" (besides map, bars, line, paired, panel, shares) and its
+ *  `settings` may carry `state_insets` (the U.S. map's Alaska and Hawaii insets, a true or false) besides `extent`, `dot_value` and `level`. So a saved story keeps the engine's clip as the engine gives it. The story
+ *  schema VENDORED here is older (pinned to the engine the live worker runs, and not edited by hand): story_check.ts peels the globe view and these settings before that schema runs and judges them by the engine's rules. */
+/** CONNECTOR'S OWN FACT: false until the drawing machine (the worker) runs an engine that takes these fields and the globe view; while it is false every answer that uses them says so. Flip it when WORKER's update has them. */
 export const VIEW_FIELDS_ON_WORKER = false;
-export const NOT_ON_WORKER_YET = "These three story fields (one state, 1 dot = N and the place level) are new in the engine. They are checked and saved here, but the drawing machine takes them only once it has been updated with the engine's change; until then it may refuse a contact sheet of this story, and the refusal says so.";
+export const NOT_ON_WORKER_YET = "These story fields (one state, 1 dot = N, the place level, the U.S. map's insets) and the globe view are new in the engine. They are checked and saved here, but the drawing machine takes them only once it has been updated with the engine's change; until then it may refuse a contact sheet of this story, and the refusal says so.";
 
 export interface ViewChoice {
   view: View; label: string; ok: boolean; why: string;
   clip: Answer["clip"];                       // the engine's clip, as the engine gives it
-  story_clip: { view: string; settings?: Record<string, unknown> } | null;   // what a saved story's render clip may carry today (the engine's clip without what the story file refuses)
-  story_note?: string;                        // why story_clip differs from the engine's clip, or is null although the engine said ok (CONNECTOR'S OWN words)
+  story_clip: { view: string; settings?: Record<string, unknown> } | null;   // what a saved story's render clip carries: the engine's clip, view and settings, as it is (null when the engine said no)
+  story_note?: string;                        // a word about the clip (CONNECTOR'S OWN words): the one-state view's state is only an example
   needs_state?: boolean;                      // the one-state view: no state was named, so the answer is for an EXAMPLE state (the engine's sentence and clip are for it) and the person's own state replaces it
   example_state?: string;
 }
 
-/** The engine's story-file view of its own clip: view and settings only, without the keys the story file refuses today. */
-export function storyClipOf(a: ViewAnswer): { clip: ViewChoice["story_clip"]; note?: string } {
+/** The story-file view of the engine's clip: its view and settings, as the engine gives them (the worker's story file takes the globe view and settings.state_insets since engine 64498080). */
+export function storyClipOf(a: ViewAnswer): { clip: ViewChoice["story_clip"] } {
   if (!a.ok || !a.clip) return { clip: null };
-  if (a.clip.view === "globe") return { clip: null, note: GLOBE_NOT_IN_STORY };
   const settings: Record<string, unknown> = { ...(a.clip.settings ?? {}) };
-  let note: string | undefined;
-  if ("state_insets" in settings) { delete settings.state_insets; note = "The engine's clip also carries settings.state_insets, which the story file does not accept today, so it is left out and the clip is just the map view."; }
-  return { clip: Object.keys(settings).length ? { view: a.clip.view, settings } : { view: a.clip.view }, note };
+  return { clip: Object.keys(settings).length ? { view: a.clip.view, settings } : { view: a.clip.view } };
 }
 
 /** The five views for one dataset, each with the engine's answer, in the engine's order. `state` is the postal code of the one state asked about (the one-state view needs it). */
@@ -196,17 +192,23 @@ export function viewChoices(id: string, opts: { state?: string; level?: string }
     if (example) a = viewSupport(id, view, opts.level ?? null, example);
     const s = storyClipOf(a);
     const c: ViewChoice = { view, label: VIEW_WORDS[view], ok: a.ok, why: a.why, clip: a.clip, story_clip: s.clip };
-    if (s.note) c.story_note = s.note;
     if (example && a.ok) { c.needs_state = true; c.example_state = example; c.story_note = `${example} is only an example: put the person's own state, as its two-letter postal code, in settings.extent.`; }
     return c;
   });
 }
 
-/** The three settings keys of a render clip's settings that are the engine's new fields. */
-export const VIEW_SETTINGS = ["extent", "dot_value", "level"] as const;
-export type ViewSettings = { extent?: { state: string }; dot_value?: number; level?: Level };
+/** The settings keys of a render clip that are the engine's new fields (state_insets: the U.S. map's Alaska and Hawaii insets, a true or false, added with engine 64498080). */
+export const VIEW_SETTINGS = ["extent", "dot_value", "level", "state_insets"] as const;
+export type ViewSettings = { extent?: { state: string }; dot_value?: number; level?: Level; state_insets?: boolean };
 
-/** Every problem the engine's rules find in these three fields of one render clip, as sentences (the engine's own when the engine has one; the connector's own where it says so). `view` is the clip's view. */
+/** The engine's answer when a clip's view is the globe and the data cannot be drawn as the globe (its sentence, unchanged), else "". A person's own uploaded data is not in the engine's table, so it is not asked. */
+export function clipViewProblem(dataset: string, view: unknown, own = false): string {
+  if (view !== "globe" || own || !datasetFields(dataset)) return "";
+  const a = viewSupport(dataset, "globe");
+  return a.ok ? "" : a.why;
+}
+
+/** Every problem the engine's rules find in these fields of one render clip, as sentences (the engine's own when the engine has one; the connector's own where it says so). `view` is the clip's view. */
 export function clipFieldProblems(dataset: string, view: unknown, settings: Record<string, unknown>, own = false): { field: (typeof VIEW_SETTINGS)[number]; why: string }[] {
   const out: { field: (typeof VIEW_SETTINGS)[number]; why: string }[] = [];
   const f = own ? null : datasetFields(dataset);
@@ -232,6 +234,15 @@ export function clipFieldProblems(dataset: string, view: unknown, settings: Reco
       if (!lv.ok) out.push({ field: "level", why: lv.why });
       else if (lv.dataset !== dataset) out.push({ field: "level", why: `The ${lv.level} figures are a separate set of data from this one, so ask for that data to draw them.` });
       else if (l.value === "city") out.push({ field: "level", why: "City figures have no city shapes on the map, so they can be shown as bars or lines." });
+    }
+  }
+  if ("state_insets" in settings) {
+    // the engine's schema says only that it is a true or false; the U.S. map is the picture that has the insets (the engine's own US-map clip carries it)
+    if (typeof settings.state_insets !== "boolean") out.push({ field: "state_insets", why: `The U.S. map's insets (Alaska and Hawaii) are on or off: use true or false, not ${pyRepr(settings.state_insets)}.` });
+    else if (!isMap) out.push({ field: "state_insets", why: needsMap("state_insets", "The U.S. map's insets") });
+    else if (f && settings.state_insets) {
+      const a = viewSupport(dataset, "us");
+      if (!a.ok) out.push({ field: "state_insets", why: a.why });
     }
   }
   if ("dot_value" in settings) {
@@ -263,7 +274,7 @@ export function fieldsSummary(id: string, opts: { state?: string; level?: string
     dataset: id, views,
     dots: { ok: f.dots.ok, why: f.dots.why, counted: f.dots.counted, dot_value_max: DOT_VALUE_MAX },
     levels: { have: f.levels.have, drawn: f.levels.drawn, why: f.levels.why, state_version: f.levels.state_version, choices: f.levels.choices },
-    story_fields: 'In the render clip of the story: "view" ("map" or "line"), and in its "settings": "extent" {"state": "FL"} for one state, "dot_value" (a whole number, 1 dot = N) for dots, "level" ("state", "county" or "city") for the place level. Dots, a place level and one state go on a map.',
+    story_fields: 'In the render clip of the story: "view" ("map", "line" or "globe"), and in its "settings": "extent" {"state": "FL"} for one state, "dot_value" (a whole number, 1 dot = N) for dots, "level" ("state", "county" or "city") for the place level, "state_insets" (true) for the U.S. map with Alaska and Hawaii in their insets. Dots, a place level, one state and the insets go on a map. The globe is its own view: a clip with view "globe" (the engine draws it with no settings).',
     worker: { takes_view_fields: VIEW_FIELDS_ON_WORKER, note: VIEW_FIELDS_ON_WORKER ? "" : NOT_ON_WORKER_YET },
   };
 }

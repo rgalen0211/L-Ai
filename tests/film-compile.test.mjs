@@ -223,7 +223,7 @@ test('render-proof finding: a hatching look on EVERY county-level map is refused
   const FORCED = CATALOG.map(e => ({ ...e, status: 'usable' }));
   const O = { catalog: FORCED };
   const counties = FORCED.filter(e => e.listable && /counties/.test(e.geography.id) && e.film_types.includes('map'));
-  assert.ok(counties.length > 20, 'many usable county datasets');
+  assert.ok(counties.length >= 20, 'ENGINE\'s 20 county maps that pass in both windows (v4 review) are the ones offered');
   for (const e of counties) {
     assert.match(refused({ dataset: e.id, film_type: 'map', title: 'x', look: PRESETS['wtds-classic'] }, O).join(), /too small to hatch/, e.id);
     assert.equal(refused({ dataset: e.id, film_type: 'map', title: 'x', look: PRESETS['clean-light'] }, O), null, `control: a solid look compiles on ${e.id}`);

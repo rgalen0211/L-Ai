@@ -50,6 +50,12 @@ VIEW_WORDS = "This film is not available yet. Please pick another view. A line v
 RB300 = core.ROOT / "rollbacks" / "20261123000300_blocked_story_views_rollback.sql"
 RB200 = core.ROOT / "rollbacks" / "20261123000200_queue_cap_per_owner_rollback.sql"
 BLOCK_JSON = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list-1123.json"
+BLOCK_RECORD = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list.source.json"
+# The pair the scenarios plant and clear is taken from ENGINE's list, never named: ENGINE's v3 cleared the county permits map, and a later list may clear others. The first dataset (in the list's order) whose map is blocked.
+BLOCK_LIST = json.loads(BLOCK_JSON.read_text(encoding="utf-8"))
+BLOCKED_DS = next(d for d, views in BLOCK_LIST.items() if "map" in views)
+# ENGINE's v4 token map_state: the U.S. map of the dataset passes, ONE state of it does not. A dataset that has map_state and not map.
+STATE_DS = next(d for d, views in BLOCK_LIST.items() if "map_state" in views and "map" not in views)
 SUBMIT = "public.submit_job(uuid, public.job_type, jsonb, uuid, uuid)"                   # pipe1's, never touched
 SIG8 = "(uuid, uuid, public.job_type, jsonb, uuid, uuid, public.job_state, uuid)"
 WRAPPER = "ryagram_private.submit_job_for" + SIG8
@@ -89,7 +95,7 @@ class QueueCapBlockedViews(unittest.TestCase):
     def queued(self, who=RYAN):
         return self.admin("select count(*) from jobs where owner_id = %s and state = 'queued'", who)
 
-    def blocked_version(self, *views, dataset="bps_county_permits", who=RYAN):
+    def blocked_version(self, *views, dataset=BLOCKED_DS, who=RYAN):
         return self.version(*views, dataset=dataset, who=who)
 
     # ---------------------------------------------------------------- scenarios (each also runs against a planted fault)
@@ -288,27 +294,53 @@ class QueueCapBlockedViews(unittest.TestCase):
         self.assertIsNotNone(self.submit(self.version("line", dataset="bls_state_unemployment"), "contact_sheet"))
 
     def test_new_order_with_a_blocked_story_is_refused(self):
-        st = credits.story("map", dataset="bps_county_permits")
+        st = credits.story("map", dataset=BLOCKED_DS)
         self.refused(OTHER, "select id from submit_render_order(%s::jsonb, %s, %s)", st, "orderkey-c", "preview",
                      words=VIEW_WORDS, code="PTVEW")
         self.assertEqual(self.admin("select count(*) from render_orders"), 0)
 
+    def test_a_one_state_map_is_refused_only_where_map_state_is_blocked(self):
+        def story(dataset, view="map", state=None):
+            clip = {"kind": "render", "view": view, "dataset": dataset}
+            if state:
+                clip["settings"] = {"extent": {"state": state}}
+            return json.dumps({"schema": 1, "engine": "sequence", "name": "t", "sequence": {"clips": [clip]}})
+
+        def version_of(spec, who=RYAN):
+            d = self.db.as_(who)
+            vid = d.one("select id from create_version(%s)", d.one("insert into projects (title) values ('p') returning id"))
+            d.one("update versions set story_spec = %s::jsonb where id = %s returning id", spec, vid)
+            return vid
+        sheet = "select id from submit_job(%s, 'contact_sheet', '{}')"
+
+        def passes(vid):                                                                # a refusal here is a failed expectation, not an error
+            try:
+                return self.submit(vid, "contact_sheet")
+            except psycopg.Error as e:
+                self.fail(f"refused, but must pass: {e}")
+        self.admin("update ops_settings set queue_cap_per_owner = 20 returning 1")      # this test queues four sheets; the cap is not what it looks at
+        self.refused(RYAN, sheet, version_of(story(STATE_DS, state="OH")), words=VIEW_WORDS, code="PTVEW")
+        self.assertIsNotNone(passes(version_of(story(STATE_DS))), "the whole U.S. map of the same dataset passes")
+        self.assertIsNotNone(passes(version_of(story(STATE_DS, view="line", state="OH"))), "a line clip is not a one-state map, whatever its settings say")
+        self.assertIsNotNone(passes(version_of(story("test_standard", state="OH"))), "one state of a dataset that is not blocked passes")
+
     def test_a_full_film_is_not_checked_here(self):
         self.admin("update ops_settings set auto_render = true returning 1")
-        self.ddl("delete from ryagram_private.blocked_story_views where dataset = 'bps_county_permits' and view = 'map'")
+        self.ddl(f"delete from ryagram_private.blocked_story_views where dataset = '{BLOCKED_DS}' and view = 'map'")
         self.grant(100)
         vid = self.blocked_version("map")
         sheet = self.submit(vid, "contact_sheet"); self.settle(sheet, "complete")
         prev = self.submit(vid, "preview"); self.settle(prev, "complete")
-        self.ddl("insert into ryagram_private.blocked_story_views (dataset, view) values ('bps_county_permits', 'map')")
+        self.ddl(f"insert into ryagram_private.blocked_story_views (dataset, view) values ('{BLOCKED_DS}', 'map')")
         self.assertIsNotNone(self.submit(vid, "final_render", sheet, prev), "a full film of a finished sheet and preview is not refused")
 
-    def test_the_seed_equals_the_json(self):
+    def test_the_table_equals_the_json_once_every_migration_has_run(self):
         want = json.loads(BLOCK_JSON.read_text(encoding="utf-8"))
         want_pairs = sorted((d, v) for d, views in want.items() for v in views)
         got = sorted(self.db.as_(None).all("select dataset, view from ryagram_private.blocked_story_views"))
         self.assertEqual(got, want_pairs)
-        self.assertEqual(len(got), 58, "ENGINE's final v2 (ENGINE 09:55, sha256 c5a11028...)")
+        rec = json.loads(BLOCK_RECORD.read_text(encoding="utf-8"))
+        self.assertEqual(len(got), rec["pairs"], f"the table is {rec['file']}: 20261123000300 seeded v2 and 20261215000100 (generated by tools/gen-block-list.py) brought it to the current list")
         # the refusal says 'A line view always works.' (CONNECT 13:37): true only while no dataset has line on its block list
         self.assertNotIn("line", {v for _d, v in want_pairs}, "a line view is blocked somewhere: the refusal's words would be false")
 
@@ -430,7 +462,7 @@ class ThroughTheConnector(tc.Connect):
             r.one("select connect_save_story(%s, %s, %s::jsonb)", tc.h(a), vid, tc.STORY)
             vids.append(vid)
         blocked = json.dumps({"schema": 1, "engine": "sequence", "name": "b",
-                              "sequence": {"clips": [{"kind": "render", "dataset": "bps_county_permits", "view": "map"}]}})
+                              "sequence": {"clips": [{"kind": "render", "dataset": BLOCKED_DS, "view": "map"}]}})
         r.one("select connect_save_story(%s, %s, %s::jsonb)", tc.h(a), vids[2], blocked)
         e = self.fails("select connect_submit_job(%s, %s, 'contact_sheet', '{}'::jsonb, null, null)", tc.h(a), vids[2], code="PTVEW")
         self.assertIn(VIEW_WORDS, str(e))

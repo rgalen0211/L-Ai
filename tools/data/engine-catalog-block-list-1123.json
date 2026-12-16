@@ -1,6 +1,5 @@
 {
  "bps_county_permits": [
-  "map",
   "bars",
   "paired",
   "panel",
@@ -88,5 +87,53 @@
   "bars",
   "paired",
   "panel"
+ ],
+ "cbp_county_establishments": [
+  "map_state"
+ ],
+ "cbp_finance_employment": [
+  "map_state"
+ ],
+ "cbp_finance_establishments": [
+  "map_state"
+ ],
+ "cbp_health_care_employment": [
+  "map_state"
+ ],
+ "cbp_other_services_employment": [
+  "map_state"
+ ],
+ "cbp_professional_establishments": [
+  "map_state"
+ ],
+ "cbp_real_estate_establishments": [
+  "map_state"
+ ],
+ "cbp_retail_employment": [
+  "map_state"
+ ],
+ "cbp_utilities_employment": [
+  "map"
+ ],
+ "cbp_utilities_establishments": [
+  "map"
+ ],
+ "cbp_utilities_share": [
+  "map"
+ ],
+ "county_population_2000s": [
+  "map"
+ ],
+ "county_population_2010s": [
+  "map"
+ ],
+ "county_population_2020s": [
+  "map"
+ ],
+ "tx_county_income": [
+  "map"
+ ],
+ "tx_county_income_real": [
+  "map"
  ]
 }
