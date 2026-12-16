@@ -118,11 +118,13 @@ class LiveEditor(core.Base):
                 self.assertIsNotNone(got, json.dumps(case["op"]))
                 self.assertIn(case["word"], got, json.dumps(case["op"]))
 
-    def test_the_look_key_rows_in_the_migration_are_the_nine_the_worker_accepts_today(self):
+    def test_the_look_key_rows_are_the_nine_the_worker_accepts_plus_the_six_film_controls(self):
+        # the nine of the first migration, then RENDERER's film controls (20261213000400: transition, its seconds, title fade and align, insets, perimeter glow); the six are stand-ins until the final-film look merge reads them
         rows = self.admin("select array_agg(key order by key) from public.edit_look_keys")
-        self.assertEqual(rows, sorted(CASES["look_keys"]))
-        self.assertEqual(self.admin("select count(*) from public.edit_look_keys where stand_in"), 0)
-        self.assertEqual(self.admin("select array_agg(key order by key) from public.edit_look_keys where kind <> 'colour'"), ["sequence.theme", "state.outline_width"])
+        self.assertEqual(rows, sorted(CASES["look_keys"] + CASES["film_look_keys"]))
+        self.assertEqual(self.admin("select array_agg(key order by key) from public.edit_look_keys where stand_in"), sorted(CASES["film_look_keys"]))
+        self.assertEqual(self.admin("select array_agg(key order by key) from public.edit_look_keys where kind <> 'colour' and not stand_in"), ["sequence.theme", "state.outline_width"])
+        self.assertEqual(self.admin("select array_agg(key order by key) from public.edit_look_keys where kind = 'bool'"), ["layout.insets"])
 
     # ---------------------------------------------------------------------------------------------- the scope
     def test_edit_is_an_offered_scope_and_a_token_without_it_can_read_but_not_change(self):

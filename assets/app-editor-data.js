@@ -151,7 +151,7 @@
     if (!Array.isArray(h.period_list) || !h.period_list.length || !Array.isArray(h.canvas) || h.canvas.length !== 2 || !Array.isArray(h.table) || !h.defs || !Number.isFinite(h.fps) || h.fps <= 0 || !Number.isFinite(h.frames_per_period) || h.frames_per_period < 1) return 'The film’s drawing data is incomplete.';
     return null;
   }
-  // THE FILM CONTROLS (RENDERER 12-15): what the person can change live besides colours. Every row is a key the draft ACCEPTS (edit_look_keys, migration 20261215000100; the person's AI uses the same keys
+  // THE FILM CONTROLS (RENDERER 12-15): what the person can change live besides colours. Every row is a key the draft ACCEPTS (edit_look_keys, migration 20261213000400; the person's AI uses the same keys
   // through set_look) and a field the worker's story schema already has. `where` says what the preview can show: 'glow' = the picture changes only when this film has a glow to hide; 'film' = it changes the
   // film (borders, fades, speed, title place, insets) and the still picture cannot show it (the drawer ignores border width), so the panel's small sketch shows motion and title place instead. Nothing here touches the data. Labels and legend have NO key in the worker yet, so they are named in FILM_WAITING.
   const FILM_ROWS = [
