@@ -3,6 +3,7 @@
   const T = new URLSearchParams(location.search).get('t') || (function () { try { return sessionStorage.getItem('maker-token') || ''; } catch (e) { return ''; } }());
   try { sessionStorage.setItem('maker-token', T); } catch (e) { /* works without it */ }
   const $ = id => document.getElementById(id);
+  let fxLoaded = false;
   let V = null, poll = null, run = null, audio = null, guideNotes = [], mic = null;
   const W_MIC_DENIED = 'This computer\'s microphone is blocked for this page. Allow the microphone in the browser (the icon at the left of the address bar), then press Start again.';
   const W_MIC_NONE = 'This computer has no microphone this page can use. Plug one in, or use your phone.';
@@ -67,11 +68,14 @@
     return j;
   }
   // play the take on this computer (karaoke Beta list 12-06 item 2): fetched with the app's key, played from a blob, never kept by the page
-  let takeUrl = null, takeAudio = null, stopAt = null, tlBar = null;
+  // GAMES 12-15: the same buttons play the take as sung or the voice-effect copy of it (sing-fx.js chooses which; that script is loaded only while the voice-effects switch is on)
+  let takeUrl = null, takeAudio = null, stopAt = null, tlBar = null, playSrc = 'take';
+  const PLAY_URL = { take: '/api/karaoke/sing/take-audio', fx: '/api/karaoke/sing/fx-audio' };
+  document.addEventListener('sing-fx-source', ev => { playSrc = ev.detail === 'fx' ? 'fx' : 'take'; forgetTake(); });
   async function playTake(from, to) {
     try {
       if (!takeUrl) {
-        const r = await fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } });
+        const r = await fetch(PLAY_URL[playSrc], { headers: { 'X-Maker-Token': T } });
         if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) { j = {}; } throw new Error(j.error || 'Something went wrong.'); }
         takeUrl = URL.createObjectURL(await r.blob());
       }
@@ -111,6 +115,9 @@
     $('b-score').disabled = !scorable || v.busy; $('b-score').textContent = scorable ? 'Score' : 'Sing first';
     $('b-done').hidden = !v.has_take;
     if (!v.has_take) forgetTake();
+    if (playSrc === 'fx' && !(v.voicefx && v.voicefx.has_fx)) { playSrc = 'take'; forgetTake(); }    // the effect went with its take: play the take as sung
+    if (v.voicefx && !fxLoaded) { fxLoaded = true; const sc = document.createElement('script'); sc.src = 'sing-fx.js'; document.body.append(sc); }
+    document.dispatchEvent(new CustomEvent('sing-view', { detail: v }));
     $('back').href = '/karaoke?t=' + encodeURIComponent(T);
     if (open && !poll) poll = setInterval(() => api('/api/karaoke/sing').then(paint).catch(() => {}), 1000);      // the phone's state is shown live while the room is open
     if (!open && poll) { clearInterval(poll); poll = null; }
@@ -223,7 +230,7 @@
     if (r.vibrato_words) box.append(p(r.vibrato_words));
     if (r.best_words) {
       const bp = p(r.best_words);
-      if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
+      if (r.play && r.play.best) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.id = 'b-play-best'; b.textContent = 'Play my best line'; b.addEventListener('click', ev => { if (ev.isTrusted) playTake(r.play.best.from_s, r.play.best.to_s); }); bp.append(' ', b); }
       box.append(bp);
     }
     if (r.play && r.play.lines && r.play.lines.length && r.play.total_s) {

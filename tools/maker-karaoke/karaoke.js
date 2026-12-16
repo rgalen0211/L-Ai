@@ -18,6 +18,7 @@
     $('kar-go').disabled = !scorable || v.busy; $('kar-go').textContent = scorable ? 'Score' : (v.names.take ? 'Choose the files first' : 'Sing first');
     $('kar-back').href = '/?t=' + encodeURIComponent(T);
     $('kar-sing').href = '/karaoke/sing?t=' + encodeURIComponent(T);
+    if (v.voicefx && !$('kar-fx-js')) { const s = document.createElement('script'); s.id = 'kar-fx-js'; s.src = '/karaoke-voicefx.js'; document.body.appendChild(s); }   // Beta voice effects: only when the app says its switch is on
   }
   function showResult(res) {
     const box = $('kar-result'); box.replaceChildren(line(res.pitch_words, 'kar-head'), line(res.timing_words, 'kar-head'), line(res.sure_words));
@@ -30,6 +31,7 @@
   async function choose(which, btn) {
     btn.disabled = true; $('kar-msg').textContent = ''; $('kar-result').hidden = true;
     try { paint(await api('/api/karaoke/choose', { which })); } catch (e) { $('kar-msg').textContent = e.message; }
+    if (which === 'take') document.dispatchEvent(new Event('kar-take-chosen'));   // the voice-effects tick starts again for a newly chosen take
     btn.disabled = false;
   }
   KINDS.forEach(k => $('kar-' + k + '-btn').addEventListener('click', ev => { if (!ev.isTrusted) return; choose(k, ev.currentTarget); }));

@@ -33,3 +33,7 @@ fieldset.tone { border: 0; padding: 0; margin: 0 0 0.6rem 0; }
 .tl-head { position: absolute; top: 0; bottom: 0; width: 2px; background: currentColor; pointer-events: none; }
 fieldset.tone legend { padding: 0; font-weight: 700; margin-bottom: 0.2rem; }
 fieldset.tone label { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1.4rem; width: auto; }
+/* GAMES 12-15: voice effects on the take (sing-fx.js, only while that switch is on) */
+.fx-settings .fx-field, .fx-field { margin: 0.3rem 0; }
+.fx-field input[type=number] { width: 6rem; }
+.fx-own { display: flex; gap: 0.4rem; align-items: flex-start; }

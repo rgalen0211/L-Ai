@@ -36,6 +36,7 @@ import karaoke_tone as TONE   # noqa: E402  FACES 12-06: Kind / Roast and hype
 PAGE_DIR = HERE / "maker-karaoke"
 ASSETS = {"/karaoke/sing": ("sing.html", "text/html; charset=utf-8"), "/karaoke/sing.js": ("sing.js", "text/javascript; charset=utf-8"),
           "/karaoke/sing.css": ("sing.css", "text/css; charset=utf-8")}
+FX_JS = "/karaoke/sing-fx.js"   # GAMES 12-15: the voice-effects control of the Sing page, served only while the voice-effects switch is on
 SR = 16000
 NUDGE_MAX_S = 3.0
 FFMPEG_TIMEOUT_S = 120
@@ -391,6 +392,7 @@ class SingService:
         self._room = None
         self._busy = False
         self._part = None                     # (a, b) seconds, or None for the whole song
+        self._fx = None                       # GAMES 12-15: the voice effects of this page (only while both switches are on)
 
     def work_dir(self) -> Path:
         if self._work is None:
@@ -415,7 +417,8 @@ class SingService:
                 "part": ({"from": clock(self._part[0]), "to": clock(self._part[1]), "note": w_part_note(clock(self._part[0]), clock(self._part[1]))} if self._part else None),
                 "count": {"count_hz": C.COUNT_HZ, "go_hz": C.GO_HZ, "beep_s": C.BEEP_S, "beeps": C.COUNT_BEEPS},
                 "guide": (part_melody(self._guide, *self._part) if (self._guide and self._part) else self._guide), "guide_words": W_GUIDE, "guide_gain": GUIDE_GAIN,
-                "phone": room, "has_take": bool(self._take_file or (self._room is not None and self._room.take_path))}
+                "phone": room, "has_take": bool(self._take_file or (self._room is not None and self._room.take_path)),
+                **({"voicefx": self.fx().view()} if self.fx() is not None else {})}
 
     def _shown_lines(self) -> list:
         if not self._part or not self._lrc:
@@ -479,6 +482,7 @@ class SingService:
                 with self._lock:
                     self._take_file = str(got)
                 self._drop_mic()
+                self._drop_fx()
         return self.view()
 
     def clear(self, which: str) -> dict:
@@ -490,7 +494,9 @@ class SingService:
                 self._guide = None
             else:
                 self._take_file = None
-        self._drop_mic() if which == "take" else None
+        if which == "take":
+            self._drop_mic()
+            self._drop_fx()
         return self.view()
 
     def phone_open(self) -> dict:
@@ -516,6 +522,7 @@ class SingService:
         with self._lock:
             self._take_file = None
         self._drop_mic()
+        self._drop_fx()
         v = self.view()
         v["msg"] = W_DONE
         return v
@@ -563,10 +570,29 @@ class SingService:
             got.unlink(missing_ok=True)
             raise MK.Refused(MK.W_BUSY)
         self._drop_mic()
+        self._drop_fx()
         for old in work.glob("karaoke-mic-*"):                 # any earlier microphone recording is not the take any more
             if str(old) != self._mic_file:
                 old.unlink(missing_ok=True)
         return self.view()
+
+    def current_take(self):
+        """The take now in use (the phone's, this computer's microphone, or a chosen file), or None."""
+        with self._lock:
+            return str(self._room.take_path) if (self._room is not None and self._room.take_path) else self._take_file
+
+    def fx(self):
+        """GAMES 12-15: the voice effects for the take on this page (tools/karaoke_sing_fx.py); None unless both switches are on (the module is not imported otherwise)."""
+        if not MK._fx_on():
+            return None
+        if self._fx is None:
+            import karaoke_sing_fx as SFX  # noqa: PLC0415
+            self._fx = SFX.SingFx(self.current_take, self.work_dir)
+        return self._fx
+
+    def _drop_fx(self) -> None:
+        if self._fx is not None:
+            self._fx.drop()
 
     def take_audio(self):
         """The CURRENT take (the phone's, this computer's microphone, or a chosen file) for the computer's own page to play. Never sent to the phone."""
@@ -629,12 +655,18 @@ def service() -> SingService:
 
 
 def handles(path: str) -> bool:
-    return path in ASSETS or path.startswith("/api/karaoke/sing")
+    return path in ASSETS or path == FX_JS or path.startswith("/api/karaoke/sing")
 
 
 def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
     if not handles(path):
         return False
+    if path == FX_JS:
+        if not MK._fx_on() or not host_ok():
+            send_json(404, {"error": "Not found."})
+            return True
+        send(200, (PAGE_DIR / "sing-fx.js").read_bytes(), "text/javascript; charset=utf-8", MK.KAR_CSP)
+        return True
     if path in ASSETS:
         if path == "/karaoke/sing" and not auth(query_ok=True):
             return True
@@ -651,6 +683,13 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
     elif path == "/api/karaoke/sing/take-audio":
         try:
             body, ctype = service().take_audio()
+        except MK.Refused as e:
+            send_json(400, {"error": str(e)})
+            return True
+        send(200, body, ctype, MK.KAR_CSP)
+    elif path == "/api/karaoke/sing/fx-audio" and service().fx() is not None:
+        try:
+            body, ctype = service().fx().audio()
         except MK.Refused as e:
             send_json(400, {"error": str(e)})
             return True
@@ -675,6 +714,9 @@ def post(path: str, body: dict, send_json) -> bool:
             send_json(200, s.score(body.get("nudge_s", 0.0), body.get("tone", "kind")))
         elif path == "/api/karaoke/sing/done" and not body:
             send_json(200, s.done())
+        elif path == "/api/karaoke/sing/voicefx" and s.fx() is not None:
+            r = s.fx().make(body)
+            send_json(200, {**r, **s.view()})
         elif path == "/api/karaoke/sing/part" and set(body) == {"from", "to"} and all(isinstance(body[k], str) and len(body[k]) <= 12 for k in ("from", "to")):
             send_json(200, s.set_part(body["from"], body["to"]))
         elif path in ("/api/karaoke/sing/choose", "/api/karaoke/sing/clear", "/api/karaoke/sing/phone", "/api/karaoke/sing/score", "/api/karaoke/sing/done", "/api/karaoke/sing/part"):
@@ -697,6 +739,10 @@ def close_all() -> None:
                 s._take_file = None
         if mic:
             Path(mic).unlink(missing_ok=True)
+        if s._fx is not None:
+            s._fx.drop()
+            import karaoke_sing_fx as SFX  # noqa: PLC0415
+            SFX.sweep(s.work_dir())
 
 
 def post_take(n: int, ctype: str, stream, send_json, close) -> None:

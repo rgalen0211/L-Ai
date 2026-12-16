@@ -16,3 +16,14 @@
 .kar-go-row { margin: var(--s3, 12px) 0 0; }
 .kar-notes { margin-top: var(--s5, 24px); padding-top: var(--s3, 12px); border-top: 1px solid var(--line, #444); }
 .kar-notes .note { margin: 0.3rem 0; font-size: 0.9rem; }
+/* Voice effects (Beta, FACES 12-09): shown only while the voice-effects switch is on; house tokens only (/maker.css comes first). */
+.kar-fx { margin: var(--s4, 16px) 0; padding: var(--s4, 16px); border: 1px solid var(--line, #444); border-radius: var(--radius, 16px); background: var(--surface, transparent); }
+.kar-fx h2 { margin: 0 0 var(--s2, 8px); font-size: 1.15rem; }
+.kar-fx-field { display: flex; gap: var(--s3, 12px); align-items: center; flex-wrap: wrap; margin: var(--s3, 12px) 0; }
+.kar-fx-field label { font-weight: 600; min-width: 9rem; }
+.kar-fx-own { display: flex; gap: var(--s3, 12px); align-items: center; min-height: 44px; margin: var(--s3, 12px) 0; }
+.kar-fx-own input { width: 24px; height: 24px; flex: none; }
+.kar-fx select, .kar-fx input[type="number"] { min-height: 44px; padding: 0 var(--s3, 12px); border: 1px solid var(--line-2, #666); border-radius: var(--radius-sm, 12px); background: var(--surface-2, transparent); color: inherit; font: inherit; }
+.kar-fx input[type="number"] { width: 8rem; }
+.kar-fx-hint { flex-basis: 100%; margin: 0; }
+.kar-fx [hidden] { display: none !important; }

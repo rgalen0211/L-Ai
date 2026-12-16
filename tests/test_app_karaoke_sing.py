@@ -860,7 +860,7 @@ check("S193 result.play keeps its 'best' spot and adds total_s and lines, each l
       set(tlr) == {"best", "total_s", "lines"} and all(set(sg) == {"n", "from_s", "to_s", "heard", "best"} for sg in tlr["lines"]), sorted(tlr))
 check("S189 MUST-FAIL: karaoke_tone.py ships in the app with the other karaoke files (without it the installed karaoke would not start)", "karaoke_tone.py" in MAB.KARAOKE_TOOLS)
 check("S185 the page plays the take from a blob fetched with the key, has 'Play my whole take' and a Play on the best line, and lets go of the blob on a new score or Done",
-      "fetch('/api/karaoke/sing/take-audio', { headers: { 'X-Maker-Token': T } })" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs
+      "fetch(PLAY_URL[playSrc], { headers: { 'X-Maker-Token': T } })" in sjs and "take: '/api/karaoke/sing/take-audio'" in sjs and "Play my whole take" in sjs and "playTake(r.play.best.from_s, r.play.best.to_s)" in sjs
       and "    forgetTake();" in sjs and "if (!v.has_take) forgetTake();" in sjs)
 
 tmp.cleanup()

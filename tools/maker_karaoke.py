@@ -33,6 +33,7 @@ KAR_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src
 SOUND_EXTS = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".opus", ".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi")
 TEXT_EXTS = (".txt", ".csv", ".tsv", ".mel")
 LRC_EXTS = (".lrc",)
+FX_JS = "/karaoke-voicefx.js"     # FACES 12-09: the voice-effects control's script (served only while that switch is on)
 LOOK_S = 360.0                 # at most this much of a recording is used
 MAX_TEXT_BYTES = 2_000_000
 WHICH = ("take", "lrc", "target")
@@ -269,8 +270,16 @@ class Service:
         self._busy = False
 
     def view(self) -> dict:
-        return {"title": W_TITLE, "intro": W_INTRO, "rights": W_RIGHTS, "beta": W_BETA, "labels": dict(LABELS), "none_chosen": W_NONE_CHOSEN, "busy": self._busy,
-                "names": {k: (os.path.basename(self._files[k]) if self._files[k] else None) for k in WHICH}}
+        v = {"title": W_TITLE, "intro": W_INTRO, "rights": W_RIGHTS, "beta": W_BETA, "labels": dict(LABELS), "none_chosen": W_NONE_CHOSEN, "busy": self._busy,
+             "names": {k: (os.path.basename(self._files[k]) if self._files[k] else None) for k in WHICH}}
+        if _fx_on():
+            v["voicefx"] = _fx().view()                      # FACES 12-09: present only while the voice-effects switch is on
+        return v
+
+    def chosen(self, which: str):
+        """The path chosen for WHICH (kept in this object; it never leaves it except into the voice-effects adapter), or None."""
+        with self._lock:
+            return self._files.get(which)
 
     def choose(self, which: str) -> dict:
         if which not in WHICH:
@@ -317,6 +326,28 @@ class Service:
 
 
 _SERVICE = {"s": None}
+_FX = {"s": None}
+
+
+def _fx_on() -> bool:
+    """True only while the Karaoke switch AND the voice-effects switch (tools/maker_karaoke_voicefx.py) are both on. The module is not even imported otherwise."""
+    if not (os.environ.get("RYAGRAM_MAKER_KARAOKE_VOICEFX") == "1" or _FX_SWITCH["on"]):
+        return False
+    return on()
+
+
+_FX_SWITCH = {"on": False}
+
+
+def enable_voicefx() -> None:
+    _FX_SWITCH["on"] = True
+
+
+def _fx():
+    if _FX["s"] is None:
+        import maker_karaoke_voicefx as VFX  # noqa: PLC0415
+        _FX["s"] = (VFX, VFX.VoiceFx(lambda: service().chosen("take")))
+    return _FX["s"][1]
 
 
 def service() -> Service:
@@ -327,10 +358,16 @@ def service() -> Service:
 
 # ---------------------------------------------------------------------------------------------- the doors (the maker's handler calls these)
 def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
-    if not (path in ASSETS or path.startswith(("/api/karaoke", "/karaoke/"))):
+    if not (path in ASSETS or path.startswith(("/api/karaoke", "/karaoke/")) or path == FX_JS):
         return False
     if not on():
         send_json(404, {"error": "Not found."})
+        return True
+    if path == FX_JS:                                        # FACES 12-09: the voice-effects control's script exists only while its own switch is on
+        if not _fx_on() or not host_ok():
+            send_json(404, {"error": "Not found."})
+            return True
+        send(200, (PAGE_DIR / "voicefx.js").read_bytes(), "text/javascript; charset=utf-8", KAR_CSP)
         return True
     import karaoke_sing  # noqa: PLC0415  WORKER worker-karaoke-solo-1204: Sing (solo, phone as microphone, coaching), behind the same switch
     if karaoke_sing.handles(path):
@@ -376,7 +413,12 @@ def post(path: str, body: dict, send_json) -> bool:
     if path.startswith("/api/karaoke/sing"):
         return karaoke_sing.post(path, body, send_json)
     try:
-        if path == "/api/karaoke/choose":
+        if path == "/api/karaoke/voicefx":
+            if not _fx_on():
+                send_json(404, {"error": "Not found."})
+            else:
+                send_json(200, _fx().make(body))
+        elif path == "/api/karaoke/choose":
             if set(body) != {"which"}:
                 raise Refused(W_BAD)
             send_json(200, service().choose(body["which"]))

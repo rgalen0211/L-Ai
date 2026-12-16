@@ -58,7 +58,8 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_words_cache.py",)          # FACES 12-
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_song_requests.py",)          # FACES 12-06: the song request card; desktop_maker imports it INSIDE functions, so without it the packaged app fails on a saved song request
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("maker_app_shell.py",)          # the app's top bar, Home tiles and shell stylesheet; desktop_maker imports it INSIDE a function, so without it the packaged app shows no page
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out
-KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_tls.py", "karaoke_sing.py", "karaoke_tone.py")   # karaoke_tls: the HTTPS room; karaoke_tone: Kind / Roast and hype (WORKER 12-06)
+KARAOKE_TOOLS = ("maker_karaoke.py", "karaoke_core.py", "karaoke_coach.py", "karaoke_phone.py", "karaoke_tls.py", "karaoke_sing.py", "karaoke_tone.py",
+                 "maker_karaoke_voicefx.py", "karaoke_sing_fx.py")   # voice effects (FACES 12-09, GAMES 12-15; off unless --karaoke-voicefx, imported inside a function); karaoke_tls: the HTTPS room; karaoke_tone: Kind / Roast and hype (WORKER 12-06)
 RUNTIME_TOOLS = RUNTIME_TOOLS + KARAOKE_TOOLS   # WORKER 12-04: Karaoke (Beta, off unless --karaoke); desktop_maker imports it INSIDE a function, so a start-time check never sees it
 VOICEMATCH_TOOLS = ("maker_voicematch.py",)
 RUNTIME_TOOLS = RUNTIME_TOOLS + VOICEMATCH_TOOLS   # CONNECT 12-04: Voice Match (Beta, off unless --voice-match); desktop_maker imports it INSIDE a function, so a start-time check never sees it
