@@ -49,7 +49,11 @@
     { id: 'line', view: 'line', label: 'Line', blurb: 'How a handful of places move over time.',
       datasets: ['bls_state_unemployment'], settings: { line_top_n: 6 }, confirmed: true },
     { id: 'map', view: 'map', label: 'Map', blurb: 'Where it is high and low, and how that shifts.',
-      datasets: ['state_obesity_fastfood'], confirmed: true },       // 2026-11-23: no county permits map (it fails the engine's legend_separability check)
+      datasets: ['state_obesity_fastfood', 'bps_county_permits'], confirmed: true,
+      // years: a template's own window for one dataset, over the dataset's. The county permits map starts in 2002 (Ryan 12-15): over 1990 to 2001 the engine's
+      // legend_separability fails (Broomfield 'not applicable' and 'Connecticut: not shown' are the same empty colour, 0.0 dE); 2002 to 2024 passes every check.
+      // Back to 1990 once ENGINE separates those two in the key and a 1990 to 2024 sheet passes. The Line template keeps 1990 to 2024.
+      years: { bps_county_permits: { start: '2002' } } },   // county permits map back 2026-12-15: ENGINE block list v3 clears it (it failed legend_separability on 11-23); dark, its own solid continuous colour
     // 2026-11-23: the 'Bars' template (bls_state_unemployment bars) is gone: the engine's rows_move_smoothly check fails it (proposals/ENGINE-CATALOG-BLOCK-LIST-1123.json,
     // tools/data/engine-catalog-block-list-1123.json (v2)). tests/engine-block-list.test.cjs fails if a template offers a pair on that list.
     { id: 'paired', view: 'paired', label: 'Paired', blurb: 'A map and a bar race side by side, one timeline.',
@@ -113,7 +117,8 @@
     if (!t.datasets.includes(datasetId)) throw new Error('That dataset isn’t offered for this template.');
     const d = DATASETS[datasetId];
     const title = cleanText(headline, 160) || cleanText(t.headline, 160) || cleanText(d.headline, 160) || cleanText(d.label, 160);
-    return assemble({ datasetId, label: d.label, start: d.start, end: d.end, view: t.view, settings: t.settings,
+    const w = (t.years || {})[datasetId] || {};
+    return assemble({ datasetId, label: d.label, start: w.start || d.start, end: w.end || d.end, view: t.view, settings: t.settings,
                       style: { ...(d.style || {}), ...(t.style || {}) }, hold: t.hold, title,
                       note: `Started from the ${t.label} template. Edit the headline, the years (start and end) or the view, then make a contact sheet.` });
   }
