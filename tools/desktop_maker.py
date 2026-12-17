@@ -33,6 +33,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ryagram_folder_pick as FP  # noqa: E402                 # FACES 12-07: the one folder dialog (inside the folder with the Folder box empty takes the open folder)
 import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
+import ryagram_own_transcript as OWNT             # BUILDER 12-15 (Ryan): a transcript the person already has, lined up with the sound instead of listening
 
 HERE = Path(__file__).resolve().parent
 MODELS = ("tiny", "base", "small")
@@ -1023,6 +1024,7 @@ def _shell():
 def page_html() -> str:
     sh = _shell()
     page = PAGE.replace("<!--TOPBAR-->", sh.top_bar()).replace("<!--TILES-->", sh.tiles(bool(STATE.get("song_on")), bool(STATE.get("kar_on")))).replace("<!--DATAFILMS-->", sh.data_films_link())
+    page = page.replace('<section class="logbox" id="airq"', OWNT.CARD + '<section class="logbox" id="airq"', 1).replace('<script src="/maker.js">', OWNT.SCRIPT_TAG + '<script src="/maker.js">', 1)      # BUILDER 12-15: a transcript you already have
     page = page.replace("<!--CARDS-->", (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else ""))      # these cards sit in Compilations, below the AI's requests and above the by-hand section
     song = bool(STATE.get("song_on"))
     amv = bool(STATE.get("amv_on"))
@@ -1212,6 +1214,7 @@ FIELD_RULES = {
     "result": _one_of("found", "none", "many", "error"), "timed_out": lambda v: isinstance(v, bool), "lines": _is_int, "not_used": _is_int, "warnings": _is_int,
     "checked": _is_int, "answered": _numbers, "count": _is_int, "endpoint": _one_of(*ENDPOINTS), "exception": _one_of("ValueError", "KeyError", "TypeError", "IndexError", "AttributeError", "OSError", "FileNotFoundError", "PermissionError", "RuntimeError", "UnicodeError", "JSONDecodeError", "TimeoutExpired", "ModuleNotFoundError", "ImportError"),
     "chars": _is_int,
+    "format": _one_of("srt", "vtt", "text"), "verdict": _one_of("good", "poor", "unchecked", "error"),      # BUILDER 12-15: a kept transcript
 }
 ACTIVITY_EVENTS = {
     "session_start": ("maker", "python", "os"), "session_end": (), "page_opened": (),
@@ -1228,6 +1231,7 @@ ACTIVITY_EVENTS = {
     "calibrate_answer": (), "calibrate_sent": (), "calibrate_send_failed": (),
     "gamenight_start": (), "gamenight_end": (),          # GAMES 11-29: Game night (no file name, no code: only that it was started or ended)
     "image_added": ("count",), "image_refused": (), "image_rights": ("ok",), "image_removed": (), "rule_saved": ("count",), "occurrences_listed": ("count",),
+    "own_transcript_added": ("format", "count"), "own_transcript_checked": ("verdict",), "own_transcript_removed": (),      # BUILDER 12-15: kind and counts only, never a name or a word
 }
 CLIENT_EVENTS = {"recipe_changed": "ui_recipe_changed", "model_changed": "ui_model_changed", "words_edited": "ui_words_edited", "slot_cleared": "ui_slot_cleared"}
 
@@ -2949,6 +2953,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, share_film())
         elif path == "/maker.js":
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
+        elif path == "/own-transcript.js":
+            self._send(200, OWNT.js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
+        elif path == "/api/own-transcripts":
+            if self._auth():
+                self._json(200, OWNT.state(STATE.get("engine"), STATE.get("work")))
         elif path == "/maker.css":
             self._send(200, CSS.encode("utf-8"), "text/css; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/app-shell.css":
@@ -3187,6 +3196,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise Problem("Bad request.")
             path = urlparse(self.path).path
+            if OWNT.post(path, body, self._json, STATE.get("engine"), STATE.get("work"), lambda: pick_files(False), DEFAULT_MODEL, act):      # BUILDER 12-15
+                return
             if path.startswith("/api/edit") or (path in ("/api/image/pick", "/api/image/folder") and STATE.get("edit_on")):
                 me = _edit_mod()
                 if me is None:
