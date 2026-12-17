@@ -3,7 +3,7 @@
 //   POST { version_id, title? } + JWT    the owner: publish (or refresh) the page, get its slug
 // Unpublishing is the film_unpublish RPC, straight from the app. Tested in tests/film-page.test.mjs.
 import { summarize } from "./summary.ts";
-import { remixFromSummary, remixOf } from "./remix.ts";
+import { remixFromSummary, remixOf, remixSourceOf } from "./remix.ts";
 
 export interface Deps {
   allowedOrigins: string[];
@@ -53,7 +53,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     // Cached briefly, well inside the links' hour, so an unpublish takes effect within minutes.
     // "See this for your county?" (assets/film-remix.js reads page.remix): the block stored with the summary at publish, checked again here and handed over beside it, never inside it
     const stored = film.summary as Record<string, unknown> | null;
-    const { remix: _stored, ...rest } = stored && typeof stored === "object" ? stored : {} as Record<string, unknown>;
+    const { remix: _stored, remix_source: _src, ...rest } = stored && typeof stored === "object" ? stored : {} as Record<string, unknown>;
     const summary = stored && typeof stored === "object" ? rest : film.summary;
     const remix = remixFromSummary(film.summary);
     return reply(200, { title: film.title, summary, published_at: film.published_at,
@@ -85,7 +85,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     try { receipt = JSON.parse(await deps.readFile(ctx.receipt_path)); }
     catch { return reply(409, { error: "This film's receipt couldn't be read, so its sources can't be shown." }); }
     const remix = remixOf(ctx.story, ctx.uploaded_data);                       // a film of county population gets "See this for your county?"; every other film gets nothing
-    const summary = { ...summarize(receipt, ctx.story, { uploaded: ctx.uploaded_data }), ...(remix ? { remix } : {}) };
+    const summary = { ...summarize(receipt, ctx.story, { uploaded: ctx.uploaded_data }), ...(remix ? { remix, remix_source: remixSourceOf(remix) } : {}) };
     const slug = await deps.publish(user.id, versionId, title || summary.headline || ctx.project_title, summary, body.confirm_uploaded === true);
     return reply(200, { slug, url: `${deps.siteUrl}/film/?s=${slug}` });
   } catch (e) {

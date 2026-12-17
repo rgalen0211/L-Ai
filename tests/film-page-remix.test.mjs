@@ -34,15 +34,16 @@ test('the rule: only a film whose data comes from the places file\'s own source 
 });
 
 test('what is read back from a stored summary is rebuilt from the known file name, never copied', () => {
-  const ok = { uploaded_data: false, remix: BLOCK };
+  const ok = { uploaded_data: false, remix_source: 'bea', remix: BLOCK };
   assert.deepEqual(remixFromSummary(ok), BLOCK);
-  assert.deepEqual(remixFromSummary({ uploaded_data: false, remix: { ...BLOCK, film_ref: 'anything-else', junk: '<script>' } }), BLOCK, 'film_ref and extra keys are not copied');
+  assert.deepEqual(remixFromSummary({ uploaded_data: false, remix_source: 'bea', remix: { ...BLOCK, film_ref: 'anything-else', junk: '<script>' } }), BLOCK, 'film_ref and extra keys are not copied');
   for (const bad of [
-    { remix: BLOCK }, { uploaded_data: true, remix: BLOCK }, { uploaded_data: 'false', remix: BLOCK }, { uploaded_data: false },
-    { uploaded_data: false, remix: { ...BLOCK, version: 2 } }, { uploaded_data: false, remix: { ...BLOCK, public: false } }, { uploaded_data: false, remix: { ...BLOCK, public: 'true' } },
-    { uploaded_data: false, remix: { ...BLOCK, kind: 'state' } }, { uploaded_data: false, remix: { ...BLOCK, places: '../county-population' } },
-    { uploaded_data: false, remix: { ...BLOCK, places: 'interstate-practice' } }, { uploaded_data: false, remix: { ...BLOCK, places: undefined } },
-    { uploaded_data: false, remix: 'yes' }, null, undefined, 'x', 4, []]) assert.equal(remixFromSummary(bad), null, JSON.stringify(bad));
+    { uploaded_data: false, remix: BLOCK }, { uploaded_data: false, remix_source: 'census', remix: BLOCK }, { uploaded_data: false, remix_source: 'BEA', remix: BLOCK }, { uploaded_data: false, remix_source: ['bea'], remix: BLOCK },
+    { remix_source: 'bea', remix: BLOCK }, { remix_source: 'bea', uploaded_data: true, remix: BLOCK }, { remix_source: 'bea', uploaded_data: 'false', remix: BLOCK }, { uploaded_data: false },
+    { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, version: 2 } }, { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, public: false } }, { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, public: 'true' } },
+    { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, kind: 'state' } }, { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, places: '../county-population' } },
+    { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, places: 'interstate-practice' } }, { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, places: undefined } },
+    { remix_source: 'bea', uploaded_data: false, remix: 'yes' }, null, undefined, 'x', 4, []]) assert.equal(remixFromSummary(bad), null, JSON.stringify(bad));
 });
 
 // ---- through the function ------------------------------------------------------------------
@@ -72,10 +73,12 @@ test('publishing a county population film stores the block with its summary, and
   const w = world();
   assert.equal((await post(w.deps)).status, 200);
   assert.deepEqual(w.published[0].summary.remix, BLOCK);
+  assert.equal(w.published[0].summary.remix_source, 'bea', 'the source of the places file is stored beside the block');
   assert.equal(w.published[0].summary.uploaded_data, false);
   const page = await (await get(w.deps)).json();
   assert.deepEqual(page.remix, BLOCK, 'page.remix is what assets/film-remix.js reads');
   assert.ok(!('remix' in page.summary), 'the summary the page shows has no block inside it');
+  assert.ok(!('remix_source' in page.summary), 'and no source stamp');
   assert.equal(page.summary.uploaded_data, false, 'and its uploaded_data is the explicit false the page requires');
   assert.equal(page.title, 'Population');
 });
@@ -94,13 +97,13 @@ test('every other film is as it was: no block stored, none returned', async () =
 });
 
 test('a stored summary is not trusted on read: a block on a film that says its data was uploaded, or with another file, is dropped', async () => {
-  for (const [what, stored] of [['uploaded', { uploaded_data: true, remix: BLOCK }], ['no explicit false', { remix: BLOCK }], ['another file', { uploaded_data: false, remix: { ...BLOCK, places: 'interstate-practice' } }],
-                                ['a path', { uploaded_data: false, remix: { ...BLOCK, places: '../../x' } }]]) {
+  for (const [what, stored] of [['uploaded', { remix_source: 'bea', uploaded_data: true, remix: BLOCK }], ['no explicit false', { remix_source: 'bea', remix: BLOCK }], ['another file', { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, places: 'interstate-practice' } }],
+                                ['a path', { remix_source: 'bea', uploaded_data: false, remix: { ...BLOCK, places: '../../x' } }]]) {
     const page = await (await get(world({ stored }).deps)).json();
     assert.ok(!('remix' in page), what);
     assert.ok(!('remix' in page.summary), `${what}: and the stray key is not passed on in the summary`);
   }
-  const page = await (await get(world({ stored: { uploaded_data: false, remix: { ...BLOCK, film_ref: 'x'.repeat(200) } } }).deps)).json();
+  const page = await (await get(world({ stored: { uploaded_data: false, remix_source: 'bea', remix: { ...BLOCK, film_ref: 'x'.repeat(200) } } }).deps)).json();
   assert.deepEqual(page.remix, BLOCK, 'film_ref is rebuilt, never copied');
 });
 

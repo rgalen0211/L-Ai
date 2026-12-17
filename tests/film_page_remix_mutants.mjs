@@ -23,10 +23,10 @@ const mutants = [
   ['the version is not read', R, 'r.version !== 1 || r.public', 'r.public'],
   ['public is not read', R, 'r.public !== true || r.kind', 'r.kind'],
   ['the kind is not read', R, 'r.kind !== "county") return null;', 'false) return null;'],
-  ['any file name is accepted on read', R, '!Object.values(REMIX_PLACES).includes(places)', 'false'],
+  ['any file name is accepted on read (the list check and the source table check, both opened)', R, ['!Object.values(REMIX_PLACES).includes(places)', 'false', '!Object.hasOwn(PLACES_SOURCE, places) || s.remix_source !== PLACES_SOURCE[places]', 's.remix_source === undefined'], null],
   ['the stored block is copied, not rebuilt', R, 'return block(places);                                             // rebuilt from the known file name, never copied', 'return r as unknown as Remix;'],
   ['the block says state', R, 'kind: "county", film_ref: places, places })', 'kind: "state", film_ref: places, places })'],
-  ['publishing stores no block', P, ', ...(remix ? { remix } : {}) };\n', ' };\n'],
+  ['publishing stores no block', P, ', ...(remix ? { remix, remix_source: remixSourceOf(remix) } : {}) };\n', ' };\n'],
   ['publishing ignores the upload flag', P, 'remixOf(ctx.story, ctx.uploaded_data)', 'remixOf(ctx.story, false)'],
   ['the visitor gets no block', P, 'video_url: video, poster_url: poster, ...(remix ? { remix } : {}) }', 'video_url: video, poster_url: poster }'],
   ['the block stays inside the summary the page shows', P, 'return reply(200, { title: film.title, summary, published_at', 'return reply(200, { title: film.title, summary: film.summary, published_at'],
@@ -34,6 +34,10 @@ const mutants = [
   ['Census data is labelled BEA', R, '  county_population_2010s: "census",', '  county_population_2010s: "bea",'],
   ['the places file is labelled Census', R, '{ "county-population": "bea" }', '{ "county-population": "census" }'],
   ['the BEA dataset is not listed', R, '  bea_cainc1_county_income_index: "county-population",\n', ''],
+  ['publishing stores no source stamp', P, '{ remix, remix_source: remixSourceOf(remix) }', '{ remix }'],
+  ['a block with no source stamp is shown', R, 'if (!Object.hasOwn(PLACES_SOURCE, places) || s.remix_source !== PLACES_SOURCE[places]) return null;', 'if (!Object.hasOwn(PLACES_SOURCE, places)) return null;'],
+  ['the source stamp is not compared', R, 's.remix_source !== PLACES_SOURCE[places]', 's.remix_source === undefined'],
+  ['the source stamp leaks into the summary the page shows', P, 'remix: _stored, remix_source: _src, ...rest', 'remix: _stored, ...rest'],
   ['the stored block is handed over as it is', P, 'const remix = remixFromSummary(film.summary);', 'const remix = (film.summary as { remix?: unknown } | null)?.remix;'],
 ];
 

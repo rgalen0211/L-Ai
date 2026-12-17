@@ -30,6 +30,9 @@ export const DATASET_SOURCE: Readonly<Record<string, Source>> = {
 /** places file -> who publishes the numbers in it (checked against that file's source_line). */
 export const PLACES_SOURCE: Readonly<Record<string, Source>> = { "county-population": "bea" };
 
+/** The source stamped on a stored summary beside its block: what the places file's data is. A summary without it (published before the source rule) gets no block on read. */
+export const remixSourceOf = (r: Remix): Source => PLACES_SOURCE[r.places];
+
 export interface Remix { version: 1; public: true; kind: "county"; film_ref: string; places: string }
 
 const block = (places: string): Remix => ({ version: 1, public: true, kind: "county", film_ref: places, places });
@@ -53,11 +56,12 @@ export function remixOf(story: unknown, uploaded: boolean): Remix | null {
 
 /** The block a stored summary may hand to the page: re-checked on every read, so a stored value is never trusted as it is (public data only, a known places file, nothing else). */
 export function remixFromSummary(summary: unknown): Remix | null {
-  const s = summary as { uploaded_data?: unknown; remix?: { version?: unknown; public?: unknown; kind?: unknown; film_ref?: unknown; places?: unknown } } | null | undefined;
+  const s = summary as { uploaded_data?: unknown; remix_source?: unknown; remix?: { version?: unknown; public?: unknown; kind?: unknown; film_ref?: unknown; places?: unknown } } | null | undefined;
   const r = s?.remix;
   if (!s || s.uploaded_data !== false || !r) return null;
   if (r.version !== 1 || r.public !== true || r.kind !== "county") return null;
   const places = r.places;
   if (typeof places !== "string" || !REF.test(places) || !Object.values(REMIX_PLACES).includes(places)) return null;
+  if (!Object.hasOwn(PLACES_SOURCE, places) || s.remix_source !== PLACES_SOURCE[places]) return null;   // a block stored before the source rule, or with another source: dropped
   return block(places);                                             // rebuilt from the known file name, never copied
 }
