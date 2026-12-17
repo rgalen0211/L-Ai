@@ -25,7 +25,7 @@ ENGINE = os.environ.get("RYAGRAM_VOICEFX_ENGINE", "")
 KM, VF, KJ, FJ, KC, DM = "tools/maker_karaoke.py", "tools/maker_karaoke_voicefx.py", "tools/maker-karaoke/karaoke.js", "tools/maker-karaoke/voicefx.js", "tools/maker-karaoke/karaoke.css", "tools/desktop_maker.py"
 FAULTS = {
     "V01 the switch is ON by default (Karaoke side)": (KM, '_FX_SWITCH = {"on": False}', '_FX_SWITCH = {"on": True}', "A1 the voice-effects switch is OFF by default"),
-    "V03 the voice-effects switch works without Karaoke": (KM, '        return False\n    return on()\n', '        return False\n    return True\n', "A4 the voice-effects switch alone does nothing"),
+    "V03 the voice-effects switch works without Karaoke": (KM, '_FX_SWITCH["on"]):\n        return False\n    return on()\n', '_FX_SWITCH["on"]):\n        return False\n    return True\n', "A4 the voice-effects switch alone does nothing"),
     "V04 the view always carries the voice-effects part": (KM, '        if _fx_on():\n            v["voicefx"]', '        if True:\n            v["voicefx"]', "A2 with the switch off the Karaoke view has no voice-effects part"),
     "V05 the script is served with the switch off": (KM, 'if not _fx_on() or not host_ok():', 'if not host_ok():', "A3 with the switch off the control's script and its route are 404"),
     "V06 the script ignores the host check": (KM, 'if not _fx_on() or not host_ok():', 'if not _fx_on():', "A7 the control's script is refused for a wrong host"),

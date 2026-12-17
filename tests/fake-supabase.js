@@ -1102,7 +1102,7 @@
             // The film types the REAL catalog offers for the 3 mock datasets (after ENGINE's block list): the catalog, sources and describe answers use them, so the
             // new builder greys out what live greys out; the mock's compile keeps its own wider list (tests/builder.test.mjs makes a county map with it).
             // tests/builder-flow-worker-stories.test.mjs holds these equal to the real catalog.
-            const MOCK_FILM_TYPES = {"bls_state_unemployment":["map","line"],"bps_county_permits":["line"],"state_obesity_fastfood":["map","bars","line"]};
+            const MOCK_FILM_TYPES = {"bls_state_unemployment":["map","line"],"bps_county_permits":["map","line"],"state_obesity_fastfood":["map","bars","line"]};
             const realTypes = d => [...(MOCK_FILM_TYPES[d.id] || d.film_types)];
             if (body.action === 'catalog') return { data: { datasets: MOCK.map(d => ({ id: d.id, title: d.title, topic: d.topic, publisher: d.publisher, url: d.url, licence_short: d.licence_short, geography: d.geography.label, period: d.period, film_types: realTypes(d) })), film_types: ['map', 'bars', 'line', 'paired'] }, error: null };
             // The new builder's Free column (Ryan 12-14): the server runs the same matcher on the real catalog (supabase/functions/_shared/topic_match.ts, parity-tested); the mock runs the page's copy on its 3 datasets.

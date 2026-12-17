@@ -4583,11 +4583,11 @@ def main(argv=None) -> int:
         _tools_on_path()
         import maker_karaoke  # noqa: PLC0415
         maker_karaoke.enable()
-        if a.karaoke_voicefx or os.environ.get("RYAGRAM_MAKER_KARAOKE_VOICEFX") == "1":     # FACES 12-09: its own switch, default off; only counts while Karaoke is on
-            maker_karaoke.enable_voicefx()
         if a.karaoke_line or os.environ.get("RYAGRAM_MAKER_KARAOKE_LINE") == "1":     # GAMES 12-15: the Voice Match game, its own switch, default off; only counts while Karaoke is on
             STATE["line_on"] = True
             maker_karaoke.enable_line()
+        if a.karaoke_voicefx or os.environ.get("RYAGRAM_MAKER_KARAOKE_VOICEFX") == "1":     # FACES 12-09: its own switch, default off; only counts while Karaoke is on
+            maker_karaoke.enable_voicefx()
     if a.edit or os.environ.get("RYAGRAM_MAKER_EDIT") == "1":
         STATE["edit_on"] = True
         _tools_on_path()
