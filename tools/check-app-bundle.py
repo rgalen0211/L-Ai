@@ -627,7 +627,7 @@ for extra, node, want_tools, want_pages in (
         ("--edit", False, {"maker_song.py", "maker_edit.py"}, {"maker-edit"}),
         ("--edit --live", False, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py"}, {"maker-edit", "maker-live"}),
         ("--edit --song --live", True, {"maker_song.py", "maker_edit.py", "maker_live.py", "maker_live_sync.py", "gpu_lock.py"}, {"maker-edit", "maker-live", "maker-song"}),
-        ("--karaoke", False, set(mab.KARAOKE_TOOLS), {"maker-karaoke"}),                      # WORKER 12-04: Karaoke only with its switch
+        ("--karaoke", False, set(mab.KARAOKE_TOOLS) | set(mab.VOICEMATCH_TOOLS), {"maker-karaoke"}),   # WORKER 12-04: Karaoke only with its switch; GAMES 12-15: its Voice Match game scores with maker_voicematch
         ("--voice-match", False, set(mab.VOICEMATCH_TOOLS), {"maker-voicematch"}),             # CONNECT 12-04: Voice Match only with its switch
         ("--amv", False, set(mab.AMV_TOOLS), {"maker-amv"}),                                    # WORKER 12-06: Make an AMV only with its switch
         ("--song --amv", False, {"maker_song.py"} | set(mab.AMV_TOOLS), {"maker-song", "maker-amv"})):

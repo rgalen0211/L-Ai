@@ -898,6 +898,7 @@ SONG_HEAD = '<link rel="stylesheet" href="/song.css">'
 SONG_SCRIPTS = '<script src="/song-model.js"></script><script src="/song.js"></script>'
 VM_LINK = '<p><a id="vm-link" class="button secondary" href="/voicematch">Voice Match (Beta)</a></p>'      # only with --voice-match (Ryan-only first)
 KAR_LINK = '<p><a id="kar-link" class="button secondary" href="/karaoke">Karaoke (Beta)</a></p>'      # only with --karaoke (Ryan-only first)
+LINE_LINK = '<p><a id="line-link" class="button secondary" href="/karaoke/line">Voice Match game (Beta)</a></p>'      # GAMES 12-15: only with --karaoke AND --karaoke-line
 LIVE_LINK = '<p><a id="live-link" class="button secondary" href="/live">New editor: edit your film live (after Plan)</a></p>'
 LIVE_CARD = (
     '<section class="logbox" id="live-card" aria-labelledby="h-live"><h2 id="h-live">Your film and your AI</h2>'
@@ -1035,7 +1036,7 @@ def page_html() -> str:
     if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + AMV_HEAD, 1).replace('<script src="/maker.js">', AMV_SCRIPTS + '<script src="/maker.js">', 1)
     return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace(
-        "<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "")).replace("__SUPPORT__", support())      # the Karaoke link sits inside Game night; the song link is the Make a song tile (shown only with --song)
+        "<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "") + (LINE_LINK if (STATE.get("kar_on") and STATE.get("line_on")) else "")).replace("__SUPPORT__", support())      # the Karaoke link sits inside Game night; the song link is the Make a song tile (shown only with --song)
 
 
 def maker_js() -> str:
@@ -1659,6 +1660,7 @@ JS = r"""(function () {
   }
   if ($('vm-link')) $('vm-link').href = '/voicematch?t=' + encodeURIComponent(T);
   if ($('kar-link')) $('kar-link').href = '/karaoke?t=' + encodeURIComponent(T);
+  if ($('line-link')) $('line-link').href = '/karaoke/line?t=' + encodeURIComponent(T);
   if ($('edit-link')) $('edit-link').href = '/edit?t=' + encodeURIComponent(T);
   if ($('live-link')) $('live-link').href = '/live?t=' + encodeURIComponent(T) + '&mode=compilation&project=local';
   // ---- THE APP SHELL: one document, five views, switched by the hash (#home #compilations #games #films #settings); Home is the default; a hidden view is truly hidden
@@ -4522,6 +4524,7 @@ def main(argv=None) -> int:
     ap.add_argument("--v2", action="store_true", help="TEST: show the pictures-and-rules section (images as inputs, the every-time-a-word-is-said rule); off by default")
     ap.add_argument("--song", action="store_true", help="TEST: serve the song page (a line sung to your music, words from your own videos); off by default")
     ap.add_argument("--voice-match", action="store_true", help="TEST (Beta, Ryan-only first): serve the Voice Match page (how alike two recordings sound; needs the voice model file); off by default")
+    ap.add_argument("--karaoke-line", action="store_true", help="TEST (Beta, Ryan-only first): add the Voice Match game to Game night (a character clip, a player does the line on the phone, a score and replay; needs --karaoke and the voice model file); off by default")
     ap.add_argument("--karaoke", action="store_true", help="TEST (Beta, Ryan-only first): serve the Karaoke page (how close a sung recording was to a song's tune and timing); off by default")
     ap.add_argument("--karaoke-voicefx", action="store_true", help="TEST (Beta, Ryan-only first): add the voice effects control to the Karaoke page (tune, echo, reverb, chipmunk, deep; needs --karaoke and the effects engine file); off by default")
     ap.add_argument("--edit", action="store_true", help="TEST: serve the edit page (reorder, trim, slides, pictures, captions, text, then render); off by default")
@@ -4582,6 +4585,9 @@ def main(argv=None) -> int:
         maker_karaoke.enable()
         if a.karaoke_voicefx or os.environ.get("RYAGRAM_MAKER_KARAOKE_VOICEFX") == "1":     # FACES 12-09: its own switch, default off; only counts while Karaoke is on
             maker_karaoke.enable_voicefx()
+        if a.karaoke_line or os.environ.get("RYAGRAM_MAKER_KARAOKE_LINE") == "1":     # GAMES 12-15: the Voice Match game, its own switch, default off; only counts while Karaoke is on
+            STATE["line_on"] = True
+            maker_karaoke.enable_line()
     if a.edit or os.environ.get("RYAGRAM_MAKER_EDIT") == "1":
         STATE["edit_on"] = True
         _tools_on_path()

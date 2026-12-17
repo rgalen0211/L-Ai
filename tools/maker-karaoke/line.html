@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Voice Match game &middot; Ryagram</title>
+<link rel="stylesheet" href="/karaoke/line.css">
+</head>
+<body>
+<main>
+  <p class="eyebrow">Ryagram &middot; Game night</p>
+  <h1 id="l-title"></h1>
+  <p id="l-intro" class="lede"></p>
+  <section class="panel" aria-labelledby="h-clip">
+    <h2 id="h-clip">1. The character clip</h2>
+    <p><span id="l-clip-label" class="label"></span> <span id="l-clip" class="name"></span> <button type="button" class="button secondary" id="b-clip">Choose a clip</button></p>
+    <p id="l-clip-tip" class="note"></p>
+    <p><button type="button" class="button secondary" id="b-play-clip" disabled>Play the original</button></p>
+  </section>
+  <section class="panel" aria-labelledby="h-mic">
+    <h2 id="h-mic">2. The phone is the microphone</h2>
+    <p><button type="button" class="button secondary" id="b-phone">Use my phone</button> <button type="button" id="b-phone-off" class="link" hidden>Close the phone room</button></p>
+    <div id="phone" hidden>
+      <p>The phone must be on this home Wi-Fi, not on mobile data (5G or 4G).</p>
+      <p id="p-qr-line" hidden>Scan this with the phone's camera:</p>
+      <p><img id="p-qr" class="qr" alt="A QR code of the phone address" hidden></p>
+      <p>Or, on the phone, open:</p>
+      <p id="p-addr" class="big"></p>
+      <p>and type the code:</p>
+      <p id="p-code" class="big code"></p>
+      <div class="note">
+        <p>The first time, the phone says the page is "not private". That is expected: the page comes from your own computer, which made its own certificate for it, and nothing leaves your home network. Tap:</p>
+        <ul>
+          <li>iPhone, Safari: Show Details, then visit this website, then Visit Website.</li>
+          <li>iPhone, Chrome: Advanced, then Proceed.</li>
+          <li>Android, Chrome: Advanced, then Proceed to the address (unsafe).</li>
+        </ul>
+        <p>Then press Allow when the phone asks to use the microphone. Only the microphone is used, never the camera.</p>
+      </div>
+      <p id="p-state" role="status"></p>
+      <p id="p-level-row" hidden><meter id="p-level" min="0" max="1" value="0"></meter></p>
+    </div>
+    <p class="note">Play the original for the player first. Then the player presses Start recording on the phone, does the line, presses Stop and then Send.</p>
+  </section>
+  <section class="panel" aria-labelledby="h-score">
+    <h2 id="h-score">3. Score</h2>
+    <fieldset class="tone"><legend>Tone (the host chooses)</legend>
+      <label><input type="radio" name="tone" id="tone-kind" value="kind"> Kind</label>
+      <label><input type="radio" name="tone" id="tone-roast" value="roast"> Roast and hype</label>
+    </fieldset>
+    <p><button type="button" class="button primary" id="b-score" disabled>Score</button></p>
+  </section>
+  <section id="l-result" class="panel result" aria-label="Result" aria-live="polite" hidden>
+    <p id="r-score" class="score"></p>
+    <p id="r-tone" class="tone-line" hidden></p>
+    <p id="r-band" class="head"></p>
+    <p id="r-sure"></p>
+    <p id="r-pitch"></p>
+    <p id="r-weak"></p>
+    <p id="r-caveat" class="note"></p>
+  </section>
+  <section class="panel" aria-labelledby="h-replay">
+    <h2 id="h-replay">Replay</h2>
+    <p><button type="button" class="button secondary" id="b-play-mine" disabled>Play mine</button>
+       <button type="button" class="button secondary" id="b-play-both" disabled>Play the original, then mine</button>
+       <button type="button" class="link" id="b-stop" hidden>Stop</button></p>
+    <p><button type="button" class="button secondary" id="b-done" disabled>Done: next player</button></p>
+  </section>
+  <p id="msg" class="msg" role="alert"></p>
+  <div class="notes"><p id="l-rights" class="note"></p><p id="l-stays" class="note"></p><p id="l-beta" class="note"></p></div>
+  <p><a id="l-back" class="button secondary" href="/">Back</a></p>
+</main>
+<script src="/karaoke/line.js"></script>
+</body>
+</html>

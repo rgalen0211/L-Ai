@@ -122,6 +122,7 @@ def qr_image(text: str) -> str | None:
 
 
 PHONE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+PHONE_PAGES = ("phone.html", "line-phone.html")      # GAMES 12-15: line-phone.html is the Voice Match game's words; the script is the same
 ASSETS = {"/k": ("phone.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"), "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 
 W_NOT_HOME = ("This computer does not seem to be on a home Wi-Fi network, so a phone cannot reach it. Connect the computer to your home Wi-Fi, "
@@ -173,8 +174,11 @@ def new_code() -> str:
 class Room:
     """One phone room. start() returns at once; the server runs on its own thread until close() or ROOM_TTL_S."""
 
-    def __init__(self, work_dir, ip: str | None = None, allow_loopback: bool = False, ttl_s: float = ROOM_TTL_S, clock=time.monotonic, tls_dir=None):
+    def __init__(self, work_dir, ip: str | None = None, allow_loopback: bool = False, ttl_s: float = ROOM_TTL_S, clock=time.monotonic, tls_dir=None, page: str = "phone.html"):
         self.work = Path(work_dir)
+        if page not in PHONE_PAGES:
+            raise ValueError("unknown phone page")
+        self.page = page                   # GAMES 12-15: the words on the phone (Sing, or the Voice Match game); the same script and the same microphone-only recorder
         self.tls_dir = Path(tls_dir) if tls_dir else self.work / "tls"      # the per-install key and the certificate for this address (karaoke_tls.ensure)
         self._ip_given, self._allow_loopback, self._ttl, self._clock = ip, allow_loopback, ttl_s, clock
         self.code = new_code()
@@ -238,6 +242,8 @@ class Room:
                     self._send(404, b"")
                     return
                 name, ctype = ASSETS[path]
+                if path == "/k":
+                    name = room.page
                 self._send(200, (PAGE_DIR / name).read_bytes(), ctype, PHONE_CSP)
 
             def do_POST(self):
