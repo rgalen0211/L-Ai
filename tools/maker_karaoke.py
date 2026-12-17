@@ -319,6 +319,21 @@ class Service:
 _SERVICE = {"s": None}
 
 
+LINE_PREFIXES = ("/karaoke/line", "/api/karaoke/line")
+_LINE_SWITCH = {"on": False}
+
+
+def _line_on() -> bool:
+    """GAMES 12-15: True only while the Karaoke switch AND the Voice Match game switch (tools/karaoke_line.py) are both on. The module is not imported otherwise."""
+    if not (os.environ.get("RYAGRAM_MAKER_KARAOKE_LINE") == "1" or _LINE_SWITCH["on"]):
+        return False
+    return on()
+
+
+def enable_line() -> None:
+    _LINE_SWITCH["on"] = True
+
+
 def service() -> Service:
     if _SERVICE["s"] is None:
         _SERVICE["s"] = Service()
@@ -331,6 +346,14 @@ def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:
         return False
     if not on():
         send_json(404, {"error": "Not found."})
+        return True
+    if path.startswith(LINE_PREFIXES):                       # GAMES 12-15: the Voice Match game exists only while its own switch is on too
+        if not _line_on():
+            send_json(404, {"error": "Not found."})
+            return True
+        import karaoke_line  # noqa: PLC0415
+        if not karaoke_line.get(path, query, send, send_json, auth, host_ok):
+            send_json(404, {"error": "Not found."})
         return True
     import karaoke_sing  # noqa: PLC0415  WORKER worker-karaoke-solo-1204: Sing (solo, phone as microphone, coaching), behind the same switch
     if karaoke_sing.handles(path):
@@ -372,6 +395,12 @@ def post(path: str, body: dict, send_json) -> bool:
     if not on():
         send_json(404, {"error": "Not found."})
         return True
+    if path.startswith("/api/karaoke/line"):
+        if not _line_on():
+            send_json(404, {"error": "Not found."})
+            return True
+        import karaoke_line  # noqa: PLC0415
+        return karaoke_line.post(path, body, send_json)
     import karaoke_sing  # noqa: PLC0415
     if path.startswith("/api/karaoke/sing"):
         return karaoke_sing.post(path, body, send_json)
