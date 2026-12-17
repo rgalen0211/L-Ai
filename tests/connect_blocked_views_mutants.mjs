@@ -14,7 +14,7 @@ const mutants = [
   ['dataset_info ignores the block list', TL, '(d.views.includes(v) && !failing.has(v))', '(d.views.includes(v))'],
   ['dataset_info no longer says which views fail', TL, '${knownBad.length ? ` A ${knownBad.join(" or ")} view is known to FAIL for this dataset: do not offer it.` : ""}', ''],
   ['the line is never offered', TL, 'v === "line" || (d.views', 'v !== "line" && (d.views'],
-  ['the generated list drops a blocked view (drift from the JSON)', BV, '"bps_county_permits": ["bars", "map", "paired", "panel", "shares"],', '"bps_county_permits": ["bars", "paired", "panel", "shares"],'],
+  ['the generated list drops a blocked view (drift from the JSON)', BV, '"bps_county_permits": ["bars", "paired", "panel", "shares"],', '"bps_county_permits": ["paired", "panel", "shares"],'],
   ['the offers file gains a pair the TypeScript list does not have', OFF, '"shares"\n ],\n "cbp_county_grocery"', '"shares",\n  "map"\n ],\n "cbp_county_grocery"'],
   ['dataset_info no longer says one state fails', TL, '${oneStateBad ? " One state of the map (settings.extent) is known to FAIL for this dataset: draw the whole U.S. map, never one state." : ""}', ''],
   ['dataset_info says one state fails for every dataset', TL, 'const oneStateBad = d.views.includes("map") && !failing.has("map") && failing.has("map_state");', 'const oneStateBad = true;'],

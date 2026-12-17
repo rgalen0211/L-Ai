@@ -31,6 +31,7 @@ What it proves, each with the opposite case beside it
   MUST-FAIL: each scenario is run once more on a database where its guard is planted out, and must FAIL there.
 """
 import json
+import re
 import sys
 import threading
 import time
@@ -49,6 +50,8 @@ CAP_WORDS = "You have 2 films waiting. You can start another when one is done."
 VIEW_WORDS = "This film is not available yet. Please pick another view. A line view always works."   # CONNECT 13:37: name a view that works (line is on no dataset's block list)
 RB300 = core.ROOT / "rollbacks" / "20261123000300_blocked_story_views_rollback.sql"
 RB200 = core.ROOT / "rollbacks" / "20261123000200_queue_cap_per_owner_rollback.sql"
+RBSYNC = core.ROOT / "rollbacks" / "20261213000300_blocked_story_views_sync_rollback.sql"
+MIG300 = core.ROOT / "migrations" / "20261123000300_blocked_story_views.sql"
 BLOCK_JSON = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list-1123.json"
 BLOCK_RECORD = core.ROOT.parent / "tools" / "data" / "engine-catalog-block-list.source.json"
 # The pair the scenarios plant and clear is taken from ENGINE's list, never named: ENGINE's v3 cleared the county permits map, and a later list may clear others. The first dataset (in the list's order) whose map is blocked.
@@ -345,6 +348,23 @@ class QueueCapBlockedViews(unittest.TestCase):
         self.assertNotIn("line", {v for _d, v in want_pairs}, "a line view is blocked somewhere: the refusal's words would be false")
 
     # ---------------------------------------------------------------- ROLLBACKS
+    def test_the_sync_rollback_puts_the_v2_seed_and_the_old_function_back(self):
+        text = MIG300.read_text(encoding="utf-8")
+        seed = text[text.index("insert into ryagram_private.blocked_story_views"):]
+        seed = seed[:seed.index(";")]
+        want = sorted(re.findall(r"\('([a-z0-9_]+)', '([a-z_]+)'\)", seed))
+        self.assertGreater(len(want), 5)
+        self.ddl(RBSYNC.read_text(encoding="utf-8"))
+        got = sorted(self.db.as_(None).all("select dataset, view from ryagram_private.blocked_story_views"))
+        self.assertEqual(got, want, "the table is exactly what 20261123000300 seeded")
+        # the old function: the pair is the clip's own view, so a map_state row (none is left) could never block a one-state map
+        self.ddl("insert into ryagram_private.blocked_story_views (dataset, view) values ('x_state_set', 'map_state')")
+        spec = json.dumps({"schema": 1, "engine": "sequence", "name": "t", "sequence": {"clips": [
+            {"kind": "render", "view": "map", "dataset": "x_state_set", "settings": {"extent": {"state": "OH"}}}]}})
+        self.assertIsNone(self.db.as_(None).one("select ryagram_private.blocked_view_in(%s::jsonb)", spec))
+        self.ddl(RBSYNC.read_text(encoding="utf-8"))                                                   # idempotent: a second run changes nothing
+        self.assertEqual(sorted(self.db.as_(None).all("select dataset, view from ryagram_private.blocked_story_views")), want)
+
     def test_rollbacks_in_order(self):
         with self.assertRaises(psycopg.Error) as cm:                              # 000200's undo first is refused
             self.ddl(RB200.read_text(encoding="utf-8"))

@@ -49,37 +49,35 @@ test('the source record is the ENGINE file it names (when that file is here) and
   assert.ok(read('assets/app-catalog.js').includes(REC.sha256.slice(0, 12)), 'the app catalog block does not name the list');
 });
 
-test('v4: a county map is offered only where ENGINE passed it in both windows, one state only where it passed cleanly: the connector, the server and public catalogs, the app and the database agree', () => {
+test('v4 (Ryan 12-15): every county map ENGINE does not block is offered, window-dependent ones too (the render preflight stops a bad window); one state only where ENGINE passes it: the connector, the server and public catalogs, the app and the database agree', () => {
   const pub = {}; vm.runInNewContext(read('assets/app-catalog-data.js'), { window: pub });
   const app = {}; vm.runInNewContext(read('assets/app-catalog.js'), { window: app, document: undefined });
   const P = pub.ryagramCatalogData.entries;
-  assert.deepEqual(BLOCKED_VIEWS, Object.fromEntries(Object.keys(OFFERS).sort().map((k) => [k, [...OFFERS[k]].sort()])), 'blocked_views.ts is the offers list');
-  for (const [d, vs] of Object.entries(block)) for (const v of vs) assert.ok(BLOCKED_VIEWS[d].includes(v), `${d}/${v} is on ENGINE's list and must be blocked`);
+  const norm = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, [...o[k]].sort()]));
+  assert.deepEqual(norm(OFFERS), norm(block), 'the offers are ENGINE\'s list as it is');
+  assert.deepEqual(norm(BLOCKED_VIEWS), norm(block), 'blocked_views.ts is ENGINE\'s list');
   const kinds = { clean: 0, window: 0, blocked: 0, stateNot: 0 };
   for (const [d, c] of Object.entries(CLASSES)) {
     const blocked = BLOCKED_VIEWS[d] || [];
     kinds[c.map]++;
     const server = CATALOG.find((e) => e.id === d), site = P.find((e) => e.id === d);
-    if (c.map === 'clean') {
-      assert.ok(!blocked.includes('map'), `${d}: the map passed in both windows`);
-      assert.equal(blocked.includes('map_state'), c.state !== 'clean', `${d}: one state is offered only where it passed cleanly`);
-      if (c.state !== 'clean') kinds.stateNot++;
-      if (server) assert.ok(server.film_types.includes('map'), `${d}: the server catalog offers its map`);
-      if (site) assert.ok(site.views.includes('map'), `${d}: the public catalog offers its map`);
+    if (c.map === 'blocked') assert.ok(blocked.includes('map'), `${d}: ENGINE blocks this map`);
+    if (blocked.includes('map_state')) kinds.stateNot++;
+    if (!blocked.includes('map')) {
+      if (server) assert.ok(server.film_types.includes('map'), `${d}: the server catalog offers its map (${c.map})`);
+      if (site) assert.ok(site.views.includes('map'), `${d}: the public catalog offers its map (${c.map})`);
+      assert.ok(!((app.ryagramCatalog.MEASURED.blocked[d] || {}).map), `${d}: the app has no reason against its map`);
     } else {
-      assert.ok(blocked.includes('map'), `${d}: the map is ${c.map}, so not offered`);
       if (server) assert.ok(!server.film_types.includes('map'), `${d}: the server catalog must not offer its map`);
       if (site) assert.ok(!site.views.includes('map'), `${d}: the public catalog must not offer its map`);
-      const why = app.ryagramCatalog.MEASURED.blocked[d] && app.ryagramCatalog.MEASURED.blocked[d].map;
-      assert.match(why || '', /^[a-z]/, `${d}: the app says why the map is not offered`);
+      assert.match((app.ryagramCatalog.MEASURED.blocked[d] || {}).map || '', /^[a-z]/, `${d}: the app says why the map is not offered`);
     }
   }
   assert.ok(kinds.clean > 0 && kinds.window > 0 && kinds.blocked > 0 && kinds.stateNot > 0, 'the review has all four kinds: ' + JSON.stringify(kinds));
-  // the permits map: ENGINE's v3 cleared it, the v4 review passes it in one window only (the full range fails legend_separability): not offered, and not on the database list either
-  assert.ok(!block.bps_county_permits.includes('map') && BLOCKED_VIEWS.bps_county_permits.includes('map'));
-  assert.ok(!CATALOG.find((e) => e.id === 'bps_county_permits').film_types.includes('map'));
-  assert.match(app.ryagramCatalog.MEASURED.blocked.bps_county_permits.map, /^[a-z]/, 'the earlier plain reason for the permits map stays');
-  assert.match(app.ryagramCatalog.MEASURED.blocked.cbp_admin_support_employment.map, /some time spans/, 'a window-dependent map with no reason of its own says so in plain words');
+  // the permits map: ENGINE's list does not block it, so it is offered (BUILDER's Map template draws it 2002 to 2024), here and in the database
+  assert.ok(!block.bps_county_permits.includes('map') && !BLOCKED_VIEWS.bps_county_permits.includes('map'));
+  assert.ok(CATALOG.find((e) => e.id === 'bps_county_permits').film_types.includes('map'));
+  assert.ok(!(app.ryagramCatalog.MEASURED.blocked.bps_county_permits || {}).map);
   // ENGINE's own blocked maps carry a plain reason from the reasons file, not the generic one
   assert.match(app.ryagramCatalog.MEASURED.blocked.county_population_2010s.map, /too slowly/);
   assert.doesNotMatch(app.ryagramCatalog.MEASURED.blocked.cbp_utilities_share.map, /do not pass it yet/);
@@ -152,12 +150,13 @@ test('a changed list shows up as exactly the files built from it: add a map bloc
   assert.equal(same.status, 0, same.stdout + same.stderr);
 });
 
-test('the county switch: --county-offer list offers everything ENGINE\'s list does not block (window maps too), the default offers only what passed in both windows', () => {
-  const r = run(['--check', '--county-offer', 'list']);
+test('the county switch: the default offers every county map ENGINE\'s list does not block (Ryan 12-15); --county-offer clean offers only what passed in both windows', () => {
+  assert.equal(run(['--check']).status, 0, 'the committed files are the default');
+  const r = run(['--check', '--county-offer', 'clean']);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(differs(r), ['assets/app-catalog.js', 'supabase/functions/_shared/blocked_views.ts', 'tools/data/engine-catalog-offers.json']);
   const w = Object.entries(CLASSES).filter(([d, c]) => c.map === 'window' && !(block[d] || []).includes('map')).map(([d]) => d);
-  assert.ok(w.length > 10 && w.every((d) => OFFERS[d].includes('map')), 'the default blocks every window-dependent map');
+  assert.ok(w.length > 10 && w.every((d) => !OFFERS[d] || !OFFERS[d].includes('map')), 'the default does not block a window-dependent map');
 });
 
 test('the review table is read as ENGINE wrote it: the classes file holds one row per dataset and the record names the review file and its hash', () => {
@@ -199,7 +198,7 @@ test('the single re-run: in a scratch copy of the repo, a new list is written on
   assert.equal(crlf('assets/app-catalog.js'), was.app, 'the app catalog keeps its line endings');
   assert.equal(crlf('supabase/functions/_shared/blocked_views.ts'), was.ts);
   const ts = fs.readFileSync(path.join(dir, 'supabase/functions/_shared/blocked_views.ts'), 'utf8');
-  assert.match(ts, /"bps_county_permits": \["bars", "map", "paired", "panel", "shares"\]/);      // the map from the review (window), the rest from ENGINE's list
+  assert.match(ts, /"bps_county_permits": \["bars", "paired", "panel", "shares"\]/);      // ENGINE's list as it is: the permits map is not on it
   assert.match(ts, /"cbp_retail_share_state": \["bars", "map", "paired", "panel"\]/);
   assert.match(fs.readFileSync(path.join(dir, 'assets/app-catalog.js'), 'utf8'), /cbp_retail_share_state: \{ bars: '[^']+', map: 'the engine\\u2019s own checks do not pass it yet/);
   assert.match(fs.readFileSync(path.join(dir, 'supabase/migrations/20261213000300_blocked_story_views_sync.sql'), 'utf8'), /\('cbp_retail_share_state', 'map'\)/);
@@ -246,5 +245,25 @@ test('a changed review shows up as exactly the files built from it: one county m
   fs.writeFileSync(f, '| dataset | map | state | us3 | usfull | fl3 | flfull |\n|---|---|---|---|---|---|---|\n' + rows.join('\n') + '\n');
   const r = run(['--check', '--review', f]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.deepEqual(differs(r), ['assets/app-catalog.js', 'supabase/functions/_shared/blocked_views.ts', 'tools/data/engine-catalog-offers.json', 'tools/data/engine-county-offer-classes.json']);
+  // in the default (list) mode a review that only moves a class changes the classes record and the header line of blocked_views.ts (which names the review's hash), not what is offered
+  assert.deepEqual(differs(r), ['supabase/functions/_shared/blocked_views.ts', 'tools/data/engine-county-offer-classes.json']);
+});
+
+test('--county-offer clean (Ryan\'s earlier reading) writes what it says: a window-dependent map is not offered and says why, one state is not offered where it did not pass cleanly', () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'repo-clean-'));
+  const keep = ['tools/gen-block-list.py', 'tools/data/engine-catalog-block-list-1123.json', 'tools/data/engine-catalog-block-list.source.json', 'tools/data/engine-catalog-block-reasons.json', 'tools/data/engine-catalog-offers.json', 'tools/data/engine-county-offer-classes.json',
+    'supabase/functions/_shared/blocked_views.ts', 'supabase/migrations/20261213000300_blocked_story_views_sync.sql', 'assets/app-catalog.js'];
+  for (const f of keep) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(dir, f)); }
+  const r = spawnSync(python, ['-B', path.join(dir, 'tools', 'gen-block-list.py'), '--county-offer', 'clean'], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', RYAGRAM_ENGINE_REPO: '' } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ts = fs.readFileSync(path.join(dir, 'supabase/functions/_shared/blocked_views.ts'), 'utf8');
+  const app = fs.readFileSync(path.join(dir, 'assets/app-catalog.js'), 'utf8');
+  const win = Object.entries(CLASSES).filter(([d, c]) => c.map === 'window' && !(block[d] || []).includes('map')).map(([d]) => d);
+  assert.ok(win.length > 10);
+  for (const d of win) assert.match(ts, new RegExp(`"${d}": \\[[^\\]]*"map"`), `${d}: a window-dependent map is not offered`);
+  assert.match(app, /bea_cainc1_county_income_index: \{[^}]*map: 'the engine\\u2019s checks pass it only for some time spans/, 'and the app says why');
+  const state = Object.entries(CLASSES).filter(([d, c]) => c.map === 'clean' && c.state !== 'clean' && !(block[d] || []).includes('map_state')).map(([d]) => d);
+  assert.ok(state.length > 0, 'the review has a county map that is clean while its one state is not');
+  for (const d of state) assert.match(ts, new RegExp(`"${d}": \\[[^\\]]*"map_state"`), `${d}: one state is not offered where it did not pass cleanly`);
+  assert.doesNotMatch(app, /map_state/, 'map_state never reaches the app');
 });

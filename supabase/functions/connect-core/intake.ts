@@ -163,7 +163,10 @@ export interface Recommendation {
 
 /** The one view Ryagram recommends from what is known, with the others that are also available. datasetViews is the dataset's allow-list (allowedViews), or undefined when the dataset is not known yet.
  *  The rules are the shared table in _shared/view_recommend.ts (one state: its map; several states: the U.S. map; no place: a line chart; a view not built is never recommended). */
-export function recommendView(known: Pick<Known, "scale" | "place"> & { state?: string }, datasetViews?: readonly string[], choices?: readonly ViewChoice[] | null): Recommendation {
+/** ENGINE's block list says ONE STATE of this dataset's map fails (the token map_state) while its U.S. map passes: the one-state map is then never recommended. */
+const oneStateBlocked = (datasetId?: string): boolean => datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");
+
+export function recommendView(known: Pick<Known, "scale" | "place"> & { state?: string }, datasetViews?: readonly string[], choices?: readonly ViewChoice[] | null, noOneState = false): Recommendation {
   const ok = (p: Picture): boolean => !datasetViews || NEEDS[p].every((n) => datasetViews.includes(n));
   let usable: ViewId[] | undefined = datasetViews ? (["line", ...(datasetViews.includes("map") ? ["state_map", "us_map"] : [])] as ViewId[]) : undefined;
   // ENGINE's own answers for this dataset (view_fields.ts): a view the engine says no to is not usable, whatever the dataset's list of views says
@@ -171,6 +174,7 @@ export function recommendView(known: Pick<Known, "scale" | "place"> & { state?: 
     const engineOk = new Set<ViewId>((Object.entries(ENGINE_VIEW_OF) as [ViewId, View][]).filter(([, v]) => choices.find((c) => c.view === v)?.ok === true).map(([id]) => id));
     usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => engineOk.has(v) || v === "line");
   }
+  if (noOneState) usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => v !== "state_map");
   const r = recommendFromExtent(extentOf(known), BUILT_IN_CONNECTOR, usable);
   // the maps are drawn at the scale the film is at: county and city at the county level, state and country at the state level
   const mapPicture: Picture = known.scale === "state" || known.scale === "country" ? "state_map" : "county_map";
@@ -399,7 +403,7 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
   }
   const choices = datasetId ? viewChoices(datasetId, { state: stateCodeOfKnown(k) || undefined }) : null;
   if (k.scale !== "county" && k.scale !== "state") {
-    const rec = recommendView(k, datasetViews, choices);
+    const rec = recommendView(k, datasetViews, choices, oneStateBlocked(datasetId));
     return mk({ step: "scale_not_drawn", asking: "scale", reask: true, ask: "Would you like to look at it by state or by county instead?", options: ["by state", "by county"], say: `${notReadySentence(NOT_DRAWN_LABEL[k.scale] ?? "that picture", nowWords(rec))} ${NOT_DRAWN_SCALE}`,
       then: "Pass scale as state or county, then continue with suggest_next_step.", recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon });
   }
@@ -422,7 +426,7 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
       then: `Tell the person that sentence as it is, then pass ${early.field} again (a different one) or leave it out, and continue with suggest_next_step.` });
   }
   const allowed = SCALE_PICTURES[k.scale];
-  const rec = recommendView(k, datasetViews, choices);
+  const rec = recommendView(k, datasetViews, choices, oneStateBlocked(datasetId));
   const shown = { recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon };
   if (k.picture === undefined) {
     return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: allowed.map((p) => PICTURE_WORDS[p]), say: "A line chart works for every dataset; a map or a ranked bar race works for some (ask dataset_info for the dataset, or pass dataset_id here: it lists the views to use), so check before you promise a map or bars. The 3D interactive globe is coming soon and is not offered yet.",

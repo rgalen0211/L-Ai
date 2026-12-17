@@ -135,10 +135,10 @@ test('THE GUIDED BUILDER (assets/app-builder.js:256, the real function and the r
   // the start page's Housing preset (a map) is not on offer either: the step opens with nothing chosen rather than a blocked film
   const types = await typeStepFor('cbp_county_grocery', { type: 'map' });
   assert.ok(!types.includes('map'));                                                        // blocked on ENGINE's list and window-dependent in the review
-  // v4: a county map is offered only where ENGINE passed it in both windows (clean); the Housing permits map passes in one window only
-  assert.ok(!(await typeStepFor('bps_county_permits')).includes('map'));
-  // the builder lists only datasets that are usable today (on the worker's allowlist); none of ENGINE's 20 clean county maps is one yet, so the map is on offer for no usable county dataset
+  // Ryan 12-15 evening: every county map ENGINE's list does not block is offered (the render preflight stops a bad window), so the Housing permits map is on offer again (BUILDER's Map template draws it 2002 to 2024)
+  assert.ok((await typeStepFor('bps_county_permits')).includes('map'));
+  // the builder lists only datasets that are usable today (on the worker's allowlist): the permits set is the one county dataset that is usable and offers a map
   const usableCounty = CATALOG.filter((e) => e.status === 'usable' && e.geography && /counties/.test(e.geography.id) && e.film_types.includes('map'));
-  assert.deepEqual(usableCounty.map((e) => e.id), [], 'a usable county dataset now offers a map: add it to this test (it must be clean in ENGINE\'s review)');
+  assert.deepEqual(usableCounty.map((e) => e.id), ['bps_county_permits'], 'a usable county dataset now offers a map: add it to this test');
   assert.deepEqual(await typeStepFor('state_obesity_fastfood'), ['map', 'bars', 'line'], 'CONTROL: a dataset not on the list keeps all three');
 });

@@ -3,6 +3,7 @@
 //   POST { version_id, title? } + JWT    the owner: publish (or refresh) the page, get its slug
 // Unpublishing is the film_unpublish RPC, straight from the app. Tested in tests/film-page.test.mjs.
 import { summarize } from "./summary.ts";
+import { type RemixData, remixFromSummary, remixOf } from "./remix.ts";
 
 export interface Deps {
   allowedOrigins: string[];
@@ -15,6 +16,7 @@ export interface Deps {
   publicFilm(slug: string): Promise<{ title: string; summary: unknown; published_at: string;
                                       video_path: string | null; thumb_path: string | null } | null>;
   signedUrl(path: string, seconds: number): Promise<string>;
+  remixData?: RemixData;      // tests only: the table of datasets and places files for the county block (the real one is remix.ts's)
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -50,8 +52,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       film.video_path ? deps.signedUrl(film.video_path, LINK_SECONDS).catch(() => null) : null,
       film.thumb_path ? deps.signedUrl(film.thumb_path, LINK_SECONDS).catch(() => null) : null]);
     // Cached briefly, well inside the links' hour, so an unpublish takes effect within minutes.
-    return reply(200, { title: film.title, summary: film.summary, published_at: film.published_at,
-                        video_url: video, poster_url: poster }, { "Cache-Control": "public, max-age=300" });
+    // "See this for your county?" (assets/film-remix.js reads page.remix): the block stored with the summary at publish, checked again here and handed over beside it, never inside it
+    const stored = film.summary as Record<string, unknown> | null;
+    const { remix: _stored, ...rest } = stored && typeof stored === "object" ? stored : {} as Record<string, unknown>;
+    const summary = stored && typeof stored === "object" ? rest : film.summary;
+    const remix = remixFromSummary(film.summary, deps.remixData);
+    return reply(200, { title: film.title, summary, published_at: film.published_at,
+                        video_url: video, poster_url: poster, ...(remix ? { remix } : {}) }, { "Cache-Control": "public, max-age=300" });
   }
 
   if (req.method !== "POST") return reply(405, { error: "Use GET or POST." });
@@ -78,7 +85,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     let receipt: unknown;
     try { receipt = JSON.parse(await deps.readFile(ctx.receipt_path)); }
     catch { return reply(409, { error: "This film's receipt couldn't be read, so its sources can't be shown." }); }
-    const summary = summarize(receipt, ctx.story, { uploaded: ctx.uploaded_data });
+    const remix = remixOf(ctx.story, ctx.uploaded_data, deps.remixData);                       // a film of county population gets "See this for your county?"; every other film gets nothing
+    const summary = { ...summarize(receipt, ctx.story, { uploaded: ctx.uploaded_data }), ...(remix ? { remix } : {}) };
     const slug = await deps.publish(user.id, versionId, title || summary.headline || ctx.project_title, summary, body.confirm_uploaded === true);
     return reply(200, { slug, url: `${deps.siteUrl}/film/?s=${slug}` });
   } catch (e) {

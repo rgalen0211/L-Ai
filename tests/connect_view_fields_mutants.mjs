@@ -14,9 +14,12 @@ const C = 'supabase/functions/connect-core/';
 const V = C + 'view_fields.ts', S = C + 'story_check.ts', I = C + 'intake.ts', T = C + 'tools.ts';
 const SUITES = ['tests/connect-view-fields.test.mjs', 'tests/connect-view-fields-tools.test.mjs'];
 const mutants = [
+  ['RULE: v4 map_state: the one-state map is still recommended', I, 'if (noOneState) usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => v !== "state_map");', 'if (false) usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => v !== "state_map");'],
+  ['RULE: v4 map_state: the recommender never asks the block list (second call)', I, 'const rec = recommendView(k, datasetViews, choices, oneStateBlocked(datasetId));\n  const shown =', 'const rec = recommendView(k, datasetViews, choices);\n  const shown ='],
+  ['RULE: v4 map_state: every dataset is a no-one-state dataset for the recommender', I, 'datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");\n\nexport function', 'datasetId !== undefined;\n\nexport function'],
   ['RULE: v4 map_state is not read: a one-state block lets the state into the clip', I, 'if (noOneState) { /* no extent */ }', 'if (false) { /* no extent */ }'],
   ['RULE: v4 map_state blocks every dataset\'s extent', I, 'const noOneState = datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");', 'const noOneState = datasetId !== undefined;'],
-  ['RULE: v4 a map block is read as a one-state block', I, '(BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");', '(BLOCKED_VIEWS[datasetId] ?? []).includes("map");'],
+  ['RULE: v4 a map block is read as a one-state block', I, 'const noOneState = datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");', 'const noOneState = datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map");'],
   ['RULE: a fraction is a dot number', V, '|| raw !== Math.trunc(raw)) {', ') {'],
   ['RULE: zero is a dot number', V, 'if (raw <= 0) return', 'if (raw < 0) return'],
   ['RULE: a dot number may be twice the engine\'s limit', V, 'if (raw > DOT_VALUE_MAX) return', 'if (raw > DOT_VALUE_MAX * 2) return'],
