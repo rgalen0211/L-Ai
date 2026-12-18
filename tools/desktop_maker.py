@@ -1025,7 +1025,7 @@ def _shell():
 def page_html() -> str:
     sh = _shell()
     page = PAGE.replace("<!--TOPBAR-->", sh.top_bar()).replace("<!--TILES-->", sh.tiles(bool(STATE.get("song_on")), bool(STATE.get("kar_on")))).replace("<!--DATAFILMS-->", sh.data_films_link())
-    page = page.replace('<section class="logbox" id="airq"', OWNT.CARD + '<section class="logbox" id="airq"', 1).replace('<script src="/maker.js">', OWNT.SCRIPT_TAG + '<script src="/maker.js">', 1)      # BUILDER 12-15: a transcript you already have
+    page = page.replace('<section class="logbox" id="airq"', OWNT.CARD + '<section class="logbox" id="airq"', 1)      # BUILDER 12-15: a transcript you already have (its script is added last, below)
     page = page.replace("<!--CARDS-->", (LIVE_CARD if STATE.get("live_on") else "") + (SHARE_CARD if STATE.get("edit_on") else "") + (DOWNLOAD_CARD if STATE.get("data_on") else ""))      # these cards sit in Compilations, below the AI's requests and above the by-hand section
     song = bool(STATE.get("song_on"))
     amv = bool(STATE.get("amv_on"))
@@ -1035,6 +1035,7 @@ def page_html() -> str:
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
     if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + AMV_HEAD, 1).replace('<script src="/maker.js">', AMV_SCRIPTS + '<script src="/maker.js">', 1)
+    page = page.replace('<script src="/maker.js">', OWNT.SCRIPT_TAG + '<script src="/maker.js">', 1)      # BUILDER 12-18: the transcript card's script goes last, just before the page script (Share's two stay first: tests/test_app_share.py S5)
     return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace(
         "<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "") + (LINE_LINK if (STATE.get("kar_on") and STATE.get("line_on")) else "")).replace("__SUPPORT__", support())      # the Karaoke link sits inside Game night; the song link is the Make a song tile (shown only with --song)
 
