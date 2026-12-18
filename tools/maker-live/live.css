@@ -113,17 +113,8 @@ input[type=text],input[type=number],textarea{background:#101015;color:var(--ink)
 .le-sketch-box { margin: .5rem 0; position: sticky; top: 0; z-index: 2; padding: .4rem 0; background: var(--soft, #23232d); }   /* stays in view while the rows below are changed */
 .le-sketch { position: relative; width: 100%; max-width: 20rem; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid currentColor; border-radius: .4rem; background: #000; color: #fff; font-size: .8rem; }
 .le-sketch > div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.le-sk-a { background: #2b4a7a; }
-.le-sk-b { background: #7a4a2b; opacity: 0; }
-.le-sk-t { inset: auto 0 12% 0; padding: 0 8%; font-weight: 700; opacity: 1; }
+.le-sk-b { opacity: 0; font-weight: 700; }
+.le-sk-a { opacity: 1; }
+.le-sk-t { inset: auto 0 12% 0; padding: 0 8%; font-weight: 700; opacity: 0; }
 .le-sk-t.le-sk-left { justify-content: flex-start; }
-.le-sketch.le-sk-go .le-sk-b { animation: le-sk-in var(--le-sk-sec) linear forwards; }
-.le-sketch.le-sk-go[data-kind="cut"] .le-sk-b { animation: le-sk-cut 0s linear forwards; }
-.le-sketch.le-sk-go[data-kind="fade"] .le-sk-a { animation: le-sk-out calc(var(--le-sk-sec) / 2) linear forwards; }
-.le-sketch.le-sk-go[data-kind="fade"] .le-sk-b { animation: le-sk-in-late var(--le-sk-sec) linear forwards; }
-.le-sketch.le-sk-go .le-sk-t { animation: le-sk-title var(--le-sk-tfade) linear both; }
-@keyframes le-sk-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes le-sk-cut { from { opacity: 1; } to { opacity: 1; } }
-@keyframes le-sk-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes le-sk-in-late { 0%, 50% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes le-sk-title { from { opacity: 0; } to { opacity: 1; } }
+.le-sk-clock { display: block; min-height: 1.2em; }

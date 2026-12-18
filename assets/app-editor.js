@@ -76,6 +76,7 @@
       const draft = hostRpc && project && D ? D.createDraft({ rpc: hostRpc, project, mode: kind, editor: ed, onChange: x => { if (x && ((x.applied && x.applied.length) || (x.skipped && x.skipped.length))) saved = false; if (x && x.ops && x.ops.length) { aiSaid.push(...x.ops); aiSaid = aiSaid.slice(-12); askedAt = 0; clearTimeout(askTimer); paintAiWait(false); } if (x && x.skipped && x.skipped.length) say(`${x.skipped.length} change${x.skipped.length === 1 ? '' : 's'} from your AI could not be applied here, so ${x.skipped.length === 1 ? 'it was' : 'they were'} left out.`); paint(); } }) : null;
       let position = bundleMode ? 0 : isData ? LAST : onPc ? 0 : 4.4;           // a year (stand-in), or a time in seconds
       let selected = isData ? null : onPc ? null : 'v3';
+      let lastMotion = null, stopLastSketch = null, motionRun = null;                                                    // the last motion/title numbers the live play drew (a change plays once)
       let preview = null;                                                       // a colour being dragged in a chooser: shown, not yet an op
       let saved = true, message = '';
       const status = h('p', { class: 'form-note le-status', role: 'status' });
@@ -602,14 +603,27 @@
           });
           return h('div', { class: 'le-row le-row-has-note', 'data-key': r.key }, h('label', { for: id }, r.label, mark(r.key)), n, h('span', { class: 'meta' }, `From ${r.min} to ${r.max}. ${note(r)}`));
         });
-        // The sketch: scene A turning into scene B over the seconds set, then a title sitting where it is set and fading in over the title fade. Drawn with plain boxes, never your data or your film.
+        // The live play (RENDERER 12-18): the opening title card fades in where the title is set, holds, then turns into the map scene over the transition seconds; it plays by itself once after a motion or title change.
+        // Drawn with plain boxes from the same numbers the film is made from (DD.motionAt); never your data or your film. Reduced motion keeps it still and shows the end of the change.
         const sk = DD.sketchOf(look), still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const stage = h('div', { class: 'le-sketch', role: 'img', 'aria-label': `Sketch only, not your film. Scene change: ${sk.kind === 'cut' ? 'a cut' : `${sk.kind === 'fade' ? 'a fade through black' : 'a crossfade'} over ${sk.seconds} seconds`}. Title: ${sk.align === 'left' ? 'on the left' : 'in the centre'}, fading in over ${sk.titleFade} seconds.` },
-          h('div', { class: 'le-sk-a' }, 'Scene A'), h('div', { class: 'le-sk-b' }, 'Scene B'), h('div', { class: `le-sk-t le-sk-${sk.align}` }, 'Title'));
-        stage.style.setProperty('--le-sk-sec', `${sk.seconds}s`); stage.style.setProperty('--le-sk-tfade', `${sk.titleFade}s`); stage.dataset.kind = sk.kind;
-        const play = () => { stage.classList.remove('le-sk-go'); void stage.offsetWidth; if (!still) stage.classList.add('le-sk-go'); };
-        const sketch = h('div', { class: 'le-sketch-box' }, h('h3', {}, 'Sketch of the change'), stage, btn('Play the sketch', 'secondary small', play, { disabled: still }),
-          h('p', { class: 'meta' }, still ? 'Your device asks for less motion, so the sketch stays still.' : 'A sketch, not your film. It shows the speed and the title place you chose.'));
+        const page = look['page.background'] || (look['sequence.theme'] === 'light' ? '#ffffff' : '#14141a'), ink = look['sequence.theme'] === 'light' ? '#14141a' : '#f2f2ef';
+        const lo = look['choropleth.low'] || '#2b4a7a', hi = look['choropleth.high'] || '#f0c23a';
+        const stage = h('div', { class: 'le-sketch', role: 'img', 'aria-label': `Sketch only, not your film. Opening title: ${sk.align === 'left' ? 'on the left' : 'in the centre'}, fading in over ${sk.titleFade} seconds. Then the scene change: ${sk.kind === 'cut' ? 'a cut' : `${sk.kind === 'fade' ? 'a fade through black' : 'a crossfade'} over ${sk.seconds} seconds`}.` },
+          h('div', { class: 'le-sk-b' }, 'Your map'), h('div', { class: 'le-sk-a' }), h('div', { class: `le-sk-t le-sk-${sk.align}` }, 'Title'));
+        const [sB, sA, sT] = stage.children, clock = h('span', { class: 'meta le-sk-clock', 'aria-live': 'off' }, '');
+        sA.style.background = page; sT.style.color = ink; sB.style.background = `linear-gradient(90deg, ${lo}, ${hi})`; sB.style.color = '#fff';
+        stage.dataset.kind = sk.kind; const plan = DD.motionPlan(sk);
+        const show = t => { const m = DD.motionAt(sk, t); sB.style.opacity = String(m.b); sA.style.opacity = String(m.a); sT.style.opacity = String(m.title); clock.textContent = `${t.toFixed(1)} s of ${plan.total.toFixed(1)} s: ${m.phase}`; stage.dataset.phase = m.phase; return m; };
+        let raf = 0;
+        if (stopLastSketch) stopLastSketch();
+        const stopSketch = () => { if (raf) cancelAnimationFrame(raf); raf = 0; }; stopLastSketch = stopSketch;
+        const run = (t0, key) => { stopSketch(); motionRun = { t0, key }; stage.classList.add('le-sk-go'); const step = now => { const t = Math.min(plan.total, (now - t0) / 1000); show(t); raf = t < plan.total ? requestAnimationFrame(step) : 0; }; raf = requestAnimationFrame(step); };
+        const play = () => { stopSketch(); if (still) { show(plan.total); return; } run(performance.now(), JSON.stringify(sk)); };
+        show(0); stage.sketchPlay = play; stage.sketchShow = show;
+        const key = JSON.stringify(sk); if (still) show(lastMotion === null ? 0 : plan.total); else if (motionRun && motionRun.key === key && performance.now() - motionRun.t0 < plan.total * 1000) run(motionRun.t0, key); else if (lastMotion !== null && lastMotion !== key) play(); lastMotion = key;   // a change to the motion or the title plays once; the first paint of the panel stays still
+        const sketch = h('div', { class: 'le-sketch-box' }, h('h3', {}, 'Play the opening and a scene change'), stage, clock,
+          btn('Play', 'secondary small', play, { id: 'le-sk-play', 'aria-label': 'Play the opening title and one scene change' }),
+          h('p', { class: 'meta' }, still ? 'Your device asks for less motion, so the play stays still and shows the end of the scene change.' : 'A sketch, not your film. It shows the title place and fade and the scene change speed you chose, and plays again whenever you change them. The map is only a colour band.'));
         const group = name => [h('h3', {}, name), ...DD.FILM_ROWS.map((r, i) => (r.group === name ? rows[i] : null)).filter(Boolean)];
         return [h('div', { class: 'le-film-controls', role: 'group', 'aria-label': 'Layers, motion and titles' }, sketch, ...group('Layers'), ...group('Motion'), ...group('Titles'),
           ...DD.FILM_WAITING.map(w => h('div', { class: 'le-row le-waiting' }, h('span', {}, w), h('span', { class: 'meta' }, 'waiting for the engine'))),

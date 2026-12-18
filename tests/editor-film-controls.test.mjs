@@ -95,3 +95,22 @@ test('wiring: both Look panels show the controls, labels and legend are named as
   for (const f of ['assets/app-editor-core.js', 'assets/app-editor-data.js', 'assets/app-editor.js', 'assets/app-editor.css']) assert.equal([...read(f)].filter(c => c.charCodeAt(0) < 32 && !'\n\r\t'.includes(c)).length, 0, f);
   assert.ok(!/(Ryagram)/.test(D.FILM_ROWS.map(r => r.label).join(' ')));
 });
+
+test('the live play (RENDERER 12-18): the title fades in over its fade, holds, then the scene change runs its seconds; a cut is instant, a fade goes through black', () => {
+  const sk = (o) => D.sketchOf(o), at = (s, t) => D.motionAt(s, t);
+  const f = sk({ 'sequence.transition': 'fade', 'sequence.transition_seconds': 2, 'title.fade': 1, 'title.align': 'left' });
+  assert.deepEqual(JSON.parse(JSON.stringify(D.motionPlan(f))), { t0: 1.8, total: 4.4 });
+  assert.equal(at(f, 0).title, 0); assert.equal(at(f, 0.5).title, 0.5); assert.equal(at(f, 1).title, 1); assert.equal(at(f, 1.5).phase, 'title held');
+  assert.equal(at(f, 1.8).a, 1); assert.equal(at(f, 2.8).a, 0); assert.equal(at(f, 2.8).b, 0); assert.equal(at(f, 3.8).b, 1); assert.equal(at(f, 4.4).phase, 'done');
+  const c = sk({ 'sequence.transition': 'crossfade', 'sequence.transition_seconds': 2 }), m = at(c, c.titleFade + 0.8 + 1);
+  assert.ok(Math.abs(m.a - 0.5) < 1e-9 && Math.abs(m.b - 0.5) < 1e-9);
+  const k = sk({}); assert.equal(at(k, 1.29).b, 0); assert.equal(at(k, 1.3).b, 1); assert.equal(at(k, 1.3).a, 0);
+  const slow = D.motionPlan(sk({ 'sequence.transition': 'crossfade', 'sequence.transition_seconds': 3 })).total, quick = D.motionPlan(sk({ 'sequence.transition': 'crossfade', 'sequence.transition_seconds': 0.5 })).total;
+  assert.ok(slow > quick, 'a longer scene change makes a longer play');
+});
+
+test('the live play is wired: a Play button, a clock, one play after a motion change, still under reduced motion', () => {
+  const src = read('assets/app-editor.js');
+  for (const t of ["DD.motionAt(sk, t)", "id: 'le-sk-play'", 'lastMotion !== key', 'stopLastSketch', 'requestAnimationFrame', 'Play the opening and a scene change']) assert.ok(src.includes(t) || src.includes(t.replace('!==', '!== ')), t);
+  assert.match(src, /still\) \{ show\(plan\.total\)/);
+});

@@ -15,7 +15,8 @@ live.html from 34376ac: its own title, unchanged), NEXT-WEB 152, contract: docs/
 (node tools/build-maker-live.mjs) from the website's own editor files, so the PC's page cannot drift from the site's. Replace them by copying WEB's three files and changing the hashes in this
 file in the same commit; tools/check-maker-live-page.py fails when a hash here is not the file's.
 live.html 637 bytes sha256 6277e70c0c6c453e48562578d94b9cc832489d8aca9da339a91bd1cfff8442e8
-live.css 17174 bytes sha256 b9e19cfad25844d5cfcb719ebc999dcb0409056a4893e7808f94fdf5f01c863b
-live.js 177715 bytes sha256 83fbf814de29297c2a105b176327d2fe3e1e32ac813e6b823baa1b3d52c5f6cd
+live.css 16387 bytes sha256 ceae4588cd4cafdbbe5a30ad64ffd194fe245a25767a5662b38d827f7f550450
+live.js 179992 bytes sha256 18dece7805aef51cb240794f9517534dd0dc798175aaa1422e8856f1aa52bd20
 REGENERATED 2026-12-08 on L-Ai branch web-live-look-1208 (WEB, FACES 22:33): live-base.css is the house look (orange brand, pill buttons, house ink and line colours) and the website editor's teal accents (scrub, meter, selected timeline outline, drawn film chip, free note) follow the house orange; the video clip dot stays a data colour. live.js re-pinned to what the generator writes from the site's editor files at this base.
 REGENERATED 2026-12-18 by CC1 on the local L-Ai release merge (node tools/build-maker-live.mjs): RENDERER 084ffe7e (film controls in the Look panel) and c195f415 (the draft look reaches the film; migration number 20261213000500) changed live.js and live.css without new hashes here.
+REGENERATED 2026-12-18 by CC1 on the local L-Ai release merge (node tools/build-maker-live.mjs): RENDERER 08754985 (the Look panel plays the opening and a scene change) changed live.js and live.css.
