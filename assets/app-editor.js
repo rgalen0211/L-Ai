@@ -426,7 +426,7 @@
       // Which render path is real HERE: the person's own computer (host.render), or nothing yet. startJob() below is a MADE-UP job (2,820 invented frames, then 'Your film is ready'): it runs ONLY in mock mode
       // (the test mock, ?mock on localhost), never for a real account on the website (WEB dead-end sweep row 4, 11-21). With no real path the panel says so in plain words and offers no Start button.
       const renderPath = () => (host && typeof host.render === 'function' ? 'host' : window.ryagramMock ? 'mock' : null);
-      const NOT_IN_FILM = 'Changes made here are part of your film. The contact sheet, the preview and the final film made from the film’s page all carry them.';       // DRAFT FOR RYAN (RENDERER 12-18: true since migration 20261218000100)
+      const NOT_IN_FILM = 'Changes made here are part of your film. The contact sheet, the preview and the final film made from the film’s page all carry them.';       // DRAFT FOR RYAN (RENDERER 12-18: true since migration 20261213000500)
       const NOT_IN_FILM_HEAD = 'Your changes (used when the film is made)';       // DRAFT FOR RYAN (RENDERER 12-18)
       const RENDER_SOON = 'Rendering the final film from here is coming soon. For now, make it from the film’s page.';       // DRAFT FOR RYAN (WEB 11-21)
       function showCommit() {

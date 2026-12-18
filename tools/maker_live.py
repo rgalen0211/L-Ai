@@ -85,7 +85,7 @@ LOOK_KEYS = {
     "network.color": ("colour", None), "network.base_color": ("colour", None), "network.context_color": ("colour", None), "state.fill": ("colour", None), "page.background": ("colour", None),
     "choropleth.low": ("colour", None), "choropleth.high": ("colour", None),
     "state.outline_width": ("number", (0, 4)), "sequence.theme": ("enum", ("light", "dark")),
-    # The six film controls (RENDERER 12-15, migration 20261213000400): each is a story field the worker's schema has; the story gets them in ryagram_private.story_with_look (20261218000100).
+    # The six film controls (RENDERER 12-15, migration 20261213000400): each is a story field the worker's schema has; the story gets them in ryagram_private.story_with_look (20261213000500).
     "sequence.transition": ("enum", ("cut", "crossfade", "fade")), "sequence.transition_seconds": ("number", (0, 3)), "title.fade": ("number", (0, 2)),
     "title.align": ("enum", ("center", "left")), "layout.insets": ("bool", None), "state.perimeter_glow": ("number", (0, 1)),
 }

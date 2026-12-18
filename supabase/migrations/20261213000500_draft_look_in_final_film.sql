@@ -19,8 +19,8 @@
 --     (the job then snapshots it and hashes it as it always did). A final render never changes the story: if the look differs from the one the preview was made with, it is
 --     refused in plain words and the person makes a new sheet and preview, so the final film is always the one they were shown. A finished version is left as saved.
 -- The stand_in flag on the six film-control rows turns false here: each key now reaches the film.
--- Undo: supabase/rollbacks/20261218000100_draft_look_in_final_film_rollback.sql (puts 20261123000300's submit_job_for back; the stand_in flags go back to true).
--- NUMBER: provisional (RENDERER 12-18); CC1 assigns the final one in the register.
+-- Undo: supabase/rollbacks/20261213000500_draft_look_in_final_film_rollback.sql (puts 20261123000300's submit_job_for back; the stand_in flags go back to true).
+-- NUMBER: 20261213000500, assigned by CC1 12-18 (was provisional 20261218000100).
 begin;
 
 -- Set a value at a path, making the objects on the way (jsonb_set alone only makes the last one).
@@ -164,7 +164,7 @@ begin
   if own then
     perform ryagram_private.queue_cap_check(p_owner);                                            -- QUEUE CAP (20261123000200)
   end if;
-  perform ryagram_private.apply_draft_look(p_version_id, p_job_type);                           -- THE DRAFT'S LOOK (20261218000100): before the base snapshots the story
+  perform ryagram_private.apply_draft_look(p_version_id, p_job_type);                           -- THE DRAFT'S LOOK (20261213000500): before the base snapshots the story
   j := ryagram_private.submit_job_for_base(p_owner, p_version_id, p_job_type, p_params, p_sheet_job_id, p_preview_job_id,
                                            p_state, p_stage_id);
   if own then

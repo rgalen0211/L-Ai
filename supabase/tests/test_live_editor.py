@@ -119,7 +119,7 @@ class LiveEditor(core.Base):
                 self.assertIn(case["word"], got, json.dumps(case["op"]))
 
     def test_the_look_key_rows_are_the_nine_the_worker_accepts_plus_the_six_film_controls(self):
-        # the nine of the first migration, then RENDERER's film controls (20261213000400); since 20261218000100 each of the fifteen reaches the film (story_with_look), so none is a stand-in
+        # the nine of the first migration, then RENDERER's film controls (20261213000400); since 20261213000500 each of the fifteen reaches the film (story_with_look), so none is a stand-in
         rows = self.admin("select array_agg(key order by key) from public.edit_look_keys")
         self.assertEqual(rows, sorted(CASES["look_keys"] + CASES["film_look_keys"]))
         self.assertIsNone(self.admin("select array_agg(key order by key) from public.edit_look_keys where stand_in"))

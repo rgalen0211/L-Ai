@@ -1,4 +1,4 @@
--- THE DRAFT'S LOOK IN THE FINAL FILM: the exact undo of migrations/20261218000100_draft_look_in_final_film.sql. NOT a migration (it lives outside migrations/).
+-- THE DRAFT'S LOOK IN THE FINAL FILM: the exact undo of migrations/20261213000500_draft_look_in_final_film.sql. NOT a migration (it lives outside migrations/).
 -- It puts ryagram_private.submit_job_for back exactly as 20261123000300 left it (queue cap and blocked views stay), drops the look functions and the table of
 -- applied looks, and puts the six film-control rows back to stand_in. A version whose story already carries a look keeps it (the story is the person's film).
 begin;

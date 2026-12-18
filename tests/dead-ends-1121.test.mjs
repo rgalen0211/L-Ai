@@ -175,7 +175,7 @@ test('NO RENDER PATH WORDING: the dropped sentence is absent and the plain line 
   }
 });
 
-test('LOOK ROW WORDING: since 20261218000100 every look key reaches the film (story_with_look), so the border row says "Shows in the final film" with or without a render button here', () => {
+test('LOOK ROW WORDING: since 20261213000500 every look key reaches the film (story_with_look), so the border row says "Shows in the final film" with or without a render button here', () => {
   assert.doesNotMatch(EDSRC, /'From 0 to 4\. Shows in the final film\.'/);
   assert.match(EDSRC, /const SHOWS_IN_FILM = \(\) => ' Shows in the final film\.';/);
   assert.match(EDSRC, /\(renderPath\(\) \? ' The film above changes when the final film is made\.'/);

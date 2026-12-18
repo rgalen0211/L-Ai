@@ -1,4 +1,4 @@
-"""THE DRAFT'S LOOK IN THE FINAL FILM (migrations/20261218000100) on a local Postgres with the 2B ledger and PIPE-1 orders. RENDERER, 2026-12-18 (Ryan's line after CC1's 12-17 look-keys check).
+"""THE DRAFT'S LOOK IN THE FINAL FILM (migrations/20261213000500) on a local Postgres with the 2B ledger and PIPE-1 orders. RENDERER, 2026-12-18 (Ryan's line after CC1's 12-17 look-keys check).
 
 Run from supabase/tests with TEMP/TMP on D: (about 1 GB a run; kill the pgserver it leaves by PID):
     <pgvenv>/Scripts/python -B -m unittest test_film_look_in_story -v
@@ -29,8 +29,8 @@ import test_2a_core as core  # noqa: E402
 import test_2b_credits as credits  # noqa: E402
 
 RYAN = core.RYAN
-MIG = core.ROOT / "migrations" / "20261218000100_draft_look_in_final_film.sql"
-RB = core.ROOT / "rollbacks" / "20261218000100_draft_look_in_final_film_rollback.sql"
+MIG = core.ROOT / "migrations" / "20261213000500_draft_look_in_final_film.sql"
+RB = core.ROOT / "rollbacks" / "20261213000500_draft_look_in_final_film_rollback.sql"
 REPO = core.ROOT.parent
 CASES = json.loads((REPO / "tests" / "edit-op-cases.json").read_text(encoding="utf-8"))
 ALL_FIFTEEN = {
