@@ -55,6 +55,7 @@ RUNTIME_TOOLS = RUNTIME_TOOLS + ("node_settings.py",)                         # 
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_held.py",)          # WORKER 12-06: maker_song, maker_edit, maker_live and ryagram_requests import it (saved files wait while Windows holds them)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_folder_pick.py",)          # FACES 12-07: desktop_maker, maker_song and maker_edit import it (the one folder dialog; with the Folder box empty it takes the open folder)
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_words_cache.py",)          # FACES 12-07: every engine spawn imports it (the one saved-words folder; the already-heard note)
+RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_own_transcript.py",)       # BUILDER 12-18: desktop_maker imports it (the 'A transcript you already have' card); CC1 1217 found it missing
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("ryagram_song_requests.py",)          # FACES 12-06: the song request card; desktop_maker imports it INSIDE functions, so without it the packaged app fails on a saved song request
 RUNTIME_TOOLS = RUNTIME_TOOLS + ("maker_app_shell.py",)          # the app's top bar, Home tiles and shell stylesheet; desktop_maker imports it INSIDE a function, so without it the packaged app shows no page
 RUNTIME_PAGE_DIRS = ("maker-edit", "maker-live", "maker-song")          # the edit and song pages (html, js, css); a test fixture beside them is left out

@@ -24,6 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+if len(sys.argv) < 3:
+    print("usage: python tools/check-own-transcript-card.py <Ryagram checkout with ryagram/local/own_transcript.py> <out folder for screenshots> [--real ...]")
+    sys.exit(2)
 ENGINE = Path(sys.argv[1])
 OUT = Path(sys.argv[2])
 REAL = sys.argv[sys.argv.index("--real") + 1:] if "--real" in sys.argv else None
