@@ -70,9 +70,15 @@
 
   // read(text, opts) -> { ok, blockers[], problems[], found[], header[], mapping, numbers[], chosen, needState, geography, places, periods, table[[place, period, value]] }
   // opts.value: the column index of the number to show (one of `numbers`); opts.state: the postal code of the state, for county names with no state column.
+  // opts.rows: rows already read (an Excel sheet, app-xlsx-read.js) in place of the text; their problems are said with the sheet's own row numbers.
   function read(text, opts = {}) {
     const out = { ok: false, blockers: [], problems: [], found: [], header: [], mapping: null, numbers: [], chosen: null, needState: false, geography: '', places: null, periods: null, table: [] };
-    const { rows } = parse(text);
+    let rows, lines;
+    if (Array.isArray(opts.rows)) {
+      const kept = opts.rows.map((r, i) => [(Array.isArray(r) ? r : []).map(x => String(x == null ? '' : x)), i + 1]).filter(([r]) => r.some(x => clean(x) !== ''));
+      rows = kept.map(x => x[0]); lines = kept.map(x => x[1]);
+    } else { rows = parse(text).rows; lines = rows.map((r, i) => i + 1); }
+    const lineOf = k => lines[k + 1];          // body row k, as the spreadsheet numbers it
     if (rows.length < 2) { out.blockers.push('This file has no rows of data under a header row. Ryagram needs a first row of column names, then one row for each place and year.'); return out; }
     const header = rows[0].map((h, i) => clean(h) || `Column ${i + 1}`);
     out.header = header;
@@ -80,7 +86,7 @@
     const width = header.length;
     const col = i => body.map(r => clean(r[i]));
     const named = i => `\u201c${header[i]}\u201d`;
-    const ragged = body.map((r, k) => (r.length > width && r.slice(width).some(x => clean(x) !== '') ? k + 2 : 0)).filter(Boolean);
+    const ragged = body.map((r, k) => (r.length > width && r.slice(width).some(x => clean(x) !== '') ? lineOf(k) : 0)).filter(Boolean);
     if (ragged.length) out.problems.push(`${plural(ragged.length, 'row has', 'rows have')} more cells than the header row (${rowsSaid(ragged)}). The extra cells are not read.`);
 
     // what each column looks like
@@ -138,7 +144,7 @@
     const blankRows = [], badNum = [], badPlace = [], badPeriod = [], dup = [], seen = new Set(), places = new Map(), periods = new Set();
     let lo = Infinity, hi = -Infinity;
     body.forEach((r, k) => {
-      const at = k + 2, p = clean(r[place.i]), t = clean(r[period.i]), raw = clean(r[value]);
+      const at = lineOf(k), p = clean(r[place.i]), t = clean(r[period.i]), raw = clean(r[value]);
       const placeOk = geography === 'us_states' ? !!stateOf(p) : geography === 'us_counties' && place.fips5 >= 0.8 ? isCountyFips(p) : !!p && (stateIndex == null || !!stateOf(r[stateIndex]));
       if (!placeOk) { badPlace.push([at, p || '(empty)']); return; }
       if (!(cadence === 'monthly' ? isMonth(t) : isYear(t))) { badPeriod.push([at, t || '(empty)']); return; }

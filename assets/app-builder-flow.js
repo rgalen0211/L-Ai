@@ -14,6 +14,8 @@
 // Upload your own data (Ryan 12-15): #/make/upload reads the person's CSV in the browser (app-csv-read.js), says what it found and every problem, offers only the views ENGINE draws
 // for an upload of that shape AND Ryagram offers for uploads (the guided-builder function's upload_views), then sends the file to the person's own private slot (the existing
 // startUpload / confirmMapping path, with the trust label ticked) and opens screen 3 on it: #/make/edit?up=<dataset>. The data can always be downloaded back, before and after.
+// Excel (Ryan 12-18): an .xlsx is read here too (app-xlsx-read.js, no library), first sheet by default or the sheet the person picks, through the same reader, report,
+// refusals and views; the chosen sheet is sent as a CSV of exactly what was read, so the worker reads the same table and no other sheet leaves the computer.
 // OFF unless the config switch builderFlow is true, or mock mode on this computer with ?flow in the address.
 (function () {
   'use strict';
@@ -174,16 +176,32 @@
       throw new Error('Ryagram is still reading your file. It is saved: open it later from your films, or try again in a minute.');
     }
     async function uploadView(a) {
-      const U = window.ryagramUploads, R = window.ryagramCsvRead;
-      const input = h('input', { id: 'bf-file', type: 'file', accept: '.csv,.tsv,text/csv,text/tab-separated-values', 'aria-describedby': 'bf-file-note' });
+      const U = window.ryagramUploads, R = window.ryagramCsvRead, X = window.ryagramXlsxRead;
+      const input = h('input', { id: 'bf-file', type: 'file', accept: '.csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'aria-describedby': 'bf-file-note' });
       const box = h('div', { id: 'bf-read' });
-      const st = { file: null, text: '', value: undefined, state: '', view: '', acked: false };
+      // book: an Excel workbook read here (app-xlsx-read.js); rows: the chosen sheet's rows, read exactly as a CSV's rows are
+      const st = { file: null, text: '', value: undefined, state: '', view: '', acked: false, book: null, sheet: '', rows: null };
+      const bad = t => box.replaceChildren(h('ul', { class: 'bf-notes bf-bad', id: 'bf-blockers' }, h('li', {}, t)));
+      const bookProblem = err => (X && err instanceof X.BookError ? err.message : 'That workbook could not be opened. In Excel, save it as Excel Workbook (.xlsx) or CSV and choose it again.');
+      async function pickSheet(name) {
+        st.sheet = name; st.value = undefined; st.state = ''; st.view = ''; st.acked = false;
+        try { st.rows = await st.book.rows(name); } catch (err) { return bad(bookProblem(err)); }
+        await show();
+      }
       const ex = U.EXAMPLE;
       const example = h('table', { class: 'bf-example' }, h('thead', {}, h('tr', {}, ex.head.map(c => h('th', { scope: 'col' }, c)))), h('tbody', {}, ex.rows.map(r => h('tr', {}, r.map(c => h('td', {}, c))))));
       const list = (id, items, cls) => h('ul', { class: `bf-notes ${cls || ''}`.trim(), id }, items.map(t => h('li', {}, t)));
       async function show() {
-        const got = R.read(st.text, { value: st.value, state: st.state });
+        const got = R.read(st.text, { value: st.value, state: st.state, rows: st.book ? st.rows : undefined });
         const parts = [h('h2', { id: 'bf-found-h' }, 'What we found in ', h('span', { class: 'bf-file' }, st.file.name))];
+        const sheets = st.book ? st.book.sheets.length : 0;
+        if (st.book) {
+          parts.push(h('p', { class: 'form-note', id: 'bf-sheet-note' }, sheets > 1 ? `Reading the sheet \u201c${st.sheet}\u201d, one of ${sheets} sheets in this workbook.` : `Reading the sheet \u201c${st.sheet}\u201d.`));
+          if (sheets > 1) {
+            parts.push(h('div', { class: 'bf-field' }, h('label', { for: 'bf-sheet' }, 'Which sheet has your table'),
+              h('select', { id: 'bf-sheet', onchange: e => pickSheet(e.target.value) }, st.book.sheets.map(x => h('option', { value: x.name, selected: x.name === st.sheet }, x.name)))));
+          }
+        }
         if (got.found.length) parts.push(list('bf-found', got.found));
         if (got.numbers.length > 1) {
           parts.push(h('div', { class: 'bf-field' }, h('label', { for: 'bf-value' }, 'The number your film shows'),
@@ -196,7 +214,8 @@
         }
         if (got.blockers.length) {
           parts.push(h('h3', { class: 'bf-sub' }, 'What needs fixing first'), list('bf-blockers', got.blockers, 'bf-bad'));
-          parts.push(h('p', { class: 'form-note' }, 'Fix the file, save it as CSV and choose it again. Nothing has been sent anywhere.'));
+          parts.push(h('p', { class: 'form-note' }, !st.book ? 'Fix the file, save it as CSV and choose it again. Nothing has been sent anywhere.'
+            : sheets > 1 ? 'Choose another sheet above, or fix the workbook and choose it again. Nothing has been sent anywhere.' : 'Fix the workbook and choose it again. Nothing has been sent anywhere.'));
           box.replaceChildren(...parts);
           return;
         }
@@ -221,6 +240,7 @@
         parts.push(h('div', { class: 'bf-dl', id: 'bf-dl' },
           h('button', { class: 'button secondary small', type: 'button', id: 'bf-dl-read', onclick: () => saveBlob(new Blob([R.tableCsv(got, ['Place', got.periods.cadence === 'monthly' ? 'Month' : 'Year', got.header[got.chosen]])], { type: 'text/csv' }), `${base} (as Ryagram read it).csv`) }, 'Download what Ryagram read (CSV)'),
           h('button', { class: 'button secondary small', type: 'button', id: 'bf-dl-file', onclick: () => saveBlob(st.file, st.file.name) }, 'Download your file')));
+        if (st.book) parts.push(h('p', { class: 'form-note', id: 'bf-sheet-sent' }, 'When you open the editor, Ryagram keeps this sheet, as read above, as a CSV file in your private space. Your workbook itself is not sent.'));
         const out = h('p', { class: 'form-note app-error', role: 'alert', hidden: true });
         const status = h('p', { class: 'form-note', role: 'status', id: 'bf-up-status' });
         const go = h('button', { class: 'button primary', type: 'button', id: 'bf-up-go' }, 'Open in the editor');
@@ -229,10 +249,12 @@
           if (!st.acked) { out.textContent = U.trustProblem(false); out.hidden = false; tick.focus(); return; }
           await busy(go, 'Opening\u2026', async () => {
             try {
-              const ck = U.checkFile(st.file);
+              // a workbook is sent as its chosen sheet, written out as a CSV: the worker reads the table this page read, and no other sheet leaves the computer
+              const send = st.book ? new File([X.csvOf(st.rows)], `${base}${sheets > 1 ? ` - ${st.sheet.replace(/[\\/:*?"<>|]+/g, ' ').trim()}` : ''}.csv`, { type: 'text/csv' }) : st.file;
+              const ck = U.checkFile(send);
               if (!ck.ok) throw new Error(ck.problem);
               status.textContent = 'Saving your file to your own private space\u2026';
-              const id = await data.startUpload(st.file, { label: ck.label, ext: ck.ext, contentType: U.MIME[ck.ext] });
+              const id = await data.startUpload(send, { label: ck.label, ext: ck.ext, contentType: U.MIME[ck.ext] });
               status.textContent = 'Ryagram is reading your file\u2026';
               const ds = await waitRead(id);
               const cols = Array.isArray(ds.ingest_report.columns) ? ds.ingest_report.columns.length : 0;
@@ -247,20 +269,27 @@
         box.replaceChildren(...parts);
       }
       input.addEventListener('change', async () => {
-        st.file = (input.files && input.files[0]) || null; st.value = undefined; st.state = ''; st.view = ''; st.acked = false;
+        st.file = (input.files && input.files[0]) || null; st.value = undefined; st.state = ''; st.view = ''; st.acked = false; st.book = null; st.sheet = ''; st.rows = null; st.text = '';
         if (!st.file) { box.replaceChildren(); return; }
         const ck = U.checkFile(st.file);
-        const bad = t => box.replaceChildren(h('ul', { class: 'bf-notes bf-bad', id: 'bf-blockers' }, h('li', {}, t)));
         if (!ck.ok) return bad(ck.problem);
-        if (!['csv', 'tsv'].includes(ck.ext)) return bad('This page reads CSV files. In Excel or another spreadsheet program, choose Save As, then CSV, and choose that file here.');
+        if (ck.ext === 'xlsx') {
+          const file = st.file;
+          let book, rows;
+          try { book = await X.open(new Uint8Array(await file.arrayBuffer())); rows = await book.rows(book.first); } catch (err) { if (st.file === file) bad(bookProblem(err)); return; }
+          if (st.file !== file) return;              // another file was chosen while this one was read
+          st.book = book; st.sheet = book.first; st.rows = rows;
+          return show();
+        }
+        if (!['csv', 'tsv'].includes(ck.ext)) return bad('This page reads CSV and Excel (.xlsx) files. In your spreadsheet program, choose Save As, then Excel Workbook (.xlsx) or CSV, and choose that file here.');
         try { st.text = await st.file.text(); } catch { return bad('That file could not be opened. Choose it again.'); }
         await show();
       });
       return [steps(1), h('p', {}, h('a', { class: 'back', href: href('start', a) }, '\u2190 Back to your question')),
         h('h1', { tabindex: '-1' }, 'Upload your own data'),
         h('section', { class: 'bf-card' },
-          h('label', { for: 'bf-file' }, 'Choose a CSV file'), input,
-          h('p', { class: 'form-note', id: 'bf-file-note' }, 'One row for each place and year: a column of US states or counties, a column of years and a column of numbers, like this. Up to 10 MB. From Excel, save it as CSV first.'),
+          h('label', { for: 'bf-file' }, 'Choose a CSV or Excel file'), input,
+          h('p', { class: 'form-note', id: 'bf-file-note' }, 'One row for each place and year: a column of US states or counties, a column of years and a column of numbers, like this. A CSV file or an Excel workbook (.xlsx), up to 10 MB. In a workbook you choose the sheet.'),
           example,
           h('p', { class: 'form-note' }, 'Your file is read here in your browser first. Nothing is sent until you choose Open in the editor; then it goes to your own private space, which only you can see. You can download it back at any time.'),
           box)];
