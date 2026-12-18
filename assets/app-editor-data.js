@@ -184,6 +184,17 @@
     const l = look || {}, kind = l['sequence.transition'] || (l['sequence.transition_seconds'] !== undefined ? 'crossfade' : 'cut'), sec = kind === 'cut' ? 0 : (l['sequence.transition_seconds'] !== undefined ? l['sequence.transition_seconds'] : 1);
     return { kind, seconds: sec, titleFade: l['title.fade'] !== undefined ? l['title.fade'] : 0.5, align: l['title.align'] === 'left' ? 'left' : 'center', insets: l['layout.insets'] !== false };
   }
+  // The live play (RENDERER 12-18, Ryan): the opening title card fades in over the title fade, holds, then turns into the map scene over the transition seconds. motionAt gives the three opacities at time t from the same numbers the film is made from, so the page and the tests read one truth. A cut is instant; a fade goes through black (out in the first half, in in the second); a crossfade overlaps.
+  const MOTION_HOLD = 0.8, MOTION_TAIL = 0.6;
+  const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : Math.round(x * 1e6) / 1e6);
+  function motionPlan(sk) { const r = x => Math.round(x * 1000) / 1000, t0 = r(sk.titleFade + MOTION_HOLD); return { t0, total: r(t0 + sk.seconds + MOTION_TAIL) }; }
+  function motionAt(sk, t) {
+    const p = motionPlan(sk), fin = sk.titleFade > 0 ? clamp01(t / sk.titleFade) : 1;
+    const tr = sk.kind === 'cut' || sk.seconds <= 0 ? (t >= p.t0 ? 1 : 0) : clamp01((t - p.t0) / sk.seconds);
+    const a = sk.kind === 'fade' ? clamp01(1 - 2 * tr) : 1 - tr, b = sk.kind === 'fade' ? clamp01(2 * tr - 1) : tr;
+    const title = fin * (sk.kind === 'crossfade' ? 1 - tr : a);
+    return { a, b, title, phase: t < sk.titleFade ? 'title in' : t < p.t0 ? 'title held' : t < p.t0 + sk.seconds ? 'scene change' : 'done' };
+  }
   // A layer is the film's own until the person hides it (borders 0, glow 0, insets false); toggleOn is false only for those saved off values.
   function toggleOn(row, look) { const v = (look || {})[row.key]; return v === undefined ? true : row.key === 'layout.insets' ? v !== false : !(v === 0); }
   // What the person's AI changed, in words for a list: only values of a known SHAPE are shown (a colour, a theme name, a small number); anything else is said without being repeated, because the AI's text is data, not words to display.
@@ -205,5 +216,5 @@
     out.push('Fade between scenes over two seconds', 'Put the titles on the left');   // the film controls (the person's AI has them through set_look)
     return out.slice(0, 5);
   }
-  window.ryagramEditorData = { FILM_ROWS, FILM_WAITING, FILM_KEYS, clipLook, toggleOn, sketchOf, hasRamp, describeOps, suggestions, barsPartial, isBars, noRamp, streamProblem, ROWS, WAITING, PRESETS, DARK_PAGE, cautions, story, honoured, rowsFor, bandColours, isBanded, hasLight, presetOps, presetOf, defaults, warnings, timeline, pictureFor, bundleProblem, rgbHex, hexRgb };
+  window.ryagramEditorData = { FILM_ROWS, FILM_WAITING, FILM_KEYS, clipLook, toggleOn, sketchOf, motionPlan, motionAt, hasRamp, describeOps, suggestions, barsPartial, isBars, noRamp, streamProblem, ROWS, WAITING, PRESETS, DARK_PAGE, cautions, story, honoured, rowsFor, bandColours, isBanded, hasLight, presetOps, presetOf, defaults, warnings, timeline, pictureFor, bundleProblem, rgbHex, hexRgb };
 })();
