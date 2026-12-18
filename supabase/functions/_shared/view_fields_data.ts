@@ -1909,5 +1909,152 @@ export const VIEW_FIELDS: any = {
    "WY",
    "Wyoming"
   ]
- ]
+ ],
+ "uploads": {
+  "us_counties": {
+   "dots": {
+    "counted": "",
+    "ok": false,
+    "why": "Dots show counted things, and this data is a rate or an index (Value), not a count, so a dot would mean nothing. Choose data that counts people or things."
+   },
+   "levels": {
+    "choices": {
+     "city": {
+      "ok": false,
+      "why": "This data is published by county only, so a city map would invent numbers. Choose county."
+     },
+     "county": {
+      "ok": true,
+      "why": "This data is published by county."
+     },
+     "state": {
+      "ok": false,
+      "why": "This data is published by county only, so a state map would mean adding counties up, and Ryagram does not do that. Choose county, or data that is published by state."
+     }
+    },
+    "drawn": [
+     "county"
+    ],
+    "have": [
+     "county"
+    ],
+    "state_version": "",
+    "why": "This data is published by county."
+   },
+   "views": {
+    "globe": {
+     "clip": {
+      "kind": "render",
+      "view": "globe"
+     },
+     "ok": true,
+     "why": "A turning globe, coloured by place. Only the United States is coloured; the rest of the globe is bare."
+    },
+    "lines": {
+     "clip": {
+      "kind": "render",
+      "view": "line"
+     },
+     "ok": true,
+     "why": "One line for each of the biggest series, over the years."
+    },
+    "state": {
+     "clip": {
+      "kind": "render",
+      "view": "map"
+     },
+     "ok": true,
+     "only_state": "",
+     "why": "The counties of Florida, filling the picture."
+    },
+    "us": {
+     "clip": {
+      "kind": "render",
+      "settings": {
+       "state_insets": true
+      },
+      "view": "map"
+     },
+     "ok": true,
+     "why": "The United States, with Alaska and Hawaii beside it."
+    },
+    "world": {
+     "clip": null,
+     "ok": false,
+     "why": "This data is published for places in the United States only (areas), so a world map would show nothing for the rest of the world. Use the US map."
+    }
+   }
+  },
+  "us_states": {
+   "dots": {
+    "counted": "",
+    "ok": false,
+    "why": "Dots show counted things, and this data is a rate or an index (Value), not a count, so a dot would mean nothing. Choose data that counts people or things."
+   },
+   "levels": {
+    "choices": {
+     "city": {
+      "ok": false,
+      "why": "This data is published by state only, so a city map would invent numbers. Choose state."
+     },
+     "county": {
+      "ok": false,
+      "why": "This data is published by state only, so a county map would invent numbers. Choose state."
+     },
+     "state": {
+      "ok": true,
+      "why": "This data is published by state."
+     }
+    },
+    "drawn": [
+     "state"
+    ],
+    "have": [
+     "state"
+    ],
+    "state_version": "",
+    "why": "This data is published by state."
+   },
+   "views": {
+    "globe": {
+     "clip": {
+      "kind": "render",
+      "view": "globe"
+     },
+     "ok": true,
+     "why": "A turning globe, coloured by place."
+    },
+    "lines": {
+     "clip": {
+      "kind": "render",
+      "view": "line"
+     },
+     "ok": true,
+     "why": "One line for each of the biggest series, over the years."
+    },
+    "state": {
+     "clip": null,
+     "ok": false,
+     "only_state": "",
+     "why": "This data is published by state only, so a map of one state would be a single shape with nothing beside it. Use the US map, or choose data published by county."
+    },
+    "us": {
+     "clip": {
+      "kind": "render",
+      "settings": {
+       "state_insets": true
+      },
+      "view": "map"
+     },
+     "ok": true,
+     "why": "The United States, with Alaska and Hawaii beside it."
+    },
+    "world": {
+     "clip": null,
+     "ok": false,
+     "why": "This data is published for places in the United States only (areas), so a world map would show nothing for the rest of the world. Use the US map."
+    }
+   }
+  }
+ }
 };

@@ -74,6 +74,22 @@ test('MOCK: the mock\'s answers for its three datasets are the generated ones, w
   for (const id of Object.keys(mock.datasets)) assert.deepEqual(mock.datasets[id], plain(VIEW_FIELDS.datasets[id]), id);
   assert.deepEqual(mock.states, plain(VIEW_FIELDS.states));
   assert.deepEqual(mock.limits, plain(VIEW_FIELDS.limits));
+  assert.deepEqual(mock.uploads, plain(VIEW_FIELDS.uploads), 'the upload shapes too (Ryan 12-15)');
+});
+
+test('UPLOADS: the function answers for US states and US counties only, with the film types and ENGINE\'s answers for that shape', async () => {
+  for (const g of ['us_states', 'us_counties']) {
+    const r = await (await post({ action: 'upload_views', geography: g })).json();
+    assert.deepEqual(r.film_types, ['map', 'line']);
+    assert.deepEqual(plain(r.view_fields), { ...plain(VIEW_FIELDS.uploads[g]), states: VIEW_FIELDS.states, limits: VIEW_FIELDS.limits }, g);
+  }
+  for (const g of ['world_countries', 'constructor', '', null, 7]) assert.equal((await post({ action: 'upload_views', geography: g })).status, 400, String(g));
+  // ENGINE's own answers: a state upload is never one state or the world map; a county upload may be one state; neither draws dots (no counted figure)
+  assert.equal(VIEW_FIELDS.uploads.us_states.views.state.ok, false);
+  assert.equal(VIEW_FIELDS.uploads.us_states.views.world.ok, false);
+  assert.equal(VIEW_FIELDS.uploads.us_counties.views.state.ok, true);
+  assert.equal(VIEW_FIELDS.uploads.us_states.dots.ok, false);
+  assert.equal(VIEW_FIELDS.uploads.us_counties.dots.ok, false);
 });
 
 test('SERVER ONLY: the generated answers are not copied under assets/', () => {

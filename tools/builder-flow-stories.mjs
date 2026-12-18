@@ -57,7 +57,34 @@ export async function allStories() {
       }
     }
   }
+  out.push(...(await uploadStories()));
   return { out, refused };
+}
+
+// An uploaded spreadsheet (Ryan 12-15): the story screen 3 makes for an upload is the BYOD starter (assets/app-templates.js buildFor) on the upload's ref, with the
+// page's clipFields from the function's upload_views answer, for each shape (US states, US counties) x each view offered x states x place levels x pace and years.
+export async function uploadStories() {
+  const { clipFields, viewChoices, uploadVf } = pageFlow();
+  const win = {};
+  vm.runInNewContext(fs.readFileSync(new URL('../assets/app-templates.js', import.meta.url), 'utf8'), { window: win, console });
+  const out = [];
+  for (const [geo, ref] of [['us_states', 'u_' + 'a'.repeat(24)], ['us_counties', 'u_' + 'b'.repeat(24)]]) {
+    const { body } = await post({ action: 'upload_views', geography: geo });
+    const { film_types, view_fields: vf } = uploadVf(body);
+    const { can } = viewChoices({ film_types }, vf, {}, true);
+    const states = vf.states.map(([c]) => c);
+    const levels = ['', ...['state', 'county', 'city'].filter(l => vf.levels.choices[l].ok)];
+    for (const view of ['globe', 'world', 'us', 'state', 'line']) {
+      if (!can[view]) continue;
+      for (const st of view === 'state' ? states : ['']) for (const level of levels) for (const ys of [['2001', '2020'], ['2020', '2020']]) for (const pace of [0.25, 1, 5]) {
+        if (view === 'state' && st !== 'OH' && (level || ys[0] !== '2001' || pace !== 1)) continue;
+        const story = win.ryagramTemplates.buildFor({ id: ref, label: 'An invented file', start: ys[0], end: ys[1], view: view === 'line' ? 'line' : 'map', note: 'Started from your own data.' }, 'An invented question about my own numbers');
+        const choice = { view, state: st, level, dot: '', pace };
+        out.push({ ds: ref, choice, offered: true, upload: geo, story: clipFields(story, choice, vf) });
+      }
+    }
+  }
+  return out;
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {

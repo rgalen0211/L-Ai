@@ -22,6 +22,21 @@ test('OFFERED: every choice screen 3 offers compiles (no view the catalog does n
   for (const x of out) assert.equal(clipOf(x.story).dataset, x.ds);
 });
 
+test('UPLOADS: an uploaded spreadsheet\'s stories (Ryan 12-15) are the BYOD starter on its own ref, for every view offered for US states and US counties; never dots', async () => {
+  const { out } = await built;
+  const up = out.filter(x => x.upload);
+  for (const geo of ['us_states', 'us_counties']) assert.ok(up.some(x => x.upload === geo), `no ${geo} upload stories`);
+  for (const x of up) {
+    const c = clipOf(x.story);
+    assert.match(c.dataset, /^u_[0-9a-f]{24}$/);
+    assert.ok(!('dot_value' in (c.settings || {})), 'no upload draws dots');
+  }
+  const views = geo => new Set(up.filter(x => x.upload === geo).map(x => x.choice.view));
+  assert.deepEqual([...views('us_states')].sort(), ['globe', 'line', 'us']);
+  assert.deepEqual([...views('us_counties')].sort(), ['globe', 'line', 'state', 'us']);
+  assert.ok(up.some(x => x.upload === 'us_counties' && (clipOf(x.story).settings || {}).extent), 'a county upload can be one state');
+});
+
 test('SHAPES: each view, one state, 1 dot = N and place level reach the story exactly as ENGINE names them', async () => {
   const { out } = await built;
   const shapes = new Set(out.map(x => `${clipOf(x.story).view} ${Object.keys(clipOf(x.story).settings || {}).filter(k => k !== 'line_top_n').sort().join('+')}`));
@@ -94,7 +109,7 @@ test('INTAKE: "The whole globe" is Coming soon until the switch and the new buil
   assert.equal(I.next({ kind: 'data', about: 'globe' }, { globeOn: 'true' }).screen, 'soon');
   assert.deepEqual(JSON.parse(JSON.stringify(I.next({ kind: 'data', about: 'globe' }, { globeOn: true }))), { screen: 'build', href: '#/make?place=world' });
   const flow = pageFlow();
-  assert.deepEqual(JSON.parse(JSON.stringify(flow.parse(I.GLOBE_HREF))), { page: 'start', text: '', place: 'world', from: '', to: '', ds: '' }, 'the builder reads that address');
+  assert.deepEqual(JSON.parse(JSON.stringify(flow.parse(I.GLOBE_HREF))), { page: 'start', text: '', place: 'world', from: '', to: '', ds: '', up: '', view: '' }, 'the builder reads that address');
   assert.equal(I.next({ kind: 'data', about: 'map' }, { globeOn: true }).screen, 'build', 'the other answers are unchanged');
   const src = fs.readFileSync(new URL('../assets/app-intake.js', import.meta.url), 'utf8');
   assert.match(src, /globeOn = \(\) => !!\(window\.ryagramBuilderFlow && window\.ryagramBuilderFlow\.viewFieldsOnWorker\(\) && window\.ryagramBuilderFlow\.flagOn\(\)\)/);

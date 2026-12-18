@@ -197,7 +197,7 @@
         else if (!liveEditorOn() && /^#\/editor\/(data|compilation)(?:\/[0-9a-fA-F-]{36})?$/.test(hash)) view = editorOffView();
         else if (departmentsOn() && window.ryagramDepartments.idFromHash(hash)) view = await deptUi().pageView(window.ryagramDepartments.idFromHash(hash));
         else if (flowOn() && hash === '#/build') { if (mine === token) location.replace('#/make'); return; }
-        else if (flowOn() && (m = window.ryagramBuilderFlow.parse(hash))) view = await flowUi().view(m, onStop, { ownDataHref: uploadsOn() ? OWN_DATA : null,
+        else if (flowOn() && (m = window.ryagramBuilderFlow.parse(hash))) view = await flowUi().view(m, onStop, { ownDataHref: uploadsOn() ? '#/make/upload' : null,      // the flow's own upload screen (Ryan 12-15); uploads off: the button says it is not open yet
           editor: liveEditorOn() ? (stop, project) => editorUi().editorView('data', stop, project || null) : null });      // the flow's own draft film of the chosen data (Ryan 12-14), the same editor as #/editor/data/<project>
         else if (builderOn() && /^#\/build(\?.*)?$/.test(hash)) view = await builderUi().builderView(onStop, { ...((window.ryagramIntake ? window.ryagramIntake.parseBuildQuery(hash) : null) || {}),
           aiInvited: describeOn() && startOn() ? await connectAllowed(data).catch(() => false) : false,      // the start screen offers Ask your AI on a no-match only to an invited account
