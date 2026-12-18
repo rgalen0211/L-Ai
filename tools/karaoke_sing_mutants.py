@@ -30,9 +30,9 @@ M = [
     ("F12 the Go beep is kept in the singing", CO, "    y[: int(round(AFTER_GO_SKIP_S * sr))] = 0.0\n", ""),
     ("F13 the nudge moves the wrong way", SI, "y = y[shift:] if nudge_s > 0 else np.concatenate([np.zeros(shift), y])", "y = y[shift:] if nudge_s < 0 else np.concatenate([np.zeros(shift), y])"),
     ("F14 a true/false nudge is taken as a number", SI, "        if isinstance(nudge_s, bool):\n            raise MK.Refused(MK.W_BAD)\n", ""),
-    ("F15 Sing answers with the switch off", MK, '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER',
-     '    import karaoke_sing  # noqa: PLC0415\n    if karaoke_sing.handles(path):\n        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)\n'
-     '    if not on():\n        send_json(404, {"error": "Not found."})\n        return True\n    import karaoke_sing  # noqa: PLC0415  WORKER'),
+    ("F15 Sing answers with the switch off", MK, 'def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:\n',
+     'def get(path: str, query: str, send, send_json, auth, host_ok) -> bool:\n    import karaoke_sing  # noqa: PLC0415\n'
+     '    if karaoke_sing.handles(path):\n        return karaoke_sing.get(path, query, send, send_json, auth, host_ok)\n'),  # GAMES 12-18: Sing answers before the switch check; anchored on get() itself, so the blocks after the check do not break it
     ("F16 the computer's page shows the words of no file (or another)", SI, '"lines": [show_line(ln) for ln in self._shown_lines()],', '"lines": [],'),
     ("F17 an irregular wobble is called vibrato", CO, "VIBRATO_CORR = 0.5 ", "VIBRATO_CORR = -1.0 "),
     ("F18 the room never closes itself", PH, "        return self._opened is not None and self._clock() - self._opened > self._ttl", "        return False"),
@@ -86,13 +86,13 @@ M = [
     ("F82 Play best line ignores how late the line was sung", SI, "        t = lines[n][\"t\"] + (lags[n] or 0.0)\n", "        t = lines[n][\"t\"]\n"),
     ("F83 Play ignores the nudge", SI, "    zero = (go or 0.0) + nudge_s\n", "    zero = go or 0.0\n"),
     ("F85 the tone is never passed to the scorer", SI, "                if TONE.clean_tone(tone) != \"kind\":\n                    kw[\"tone\"] = TONE.clean_tone(tone)\n", ""),
-    ("F86 karaoke_tone is left out of the app", "tools/make_app_bundle.py", '"karaoke_sing.py", "karaoke_tone.py")', '"karaoke_sing.py")'),
+    ("F86 karaoke_tone is left out of the app", "tools/make_app_bundle.py", '"karaoke_sing.py", "karaoke_tone.py"', '"karaoke_sing.py"'),  # GAMES 12-18: no closing bracket, so tools listed after it (voice effects) do not break it
     ("F87 the timeline never marks the best line", SI, "\"heard\": bool(heard[n]), \"best\": best == n + 1})", "\"heard\": bool(heard[n]), \"best\": False})"),
     ("F88 the timeline ignores how late each line was sung", SI, "        a = zero + ln[\"t\"] + lag\n", "        a = zero + ln[\"t\"]\n"),
     ("F60 the microphone door has no size cap", SI, "    if n <= 0 or n > P.MAX_TAKE_BYTES:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})", "    if n <= 0:\n        close()\n        send_json(400, {\"error\": W_MIC_SIZE})"),
     ("F61 the microphone recording's content is not checked", SI, "ext = P.sniff(head) if left == 0 else None", "ext = (P.sniff(head) or \".wav\") if left == 0 else None"),
     ("F62 the microphone recording's type is not checked", SI, " or (base not in P.TAKE_TYPES and base not in P.LOOSE_TYPES)", ""),
-    ("F63 Done keeps the microphone recording", SI, "        self._drop_mic()\n        v = self.view()\n        v[\"msg\"] = W_DONE\n", "        v = self.view()\n        v[\"msg\"] = W_DONE\n"),
+    ("F63 Done keeps the microphone recording", SI, "            self._take_file = None\n        self._drop_mic()\n", "            self._take_file = None\n"),  # GAMES 12-18: no longer tied to what follows (voice effects are dropped after it)
     ("F64 choosing a file keeps the microphone recording", SI, "                    self._take_file = str(got)\n                self._drop_mic()\n", "                    self._take_file = str(got)\n"),
     ("F65 the app closing keeps the microphone recording", SI, "        if mic:\n            Path(mic).unlink(missing_ok=True)\n", ""),
     ("F66 the microphone door answers with the switch off", MK, "def post_take(n: int, ctype: str, stream, send_json, close) -> None:\n    \"\"\"The Sing page's own microphone recording (a raw body, not JSON): karaoke_sing.post_take, behind the same switch.\"\"\"\n    if not on():", "def post_take(n: int, ctype: str, stream, send_json, close) -> None:\n    \"\"\"The Sing page's own microphone recording (a raw body, not JSON): karaoke_sing.post_take, behind the same switch.\"\"\"\n    if False:"),
