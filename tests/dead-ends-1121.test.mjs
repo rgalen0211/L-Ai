@@ -131,7 +131,7 @@ test('ROW 4 LIVE EDITOR: on the website (no host.render, not mock) there is NO "
   assert.equal(text(soon[0]), 'Rendering the final film from here is coming soon. For now, make it from the film’s page.');
   assert.ok(textOf([box]).includes('Line colour: blue'), 'what it is made from is still shown');
   assert.ok(!textOf([box]).includes('This exact draft is what the final film is made from'), 'no promise that the edits are used');
-  assert.ok(textOf([box]).includes('Changes made here are not part of the final film yet. The render on the film’s page makes the film without them.'), 'the plain line');
+  assert.ok(textOf([box]).includes('Changes made here are part of your film. The contact sheet, the preview and the final film made from the film’s page all carry them.'), 'the plain line');
   assert.ok(all(box, n => n.tag === 'button' && text(n) === 'Close').length === 1, 'a way out');
   assert.deepEqual(started, []);
   const hostWithoutRender = commitPanel({ host: { rpc() {} }, mock: false });          // a host page that has no render function is the same: nothing pretend
@@ -161,7 +161,7 @@ test('ROW 4 THE MADE-UP JOB IS REACHED ONLY THROUGH THE MOCK GATE: startJob is r
 
 // CC1 review (MEDIUM, 11-21): with no render path the film page's render ignores the editor's draft, so the panel must NOT say the draft is what the final film is made from.
 const DRAFT_PROMISE = 'This exact draft is what the final film is made from. Nothing is added and nothing is dropped.';
-const NOT_IN_FILM_LINE = 'Changes made here are not part of the final film yet. The render on the film’s page makes the film without them.';
+const NOT_IN_FILM_LINE = 'Changes made here are part of your film. The contact sheet, the preview and the final film made from the film’s page all carry them.';
 test('NO RENDER PATH WORDING: the dropped sentence is absent and the plain line is present; with mock or host.render the draft sentence stays and the plain line is absent', () => {
   for (const c of [{ host: null, mock: false }, { host: { rpc() {} }, mock: false }]) {
     const t = textOf([commitPanel(c).box]);
@@ -175,9 +175,9 @@ test('NO RENDER PATH WORDING: the dropped sentence is absent and the plain line 
   }
 });
 
-test('NO RENDER PATH WORDING: the Look rows do not say "Shows in the final film" or "changes when the final film is made" unless a render path exists', () => {
+test('LOOK ROW WORDING: since 20261218000100 every look key reaches the film (story_with_look), so the border row says "Shows in the final film" with or without a render button here', () => {
   assert.doesNotMatch(EDSRC, /'From 0 to 4\. Shows in the final film\.'/);
-  assert.match(EDSRC, /const SHOWS_IN_FILM = \(\) => \(renderPath\(\) \?/);
+  assert.match(EDSRC, /const SHOWS_IN_FILM = \(\) => ' Shows in the final film\.';/);
   assert.match(EDSRC, /\(renderPath\(\) \? ' The film above changes when the final film is made\.'/);
 });
 
@@ -188,7 +188,7 @@ test('PANEL TEXT: never contains "null", "undefined" or "false" in any state (mo
     assert.doesNotMatch(t, /null|undefined|false/, JSON.stringify(Object.keys(c.host || {})) + ' mock=' + c.mock + ': ' + t);
   }
 });
-test('PANEL HEADING: with no render path it is "Your changes (not in the final film yet)"; where the draft is the film it stays "What will render"; the old heading is gone', () => {
-  for (const c of [{ host: null, mock: false }, { host: { rpc() {} }, mock: false }]) { const t = textOf([commitPanel(c).box]); assert.ok(t.includes('Your changes (not in the final film yet)')); assert.ok(!t.includes('What the film will be made from')); assert.ok(!t.includes('What will render')); }
-  for (const c of [{ host: null, mock: true }, { host: { render: () => {} }, mock: false }]) { const t = textOf([commitPanel(c).box]); assert.ok(t.includes('What will render')); assert.ok(!t.includes('Your changes (not in the final film yet)')); }
+test('PANEL HEADING: with no render path it is "Your changes (used when the film is made)"; where the draft is the film it stays "What will render"; the old heading is gone', () => {
+  for (const c of [{ host: null, mock: false }, { host: { rpc() {} }, mock: false }]) { const t = textOf([commitPanel(c).box]); assert.ok(t.includes('Your changes (used when the film is made)')); assert.ok(!t.includes('What the film will be made from')); assert.ok(!t.includes('What will render')); }
+  for (const c of [{ host: null, mock: true }, { host: { render: () => {} }, mock: false }]) { const t = textOf([commitPanel(c).box]); assert.ok(t.includes('What will render')); assert.ok(!t.includes('Your changes (used when the film is made)')); }
 });

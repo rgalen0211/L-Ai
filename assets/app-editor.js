@@ -426,8 +426,8 @@
       // Which render path is real HERE: the person's own computer (host.render), or nothing yet. startJob() below is a MADE-UP job (2,820 invented frames, then 'Your film is ready'): it runs ONLY in mock mode
       // (the test mock, ?mock on localhost), never for a real account on the website (WEB dead-end sweep row 4, 11-21). With no real path the panel says so in plain words and offers no Start button.
       const renderPath = () => (host && typeof host.render === 'function' ? 'host' : window.ryagramMock ? 'mock' : null);
-      const NOT_IN_FILM = 'Changes made here are not part of the final film yet. The render on the film’s page makes the film without them.';       // DRAFT FOR RYAN (WEB 11-21, CC1 review)
-      const NOT_IN_FILM_HEAD = 'Your changes (not in the final film yet)';       // DRAFT FOR RYAN (WEB 11-21, GAMES M2)
+      const NOT_IN_FILM = 'Changes made here are part of your film. The contact sheet, the preview and the final film made from the film’s page all carry them.';       // DRAFT FOR RYAN (RENDERER 12-18: true since migration 20261218000100)
+      const NOT_IN_FILM_HEAD = 'Your changes (used when the film is made)';       // DRAFT FOR RYAN (RENDERER 12-18)
       const RENDER_SOON = 'Rendering the final film from here is coming soon. For now, make it from the film’s page.';       // DRAFT FOR RYAN (WEB 11-21)
       function showCommit() {
         const path = renderPath();
@@ -653,7 +653,7 @@
       // The Look rows a person's own film on the website can really change (WEB 11-20, from ENGINE's LOOK-OPTIONS-1120): every row below is a key the shared draft ACCEPTS (edit_look_keys: sequence.theme, state.outline_width,
       // choropleth.low and .high next to the colour rows above) and the engine honours in the final film. Glow, Metal finish, Middle colour, Marker shape and Labels are NOT here: the draft takes no such key yet (or the engine has none), and a row that cannot take effect is not shown.
       function extraLookRows() {
-        const SHOWS_IN_FILM = () => (renderPath() ? ' Shows in the final film.' : ' Not part of the final film yet.');
+        const SHOWS_IN_FILM = () => ' Shows in the final film.';
         // Each row says what it is NOT yet: nothing set means the film's OWN value is used (the draft starts empty), so an unset row never reads as the film's own colour or theme (GAMES LOW 2, CC1 MEDIUM 2).
         const touched = new Set(ed.aiTouched());
         const theme = ed.state.look['sequence.theme'], light = theme === 'light';
