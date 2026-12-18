@@ -75,7 +75,7 @@ shared = load("edit-op-cases.json")
 extra = {k["key"]: {"kind": k["kind"], "extra": ((k["min"], k["max"]) if k["kind"] == "number" else tuple(k.get("choices") or ()))} for k in shared["extra_look_keys"]}
 defs = {k: {"kind": v[0], "extra": v[1]} for k, v in ML.LOOK_KEYS.items()}
 defs.update(extra)
-check(sorted(ML.LOOK_KEYS) == sorted(shared["look_keys"]), "the nine look keys are the shared list's")
+check(sorted(ML.LOOK_KEYS) == sorted(shared["look_keys"] + shared["film_look_keys"]), "the nine look keys and the six film controls are the shared lists'")
 wrong = []
 for c in shared["cases"]:
     got = ML.op_problem(c["mode"], c["op"], defs)
