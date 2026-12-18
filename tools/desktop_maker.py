@@ -33,6 +33,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:      # run with -I the 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ryagram_folder_pick as FP  # noqa: E402                 # FACES 12-07: the one folder dialog (inside the folder with the Folder box empty takes the open folder)
 import ryagram_words_cache as WC                  # FACES 12-07: where the saved-words folder is (never C:), and the environment of each engine run
+import ryagram_batch as BATCH                     # BUILDER 12-18 (Ryan): Auto-build, an opt-in list made one after another at low priority
 import ryagram_own_transcript as OWNT             # BUILDER 12-15 (Ryan): a transcript the person already has, lined up with the sound instead of listening
 
 HERE = Path(__file__).resolve().parent
@@ -418,6 +419,8 @@ def _start_job_locked(kind: str, body: dict) -> dict:
         raise Problem("A request from your AI is being worked on here. Cancel it or wait for it to finish.")
     if _amv_running():
         raise Problem("Something is already running here. Cancel it or wait for it to finish.")
+    if BATCH.busy() and not body.get("_batch"):
+        raise Problem("Auto-build is making the films on its list. Untick Auto-build (the one being made is finished first) or stop it, then press this again.")
     room = clip_room_problem()                      # NEXT-WORKER 76: a site film on the graphics card and too little room for both
     if room:
         raise Problem(room)
@@ -441,8 +444,10 @@ def _start_job_locked(kind: str, body: dict) -> dict:
     if kind == "build":
         out_dir.mkdir(parents=True, exist_ok=True)
     env = WC.child_env(STATE["engine"], STATE.get("work"))      # FACES 12-07: the one saved-words folder for every engine run
-    proc = subprocess.Popen(cmd, cwd=str(STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **_plat().popen_group_kwargs())
-    job = {"proc": proc, "kind": kind, "out": out, "lines": [], "stdout": [], "started": time.time(), "cancelled": False, "id": stamp, "key": _plan_key(body), "args": list(pc["args"]),
+    pk = _plat().popen_group_kwargs()
+    proc = subprocess.Popen(cmd, cwd=str(STATE["engine"]), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                            **(BATCH.low_priority(pk) if body.get("_batch") else pk))      # BUILDER 12-18: the Auto-build list runs below normal priority
+    job = {"batch": bool(body.get("_batch")), "proc": proc, "kind": kind, "out": out, "lines": [], "stdout": [], "started": time.time(), "cancelled": False, "id": stamp, "key": _plan_key(body), "args": list(pc["args"]),
            "of": pc["bind_count"], "done": 0, "current": "", "expect_s": listen_expect_s(pc["listen_seconds"], pc["model"])}
     skipped = body.get("skipped") if isinstance(body.get("skipped"), list) else []
     skipped = _wordlist(" ".join(str(x) for x in skipped))[:20]
@@ -1035,7 +1040,8 @@ def page_html() -> str:
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + SONG_HEAD, 1).replace('<script src="/maker.js">', SONG_SCRIPTS + '<script src="/maker.js">', 1)
     if amv:                                                   # the AMV board's style and scripts load before the page script, which mounts it
         page = page.replace('<link rel="stylesheet" href="/maker.css">', '<link rel="stylesheet" href="/maker.css">' + AMV_HEAD, 1).replace('<script src="/maker.js">', AMV_SCRIPTS + '<script src="/maker.js">', 1)
-    page = page.replace('<script src="/maker.js">', OWNT.SCRIPT_TAG + '<script src="/maker.js">', 1)      # BUILDER 12-18: the transcript card's script goes last, just before the page script (Share's two stay first: tests/test_app_share.py S5)
+    page = page.replace('<div id="results"></div></section>\n</details>', '<div id="results"></div></section>\n' + BATCH.CARD + '</details>', 1)      # BUILDER 12-18: Auto-build, under Plan and Build
+    page = page.replace('<script src="/maker.js">', BATCH.SCRIPT_TAG + OWNT.SCRIPT_TAG + '<script src="/maker.js">', 1)      # BUILDER 12-18: the transcript card's script goes last, just before the page script (Share's two stay first: tests/test_app_share.py S5)
     return page.replace("<!--V2-->", V2_HTML if STATE.get("v2") else "").replace("<!--SONG-->", (VM_LINK if STATE.get("vm_on") else "") + (EDIT_LINK if STATE.get("edit_on") else "") + (LIVE_LINK if STATE.get("live_on") else "")).replace(
         "<!--KAR-->", (KAR_LINK if STATE.get("kar_on") else "") + (LINE_LINK if (STATE.get("kar_on") and STATE.get("line_on")) else "")).replace("__SUPPORT__", support())      # the Karaoke link sits inside Game night; the song link is the Make a song tile (shown only with --song)
 
@@ -1216,6 +1222,7 @@ FIELD_RULES = {
     "result": _one_of("found", "none", "many", "error"), "timed_out": lambda v: isinstance(v, bool), "lines": _is_int, "not_used": _is_int, "warnings": _is_int,
     "checked": _is_int, "answered": _numbers, "count": _is_int, "endpoint": _one_of(*ENDPOINTS), "exception": _one_of("ValueError", "KeyError", "TypeError", "IndexError", "AttributeError", "OSError", "FileNotFoundError", "PermissionError", "RuntimeError", "UnicodeError", "JSONDecodeError", "TimeoutExpired", "ModuleNotFoundError", "ImportError"),
     "chars": _is_int,
+    "outcome": _one_of("done", "failed", "cancelled"),
     "format": _one_of("srt", "vtt", "text"), "verdict": _one_of("good", "poor", "unchecked", "error"),      # BUILDER 12-15: a kept transcript
 }
 ACTIVITY_EVENTS = {
@@ -1233,6 +1240,7 @@ ACTIVITY_EVENTS = {
     "calibrate_answer": (), "calibrate_sent": (), "calibrate_send_failed": (),
     "gamenight_start": (), "gamenight_end": (),          # GAMES 11-29: Game night (no file name, no code: only that it was started or ended)
     "image_added": ("count",), "image_refused": (), "image_rights": ("ok",), "image_removed": (), "rule_saved": ("count",), "occurrences_listed": ("count",),
+    "batch_added": ("count",), "batch_item_end": ("outcome",), "batch_on": (), "batch_off": (),      # BUILDER 12-18: Auto-build (counts and outcomes only)
     "own_transcript_added": ("format", "count"), "own_transcript_checked": ("verdict",), "own_transcript_removed": (),      # BUILDER 12-15: kind and counts only, never a name or a word
 }
 CLIENT_EVENTS = {"recipe_changed": "ui_recipe_changed", "model_changed": "ui_model_changed", "words_edited": "ui_words_edited", "slot_cleared": "ui_slot_cleared"}
@@ -2589,6 +2597,7 @@ JS = r"""(function () {
   $('words').addEventListener('input', fresh);
   $('words').addEventListener('change', () => ev('words_edited', { chars: $('words').value.length }));
   // what the engine is asked: the words go along only when they differ from the recipe file's own
+  window.RyagramMaker = { reqBody: () => (current ? reqBody() : null), needsWords: () => !!(current && current.has_find && !$('words').value.replace(/\s+/g, ' ').trim()) };      // BUILDER 12-18: the Auto-build card adds what is set up here
   const reqBody = () => { const w = $('words').value.replace(/\s+/g, ' ').trim(); const b = { recipe: current.file, binds, model: $('model').value }; if (w && w !== current.find) b.phrase = w; if (eff) { b.typed = b.phrase || current.find; b.phrase = eff; b.skipped = skippedNow; } return b; };
   $('use-paste').addEventListener('click', async () => {
     try {
@@ -2956,6 +2965,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, share_film())
         elif path == "/maker.js":
             self._send(200, maker_js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
+        elif path == "/auto-build.js":
+            self._send(200, BATCH.js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
+        elif path == "/api/batch":
+            if self._auth():
+                self._json(200, BATCH.view())
         elif path == "/own-transcript.js":
             self._send(200, OWNT.js().encode("utf-8"), "text/javascript; charset=utf-8") if self._host_ok() else self._json(403, {"error": "no"})
         elif path == "/api/own-transcripts":
@@ -3070,7 +3084,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"recipes": list_recipes(STATE["recipes"])})
         elif path == "/api/job":
             if self._auth():
-                self._json(200, job_status())
+                self._json(200, {"state": "none"} if BATCH.is_batch_job(STATE.get("job")) else job_status())      # a film from the Auto-build list is shown on its own card, not as the page's Plan
         elif path == "/api/sound":
             if self._auth():
                 self._json(200, STATE.get("sound") or {"state": "none"})
@@ -3199,6 +3213,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise Problem("Bad request.")
             path = urlparse(self.path).path
+            if BATCH.post(path, body, self._json):      # BUILDER 12-18: Auto-build
+                return
             if OWNT.post(path, body, self._json, STATE.get("engine"), STATE.get("work"), lambda: pick_files(False), DEFAULT_MODEL, act):      # BUILDER 12-15
                 return
             if path.startswith("/api/edit") or (path in ("/api/image/pick", "/api/image/folder") and STATE.get("edit_on")):
@@ -4287,6 +4303,7 @@ def signin_do(what: str) -> dict:
 def make_server(engine: Path, recipes: Path, work: Path, out: Path, port: int = 8765, token: str | None = None, questions: Path | None = None, search: list | None = None, activity: bool = True, v2: bool = False,
                 site: str | None = None, approval_hosts=(), signin_store=None, signin_transport=None, signin_clock=None, node_renderer=None, node_datasets=None, node_validate=None, node_engine_commit=None, node_cannot_render=""):
     STATE.update(engine=engine.resolve(), recipes=recipes.resolve(), work=work.resolve(), out=out.resolve(), token=token or secrets.token_urlsafe(24), port=port, job=None, planned=None)
+    BATCH.setup(sys.modules[__name__])                  # BUILDER 12-18: the Auto-build list from the work folder (the tick always starts off)
     STATE["questions"] = load_questions(questions)
     STATE["search_roots"] = [Path(x) for x in search] if search else _default_search_roots()
     STATE["R"], STATE["E"] = load_engine(STATE["engine"])
