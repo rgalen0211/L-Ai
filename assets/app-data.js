@@ -573,7 +573,8 @@
       builderCatalog() { return api.builderCall({ action: 'catalog' }); },
       builderDescribe(id) { return api.builderCall({ action: 'describe', dataset: id }); },
       builderCompile(request) { return api.builderCall({ action: 'compile', request }); },
-      builderSources(ask) { return api.builderCall({ action: 'sources', ask }); },          // the new builder's Free column (Ryan 12-14): the person's topic against the real catalog, on the server
+      builderSources(ask) { return api.builderCall({ action: 'sources', ask }); },
+      builderUploadViews(geography) { return api.builderCall({ action: 'upload_views', geography }); },     // what Ryagram offers for an uploaded spreadsheet (Ryan 12-15): film types and ENGINE's answers          // the new builder's Free column (Ryan 12-14): the person's topic against the real catalog, on the server
       // Funnel (SQL 20261017000900): Ryan's counts per step, by week and by source. Admin only.
       // The raw funnel events of the last N days, read as Ryan (the table's own admin-only policy): for the by-day page. Paged, newest first.
       async adminFunnelEvents(days) {

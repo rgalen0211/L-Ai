@@ -11,6 +11,9 @@
 // as #/editor/data/<project>; the tour is remembered on the ACCOUNT (Auth user_metadata), not the browser.
 // Round 4 (Ryan 12-14, ENGINE's paper proposals/ENGINE-VIEW-FIELDS-1214.md): views, place level and 1 dot = N are ENGINE's story fields (settings.extent, settings.level,
 // settings.dot_value, view globe/map/line, settings.state_insets), put in the story by storyNow(); every greyed-out choice shows ENGINE's own sentence (viewfields.py).
+// Upload your own data (Ryan 12-15): #/make/upload reads the person's CSV in the browser (app-csv-read.js), says what it found and every problem, offers only the views ENGINE draws
+// for an upload of that shape AND Ryagram offers for uploads (the guided-builder function's upload_views), then sends the file to the person's own private slot (the existing
+// startUpload / confirmMapping path, with the trust label ticked) and opens screen 3 on it: #/make/edit?up=<dataset>. The data can always be downloaded back, before and after.
 // OFF unless the config switch builderFlow is true, or mock mode on this computer with ?flow in the address.
 (function () {
   'use strict';
@@ -37,13 +40,16 @@
   const GLOBE_SOON = 'The 3D globe is coming soon. It is not available yet.';
 
   // "#/make", "#/make/sources?q=..", "#/make/edit?ds=..": the page and its query, or null for any other address.
+  const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  const VIEW_IDS = ['globe', 'world', 'us', 'state', 'line'];
   function parse(hash) {
-    const m = /^#\/make(?:\/(sources|edit))?(?:\?(.*))?$/.exec(String(hash || ''));
+    const m = /^#\/make(?:\/(sources|edit|upload))?(?:\?(.*))?$/.exec(String(hash || ''));
     if (!m) return null;
     const q = new URLSearchParams(m[2] || '');
     const year = v => (/^\d{4}$/.test(v || '') ? v : '');
     const place = PLACES.some(([id]) => id === q.get('place')) ? q.get('place') : 'country';
-    return { page: m[1] || 'start', text: String(q.get('q') || '').slice(0, 300), place, from: year(q.get('from')), to: year(q.get('to')), ds: String(q.get('ds') || '').slice(0, 80) };
+    return { page: m[1] || 'start', text: String(q.get('q') || '').slice(0, 300), place, from: year(q.get('from')), to: year(q.get('to')), ds: String(q.get('ds') || '').slice(0, 80),
+      up: UUID.test(q.get('up') || '') ? q.get('up') : '', view: VIEW_IDS.includes(q.get('view')) ? q.get('view') : '' };
   }
   function href(page, a) {
     const q = new URLSearchParams();
@@ -52,6 +58,8 @@
     if (a.from) q.set('from', a.from);
     if (a.to) q.set('to', a.to);
     if (a.ds) q.set('ds', a.ds);
+    if (a.up) q.set('up', a.up);
+    if (a.view) q.set('view', a.view);
     const s = q.toString();
     return `#/make${page === 'start' ? '' : '/' + page}${s ? '?' + s : ''}`;
   }
@@ -145,6 +153,119 @@
         showTour ? tour() : null];
     }
 
+    // ---- "Upload your own data" (Ryan 12-15): read in the browser first, then the existing private upload path
+    const offers = {};
+    const uploadOffer = async geo => offers[geo] || (offers[geo] = await data.builderUploadViews(geo).then(r => uploadVf(r)));
+    function saveBlob(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const link = h('a', { href: url, download: name });
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    // The worker reads the file on its own computer; the page waits for its report (or its plain refusal), up to two minutes.
+    async function waitRead(id, wait = ms => new Promise(r => setTimeout(r, ms))) {
+      for (let i = 0; i < 80; i++) {
+        const ds = ((await data.listUploads()) || []).find(x => x.id === id);
+        const c = window.ryagramUploads.chip(ds, ds && ds.ingest);
+        if (c.key === 'failed') throw new Error(c.detail);
+        if (ds && ds.ingest_report) return ds;
+        await wait(1500);
+      }
+      throw new Error('Ryagram is still reading your file. It is saved: open it later from your films, or try again in a minute.');
+    }
+    async function uploadView(a) {
+      const U = window.ryagramUploads, R = window.ryagramCsvRead;
+      const input = h('input', { id: 'bf-file', type: 'file', accept: '.csv,.tsv,text/csv,text/tab-separated-values', 'aria-describedby': 'bf-file-note' });
+      const box = h('div', { id: 'bf-read' });
+      const st = { file: null, text: '', value: undefined, state: '', view: '', acked: false };
+      const ex = U.EXAMPLE;
+      const example = h('table', { class: 'bf-example' }, h('thead', {}, h('tr', {}, ex.head.map(c => h('th', { scope: 'col' }, c)))), h('tbody', {}, ex.rows.map(r => h('tr', {}, r.map(c => h('td', {}, c))))));
+      const list = (id, items, cls) => h('ul', { class: `bf-notes ${cls || ''}`.trim(), id }, items.map(t => h('li', {}, t)));
+      async function show() {
+        const got = R.read(st.text, { value: st.value, state: st.state });
+        const parts = [h('h2', { id: 'bf-found-h' }, 'What we found in ', h('span', { class: 'bf-file' }, st.file.name))];
+        if (got.found.length) parts.push(list('bf-found', got.found));
+        if (got.numbers.length > 1) {
+          parts.push(h('div', { class: 'bf-field' }, h('label', { for: 'bf-value' }, 'The number your film shows'),
+            h('select', { id: 'bf-value', onchange: e => { st.value = Number(e.target.value); show(); } }, got.numbers.map(i => h('option', { value: String(i), selected: i === got.chosen }, got.header[i])))));
+        }
+        if (got.needState) {
+          parts.push(h('div', { class: 'bf-field' }, h('label', { for: 'bf-upstate' }, 'Which state are these counties in?'),
+            h('select', { id: 'bf-upstate', onchange: e => { st.state = e.target.value; show(); } }, h('option', { value: '' }, 'Choose a state'),
+              Object.values(R.FIPS).sort((x, y) => x[1].localeCompare(y[1])).map(([c, n]) => h('option', { value: c, selected: c === st.state }, n)))));
+        }
+        if (got.blockers.length) {
+          parts.push(h('h3', { class: 'bf-sub' }, 'What needs fixing first'), list('bf-blockers', got.blockers, 'bf-bad'));
+          parts.push(h('p', { class: 'form-note' }, 'Fix the file, save it as CSV and choose it again. Nothing has been sent anywhere.'));
+          box.replaceChildren(...parts);
+          return;
+        }
+        parts.push(h('h3', { class: 'bf-sub' }, 'Problems'), got.problems.length ? list('bf-problems', got.problems) : h('p', { class: 'form-note', id: 'bf-problems' }, 'No problems found.'));
+        let offer;
+        try { offer = await uploadOffer(got.geography); } catch (err) { const o = h('p', { class: 'app-error', role: 'alert' }); showError(o, err); box.replaceChildren(...parts, o); return; }
+        const { can, whyNot } = viewChoices({ film_types: offer.film_types }, offer.view_fields, {}, viewFieldsOnWorker());
+        const best = got.geography === 'us_counties' && a.place === 'state' && can.state ? 'state' : can.us ? 'us' : VIEW_IDS.find(id => can[id]) || 'line';
+        if (!can[st.view]) st.view = best;
+        const viewRow = h('div', { class: 'bf-views', role: 'group', 'aria-label': 'View' }, VIEWS.map(([id, w, tip]) => h('button', {
+          type: 'button', class: 'bf-view', 'data-view': id, title: can[id] ? tip : whyNot[id], disabled: !can[id], 'aria-pressed': String(st.view === id),
+          onclick: () => { st.view = id; for (const b of viewRow.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.view === id)); } },
+          w, id === best ? h('span', { class: 'bf-rec' }, 'recommended') : null, !can[id] ? h('span', { class: 'bf-cant' }, id === 'globe' && !viewFieldsOnWorker() ? 'coming soon' : 'not for this data') : null)));
+        const byWhy = new Map(); for (const [id, w] of VIEWS) if (!can[id]) byWhy.set(whyNot[id], [...(byWhy.get(whyNot[id]) || []), w]);
+        parts.push(h('h3', { class: 'bf-sub' }, 'Views for your data'), viewRow,
+          h('p', { class: 'form-note' }, 'You can change the view, years and pace in the editor too.'),
+          byWhy.size ? h('ul', { class: 'bf-notes bf-whynot', id: 'bf-up-why-not', 'aria-label': 'Why some views are greyed out' }, [...byWhy].map(([why, ws]) => h('li', {}, h('strong', {}, `${ws.join(', ')}: `), why))) : null);
+        const tick = h('input', { type: 'checkbox', id: 'bf-ack', checked: st.acked, onchange: e => { st.acked = e.target.checked; } });
+        parts.push(h('div', { class: 'bf-trust', id: 'bf-trust' }, h('p', {}, h('strong', {}, U.TRUST_LABEL)), h('p', { class: 'form-note' }, U.TRUST_WARNING),
+          h('label', { class: 'choice', for: 'bf-ack' }, tick, ' ', U.TRUST_ACK)));
+        const base = st.file.name.replace(/\.[A-Za-z0-9]{1,5}$/, '') || 'my data';
+        parts.push(h('div', { class: 'bf-dl', id: 'bf-dl' },
+          h('button', { class: 'button secondary small', type: 'button', id: 'bf-dl-read', onclick: () => saveBlob(new Blob([R.tableCsv(got, ['Place', got.periods.cadence === 'monthly' ? 'Month' : 'Year', got.header[got.chosen]])], { type: 'text/csv' }), `${base} (as Ryagram read it).csv`) }, 'Download what Ryagram read (CSV)'),
+          h('button', { class: 'button secondary small', type: 'button', id: 'bf-dl-file', onclick: () => saveBlob(st.file, st.file.name) }, 'Download your file')));
+        const out = h('p', { class: 'form-note app-error', role: 'alert', hidden: true });
+        const status = h('p', { class: 'form-note', role: 'status', id: 'bf-up-status' });
+        const go = h('button', { class: 'button primary', type: 'button', id: 'bf-up-go' }, 'Open in the editor');
+        go.addEventListener('click', async () => {
+          out.hidden = true;
+          if (!st.acked) { out.textContent = U.trustProblem(false); out.hidden = false; tick.focus(); return; }
+          await busy(go, 'Opening\u2026', async () => {
+            try {
+              const ck = U.checkFile(st.file);
+              if (!ck.ok) throw new Error(ck.problem);
+              status.textContent = 'Saving your file to your own private space\u2026';
+              const id = await data.startUpload(st.file, { label: ck.label, ext: ck.ext, contentType: U.MIME[ck.ext] });
+              status.textContent = 'Ryagram is reading your file\u2026';
+              const ds = await waitRead(id);
+              const cols = Array.isArray(ds.ingest_report.columns) ? ds.ingest_report.columns.length : 0;
+              if (cols !== got.header.length) throw new Error(`Ryagram read ${cols} columns in this file, and this page read ${got.header.length}. Save it again as CSV and choose it again.`);
+              await data.confirmMapping(id, U.clean(got.mapping), st.acked === true);
+              status.textContent = '';
+              location.hash = href('edit', { ...a, ds: '', up: id, view: st.view });
+            } catch (err) { status.textContent = ''; if (err && err.message) { out.textContent = String(err.message).slice(0, 300); out.hidden = false; } else showError(out, err); }
+          });
+        });
+        parts.push(h('div', { class: 'bf-go' }, go, status, out));
+        box.replaceChildren(...parts);
+      }
+      input.addEventListener('change', async () => {
+        st.file = (input.files && input.files[0]) || null; st.value = undefined; st.state = ''; st.view = ''; st.acked = false;
+        if (!st.file) { box.replaceChildren(); return; }
+        const ck = U.checkFile(st.file);
+        const bad = t => box.replaceChildren(h('ul', { class: 'bf-notes bf-bad', id: 'bf-blockers' }, h('li', {}, t)));
+        if (!ck.ok) return bad(ck.problem);
+        if (!['csv', 'tsv'].includes(ck.ext)) return bad('This page reads CSV files. In Excel or another spreadsheet program, choose Save As, then CSV, and choose that file here.');
+        try { st.text = await st.file.text(); } catch { return bad('That file could not be opened. Choose it again.'); }
+        await show();
+      });
+      return [steps(1), h('p', {}, h('a', { class: 'back', href: href('start', a) }, '\u2190 Back to your question')),
+        h('h1', { tabindex: '-1' }, 'Upload your own data'),
+        h('section', { class: 'bf-card' },
+          h('label', { for: 'bf-file' }, 'Choose a CSV file'), input,
+          h('p', { class: 'form-note', id: 'bf-file-note' }, 'One row for each place and year: a column of US states or counties, a column of years and a column of numbers, like this. Up to 10 MB. From Excel, save it as CSV first.'),
+          example,
+          h('p', { class: 'form-note' }, 'Your file is read here in your browser first. Nothing is sent until you choose Open in the editor; then it goes to your own private space, which only you can see. You can download it back at any time.'),
+          box)];
+    }
+
     // ---- screen 2: data that fits, Free and Paid. Free is the function's "sources" answer: the person's topic against the real catalog, on the server. A function that does not
     // know "sources" yet (an older deploy) is answered the old way, the page's own matcher on the catalog, which gives the same list (tests/topic-match-parity.test.mjs).
     async function lookup(a) {
@@ -186,8 +307,24 @@
 
     // ---- screen 3: the live editor, with the film's view and mechanics above it
     async function editView(a, onStop, editor) {
-      let d = null, vf = null;
-      try { const got = a.ds ? await data.builderDescribe(a.ds) : null; d = got && got.dataset; vf = (got && got.view_fields) || null; } catch { d = null; }
+      let d = null, vf = null, src = null;
+      if (a.up) {
+        // the person's own upload: their dataset row (their own, by the owner policy), Ryagram's offer for that shape and ENGINE's answers; the story is the BYOD starter (buildFor) on the ref
+        try {
+          const row = ((await data.listUploads()) || []).find(x => x.id === a.up);
+          if (row && row.status === 'approved' && row.mapping) {
+            const offer = await uploadOffer(row.geography);
+            const per = (row.ingest_report && row.ingest_report.periods) || {};
+            d = { id: `up:${row.id}`, title: String(row.filename_label || row.name || '').replace(/\.(csv|tsv)$/i, '') || 'Your data', geography: row.geography === 'us_counties' ? 'US counties' : 'US states',
+              period: { from: per.first || '', to: per.last || '', cadence: row.mapping.cadence }, film_types: offer.film_types, publisher: 'You (your own file)', licence_short: window.ryagramUploads.TRUST_LABEL };
+            vf = offer.view_fields;
+            src = { row, ref: '', per };
+          }
+        } catch { d = null; }
+        if (!d) return [steps(3), h('h1', { tabindex: '-1' }, 'That data is not available'), h('p', { class: 'form-note' }, 'It may have been deleted, or it is not ready yet.'), h('a', { class: 'button primary', href: href('upload', { ...a, up: '' }) }, 'Upload your data again')];
+      } else {
+        try { const got = a.ds ? await data.builderDescribe(a.ds) : null; d = got && got.dataset; vf = (got && got.view_fields) || null; } catch { d = null; }
+      }
       if (!d) return [steps(3), h('h1', { tabindex: '-1' }, 'That data is not available'), h('a', { class: 'button primary', href: href('sources', a) }, 'Back to data that fits')];
       d = { ...d, geography: typeof d.geography === 'string' ? d.geography : (d.geography && d.geography.label) || '' };
       // ENGINE's answers (views, place levels, dots: ryagram/maprace/viewfields.py, asked once per dataset by tools/gen-view-fields.py and carried by the describe answer). Every ok, every
@@ -199,6 +336,7 @@
       const onlyState = vf && vf.views && vf.views.state && vf.views.state.only_state || '';
       const best = can[rule.best] ? rule.best : (['us', 'world', 'state', 'line', 'globe'].find(id => can[id]) || 'line');
       const bestWhy = best === rule.best ? rule.why : 'This is the first view Ryagram can make of this data.';
+      const startView = a.view && can[a.view] ? a.view : best;                 // the view the person picked on the upload screen
       const LV = ['state', 'county', 'city'];
       // a place level and dots are drawn on a map only: when Ryagram offers this data on no map, they are greyed out with that reason
       const lvOk = l => mapOffered && !!(vf && vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok);
@@ -208,7 +346,7 @@
       const STATES = (vf && vf.states) || [];
       const monthly = d.period && d.period.cadence === 'monthly';
       const yr = x => String(x || '').slice(0, 4);
-      const s = { view: best, from: a.from || yr(d.period && d.period.from), to: a.to || yr(d.period && d.period.to) || '', pace: PACE.start, dot: '', level: LV.find(lvOk) || '', state: onlyState };
+      const s = { view: startView, from: a.from || yr(d.period && d.period.from), to: a.to || yr(d.period && d.period.to) || '', pace: PACE.start, dot: '', level: LV.find(lvOk) || '', state: onlyState };
       const MAPS = CLIP_MAPS;                                                    // the views that draw a map of areas, where dots and a place level apply
       const stateName = code => (STATES.find(([c]) => c === code) || [code, code])[1];
       let clearOut = () => {};                                                  // the first-picture message goes once the person changes a choice
@@ -279,21 +417,28 @@
         const req = { dataset: d.id, film_type: view === 'line' ? 'line' : 'map', title };
         const years = {}; if (yearOf(s.from)) years.start = yearOf(s.from); if (yearOf(s.to, true)) years.end = yearOf(s.to, true);
         if (Object.keys(years).length) req.years = years;
-        const story = (await data.builderCompile(req)).story;
+        const story = src ? uploadStory(req) : (await data.builderCompile(req)).story;
         return clipFields(story, { view, state: s.state, level: s.level, dot: s.dot, pace: s.pace }, vf);
+      }
+      // An upload's story: the BYOD starter (app-templates buildFor, a title and one clip) on the dataset's ref, which the database gives when the upload is attached to the film.
+      function uploadStory(req) {
+        if (!/^u_[0-9a-f]{24}$/.test(src.ref)) throw new Error('Your data is not attached to this film yet. Go back and open it again.');
+        return window.ryagramTemplates.buildFor({ id: src.ref, label: d.title, start: (req.years && req.years.start) || String(src.per.first || ''), end: (req.years && req.years.end) || String(src.per.last || ''),
+          view: req.film_type, note: 'Started from your own data. Edit the headline, the years (start and end) or the view, then make a contact sheet.' }, req.title);
       }
       // The draft film of this data, made once per tab and dataset: the editor below opens on it, and the first picture is made from it. No job, no credit.
       const drafts = () => { try { return JSON.parse(window.sessionStorage.getItem(DRAFTS) || '{}') || {}; } catch { return {}; } };
       async function draftFilm() {
         const had = drafts()[d.id];
-        if (had && /^[0-9a-fA-F-]{36}$/.test(had.project || '') && /^[0-9a-fA-F-]{36}$/.test(had.version || '')) {
+        if (had && /^[0-9a-fA-F-]{36}$/.test(had.project || '') && /^[0-9a-fA-F-]{36}$/.test(had.version || '') && (!src || /^u_[0-9a-f]{24}$/.test(had.ref || ''))) {
           // only while that film still exists on this account (it may have been deleted, or the tab kept it from another sign-in): otherwise a new draft is made
-          try { const v = await data.getVersion(had.version); if (v && (v.version || v).id === had.version) return had; } catch { /* gone: make a new one */ }
+          try { const v = await data.getVersion(had.version); if (v && (v.version || v).id === had.version) { if (src) src.ref = had.ref; return had; } } catch { /* gone: make a new one */ }
         }
-        const story = await storyNow(true);
+        let story = src ? null : await storyNow(true);
         const made = await data.createProject(title);
+        if (src) { src.ref = await data.attachUpload(made.version.id, src.row.id); story = await storyNow(true); }      // the database checks the upload is this person's and confirmed
         await data.saveStory(made.version.id, story);
-        const got = { project: made.project.id, version: made.version.id };
+        const got = { project: made.project.id, version: made.version.id, ...(src ? { ref: src.ref } : {}) };
         try { window.sessionStorage.setItem(DRAFTS, JSON.stringify({ ...drafts(), [d.id]: got })); } catch { /* not kept: going back makes another draft */ }
         return got;
       }
@@ -301,8 +446,9 @@
         out.hidden = true;
         await busy(make, 'Making\u2026', async () => {
           try {
+            const early = src ? await draftFilm() : null;                     // an upload's story needs its ref, which the draft carries
             const story = await storyNow();
-            const film = await draftFilm();
+            const film = early || await draftFilm();
             await data.saveStory(film.version, story);
             await data.submitJob(film.version, 'contact_sheet', {}, null);
             location.hash = `#/v/${film.version}`;
@@ -322,14 +468,22 @@
       } else {
         edBox.append(h('p', { class: 'form-note', role: 'status' }, 'The live editor is not switched on for this account, so only the film settings show here.'));
       }
-      return [steps(3), h('p', {}, h('a', { class: 'back', href: href('sources', a) }, '← Other data')),
-        h('div', { class: 'bf-head' }, h('div', {}, h('h1', { tabindex: '-1' }, d.title), sourceLine(d), licenceLine(d)), h('div', { class: 'bf-go' }, make, h('p', { class: 'form-note' }, 'A contact sheet of still frames. Free, about 5 minutes.'), out)),
+      // an upload: its trust label, and the person's own copy of the file at any time (NEXT-WEB 153's Download my data: the file as received and a receipt)
+      const um = src && src.row.ingest_report && src.row.ingest_report.unmatched;      // the worker's own list of places it could not find on the map (at most 20 names)
+      const umNames = um && Array.isArray(um.names) ? um.names.map(n => window.ryagramUploads.text(n)).filter(Boolean) : [];
+      const upBits = src ? [h('p', { class: 'form-note', id: 'bf-up-trust' }, window.ryagramUploads.TRUST_WARNING),
+        um && Number(um.count) > 0 ? h('p', { class: 'form-note app-error', id: 'bf-up-unmatched', role: 'status' },
+          `Ryagram could not find ${Number(um.count).toLocaleString('en-US')} of your places on the map${umNames.length ? `: ${umNames.join(', ')}${Number(um.count) > umNames.length ? ', and more' : ''}` : ''}. They show no colour. Fix the names in your file and upload it again to include them.`) : null,
+        window.ryagramDownloadData && data.downloadParts ? h('p', { id: 'bf-up-dl' }, window.ryagramDownloadData.create({ h, data }).button(src.row)) : null] : null;
+      return [steps(3), h('p', {}, src ? h('a', { class: 'back', href: href('upload', { ...a, up: '', view: '' }) }, '← Upload other data') : h('a', { class: 'back', href: href('sources', a) }, '← Other data')),
+        h('div', { class: 'bf-head' }, h('div', {}, h('h1', { tabindex: '-1' }, d.title), sourceLine(d), licenceLine(d), upBits), h('div', { class: 'bf-go' }, make, h('p', { class: 'form-note' }, 'A contact sheet of still frames. Free, about 5 minutes.'), out)),
         mech, edBox];
     }
 
     async function view(m, onStop, opts = {}) {
       if (m.page === 'sources') return sourcesView(m);
       if (m.page === 'edit') return editView(m, onStop, opts.editor || null);
+      if (m.page === 'upload') return opts.ownDataHref ? uploadView(m) : startView({ ...m, page: 'start' }, null);      // uploads off: screen 1, whose button says so
       return startView(m, opts.ownDataHref || null);
     }
     return { view };
@@ -362,6 +516,16 @@
     return { can, whyNot, mapOffered, catalogWhy };
   }
 
+  // Ryagram's offer for an upload (the function's upload_views answer). Dots: the worker hands an upload to the engine as ONE coloured figure with no counted figure
+  // beside it (ryagram/worker/uploads.py build_manifest, counted_index None), so no upload draws dots. ENGINE's own sentence for that case says "a rate or an index",
+  // which would be wrong about a file of counts, so the page says the reason that is true for every upload (flagged to ENGINE in the paper).
+  const UPLOAD_DOTS = 'Dots are not drawn for uploaded data yet: Ryagram colours each place by your number, and an upload has no second, counted figure to draw as dots.';
+  function uploadVf(r) {
+    const vf = r && r.view_fields ? JSON.parse(JSON.stringify(r.view_fields)) : null;
+    if (vf) vf.dots = { ok: false, why: UPLOAD_DOTS, counted: '' };
+    return { film_types: (r && Array.isArray(r.film_types)) ? r.film_types : [], view_fields: vf };
+  }
+
   const CLIP_MAPS = ['us', 'state', 'world'];
   const CLIP_EKEY = { globe: 'globe', world: 'world', us: 'us', state: 'state', line: 'lines' };
   function clipFields(story, choice, vf) {
@@ -381,5 +545,5 @@
     return story;
   }
 
-  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices, viewFieldsOnWorker, GLOBE_SOON };
+  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices, viewFieldsOnWorker, GLOBE_SOON, uploadVf, UPLOAD_DOTS };
 })();

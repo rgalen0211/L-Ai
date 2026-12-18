@@ -64,3 +64,17 @@
 .bf-whynot li { margin: .35rem 0; color: var(--muted, #9a99a3); }
 .bf-whynot strong { color: var(--ink, #f4f3ef); }
 #bf-state-field[hidden] { display: none; }
+
+/* Upload your own data (Ryan 12-15): the example table, what was found, what needs fixing, the trust label and the downloads */
+.bf-example { border-collapse: collapse; margin: .5rem 0 1rem; font-size: .9rem; max-width: 100%; }
+.bf-example th, .bf-example td { border: 1px solid var(--line-2, rgba(255,255,255,.2)); padding: .3rem .6rem; text-align: left; }
+.bf-file { overflow-wrap: anywhere; }
+#bf-read h2 { font-size: 1.15rem; margin: 1.25rem 0 .5rem; }
+#bf-read .bf-notes li { margin: .35rem 0; overflow-wrap: anywhere; }
+.bf-bad li { color: #ffb4ab; }
+.bf-trust { border: 1px solid var(--line-2, rgba(255,255,255,.2)); border-radius: var(--radius, 14px); padding: .75rem 1rem; margin: 1rem 0; }
+.bf-trust p { margin: 0 0 .5rem; }
+.bf-trust .choice { display: flex; gap: .5rem; align-items: center; min-height: 44px; }
+.bf-dl { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 1rem; }
+.bf-dl .button, #bf-up-dl .button { min-height: 44px; }
+#bf-file { display: block; margin: .4rem 0; min-height: 44px; max-width: 100%; }

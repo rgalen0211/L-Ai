@@ -3,6 +3,7 @@
 //   { action: "describe", dataset }             one dataset in full: measures, coverage, film types, known gaps, method changes, source and licence
 //   { action: "compile", request }              the story for a film request (ENGINE's compileFilm), or EVERY reason it refused
 //   { action: "sources", ask }                  the sources for a person's topic (Ryan 12-14, the new builder's Free column): each matching dataset with its source and licence
+//   { action: "upload_views", geography }       what Ryagram offers for an uploaded spreadsheet of US states or US counties (Ryan 12-15): the film types and ENGINE's own answers
 // The rules are the engine's: catalog_rules.ts decides who may be listed (RULINGS 2026-10-17), film.ts compiles and checks the story against the worker's own schema.
 // Nothing here chooses, hides or rounds anything. Tested in tests/guided-builder.test.mjs. App sessions only: index.ts verifies with the shared verifyAppUser guard, which refuses a connected AI's (OAuth) token before Supabase is even asked; a connected AI uses CONNECT's
 // connect_* functions, which sit on the same film.ts.
@@ -84,6 +85,17 @@ export function viewFieldsFor(id: string): Json {
   return d ? { ...JSON.parse(JSON.stringify(d)), states: VIEW_FIELDS.states, limits: VIEW_FIELDS.limits } : null;
 }
 
+// An uploaded spreadsheet (Ryan 12-15, the new builder's "Upload your own data"). The database takes two shapes (confirm_dataset_mapping): US states and US counties.
+// The catalog side: Ryagram offers an upload as a map and as lines, the two films the BYOD path already makes (app-templates buildFor); ENGINE's answers (VIEW_FIELDS.uploads,
+// asked exactly as the worker hands an upload over) say which views of each it draws. Narrow this one list to offer less.
+export const UPLOAD_SHAPES = ["us_states", "us_counties"];
+export const UPLOAD_FILM_TYPES = ["map", "line"];
+export function uploadViewsFor(geography: unknown): Json {
+  if (typeof geography !== "string" || !UPLOAD_SHAPES.includes(geography)) return null;
+  const vf = VIEW_FIELDS.uploads && VIEW_FIELDS.uploads[geography];
+  return { geography, film_types: [...UPLOAD_FILM_TYPES], view_fields: vf ? { ...JSON.parse(JSON.stringify(vf)), states: VIEW_FIELDS.states, limits: VIEW_FIELDS.limits } : null };
+}
+
 export async function handle(req: Request, deps: Deps, catalog: Json[] = CATALOG): Promise<Response> {
   const origin = req.headers.get("origin");
   const allowed = !!origin && deps.allowedOrigins.includes(origin);
@@ -117,6 +129,10 @@ export async function handle(req: Request, deps: Deps, catalog: Json[] = CATALOG
     const ask = readAsk(body.ask);
     if (!ask) return reply(400, { error: "Say what your film is about, in up to 300 characters. Years are four digits." });
     return reply(200, sourcesFor(ask, catalog));
+  }
+  if (body.action === "upload_views") {
+    const got = uploadViewsFor(body.geography);
+    return got ? reply(200, got) : reply(400, { error: "Uploads are US states or US counties." });
   }
   if (body.action === "compile") {
     try {
