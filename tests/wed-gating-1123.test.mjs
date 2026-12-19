@@ -136,8 +136,10 @@ test('REQUEST GATE at the welcome balance (Q679 B): 8 credits of a 10-credit req
 });
 
 test('HOME: a brand-new account (no projects) is not greeted "Welcome back"; a returning one still is', () => {
-  assert.ok(lib.includes("h('p', { class: 'eyebrow' }, projects.length ? 'Welcome back' : 'Welcome')"));
-  assert.ok(lib.includes("projects.length ? 'Welcome back. Pick up a film below, or start a new one.' : 'Start your first film below. The first picture is free.'"));
+  // the sample film (GEO 12-19, Ryan 12-18) is not the person's own: the count is of their own films, so a brand-new account with only the sample is still greeted "Welcome"
+  assert.ok(lib.includes("const ownFilms = projects.filter(p => !(flowOn() && window.ryagramBuilderFlow.isSample(p))).length;"));
+  assert.ok(lib.includes("h('p', { class: 'eyebrow' }, ownFilms ? 'Welcome back' : 'Welcome')"));
+  assert.ok(lib.includes("ownFilms ? 'Welcome back. Pick up a film below, or start a new one.' : 'Start your first film below. The first picture is free.'"));
   assert.doesNotMatch(lib, /h\('p', \{ class: 'eyebrow' \}, 'Welcome back'\)/, 'no unconditional Welcome back left');
 });
 

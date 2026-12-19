@@ -16,6 +16,10 @@
 // startUpload / confirmMapping path, with the trust label ticked) and opens screen 3 on it: #/make/edit?up=<dataset>. The data can always be downloaded back, before and after.
 // Excel (Ryan 12-18): an .xlsx is read here too (app-xlsx-read.js, no library), first sheet by default or the sheet the person picks, through the same reader, report,
 // refusals and views; the chosen sheet is sent as a CSV of exactly what was read, so the worker reads the same table and no other sheet leaves the computer.
+// Sample film (Ryan 12-18): a new account (one that never had a project, archived ones included) gets ONE ready-made draft film of public housing data in My films to play with:
+// county building permits per 1,000 residents (bps_county_permits, the one housing dataset in the listable catalog), made exactly as screen 3 makes a draft (the function's compile,
+// ENGINE's clip fields, no job, no credit). My films marks it Sample, opens it on screen 3 (#/make/edit?ds=..&film=<project>: the view picker, the film's settings and the live
+// editor with its Look panel) and can delete it (archive, as Archive project does); it never comes back. It is a film the person makes, not one already on YouTube.
 // OFF unless the config switch builderFlow is true, or mock mode on this computer with ?flow in the address.
 (function () {
   'use strict';
@@ -51,7 +55,7 @@
     const year = v => (/^\d{4}$/.test(v || '') ? v : '');
     const place = PLACES.some(([id]) => id === q.get('place')) ? q.get('place') : 'country';
     return { page: m[1] || 'start', text: String(q.get('q') || '').slice(0, 300), place, from: year(q.get('from')), to: year(q.get('to')), ds: String(q.get('ds') || '').slice(0, 80),
-      up: UUID.test(q.get('up') || '') ? q.get('up') : '', view: VIEW_IDS.includes(q.get('view')) ? q.get('view') : '' };
+      up: UUID.test(q.get('up') || '') ? q.get('up') : '', view: VIEW_IDS.includes(q.get('view')) ? q.get('view') : '', film: UUID.test(q.get('film') || '') ? q.get('film') : '' };
   }
   function href(page, a) {
     const q = new URLSearchParams();
@@ -62,6 +66,7 @@
     if (a.ds) q.set('ds', a.ds);
     if (a.up) q.set('up', a.up);
     if (a.view) q.set('view', a.view);
+    if (a.film) q.set('film', a.film);
     const s = q.toString();
     return `#/make${page === 'start' ? '' : '/' + page}${s ? '?' + s : ''}`;
   }
@@ -354,6 +359,11 @@
       } else {
         try { const got = a.ds ? await data.builderDescribe(a.ds) : null; d = got && got.dataset; vf = (got && got.view_fields) || null; } catch { d = null; }
       }
+      // a film already in My films (the sample, Ryan 12-18): the editor opens on it instead of a new draft, while it is this person's own and not deleted
+      let film = null;
+      if (a.film && d) { try { const p = await data.getProject(a.film); if (p && p.project && !p.project.archived_at && p.versions && p.versions.length) film = p; } catch { film = null; } }
+      if (a.film && !film) return [steps(3), h('h1', { tabindex: '-1' }, 'That film is not available'), h('p', { class: 'form-note' }, 'It may have been deleted.'), h('a', { class: 'button primary', href: '#/films' }, 'Back to My films')];
+      const sample = !!film && isSample(film.project);
       if (!d) return [steps(3), h('h1', { tabindex: '-1' }, 'That data is not available'), h('a', { class: 'button primary', href: href('sources', a) }, 'Back to data that fits')];
       d = { ...d, geography: typeof d.geography === 'string' ? d.geography : (d.geography && d.geography.label) || '' };
       // ENGINE's answers (views, place levels, dots: ryagram/maprace/viewfields.py, asked once per dataset by tools/gen-view-fields.py and carried by the describe answer). Every ok, every
@@ -458,6 +468,14 @@
       // The draft film of this data, made once per tab and dataset: the editor below opens on it, and the first picture is made from it. No job, no credit.
       const drafts = () => { try { return JSON.parse(window.sessionStorage.getItem(DRAFTS) || '{}') || {}; } catch { return {}; } };
       async function draftFilm() {
+        if (film) {
+          // the film from My films: its newest version, or a copy of it when that one already has a picture (a version with a job keeps its story)
+          const last = film.versions[film.versions.length - 1];
+          const v = !window.ryagramJobs || window.ryagramJobs.versionTakesJobs(last.state) ? last : await data.createVersion(film.project.id, last.id);
+          const got = { project: film.project.id, version: v.id };
+          try { window.sessionStorage.setItem(DRAFTS, JSON.stringify({ ...drafts(), [d.id]: got })); } catch { /* not kept */ }
+          return got;
+        }
         const had = drafts()[d.id];
         if (had && /^[0-9a-fA-F-]{36}$/.test(had.project || '') && /^[0-9a-fA-F-]{36}$/.test(had.version || '') && (!src || /^u_[0-9a-f]{24}$/.test(had.ref || ''))) {
           // only while that film still exists on this account (it may have been deleted, or the tab kept it from another sign-in): otherwise a new draft is made
@@ -492,7 +510,7 @@
       if (editor) {
         edBox.append(h('p', { class: 'form-note', role: 'status' }, 'Opening the editor on your draft film of this data\u2026'));
         draftFilm().then(film => {
-          edBox.replaceChildren(h('p', { class: 'form-note', id: 'bf-draft-note' }, 'Your draft film of this data. It is saved in My films; nothing is made until you ask for a picture.'), editor(onStop, film.project));
+          edBox.replaceChildren(h('p', { class: 'form-note', id: 'bf-draft-note' }, sample ? SAMPLE.editorNote : 'Your draft film of this data. It is saved in My films; nothing is made until you ask for a picture.'), editor(onStop, film.project));
         }).catch(err => { const o = h('p', { class: 'app-error', role: 'alert' }); showError(o, err); edBox.replaceChildren(o); });
       } else {
         edBox.append(h('p', { class: 'form-note', role: 'status' }, 'The live editor is not switched on for this account, so only the film settings show here.'));
@@ -504,8 +522,8 @@
         um && Number(um.count) > 0 ? h('p', { class: 'form-note app-error', id: 'bf-up-unmatched', role: 'status' },
           `Ryagram could not find ${Number(um.count).toLocaleString('en-US')} of your places on the map${umNames.length ? `: ${umNames.join(', ')}${Number(um.count) > umNames.length ? ', and more' : ''}` : ''}. They show no colour. Fix the names in your file and upload it again to include them.`) : null,
         window.ryagramDownloadData && data.downloadParts ? h('p', { id: 'bf-up-dl' }, window.ryagramDownloadData.create({ h, data }).button(src.row)) : null] : null;
-      return [steps(3), h('p', {}, src ? h('a', { class: 'back', href: href('upload', { ...a, up: '', view: '' }) }, '← Upload other data') : h('a', { class: 'back', href: href('sources', a) }, '← Other data')),
-        h('div', { class: 'bf-head' }, h('div', {}, h('h1', { tabindex: '-1' }, d.title), sourceLine(d), licenceLine(d), upBits), h('div', { class: 'bf-go' }, make, h('p', { class: 'form-note' }, 'A contact sheet of still frames. Free, about 5 minutes.'), out)),
+      return [steps(3), h('p', {}, src ? h('a', { class: 'back', href: href('upload', { ...a, up: '', view: '' }) }, '← Upload other data') : film ? h('a', { class: 'back', href: '#/films' }, '← My films') : h('a', { class: 'back', href: href('sources', a) }, '← Other data')),
+        h('div', { class: 'bf-head' }, h('div', {}, sample ? h('p', { class: 'bf-sample', id: 'bf-sample' }, h('strong', {}, 'Sample film. '), SAMPLE.note) : null, h('h1', { tabindex: '-1' }, d.title), sourceLine(d), licenceLine(d), upBits), h('div', { class: 'bf-go' }, make, h('p', { class: 'form-note' }, 'A contact sheet of still frames. Free, about 5 minutes.'), out)),
         mech, edBox];
     }
 
@@ -574,5 +592,41 @@
     return story;
   }
 
-  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices, viewFieldsOnWorker, GLOBE_SOON, uploadVf, UPLOAD_DOTS };
+  // ---- the sample film (Ryan 12-18). One per account, ever: made only when the account never had a project (archived ones included) and has not had the sample before
+  // (an account note, so a second tab or a later sign-in never makes another). Made as screen 3 makes a draft: the function's compile and ENGINE's clip fields for the
+  // view the catalog AND the engine allow (lines, for this data); no job, no credit. Any failure leaves no sample and the page as it was.
+  const SAMPLE = Object.freeze({
+    dataset: 'bps_county_permits', view: 'line', key: 'sample_film',
+    title: 'Sample film: new homes permitted per 1,000 residents, by county',
+    note: 'Ryagram made this one for you to play with, from public housing data. Change the view, the years, the pace and the colours, and make its first picture for free. You can delete it from My films; it does not come back.',
+    editorNote: 'Your sample film. It is saved in My films; nothing is made until you ask for a picture.',
+    myFilms: 'A sample film of public housing data to play with. Delete it whenever you like.',
+    confirm: 'Delete the sample film? It leaves My films and does not come back. Your own films are not touched.'
+  });
+  const isSample = p => !!p && p.title === SAMPLE.title;
+  const sampleHref = projectId => href('edit', { ds: SAMPLE.dataset, film: projectId });
+  let sampleBusy = null;
+  function ensureSample(data) {
+    if (!sampleBusy) sampleBusy = (async () => {
+      if (!data || typeof data.everHadProject !== 'function' || typeof data.noteSeen !== 'function') return null;
+      if (await data.noteSeen(SAMPLE.key)) return null;
+      if (await data.everHadProject()) return null;
+      const got = await data.builderDescribe(SAMPLE.dataset);
+      const d = got && got.dataset, vf = (got && got.view_fields) || null;
+      if (!d) return null;
+      const { can } = viewChoices(d, vf, {}, false);
+      const view = can[SAMPLE.view] ? SAMPLE.view : ['us', 'line'].find(v => can[v]);
+      if (!view) return null;
+      const level = ['county', 'state'].find(l => vf && vf.levels && vf.levels.choices && vf.levels.choices[l] && vf.levels.choices[l].ok) || '';
+      const compiled = await data.builderCompile({ dataset: d.id, film_type: view === 'line' ? 'line' : 'map', title: SAMPLE.title });
+      const story = clipFields(compiled.story, { view, state: '', level: view === 'line' ? '' : level, dot: '', pace: PACE.start }, vf);
+      const made = await data.createProject(SAMPLE.title);
+      await data.saveStory(made.version.id, story);
+      try { await data.markNoteSeen(SAMPLE.key); } catch { /* the project itself already stops a second one */ }
+      return made;
+    })().finally(() => { sampleBusy = null; });
+    return sampleBusy;
+  }
+
+  window.ryagramBuilderFlow = { flagOn, parse, href, views, create, TOUR_KEY, clipFields, viewChoices, viewFieldsOnWorker, GLOBE_SOON, uploadVf, UPLOAD_DOTS, SAMPLE, isSample, sampleHref, ensureSample };
 })();
