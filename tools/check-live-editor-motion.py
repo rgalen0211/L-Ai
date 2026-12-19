@@ -1,14 +1,14 @@
 """The live play of the opening and one scene change in the live editor (RENDERER 12-18, Ryan): real Chrome, mock mode, LOCAL server only, `liveEditor` ON in a local config copy, desktop and phone.
 Changing the scene change or the title in the Look panel plays the sketch once by itself; the Play button plays it again; the title sits where it is set (left or centre); a longer scene change makes a longer
 play; the play runs on a real clock (opacities move between the start and the end); reduced motion keeps it still and shows the end; the data in the draft never changes; nothing sticks out sideways.
-Frames at fixed moments go to the out dir (a strip per size). Needs Chrome and Pillow.   python tools/check-live-editor-motion.py [outdir]   (default D:/Ryagram-scratch/RENDERER/motion-1218)"""
-import http.server, io, json, re, socketserver, sys, threading
+Frames at fixed moments go to the out dir (a strip per size). Needs Chrome and Pillow.   python tools/check-live-editor-motion.py [outdir]   (default: live-editor-motion in the caller's TEMP)"""
+import http.server, io, json, re, socketserver, sys, tempfile, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('D:/Ryagram-scratch/RENDERER/motion-1218')
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.gettempdir()) / 'live-editor-motion'   # never a session's scratch by default (no-fixed-session-scratch)
 SK = '.le-sketch'
 
 
