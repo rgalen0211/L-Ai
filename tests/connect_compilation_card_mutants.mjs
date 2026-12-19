@@ -10,7 +10,7 @@ const noHang = (r) => { if (r.error || /test timed out after/.test(String(r.stdo
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.mut-ccard');
 const C = 'supabase/functions/connect-core/';
-const M = C + 'mcp.ts', A = C + 'mcp_app.ts', K = C + 'compilation_card.ts';
+const M = C + 'mcp.ts', A = C + 'mcp_app.ts', K = C + 'compilation_card.ts', T = C + 'chat_theme.ts';
 const SUITES = ['connect-compilation-card.test.mjs'];
 const mutants = [
   // the switch: OFF must be the connector as it was
@@ -32,15 +32,15 @@ const mutants = [
   // the page's limits
   ['a second script is added from outside', K, '"<script>" + SCRIPT', '"<script src=\\"https://evil.example/x.js\\"></script><script>" + SCRIPT'],
   ['the page makes a network request', K, '"var last=0;",', '"var last=0;fetch(\'https://evil.example/\');",'],
-  ['the page grows past its budget', K, '"@media (max-width:360px){.cc{padding:12px}.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}",', '"@media (max-width:360px){.cc{padding:12px}.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}" + "/*" + "x".repeat(20000) + "*/",'],
+  ['the page grows past its budget', K, '"@media (max-width:360px){.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}",', '"@media (max-width:360px){.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}" + "/*" + "x".repeat(20000) + "*/",'],
   ['text is set as markup', K, 'if(text!=null)e.textContent=text;return e;', 'if(text!=null)e.innerHTML=text;return e;'],
   ['an inline event handler is written', K, '<main class=\\"cc\\" id=\\"cc\\" aria-live', '<main class=\\"cc\\" id=\\"cc\\" onclick=\\"x()\\" aria-live'],
   ['a modern arrow function is used', K, '"function post(m){m.jsonrpc=\'2.0\';host.postMessage(m,\'*\');}",', '"var post=(m)=>{m.jsonrpc=\'2.0\';host.postMessage(m,\'*\');};",'],
   // the look and the phone width
-  ['a button is under 44px', K, 'button{min-height:44px;', 'button{min-height:40px;'],
-  ['the long phrase column cannot shrink', K, 'grid-template-columns:88px minmax(0,1fr);gap:12px;padding:6px 0', 'grid-template-columns:88px 1fr;gap:12px;padding:6px 0'],
-  ['the old card look comes back', K, 'border-radius:18px', 'border-radius:12px'],
-  ['the heading loses its serif wordmark', K, 'h1{margin:0;font:400 24px/1 Georgia,Times New Roman,serif', 'h1{margin:0;font:400 24px/1 system-ui'],
+  ['a button is under 44px', T, 'button{min-height:44px;', 'button{min-height:40px;'],
+  ['the long phrase column cannot shrink', K, 'grid-template-columns:88px minmax(0,1fr);gap:12px;padding:8px 0', 'grid-template-columns:88px 1fr;gap:12px;padding:8px 0'],
+  ['the old card look comes back', T, 'padding:20px;border-radius:20px;border:1px solid var(--line)', 'padding:20px;border-radius:12px;border:1px solid var(--line)'],
+  ['the heading loses the site\'s heading type', T, 'h1{margin:0;font:800 22px/1.15', 'h1{margin:0;font:400 22px/1.15'],
   // what the page believes and draws
   ['messages from any window are believed', K, 'if(ev.source!==host)return;', 'if(false)return;'],
   ['the protocol version is not checked', K, "m.jsonrpc!=='2.0')return;", "false)return;"],

@@ -23,3 +23,35 @@
 .le-nosketch .le-standin>.le-view,.le-nosketch .le-standin>.le-scrub,.le-nosketch .le-standin>.le-tl-holder,.le-nosketch .le-standin>.le-ticks,.le-nosketch .le-standin>.le-keys,.le-nosketch .le-row.le-waiting{display:none!important}
 .le-nopic{display:none;margin:12px 0 0;padding:12px;border:1px solid var(--line,#3a3a44);border-radius:10px;background:#15151b}
 .le-card[hidden]+.le-nopic{display:block}
+
+/* In-chat look (CONNECT 12-18, Ryan: "as polished as the redesigned website: same dark look, colours, type, buttons"). The website's design system (assets/ryagram-ds.css) with the same values as
+   supabase/functions/connect-core/chat_theme.ts (the home panel and the cards): the dark ground, the one orange accent, the sans stack, 800-weight headings, pill buttons. Nothing animated, no web font, no image. */
+:root{--bg:#14141a;--paper:#1b1b23;--soft:#23232d;--ink:#f4f3ef;--ink-2:#c9c8c2;--muted:#9a99a3;--line:rgba(255,255,255,.12);--line-2:rgba(255,255,255,.16);--brand:#ff8a3d;--accent:#ff8a3d;--accent-2:#ffb27a;--accent-ink:#1a1008;--glow:rgba(255,138,61,.28);--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+html body{background:transparent;font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+html body .container{max-width:none;margin:0;padding:20px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02)),var(--paper);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 8px 24px rgba(0,0,0,.35)}
+html.le-fullscreen body .container{border-radius:0;border-width:0;box-shadow:none}
+@media (max-width:420px){html body .container{padding:14px;border-radius:16px}}
+body h1,body .le-top h1{font:800 22px/1.15 var(--sans);letter-spacing:-.03em;color:var(--ink)}
+body .le-panel{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:16px}
+body .le-panel h2,body .le-card h2,body .le-ai h2,body .le-render h2{margin:0 0 10px;font:600 12px/1.3 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-2)}
+body .le-panel h3,body .le-group h3{margin:10px 0 6px;font:700 14px/1.3 var(--sans);color:var(--ink)}
+body .le-card,body .le-nopic,body .le-render,body .le-ai{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px}
+body .le-ai{border-color:rgba(255,138,61,.32)}
+body .le-banner{background:rgba(255,138,61,.08);border:1px solid rgba(255,138,61,.32);border-radius:12px;color:var(--ink)}
+body .le-aimark{color:var(--accent-2)}
+body .le-warn{background:rgba(240,192,90,.1);border:1px solid rgba(240,192,90,.28);border-radius:12px;color:#f3e3b4}
+body .le-free{color:var(--accent-2)}
+body .le-view,body .le-cardpic,body .le-film-view{border-radius:12px;border-color:var(--line)}
+body .le-row{border-top-color:var(--line)}
+body .button{min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line-2);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03)),var(--soft);color:var(--ink);font:600 14px/1 var(--sans)}
+body .button:hover{border-color:rgba(255,255,255,.28)}
+body .button.primary{background:linear-gradient(180deg,#ffa05c,#ff7a26);border-color:rgba(255,200,150,.55);color:var(--accent-ink);box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 10px 30px var(--glow)}
+body .button.primary:hover{filter:brightness(1.06)}
+body .button[aria-pressed=true],body .le-preset.le-on .button{background:rgba(255,138,61,.14);border-color:rgba(255,138,61,.55);color:var(--accent-2);outline:0}
+body .button:disabled{opacity:.55}
+body .button:focus-visible,body .le-range:focus-visible,body input:focus-visible,body textarea:focus-visible,body select:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
+body input[type=text],body input[type=number],body textarea,body select{background:rgba(255,255,255,.04);border:1px solid var(--line-2);border-radius:12px;color:var(--ink)}
+body .le-lc-opt{border-radius:12px;border-color:var(--line)}
+body .le-meter{background:rgba(255,255,255,.08);border-color:var(--line)}
+body .le-swatch,body .le-row input[type=color]{border-radius:8px;border-color:var(--line-2)}
+body .meta,body .form-note,body .le-waiting{color:var(--muted)}

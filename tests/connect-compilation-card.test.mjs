@@ -154,8 +154,8 @@ test('the page is self-contained: one inline script, no network, no markup from 
   assert.ok(!/<meta[^>]+http-equiv/i.test(HTML), 'the page\'s limits come from the resource\'s own CSP (empty lists), not from a tag the host could ignore');
 });
 
-test('the look: the connector\'s newer one (Georgia wordmark, 18px card, orange pill button with dark ink), a phone width with no sideways scroll, buttons at least 44px', () => {
-  for (const x of ['font:400 24px/1 Georgia', 'border-radius:18px', 'background:#ff8a3d', 'color:#14141a', 'border-radius:999px', 'min-height:44px', 'max-width:640px', 'min-width:0', 'overflow-wrap:anywhere', '@media (max-width:360px)']) assert.ok(STYLE.includes(x), x);
+test('the look: the website own design system (800-weight heading, 20px panel, orange gradient pill button with dark ink), a phone width with no sideways scroll, buttons at least 44px', () => {
+  for (const x of ['font:800 22px', 'border-radius:20px', 'linear-gradient(180deg,#ffa05c,#ff7a26)', 'color:var(--accent-ink)', 'border-radius:999px', 'min-height:44px', 'max-width:640px', 'min-width:0', 'overflow-wrap:anywhere', '@media (max-width:360px)']) assert.ok(STYLE.includes(x), x);
   assert.ok(!/overflow-x\s*:\s*scroll|[;{]width:\s*\d{3,}px|min-width:\s*[1-9]\d{2,}px/.test(STYLE), 'nothing fixed wide');
   assert.ok(STYLE.includes('.row{display:grid;grid-template-columns:88px minmax(0,1fr)'), 'the long phrase column can shrink (also in the phone-width rule)');
   assert.ok(STYLE.includes('.row{grid-template-columns:76px minmax(0,1fr)'));

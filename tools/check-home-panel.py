@@ -87,7 +87,7 @@ with sync_playwright() as pw:
     works = fr.eval_on_selector_all('.dept', 'els => els.map(e => ({ h: e.querySelector("h3").childNodes[0].textContent, tag: !!e.querySelector(".tag"), buttons: Array.from(e.querySelectorAll("button")).map(x => x.textContent) }))')
     names = [w['h'] for w in works]
     check(names == ['Data films', 'My films', 'Compilations', 'Opportunity Map', 'Games', 'Animation Studio', 'Studio'], 'seven entries in order, Studio last (%s)' % names)
-    check(works[0]['buttons'] == ['Start this in the chat', 'Open on the site'] and works[1]['buttons'] == ['Start this in the chat', 'Open on the site'], 'Data films and My films each have a start button and an open button')
+    check(works[0]['buttons'] == ['Recommended', 'Map', 'Bar race', 'Lines', 'Paired', 'Start this in the chat', 'Open on the site', 'Ask in the chat', 'Upload your own data'] and works[1]['buttons'] == ['Start this in the chat', 'Open on the site', 'Ask in the chat'], 'Data films has the view picker, its start and open buttons and the upload entry; My films has its start, open and look buttons (%s %s)' % (works[0]['buttons'], works[1]['buttons']))
     check(all(w['tag'] and not w['buttons'] for w in works[2:]), 'every coming-soon entry carries the tag and has NOTHING to press')
     studio = fr.locator('.dept').nth(6).inner_text()
     check("Your podcast’s camera crew and editor in one" in studio and 'no price and no date' in studio, 'the Studio entry says the approved line and that there is no price and no date (%s)' % studio[:80])
@@ -177,8 +177,8 @@ with sync_playwright() as pw:
 
     print('a host that does not offer messages at all: no button that pretends to send')
     cc, pg, fr, reqs, errs = open_page(b, 640, VIEW, caps={'openLinks': {}})
-    check(fr.get_by_role('button', name='Start this in the chat').count() == 0 and fr.get_by_role('button', name='Show what to say').count() == 2, 'the two start buttons say Show what to say, none says it will start the chat')
-    fr.get_by_role('button', name='Show what to say').nth(1).click()
+    check(fr.get_by_role('button', name='Start this in the chat').count() == 0 and fr.get_by_role('button', name='Show what to say').count() == 4, 'the start, upload and look buttons all say Show what to say, none says it will start the chat')
+    fr.get_by_role('button', name='Show what to say').nth(2).click()
     fr.locator('.example').wait_for(timeout=4000)
     check('does not let this panel type for you' in tx(fr, '.example .why') and tx(fr, '.example .quote') == Q1 + LINE + Q2, 'it shows the example with the plain sentence: %r' % fr.locator('.example').inner_text())
     check(not any(m.get('method') == 'ui/message' for m in pg.evaluate('window.__in')), 'and sent nothing to the host')
@@ -206,6 +206,38 @@ with sync_playwright() as pw:
     check(len(sent) <= 200, 'a starting line is cut to 200 characters (%d)' % len(sent))
     check(fr.locator('.dept').count() == 3 and 'Odd status' not in fr.locator('#home').inner_text(), 'an entry with a status that is neither working nor soon, and what is not an object, are left out')
     check(not reqs and not errs, 'no request and no error with hostile content')
+    cc.close()
+
+    print('the new pieces: the view picker, upload your own data, the look button')
+    cc, pg, fr, reqs, errs = open_page(b, 640, VIEW)
+    pressed = fr.eval_on_selector_all('.dept:first-of-type .chip, .chip', 'els => els.map(e => [e.textContent, e.getAttribute("aria-pressed")])')
+    check(pressed == [['Recommended', 'true'], ['Map', 'false'], ['Bar race', 'false'], ['Lines', 'false'], ['Paired', 'false']], 'the picker offers the site\'s four film types and Recommended, with Recommended chosen at first (%s)' % pressed)
+    check('suggests the view that fits your data' in fr.locator('.picked').inner_text(), 'the chosen view says what it does, in the site\'s words')
+    fr.get_by_role('button', name='Map', exact=True).click()
+    check(fr.locator('.chip[aria-pressed=true]').count() == 1 and fr.locator('.chip[aria-pressed=true]').inner_text() == 'Map' and 'Shades each place' in fr.locator('.picked').inner_text(), 'choosing Map presses only Map and shows the site\'s line for it')
+    fr.get_by_role('button', name='Start this in the chat').first.click()
+    pg.wait_for_function("window.__in.some(m => m.method === 'ui/message')", timeout=4000)
+    sent = [m for m in pg.evaluate('window.__in') if m.get('method') == 'ui/message'][-1]['params']['content'][0]['text']
+    check(sent == VIEW['departments'][0]['starts'][0] + ' Show it as a map.', 'the starting line carries the chosen view as one added sentence (%s)' % sent)
+    fr.get_by_role('button', name='Recommended').click()
+    fr.get_by_role('button', name='Start this in the chat').first.click()
+    pg.wait_for_function("window.__in.filter(m => m.method === 'ui/message').length >= 2", timeout=4000)
+    sent = [m for m in pg.evaluate('window.__in') if m.get('method') == 'ui/message'][-1]['params']['content'][0]['text']
+    check(sent == VIEW['departments'][0]['starts'][0], 'Recommended adds nothing: the AI recommends the view (%s)' % sent)
+    own = fr.locator('.own').inner_text()
+    check('Upload your own data' in own and 'If uploads are not open for you yet, that page says so.' in own and 'every problem' in own, 'the upload entry says what happens and that the page says so when uploads are not open')
+    fr.get_by_role('button', name='Upload your own data').click()
+    pg.wait_for_function("window.__in.some(m => m.method === 'ui/open-link' && m.params.url.endsWith('#/make/upload'))", timeout=4000)
+    check(True, 'Upload your own data asks the host to open the app address plus #/make/upload only')
+    fr.locator('.own').get_by_role('button', name='Ask in the chat').click()
+    pg.wait_for_function("window.__in.filter(m => m.method === 'ui/message').length >= 3", timeout=4000)
+    sent = [m for m in pg.evaluate('window.__in') if m.get('method') == 'ui/message'][-1]['params']['content'][0]['text']
+    check(sent == VIEW['departments'][0]['own_data']['start'], 'the chat button for own data sends its one line (%s)' % sent)
+    fr.locator('.dept').nth(1).get_by_role('button', name='Ask in the chat').click()
+    pg.wait_for_function("window.__in.filter(m => m.method === 'ui/message').length >= 4", timeout=4000)
+    sent = [m for m in pg.evaluate('window.__in') if m.get('method') == 'ui/message'][-1]['params']['content'][0]['text']
+    check(sent == VIEW['departments'][1]['look']['start'], 'the look button on My films sends its one line (%s)' % sent)
+    check(not reqs and not errs, 'no request left the page and nothing threw (%s %s)' % (reqs[:2], errs[:2]))
     cc.close()
 
     print('before the result arrives, and on a phone')

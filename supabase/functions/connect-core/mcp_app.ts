@@ -8,6 +8,7 @@ import { EDITOR_BUILD, EDITOR_HTML } from "./editor_page.ts";
 import { COMPILATION_URI, compilationHtml, isCompilationUri } from "./compilation_card.ts";
 import { HOME_URI, homeHtml, isHomeUri } from "./home_panel.ts";
 import { probeCsp, probePage, probeResources } from "./probe.ts";
+import { THEME_BASE, THEME_BUTTONS, THEME_TOKENS, THEME_TYPE, themePanel } from "./chat_theme.ts";
 
 export const CARD_URI = "ui://ryagram/card";
 /** The editor page's address changes with every build of the page (EDITOR_BUILD is a hash of everything it is made from). A host that keeps pages by address (Claude fetches a connector's pages once, then reuses them) can then never show a stale page under the new address. */
@@ -52,22 +53,13 @@ export const toolUiMeta = (uri: string) => ({ ui: { resourceUri: uri }, "openai/
 
 /** The page. ES5 on purpose (no build step, no template literal, no library). It makes NO network request: it draws what the host hands it as the tool's result, with textContent only. */
 const CARD_STYLE = [
-  ":root{color-scheme:dark}",
-  "*{box-sizing:border-box}",
-  "html,body{margin:0;background:transparent}",
-  "body{font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f2f2ef}",
-  ".card{background:#1b1b23;border:1px solid #3a3a44;border-radius:12px;padding:14px 16px;max-width:560px;min-width:0}",
+  THEME_TOKENS, THEME_BASE, THEME_TYPE, THEME_BUTTONS, themePanel(".card", 560),
   ".top{display:flex;align-items:center;gap:10px;margin:0 0 10px}",
-  ".mark{flex:none;background:#0e0e13;color:#6fd1bd;border:1px solid #3a3a44;border-radius:8px;padding:3px 8px;font-weight:700;letter-spacing:.02em}",
-  "h1{margin:0;font-size:16px;font-weight:650;color:#f2f2ef}",
-  ".row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #2c2c36}",
-  ".k{color:#b6b5ae}",
-  ".v{color:#f2f2ef;text-align:right;overflow-wrap:anywhere;min-width:0}",
-  ".hint{margin:8px 0 0;color:#b6b5ae;font-size:13px}",
+  ".row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}",
+  ".k{color:var(--muted)}",
+  ".v{color:var(--ink);font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}",
   ".openfail{overflow-wrap:anywhere}",
-  "button{margin-top:12px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #6fd1bd;background:#0e0e13;color:#8fe0cf;font:inherit;font-weight:600;cursor:pointer}",
-  "button:focus-visible{outline:2px solid #8fe0cf;outline-offset:2px}",
-  "@media (max-width:360px){.card{padding:12px}}",
+  "button{margin-top:12px}",
 ].join("");
 
 const CARD_SCRIPT = [
@@ -99,7 +91,7 @@ const CARD_SCRIPT = [
   "  }",
   " }",
   " if(!any)kids.push(el('p','hint','Your Ryagram details are in the conversation above.'));",
-  " if(appUrl){var b=el('button','','Open Ryagram');b.type='button';b.addEventListener('click',function(){ask('ui/open-link',{url:appUrl},function(r){if(r&&(r.error||(r.result&&r.result.isError===true)))openFailed();});});kids.push(b);}",
+  " if(appUrl){var b=el('button','primary','Open Ryagram');b.type='button';b.addEventListener('click',function(){ask('ui/open-link',{url:appUrl},function(r){if(r&&(r.error||(r.result&&r.result.isError===true)))openFailed();});});kids.push(b);}",
   " card.textContent='';for(var j=0;j<kids.length;j++)card.appendChild(kids[j]);",
   " size();",
   "}",

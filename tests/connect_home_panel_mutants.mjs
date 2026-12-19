@@ -18,7 +18,7 @@ const F = C + 'fake.ts';
 const H = C + 'home_panel.ts', TL = C + 'tools.ts', DI = C + 'dispatch.ts', MC = C + 'mcp.ts', MA = C + 'mcp_app.ts';
 const mutants = [
   ['a working department with no page is shown', H, `if (r.status === "working" && w.page && PAGE.test(w.page))`, `if (r.status === "working")`],
-  ['a soon department is given a page to open', H, `starts: [], page: null });`, `starts: [], page: "#/" });`],
+  ['a soon department is given a page to open', H, `starts: [], page: null, views: [], own_data: null, look: null });`, `starts: [], page: "#/", views: [], own_data: null, look: null });`],
   ['a department listed twice is taken twice (the last wins)', H, `!byId.has(r.id)`, `true`],
   ['the site order is not kept', H, `export const HOME_ORDER = ["data_films", "compilations", "geo_intelligence", "games", "animation_studio", "studio"] as const;`, `export const HOME_ORDER = ["games", "compilations", "geo_intelligence", "data_films", "animation_studio", "studio"] as const;`],
   // Studio (Q639): the department the database lists last, shown as Coming soon with Ryan's own words and nothing to press
@@ -50,8 +50,8 @@ const mutants = [
   ['the button says it will start the chat on a host that cannot', H, `canSend()?'Start this in the chat':'Show what to say'`, `'Start this in the chat'`, 'browser'],
   ['the host\'s answer is not shown', H, `'The chat app answered: '+said(r));`, `'');`, 'browser'],
   ['the host\'s answer is not written to the console', H, `try{console.warn('ryagram-home: ui/message refused: '+JSON.stringify(r.error||r.result).slice(0,300));}catch(x){}`, ``, 'browser'],
-  ['the example has a dashed box again', H, `.example{margin:8px 0 0;padding:2px 0 2px 12px;border:0;border-left:3px solid #6fd1bd;`, `.example{margin:8px 0 0;padding:2px 0 2px 12px;border:1px dashed #3a3a44;border-left:3px solid #6fd1bd;`, 'browser'],
-  ['the example has no left bar', H, `border:0;border-left:3px solid #6fd1bd;`, `border:0;`, 'browser'],
+  ['the example has a dashed box again', H, `.example{margin:8px 0 0;padding:2px 0 2px 12px;border:0;border-left:3px solid #ff8a3d;`, `.example{margin:8px 0 0;padding:2px 0 2px 12px;border:1px dashed #3a3a44;border-left:3px solid #ff8a3d;`, 'browser'],
+  ['the example has no left bar', H, `border:0;border-left:3px solid #ff8a3d;`, `border:0;`, 'browser'],
   ['the example has no label', H, ` x.appendChild(el('p','why',why));x.appendChild(el('p','label','Example:'));`, ` x.appendChild(el('p','why',why));`, 'browser'],
   ['the sentence has no quotes', H, `q.appendChild(document.createTextNode(Q1));`, ``, 'browser'],
   ['the example has no Copy button', H, `b=btn('Copy','quiet',function(){copyLine(x,b,text);});x.appendChild(b);`, `b=btn('Copy','quiet',function(){copyLine(x,b,text);});`, 'browser'],
@@ -66,8 +66,8 @@ const mutants = [
   ['the tool runs with its switch off', DI, `(found.homePanel && !env.homePanel)`, `false`],
   ['the page is served with its switch off', MA, `!(home && cfg.homePanel)`, `!(home)`],
   ['the tool carries no page', MC, `: t.homePanel ? toolUiMeta(HOME_URI) :`, `:`],
-  ['my films always opens the projects page', H, `page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page };`, `page: MY_FILMS.page };`],
-  ['my films always opens the films page', H, `page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page };`, `page: MY_FILMS.pageOn };`],
+  ['my films always opens the projects page', H, `page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page, views: [],`, `page: MY_FILMS.page, views: [],`],
+  ['my films always opens the films page', H, `page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page, views: [],`, `page: MY_FILMS.pageOn, views: [],`],
   ['any switch turns the films page on', H, `switches.includes("myFilms")`, `switches.length > 0`],
   ['a switch list that cannot be read throws', TL, `    const switches = await ctx.data.switches().catch(() => [] as string[]);`, `    const switches = await ctx.data.switches();`],
   ['the geographic line is not GEO\'s', H, `Ask about places with free public data: who lives near a spot`, `Ask a map a question: where would a new shop do well, who lives near a spot`],

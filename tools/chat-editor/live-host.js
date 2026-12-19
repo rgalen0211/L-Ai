@@ -7,6 +7,10 @@
 // The wire (MCP Apps, JSON-RPC over postMessage to the window that framed us): ui/initialize, then ui/notifications/initialized; the host sends ui/notifications/tool-input and ui/notifications/tool-result for the call that
 // opened the panel (the film is named by the result's structuredContent or its JSON text part, { project_id, mode, title }, or else by the call's own arguments); the panel sends tools/call, ui/update-model-context (one short line about what changed), ui/request-display-mode, and
 // ui/notifications/size-changed. A tool answer is { structuredContent: { data } } or, with isError, { structuredContent: { error: { code, message } } }; anything else reads as "did not answer".
+// Film controls (RENDERER 12-15: assets/app-editor.js filmControls) read window.ryagramEditorData.FILM_ROWS without asking whether the object exists. This page does not carry the engine's data helpers
+// (assets/app-editor-data.js), so with nothing there every data film threw "reading 'FILM_ROWS'" the moment it opened (found 12-18 taking the in-chat pictures). An empty object makes filmControls return no rows;
+// every other use of it sits behind bundleMode, which needs the engine's drawer this page does not carry either. If the editor file ever guards it itself, this line is harmless.
+if (!window.ryagramEditorData) window.ryagramEditorData = {};
 (() => {
   const NAMES = ['editor_apply_ops', 'editor_undo', 'editor_undo_all_ai', 'my_edit_ops_since', 'editor_heartbeat', 'editor_film_card'];
   const PARENT = window.parent;
