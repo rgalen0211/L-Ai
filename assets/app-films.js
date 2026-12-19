@@ -129,12 +129,15 @@
         const dataFilms = films.filter(f => !(f && f.project && mine.has(f.project.id)));
         const made = rowsFor(dataFilms, J, own);
         made.forEach((r, i) => { r.film = dataFilms[i]; });                              // the share row needs the film behind each data row (compilation rows have none and get no share row)
+        const BF = window.ryagramBuilderFlow;                                            // the sample film (Ryan 12-18): opens on the new builder's screen 3, and can be deleted here
+        if (BF && BF.isSample && BF.flagOn()) for (const r of made) if (r.film && BF.isSample(r.film.project)) { r.sample = true; r.href = BF.sampleHref(r.id); }
         const all = sorted(made.concat(compRowsFor(reqs, C)));
         chipBar.replaceChildren(...chipsFor(all).map(c => h('a', Object.assign({ href: c.href, class: `films-chip${c.kind === kind ? ' is-on' : ''}` }, c.kind === kind ? { 'aria-current': 'page' } : {}), `${c.label} ${c.count}`)));
         const rows = filterRows(all, kind);
         if (!rows.length) { list.replaceChildren(h('li', {}, h('p', { class: 'form-intro' }, kind === 'data' ? WORDS.noData : kind === 'compilations' ? WORDS.noCompilations : WORDS.noFilms))); return; }
         list.replaceChildren(...rows.map(r => h('li', { class: `film-row film-${r.status} film-kind-${r.kind}` },
           h('a', { href: r.href }, h('strong', {}, r.title)),
+          r.sample ? h('span', { class: 'film-sample-chip' }, ' Sample') : null,
           h('span', { class: 'meta' }, ` · ${r.kind === 'compilation' ? WORDS.kindCompilation : WORDS.kindData}`, r.version ? ` · Version ${r.version}` : '', r.updated ? ` · updated ${date(r.updated)}` : '', r.where ? ` · ${r.where}` : ''),
           h('p', { class: `state film-state-${r.status}` }, h('b', {}, r.word), r.why ? ` ${r.why}` : ''),
           r.again ? h('button', { class: 'button secondary small', type: 'button', onclick: async event => {
@@ -142,6 +145,12 @@
           } }, WORDS.again) : null,
           r.openToRun ? h('a', { class: 'button secondary small', href: r.href }, WORDS.openToRun) : null,
           r.kind === 'compilation' ? h('a', { class: 'button secondary small', href: r.href }, WORDS.open) : null,
+          r.sample ? [h('p', { class: 'form-note film-sample-note' }, window.ryagramBuilderFlow.SAMPLE.myFilms),
+            h('a', { class: 'button secondary small', href: r.href, 'data-sample-open': '' }, WORDS.open), ' ',
+            h('button', { class: 'button secondary small', type: 'button', 'data-sample-delete': '', onclick: async event => {
+              if (!confirm(window.ryagramBuilderFlow.SAMPLE.confirm)) return;
+              await busy(event.currentTarget, 'Deleting…', async () => { try { await data.archiveProject(r.id); await load(); } catch (err) { showError(error, err); } });
+            } }, 'Delete')] : null,
           (sh => !sh ? null : sh.slug ? S.rowShare({ h, slug: sh.slug, mock: !!window.ryagramMock, local: !!window.ryagramMock })
             : h('p', { class: 'film-share-publish' }, h('a', { href: r.href }, S.WORDS.publishFirst)))(r.kind === 'compilation' ? null : shareFor(r, r.film, info, S)))));
       }

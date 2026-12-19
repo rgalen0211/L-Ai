@@ -109,7 +109,7 @@ test('INTAKE: "The whole globe" is Coming soon until the switch and the new buil
   assert.equal(I.next({ kind: 'data', about: 'globe' }, { globeOn: 'true' }).screen, 'soon');
   assert.deepEqual(JSON.parse(JSON.stringify(I.next({ kind: 'data', about: 'globe' }, { globeOn: true }))), { screen: 'build', href: '#/make?place=world' });
   const flow = pageFlow();
-  assert.deepEqual(JSON.parse(JSON.stringify(flow.parse(I.GLOBE_HREF))), { page: 'start', text: '', place: 'world', from: '', to: '', ds: '', up: '', view: '' }, 'the builder reads that address');
+  assert.deepEqual(JSON.parse(JSON.stringify(flow.parse(I.GLOBE_HREF))), { page: 'start', text: '', place: 'world', from: '', to: '', ds: '', up: '', view: '', film: '' }, 'the builder reads that address');
   assert.equal(I.next({ kind: 'data', about: 'map' }, { globeOn: true }).screen, 'build', 'the other answers are unchanged');
   const src = fs.readFileSync(new URL('../assets/app-intake.js', import.meta.url), 'utf8');
   assert.match(src, /globeOn = \(\) => !!\(window\.ryagramBuilderFlow && window\.ryagramBuilderFlow\.viewFieldsOnWorker\(\) && window\.ryagramBuilderFlow\.flagOn\(\)\)/);

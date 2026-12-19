@@ -78,3 +78,8 @@
 .bf-dl { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 1rem; }
 .bf-dl .button, #bf-up-dl .button { min-height: 44px; }
 #bf-file { display: block; margin: .4rem 0; min-height: 44px; max-width: 100%; }
+/* the sample film (Ryan 12-18): its tag in My films and its line on screen 3 */
+.film-sample-chip { display: inline-block; margin-left: .5rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid currentColor; font-size: .8rem; font-weight: 600; color: #f6b37a; }
+.film-sample-note { margin: .35rem 0; }
+.film-row [data-sample-open], .film-row [data-sample-delete] { min-height: 44px; }
+.bf-sample { margin: 0 0 .5rem; padding: .6rem .8rem; border: 1px solid #f6b37a; border-radius: 10px; }

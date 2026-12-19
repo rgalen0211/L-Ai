@@ -87,6 +87,13 @@
           'Couldn’t rename the project.');
       },
 
+      // Has this account EVER had a project, archived ones included (the owner reads its own archived rows)? The new builder's sample film is made only for an account that never had one,
+      // so a person who deleted the sample never gets it back.
+      async everHadProject() {
+        const rows = await run(client.from('projects').select('id').limit(1), 'Couldn\u2019t load your projects.');
+        return rows.length > 0;
+      },
+
       archiveProject(id) {
         return run(client.from('projects').update({ archived_at: new Date().toISOString() }).eq('id', id)
           .select('id').single(), 'Couldn’t archive the project.');

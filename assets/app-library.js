@@ -159,6 +159,12 @@
 
   function mount(root, data) {
     let token = 0;
+    // The sample film (Ryan 12-18): a new account's one ready-made draft of housing data, made before My films or the home list is read, with the new builder and the live editor on.
+    // A failure is quiet (said in the console): the page shows as it would have.
+    async function sampleNow() {
+      if (!(flowOn() && window.ryagramSwitches?.featureOn('liveEditor') === true)) return;
+      try { await window.ryagramBuilderFlow.ensureSample(data); } catch (err) { try { console.warn('Ryagram: no sample film this time', err); } catch { /* no console */ } }
+    }
     let retriedFor = '';      // a page that fails to build is built once more (a cold reload of the same state works, Claude 11-26 19:28): never the dead end on the first throw
     function retryOnce(err, mine, hash) {
       if (err && err.notAvailable) return;
@@ -208,7 +214,7 @@
         else if (wizardOn() && hash === '#/tester-start') view = await wizardUi().wizardView(onStop);
         else if (zoomMapOn() && hash === '#/labs/map') { if (window.ryagramBetaFeedback) window.ryagramBetaFeedback.init({ h, data }); view = await window.ryagramZoomMap.view({ h }); }      // CC1 step E: the Beta feedback control under the map
         else if (!zoomMapOn() && hash === '#/labs/map') view = zoomMapOffView();
-        else if (myFilmsOn() && window.ryagramFilms && window.ryagramFilms.kindFromHash(hash)) view = await filmsUi().filmsView(onStop, window.ryagramFilms.kindFromHash(hash));
+        else if (myFilmsOn() && window.ryagramFilms && window.ryagramFilms.kindFromHash(hash)) { await sampleNow(); view = await filmsUi().filmsView(onStop, window.ryagramFilms.kindFromHash(hash)); }
         else if (window.ryagramFeedbackPage && window.ryagramFeedbackPage.on() && hash === window.ryagramFeedbackPage.HASH) { window.ryagramBetaFeedback.init({ h, data }); view = window.ryagramFeedbackPage.view({ h }); }   // the one-page Beta feedback form (GAMES 12-06): off with the control's switch
         else if (builderOn() && describeOn() && (m = window.ryagramDescribe.parse(hash))) view = m.page === 'use' ? await describeUse(onStop, m)   // "Describe your film" (GAMES 12-06, Ryan's 12:41 redesign): the manual front door for data films
           : m.page === 'results' ? await describeUi().resultsView(m) : describeUi().formView(m);
@@ -450,7 +456,9 @@
 
     // --- #/  all projects
     async function libraryView() {
+      await sampleNow();
       const projects = await data.listProjects();
+      const ownFilms = projects.filter(p => !(flowOn() && window.ryagramBuilderFlow.isSample(p))).length;     // the sample film (Ryan 12-18) is not the person's own: a new account is still greeted "Welcome"
       const error = errorLine();
       const input = h('input', { id: 'np-title', name: 'title', required: true, maxlength: '200', autocomplete: 'off',
                                  placeholder: 'What’s the story?' });
@@ -492,8 +500,8 @@
       const back = h('div', { class: 'layer back', 'data-parallax': '.16', role: 'img', 'aria-label': 'A map of the United States with interstate highways drawn in blue, from one of our own films' });
       back.style.backgroundImage = 'url(/assets/ryagram-hero-interstate.jpg)';
       const hero = h('section', { class: 'hero', 'aria-labelledby': 'home-h1' }, back, h('div', { class: 'layer glow', 'data-parallax': '.05' }),
-        h('div', { class: 'container' }, h('div', { class: 'copy' }, h('p', { class: 'eyebrow' }, projects.length ? 'Welcome back' : 'Welcome'), h('h1', { tabindex: '-1', class: 'display', id: 'home-h1' }, 'Your projects'),
-          h('p', { class: 'lede' }, projects.length ? 'Welcome back. Pick up a film below, or start a new one.' : 'Start your first film below. The first picture is free.'),      // a brand-new account is not greeted 'back' (BUILDER 11-23)
+        h('div', { class: 'container' }, h('div', { class: 'copy' }, h('p', { class: 'eyebrow' }, ownFilms ? 'Welcome back' : 'Welcome'), h('h1', { tabindex: '-1', class: 'display', id: 'home-h1' }, 'Your projects'),
+          h('p', { class: 'lede' }, ownFilms ? 'Welcome back. Pick up a film below, or start a new one.' : 'Start your first film below. The first picture is free.'),      // a brand-new account is not greeted 'back' (BUILDER 11-23)
           h('div', { class: 'actions' }, h('a', { class: 'button primary', href: '#/', onclick: ev => { ev.preventDefault(); const t = document.getElementById('start-new'); if (t) { t.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); const f = t.querySelector('input'); if (f) f.focus({ preventScroll: true }); } } }, 'Start a new film'), filmsLink ? h('a', { class: 'button', href: '#/films' }, 'See your films') : null))));
       const startCard = h('section', { class: 'ds-start', id: 'start-new', 'aria-labelledby': 'start-card-h' }, h('div', { class: 'container' }, h('div', { class: 'card' }, h('div', { class: 'inner' },
         h('div', {}, h('p', { class: 'eyebrow' }, 'Start'), h('h2', { id: 'start-card-h' }, 'Start a new film'),
