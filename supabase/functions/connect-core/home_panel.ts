@@ -8,6 +8,7 @@
 // The page makes NO network request, uses textContent only, and is ES5 with no library (like the card page). Pure functions: no dependencies.
 
 import type { DepartmentRow } from "./types.ts";
+import { THEME_BADGE, THEME_BASE, THEME_BUTTONS, THEME_TOKENS, THEME_TYPE, themePanel } from "./chat_theme.ts";
 
 export const HOME_MAX_BYTES = 16 * 1024;
 
@@ -32,7 +33,26 @@ export const HOME_WORDS: Readonly<Record<string, HomeWords>> = Object.freeze({
 /** "My films" is not a department row: it is the person's own films, always there. */
 export const MY_FILMS = Object.freeze({ id: "my_films", label: "My films", line: "Your films, and where each one stands.", starts: ["Show me my films."], page: "#/", pageOn: "#/films" });
 
-export interface HomeEntry { id: string; label: string; status: "working" | "soon"; line: string; rules: string[]; not_yet: string[]; starts: string[]; page: string | null }
+/** The view picker on Data films: the site's own film types and words (assets/app-builder.js TYPE_WORDS; tests/connect-home-panel.test.mjs compares them). `say` is the one sentence the chosen view adds to the starting line;
+ *  the first choice adds nothing, so the AI recommends the view from the data (the connector's rule: the person chooses, the AI recommends). */
+export interface PickerChoice { id: string; label: string; line: string; say: string }
+export const VIEW_CHOICES: readonly PickerChoice[] = Object.freeze([
+  { id: "auto", label: "Recommended", line: "Ryagram suggests the view that fits your data, and says why.", say: "" },
+  { id: "map", label: "Map", line: "Shades each place by its value, year by year.", say: "Show it as a map." },
+  { id: "bars", label: "Bar race", line: "Ranks the top places as bars that move as the years pass.", say: "Show it as a bar race." },
+  { id: "line", label: "Lines", line: "Draws the top places as lines over time.", say: "Show it as lines." },
+  { id: "paired", label: "Paired", line: "Shows two measures of the same places together.", say: "Show two measures of the same places together." },
+].map((c) => Object.freeze(c)));
+/** Upload your own data (the site's entry, assets/app-builder-flow.js, Ryan 12-15: #/make/upload). Whether uploads are open is the SITE's switch: the page there says so when they are not, and this panel promises nothing more. */
+export interface OwnData { label: string; line: string; note: string; start: string; page: string }
+export const OWN_DATA: Readonly<OwnData> = Object.freeze({ label: "Upload your own data", line: "Bring a spreadsheet (CSV) of your own and make a film from it. Ryagram shows what it found, and every problem, before anything is built.",
+  note: "The upload happens in the Ryagram app. If uploads are not open for you yet, that page says so.", start: "I want to make a film from my own data. Tell me what the file needs to look like.", page: "#/make/upload" });
+/** The look controls: they live in the editor (colours, text, background of a film that exists), so the panel's part is one honest button that asks the chat to open the editor. */
+export interface LookHelp { label: string; line: string; start: string }
+export const LOOK_HELP: Readonly<LookHelp> = Object.freeze({ label: "Change a film's look", line: "Colours, text and background of a film you already made, with the picture changing as you go.", start: "Open my latest film in the editor so I can change its look." });
+
+export interface HomeEntry { id: string; label: string; status: "working" | "soon"; line: string; rules: string[]; not_yet: string[]; starts: string[]; page: string | null;
+  views: PickerChoice[]; own_data: OwnData | null; look: LookHelp | null }
 export interface HomeView { text: string; data: { departments: HomeEntry[]; coming_soon: string[]; note: string } }
 
 const PAGE = /^#\/[A-Za-z0-9_\/-]{0,40}$/;
@@ -42,7 +62,7 @@ const PAGE = /^#\/[A-Za-z0-9_\/-]{0,40}$/;
 export function homeEntries(rows: unknown, switches: unknown = []): HomeEntry[] {
   const out: HomeEntry[] = [];
   const filmsOn = Array.isArray(switches) && switches.includes("myFilms");
-  const mine: HomeEntry = { id: MY_FILMS.id, label: MY_FILMS.label, status: "working", line: MY_FILMS.line, rules: [], not_yet: [], starts: [...MY_FILMS.starts], page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page };
+  const mine: HomeEntry = { id: MY_FILMS.id, label: MY_FILMS.label, status: "working", line: MY_FILMS.line, rules: [], not_yet: [], starts: [...MY_FILMS.starts], page: filmsOn ? MY_FILMS.pageOn : MY_FILMS.page, views: [], own_data: null, look: { ...LOOK_HELP } };
   const byId = new Map<string, DepartmentRow>();
   if (Array.isArray(rows)) for (const r of rows as DepartmentRow[]) { if (r && typeof r.id === "string" && !byId.has(r.id)) byId.set(r.id, r); }
   const working: HomeEntry[] = [], soon: HomeEntry[] = [];
@@ -50,8 +70,8 @@ export function homeEntries(rows: unknown, switches: unknown = []): HomeEntry[] 
     const r = byId.get(id), w = HOME_WORDS[id];
     if (!r || !w) continue;
     const label = w.label;                                   // ONE name everywhere (Ryan 2026-11-13, Q601: Opportunity Map): the panel says its own word, whatever the database row still says
-    if (r.status === "working" && w.page && PAGE.test(w.page)) working.push({ id, label, status: "working", line: w.line, rules: [...(w.rules ?? [])], not_yet: [...(w.notYet ?? [])], starts: [...(w.starts ?? [])], page: w.page });
-    else if (r.status === "soon") soon.push({ id, label, status: "soon", line: w.line, rules: [...(w.rules ?? [])], not_yet: [...(w.notYet ?? [])], starts: [], page: null });
+    if (r.status === "working" && w.page && PAGE.test(w.page)) working.push({ id, label, status: "working", line: w.line, rules: [...(w.rules ?? [])], not_yet: [...(w.notYet ?? [])], starts: [...(w.starts ?? [])], page: w.page, views: id === "data_films" ? VIEW_CHOICES.map((c) => ({ ...c })) : [], own_data: id === "data_films" ? { ...OWN_DATA } : null, look: null });
+    else if (r.status === "soon") soon.push({ id, label, status: "soon", line: w.line, rules: [...(w.rules ?? [])], not_yet: [...(w.notYet ?? [])], starts: [], page: null, views: [], own_data: null, look: null });
   }
   out.push(...working, mine, ...soon);
   return out;
@@ -70,22 +90,22 @@ export function homeView(rows: unknown, switches: unknown = []): HomeView {
 
 // ---------------------------------------------------------------------------------------------- the page
 const STYLE = [
-  ":root{color-scheme:dark}", "*{box-sizing:border-box}", "html,body{margin:0;background:transparent}",
-  "body{font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f2f2ef}",
-  ".home{background:#1b1b23;border:1px solid #3a3a44;border-radius:12px;padding:14px 16px;max-width:640px;min-width:0}",
-  ".top{display:flex;align-items:center;gap:10px;margin:0 0 10px}",
-  ".mark{flex:none;background:#0e0e13;color:#6fd1bd;border:1px solid #3a3a44;border-radius:8px;padding:3px 8px;font-weight:700;letter-spacing:.02em}",
-  "h1{margin:0;font-size:16px;font-weight:650}", "h2{margin:14px 0 4px;font-size:13px;font-weight:650;color:#b6b5ae;text-transform:none}",
-  ".dept{border-top:1px solid #2c2c36;padding:9px 0}", ".dept h3{margin:0 0 2px;font-size:15px;font-weight:650;display:flex;gap:8px;align-items:center}",
-  ".tag{font-size:11px;font-weight:600;color:#b6b5ae;border:1px solid #3a3a44;border-radius:6px;padding:1px 6px}",
-  ".line{margin:2px 0;color:#d8d7d0}", ".rule{margin:2px 0 0;color:#b6b5ae;font-size:13px}", ".hint{margin:8px 0 0;color:#b6b5ae;font-size:13px}", ".openfail{overflow-wrap:anywhere}",
-  ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}",
-  "button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #6fd1bd;background:#0e0e13;color:#8fe0cf;font:inherit;font-weight:600;cursor:pointer}",
-  "button.quiet{border-color:#3a3a44;color:#d8d7d0}", "button:focus-visible{outline:2px solid #8fe0cf;outline-offset:2px}",
-  ".example{margin:8px 0 0;padding:2px 0 2px 12px;border:0;border-left:3px solid #6fd1bd;color:#d8d7d0;min-width:0}", ".example p{margin:4px 0}",
-  ".example .why{color:#b6b5ae;font-size:13px}", ".example .label{margin-bottom:0;font-size:12px;font-weight:650;letter-spacing:.04em;color:#8fe0cf}",
-  ".example .quote{font-style:italic;font-size:15px;overflow-wrap:anywhere}", ".example .diag,.example .hold{color:#b6b5ae;font-size:12px;overflow-wrap:anywhere}",
-  "@media (max-width:360px){.home{padding:12px}}",
+  THEME_TOKENS, THEME_BASE, THEME_TYPE, THEME_BUTTONS, THEME_BADGE, themePanel(".home", 720),
+  ".home::before{content:\"\";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(520px 200px at 20% -10%,rgba(255,138,61,.10),transparent 60%);pointer-events:none}",
+  ".home>*{position:relative}", ".top{display:flex;align-items:center;gap:10px;margin:0 0 4px}",
+  ".dept{margin:0 0 10px;padding:16px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03)}", ".dept.soon{background:transparent}",
+  ".dept h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+  ".line{margin:2px 0;color:var(--ink-2)}", ".rule{margin:4px 0 0}", ".openfail{overflow-wrap:anywhere}",
+  ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}",
+  ".cap{margin:14px 0 6px;font:600 11px/1.3 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}",
+  ".chips{display:flex;flex-wrap:wrap;gap:8px}",
+  "button.chip{padding:0 16px;font-size:13px}",
+  "button.chip[aria-pressed=true]{background:rgba(255,138,61,.14);border-color:rgba(255,138,61,.55);color:var(--accent-2)}",
+  ".picked{margin:8px 0 0;color:var(--ink-2);font-size:13px;min-height:1.3em}",
+  ".own{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}", ".own h4{margin:0 0 2px;font:700 14px/1.3 var(--sans);color:var(--ink)}",
+  ".example{margin:8px 0 0;padding:2px 0 2px 12px;border:0;border-left:3px solid #ff8a3d;color:var(--ink-2);min-width:0}", ".example p{margin:4px 0}",
+  ".example .why{color:var(--muted);font-size:13px}", ".example .label{margin-bottom:0;font-size:12px;font-weight:650;letter-spacing:.04em;color:var(--accent-2)}",
+  ".example .quote{font-style:italic;font-size:15px;overflow-wrap:anywhere}", ".example .diag,.example .hold{color:var(--muted);font-size:12px;overflow-wrap:anywhere}",
 ].join("");
 
 const SCRIPT = [
@@ -135,18 +155,38 @@ const SCRIPT = [
   // a host that will not open a link says so; the address is then given in words, once, to open by hand (the chat editor does the same)
   "function openFailed(url){var n=root.querySelector('.openfail');if(!n){n=el('p','hint openfail');n.setAttribute('role','alert');root.appendChild(n);}n.textContent='Your chat app did not open it. Open this address in your browser: '+url;size();}",
   "function openPage(page){if(appUrl&&PAGE.test(page||'')){ask('ui/open-link',{url:appUrl+page},function(r){if(refused(r))openFailed(appUrl+page);});}}",
+  "function picker(box,d){",
+  " var vs=Array.isArray(d.views)?d.views:[],say='',wrap=el('div','pick'),chips=el('div','chips'),shown=el('p','picked'),first=null;",
+  " if(!vs.length)return {box:null,say:function(){return '';}};",
+  " wrap.appendChild(el('p','cap','Show it on'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Show it on');",
+  " function choose(v,b){say=clean(v.say,120);shown.textContent=clean(v.line,160);var all=chips.childNodes;for(var k=0;k<all.length;k++)all[k].setAttribute('aria-pressed',all[k]===b?'true':'false');}",
+  " for(var i=0;i<vs.length&&i<6;i++){(function(v){if(!v||typeof v!=='object')return;var b=btn(clean(v.label,24),'chip',function(){choose(v,b);});b.setAttribute('aria-pressed','false');chips.appendChild(b);if(!first){first=b;choose(v,b);}})(vs[i]);}",
+  " wrap.appendChild(chips);wrap.appendChild(shown);",
+  " return {box:wrap,say:function(){return say;}};",
+  "}",
+  "function own(box,o){",
+  " var x=el('div','own');x.appendChild(el('h4','',clean(o.label,60)));x.appendChild(el('p','line',clean(o.line,300)));x.appendChild(el('p','rule',clean(o.note,200)));",
+  " var acts=el('div','acts');",
+  " if(typeof o.start==='string'&&o.start)acts.appendChild(btn(canSend()?'Ask in the chat':'Show what to say','',function(){startLine(box,clean(o.start,200));}));",
+  " if(typeof o.page==='string'&&appUrl&&PAGE.test(o.page))acts.appendChild(btn(clean(o.label,40),'',function(){openPage(o.page);}));",
+  " if(acts.childNodes.length)x.appendChild(acts);",
+  " return x;",
+  "}",
   "function dept(d){",
-  " var box=el('section','dept'),h=el('h3','',clean(d.label,60));",
+  " var box=el('section','dept'+(d.status==='soon'?' soon':'')),h=el('h3','',clean(d.label,60));",
   " if(d.status==='soon')h.appendChild(el('span','tag','Coming soon'));",
   " box.appendChild(h);box.appendChild(el('p','line',clean(d.line,400)));",
   " var rs=Array.isArray(d.rules)?d.rules:[],ns=Array.isArray(d.not_yet)?d.not_yet:[];",
   " for(var i=0;i<rs.length&&i<4;i++)box.appendChild(el('p','rule',clean(rs[i],240)));",
   " for(var j=0;j<ns.length&&j<2;j++)box.appendChild(el('p','rule',clean(ns[j],240)));",
   " if(d.status==='working'){",
-  "  var acts=el('div','acts'),st=Array.isArray(d.starts)?d.starts:[];",
-  "  if(st.length&&typeof st[0]==='string'){(function(t){acts.appendChild(btn(canSend()?'Start this in the chat':'Show what to say','',function(){startLine(box,t);}));})(clean(st[0],200));}",
+  "  var acts=el('div','acts'),st=Array.isArray(d.starts)?d.starts:[],pk=picker(box,d);",
+  "  if(pk.box)box.appendChild(pk.box);",
+  "  if(st.length&&typeof st[0]==='string'){(function(t){acts.appendChild(btn(canSend()?'Start this in the chat':'Show what to say','primary',function(){var s=pk.say();startLine(box,s?t+' '+s:t);}));})(clean(st[0],200));}",
   "  if(typeof d.page==='string'&&appUrl&&PAGE.test(d.page)){(function(p){acts.appendChild(btn('Open on the site','quiet',function(){openPage(p);}));})(d.page);}",
   "  if(acts.childNodes.length)box.appendChild(acts);",
+  "  if(d.own_data&&typeof d.own_data==='object')box.appendChild(own(box,d.own_data));",
+  "  if(d.look&&typeof d.look==='object'&&typeof d.look.start==='string'){var lk=d.look;box.appendChild(el('p','cap',clean(lk.label,60)));box.appendChild(el('p','rule',clean(lk.line,200)));var la=el('div','acts');la.appendChild(btn(canSend()?'Ask in the chat':'Show what to say','',function(){startLine(box,clean(lk.start,200));}));box.appendChild(la);}",
   " }",
   " return box;",
   "}",

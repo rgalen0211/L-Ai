@@ -7,6 +7,8 @@
 // The look is the connector's newer one (home_panel.ts on branch connect-chat-look-1127): orange pill buttons with dark ink, a Georgia wordmark, an 18px card, an outlined second button.
 // Pure functions: no dependencies (tools.ts is not imported; tests compare this file's words and fragment with the tool's).
 
+import { THEME_BASE, THEME_BUTTONS, THEME_TOKENS, THEME_TYPE, themePanel } from "./chat_theme.ts";
+
 export const COMPILATION_MAX_BYTES = 16 * 1024;
 /** The one page the button may open: the site's Compilations department. The tool open_compilations_page names the same fragment (tests compare). */
 export const COMPILATION_PAGE = "#/d/compilations";
@@ -31,23 +33,18 @@ export const COMPILATION_REASON_OTHER = "the Ryagram app reported a problem it h
 export const COMPILATION_STEPS = Object.freeze(["Waiting", "Planning", "Matching", "Building", "Done"]);
 
 const STYLE = [
-  ":root{color-scheme:dark}", "*{box-sizing:border-box}", "html,body{margin:0;background:transparent}",
-  "body{font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f2f2ef}",
-  ".cc{background:#1b1b23;border:1px solid #3a3a44;border-radius:18px;padding:14px 16px;max-width:640px;min-width:0}",
+  THEME_TOKENS, THEME_BASE, THEME_TYPE, THEME_BUTTONS, themePanel(".cc", 640),
   ".top{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;flex-wrap:wrap}",
-  "h1{margin:0;font:400 24px/1 Georgia,Times New Roman,serif;letter-spacing:.01em}",
-  ".sub{color:#b6b5ae;font-size:13px;font-weight:650}",
-  ".row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:6px 0;border-top:1px solid #2c2c36}",
-  ".k{color:#b6b5ae}", ".v{color:#f2f2ef;overflow-wrap:anywhere;min-width:0}",
-  ".stat{margin:12px 0 0;padding-top:10px;border-top:1px solid #2c2c36}",
-  ".step{margin:0 0 8px;font-size:15px;font-weight:650;overflow-wrap:anywhere}",
-  ".strip{display:flex;gap:4px;margin:0 0 4px}", ".seg{flex:1;min-width:0;height:8px;border-radius:999px;background:#2c2c36}", ".seg.on{background:#ff8a3d}",
-  ".labs{display:flex;gap:4px}", ".lab{flex:1;min-width:0;text-align:center;font-size:11px;color:#9e9da6;overflow-wrap:anywhere}", ".lab.now{color:#f2f2ef;font-weight:700}",
-  ".hint{margin:8px 0 0;color:#b6b5ae;font-size:13px}", ".openfail{overflow-wrap:anywhere}",
-  ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}",
-  "button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ff8a3d;background:#ff8a3d;color:#14141a;font:inherit;font-weight:800;cursor:pointer}",
-  "button:focus-visible{outline:2px solid #ff8a3d;outline-offset:2px}",
-  "@media (max-width:360px){.cc{padding:12px}.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}",
+  ".sub{color:var(--accent-2);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}",
+  ".row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line)}",
+  ".k{color:var(--muted)}", ".v{color:var(--ink);overflow-wrap:anywhere;min-width:0}",
+  ".stat{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}",
+  ".step{margin:0 0 10px;font-size:15px;font-weight:700;overflow-wrap:anywhere}",
+  ".strip{display:flex;gap:4px;margin:0 0 6px}", ".seg{flex:1;min-width:0;height:8px;border-radius:999px;background:rgba(255,255,255,.1)}", ".seg.on{background:var(--accent);box-shadow:0 0 12px var(--glow)}",
+  ".labs{display:flex;gap:4px}", ".lab{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted);overflow-wrap:anywhere}", ".lab.now{color:var(--ink);font-weight:700}",
+  ".openfail{overflow-wrap:anywhere}",
+  ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}",
+  "@media (max-width:360px){.row{grid-template-columns:76px minmax(0,1fr);gap:8px}}",
 ].join("");
 
 const SCRIPT = [
@@ -101,7 +98,7 @@ const SCRIPT = [
   " for(var i=0;i<STEPS.length;i++){s.appendChild(el('div',i<=step?'seg on':'seg'));l.appendChild(el('div',i===step?'lab now':'lab',STEPS[i]));}",
   " box.appendChild(s);box.appendChild(l);return box;",
   "}",
-  "function btn(label,fn){var b=el('button','',label);b.type='button';b.addEventListener('click',fn);return b;}",
+  "function btn(label,fn){var b=el('button','primary',label);b.type='button';b.addEventListener('click',fn);return b;}",
   "function refused(r){return !!(r&&(r.error||(r.result&&r.result.isError===true)));}",
   // a host that will not open a link says so; the address is then given in words, once, to open by hand (the home panel does the same)
   "function openFailed(url){if(!failNode){failNode=el('p','hint openfail');failNode.setAttribute('role','alert');root.appendChild(failNode);}failNode.textContent='Your chat app did not open it. Open this address in your browser: '+url;size();}",
