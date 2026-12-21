@@ -74,6 +74,6 @@ test('THE ADMIN PAGE lists only the admin pages that are switched on (each row c
   const block = LIB.slice(LIB.indexOf('const adminPages = () => ['), LIB.indexOf('].filter', LIB.indexOf('const adminPages = () => [')) + 60);
   assert.match(block, /\]\.filter\(/, 'the list is filtered');
   const rows = block.split('\n').filter(l => /^\s*\['#\/admin\//.test(l));
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 8);                                       // + #/admin/community (BUILDER 12-21)
   assert.deepEqual(rows.filter(l => !/, (true|[a-zA-Z]+On\(\))\]/.test(l)).map(l => l.trim().slice(0, 60)), [], 'a row without its switch');
 });
