@@ -80,7 +80,8 @@ const mutants = [
   ['TOOL: set_story names the recommended view instead of the person\'s pick', T, 'let label = pick.picture !== null && pick.picture === rec.view ? rec.label : pick.label;', 'let label = rec.label;'],
   ['TOOL: the recommendation text goes through the claim-word check', T, '    return ok(stepText(step), { step: step.step,', '    if (CLAIM_WORDS.test(stepText(step))) return refuse("The words are refused.", "claim");\n    return ok(stepText(step), { step: step.step,'],
   ['TOOL: the unknown dataset_id is accepted', T, 'if (!rec) return refuse(`There is no dataset "${datasetId}"', 'if (false) return refuse(`There is no dataset "${datasetId}"'],
-  ['MCP: the instruction sentence is removed', M, '"The person chooses the view; you recommend one from where their data is, in the words suggest_next_step gives you (I recommend the view, because the reason; you can also use the others; tell me if you want one of those instead), and whichever view they pick is the one you build: say Done and the view, and do not argue. " +\n  ', ''],
+  ['MCP: the recommendation clause is removed', M, 'at the picture step it recommends a view from where their data is, ', ''],
+  ['MCP: the chosen-view clause is removed', M, 'and the view the person chooses is the view that is built', ''],
 ];
 
 const copy = (rel) => { fs.mkdirSync(path.dirname(path.join(scratch, rel)), { recursive: true }); fs.cpSync(path.join(root, rel), path.join(scratch, rel), { recursive: true }); };

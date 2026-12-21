@@ -68,10 +68,10 @@ export function lookup(args: { topic?: string; platform?: string; message?: stri
 export function makeHelpTools(): ToolDef[] {
   const getHelp: ToolDef = {
     name: "get_help", title: "Help with setting up Ryagram", scope: "read", readOnly: true, idempotent: true,
-    description: "Gives you the plain steps for a person who is installing, opening or signing in to the Ryagram desktop app, or who has met a message they do not understand (on Windows or on a Mac). "
-      + "Pass what you know: topic (install, first-open, sign-in, model-download, folders, update, remove, report), platform (windows or mac), and message (the words the person sees on their screen, copied as they wrote them, at most 300 characters). "
-      + "You get back up to three matching entries, each with numbered steps and, for a message, what to do when it appears, word for word from Ryagram's own help; with nothing to match you get the list of topics, and when nothing matches you are told so and given the Help page, never a guessed step. "
-      + "THIS IS A GUIDE ONLY: read the steps to the person one at a time and let THEM do each one on their own computer. Never run a command for them, never tell them to turn off a security setting, and never ask them to paste a sign-in code or a password into the chat. "
+    description: "Returns the plain steps for a person who is installing, opening or signing in to the Ryagram desktop app, or who has met a message they do not understand (on Windows or on a Mac). "
+      + "It takes topic (install, first-open, sign-in, model-download, folders, update, remove, report), platform (windows or mac), and message (the words the person sees on their screen, copied as they wrote them, at most 300 characters), whichever are known. "
+      + "It returns up to three matching entries, each with numbered steps and, for a message, what to do when it appears, word for word from Ryagram's own help; with nothing to match it returns the list of topics, and when nothing matches it says so and gives the Help page, never a guessed step. "
+      + "It is a guide only: the steps are for the person to carry out themselves, one at a time, on their own computer. Nothing is run for them, no step turns off a security setting, and no step asks for a sign-in code or a password in the chat. "
       + "It reads nothing of the person's, stores nothing, and does not keep the message.",
     inputSchema: obj({
       topic: { type: "string", enum: HELP_SOURCE.topics, description: "What the person is doing: install, first-open, sign-in, model-download, folders, update, remove or report." },

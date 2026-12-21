@@ -62,7 +62,7 @@ test('no example the connector gives names a subject the catalog does not hold (
 });
 
 test('the standing instructions, the story rules and the refusals for an unknown dataset say the same thing', async () => {
-  assert.match(INSTRUCTIONS, /when the person's subject is not among them, say so plainly and name the closest ones, never swap in another dataset without saying so, and never invent a dataset id/);
+  assert.match(INSTRUCTIONS, /A subject outside it is reported as not in the catalog, with the closest catalog datasets named, and a dataset id is always a catalog id/);
   const rules = (await call('get_story_schema', {})).text;
   assert.match(rules, /if the person's subject is not in the catalog you say so plainly instead of swapping in another dataset/);
   assert.ok(!/you cannot upload data/.test(rules), 'the old sentence that contradicted submit_prepared_data when it is on is gone');
@@ -79,7 +79,7 @@ test('the standing instructions, the story rules and the refusals for an unknown
 test('the words are true with the Q634 tool on AND off: they name submit_prepared_data only as "if it is among your tools"', () => {
   const off = toolList(false, false, false, false).map((t) => t.name), on = toolList(false, false, false, true).map((t) => t.name);
   assert.ok(!off.includes('submit_prepared_data') && on.includes('submit_prepared_data'), 'the switch really changes the tool list');
-  for (const where of [NO_MATCH, INSTRUCTIONS]) assert.match(where, /If submit_prepared_data is among your tools|if submit_prepared_data is among your tools/);
+  assert.match(NO_MATCH, /If submit_prepared_data is among your tools|if submit_prepared_data is among your tools/); assert.match(INSTRUCTIONS, /if submit_prepared_data is among the tools/);
   for (const [name, text] of [['intake', CATALOG_SAYS], ['the no-match rule', NO_MATCH], ['instructions', INSTRUCTIONS.replace(/[^.]*submit_prepared_data[^.]*\./g, '')]]) assert.ok(!/upload|uploads/i.test(text), name + ' never promises an upload the site may not have switched on');
 });
 

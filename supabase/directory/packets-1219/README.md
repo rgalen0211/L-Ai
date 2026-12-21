@@ -6,8 +6,9 @@ Files here:
 - CLAUDE-DIRECTORY-PACKET.md : the Claude Connectors Directory (claude.ai/directory/manage, "MCP connector").
 - CHATGPT-DIRECTORY-PACKET.md : the ChatGPT directory (OpenAI now calls entries "plugins"; ZIP upload at the Platform dashboard's Plugins page).
 - chatgpt-plugin/ : draft plugin.json, mcp.json and icons for that ZIP. Remove the _DRAFT key in each file before zipping and replace the server address with the final domain.
+- CLOUDFLARE-MCP-DOMAIN.md : (12-19, Ryan's second request) the prepared mcp.ryagram.com address through a free Cloudflare Worker: steps, config, and what changes in the OAuth/redirect setup. Files: ../../connect-proxy/ (worker.mjs, wrangler.toml). NOT switched on.
 - screenshots/ : 1-home-*, 2-account-claude, 4-editor-* (cut from D:\Ryagram-scratch\CONNECT\shots1218; test data; widths assumed, not measured in the real host).
-Older papers still hold the reasoning (proposals/CONNECT-DIRECTORY-LISTINGS.md and the 11-27 facts paper); supabase/directory/*.json and SUBMISSION-CHECKLIST.md are the machine-checked drafts (`node tools/connect-directory.mjs --check` = ok, 26 tools). The listing words in the two packets here are newer (home panel, view picker, own data, look) and are NOT yet copied into the two JSON files; say the word and CONNECT will sync them and the check.
+Older papers still hold the reasoning (proposals/CONNECT-DIRECTORY-LISTINGS.md and the 11-27 facts paper); supabase/directory/*.json and SUBMISSION-CHECKLIST.md are the machine-checked drafts (`node tools/connect-directory.mjs --check` = ok, 26 tools). The two JSON files were synced to the packets' words on 12-19 (home panel, view picker, own data, look); `--check` is ok.
 
 ## What is checked and what is not
 Checked on 2026-12-19, from the vendors' own pages: Anthropic submission, review-criteria (pre-submission checklist), authentication and verification pages; OpenAI plugin submission and plugin-guidelines pages.
@@ -20,12 +21,12 @@ Accounts and verification
 3. Company legal name and a primary contact for review updates (Anthropic company step).
 4. Support mailbox: confirm it is read every day (both portals email feedback there; the address is in anthropic-listing.json, not repeated here).
 Decisions
-5. Custom domain (G1): both vendors prefer or require the server address to match the service; OpenAI also needs the challenge file at the MCP host and never lets the address change later. Decide the final address first (a subdomain of ryagram.com behind a small forwarder, or a paid-plan custom domain on the function host). Then CONNECT updates both JSON files and plugin files and re-tests sign-in on a branch.
+5. Custom domain (G1): decided as mcp.ryagram.com through a free Cloudflare Worker; PREPARED, not on. Ryan answers where ryagram.com's DNS lives (the zone must be active on Cloudflare; moving nameservers is the one risky step), follows CLOUDFLARE-MCP-DOMAIN.md sections 3 and 4, and sets CONNECT_PUBLIC_URL. Then CONNECT flips the address in the site pages and both JSON files and the plugin files.
 6. Invite wall (G10): keep for the first submission, or open connections to every signed-in account. Reviewers must be able to sign in without signing up first.
 7. Client ID Metadata Documents: switch the CIMD secret on before listing? (Anthropic prefers it to dynamic registration for busy listings.)
 8. Whether to list in ChatGPT at all (Q555: Claude first, ChatGPT only after the attorney answers D13).
 9. Country availability (ChatGPT); URL slug "ryagram" (Claude, permanent); the final name (Ryagram, or Ryagram Data Films).
-10. Whether CONNECT does the wording pass on tool descriptions and server instructions (both vendors reject text that tells the model how to behave).
+10. (Done 12-19.) Wording pass on tool descriptions and server instructions.
 Legal (attorney, not me)
 11. Privacy policy page: still carries draft and placeholder text; must state data categories, purposes, recipients, retention and controls, and cover connected AI assistants.
 12. Terms page: title says "preview", page is noindex.

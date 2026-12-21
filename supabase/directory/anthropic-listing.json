@@ -3,9 +3,12 @@
   "who_decides": "Every word below is a draft for Ryan (and the attorney for the privacy and terms text). Nothing is submitted until Ryan says so.",
   "directory": "Anthropic Connectors Directory (claude.ai/directory/manage, MCP connector)",
   "name": "Ryagram",
-  "one_liner": "Turn data into a short film: create a project, write the film's story, preview it, and change its look in your open editor, with your own Claude.",
-  "description": "Ryagram makes short, accurate data films. This connector lets your AI work on your own Ryagram projects: list them, read the story format and the dataset catalogue, write and check a story, ask for a contact sheet or a short preview, and (with a separate permission) change the look and the clip list in the editor you have open, as drafts you can undo. It can write down a plan to download a public data file, but only you can start that download, in the Ryagram desktop app. It can never render the final film, spend your credits, publish anything or fetch a web address on its own: those stay your buttons in the Ryagram app. Sign in with your Ryagram account; you choose which permissions to give and can disconnect at any time in Account > Connected AIs.",
-  "categories": ["Data & analytics", "Creative & media"],
+  "one_liner": "Make short films from public data. Ask your AI to write a film's story, preview it, show you an overview of your films and change a film's look.",
+  "description": "Ryagram makes short, accurate data films: public data drawn as a film, with every source shown. This connector lets your AI work on your own Ryagram projects. It can open a Ryagram home panel in the chat, list your projects, read the story format and the dataset catalogue, write a story, check it against Ryagram's rules and save it, then ask for a contact sheet or a short preview and bring you the link to watch it. You can pick how a film is shown (map, bar race, lines or paired) and ask for your own data; the upload itself happens in the Ryagram app. With a separate permission your AI can change the look of a film (colours, text, background) and the clip list in the editor you have open, as drafts that you can undo. It can write down a plan to download a public data file, but only you can start that download, in the Ryagram desktop app. It can never render the final film, spend your credits, publish anything or fetch a web address on its own: those stay your buttons in the Ryagram app. You sign in with your own Ryagram account on Ryagram's own page, choose which permissions to give, and can disconnect at any time in Account > Connected AIs.",
+  "categories": [
+    "Data & analytics",
+    "Creative & media"
+  ],
   "website": "https://ryagram.com/",
   "documentation_url": "https://ryagram.com/connect-ai/",
   "privacy_policy_url": "https://ryagram.com/privacy-policy.html",
@@ -16,12 +19,14 @@
     "transport": "Streamable HTTP",
     "auth": "OAuth 2.0 (authorization code, PKCE S256, dynamic client registration, rotating refresh tokens)",
     "tools": "see tools.json (generated from the live tool list; tools/connect-directory.mjs --check keeps it honest)",
-    "blocker": "G1: the address is a supabase.co function URL. Decide the custom domain (the paper suggests mcp.ryagram.com) BEFORE the first submission; for OpenAI the origin may never change afterwards."
+    "blocker": "G1: the address is a supabase.co function URL. The planned fix is mcp.ryagram.com through a free Cloudflare Worker in front of the function (files and steps in packets-1219; nothing is switched on). Switch it on BEFORE the first submission; Ryan decides.",
+    "planned_url": "https://mcp.ryagram.com/mcp (prepared, NOT switched on: see packets-1219/CLOUDFLARE-MCP-DOMAIN.md)"
   },
   "use_cases": [
     "Describe a film in plain words and have your AI write the story, check it against Ryagram's rules and save it.",
     "Ask for a contact sheet or a 10-second preview of the saved story and get the link to watch it.",
-    "Ask your AI to change colours and styles, or reorder clips, in the editor you have open, and undo it."
+    "Open the Ryagram home panel, pick how a film is shown (map, bar race, lines or paired) and ask for your own data (the upload happens in the Ryagram app).",
+    "Ask your AI to change colours, text or background in the editor you have open, and undo it."
   ],
   "before_you_connect": "A Ryagram account that is allowed to connect an AI (Account, then Connected AIs, shows when it is). You sign in on Ryagram's own page and choose the permissions.",
   "data_handling": {
@@ -37,11 +42,14 @@
   },
   "not_accepted_check": "None of Anthropic's excluded categories applies: no money or crypto, no image/video/audio generation through AI models, no access to Claude memory or chats, no use of another service's API.",
   "open_items_for_ryan": [
-    "Approve or change the words above.",
-    "Decide the custom domain (G1) and the invite wall (G10).",
-    "Make the Connect your AI page public and link it (G6; today it is noindex).",
-    "Confirm hello@ryagram.com is read (G7).",
-    "Create and fill the reviewer account (G5); enter its credentials in the portal only.",
-    "Decide destructive hints for the three editor tools (decision a in the paper)."
-  ]
+    "Approve or change the words above (packets-1219 holds the full packet and the Only-Ryan list).",
+    "Decide the custom domain: mcp.ryagram.com through a free Cloudflare Worker is prepared (packets-1219/CLOUDFLARE-MCP-DOMAIN.md); nothing is switched on.",
+    "Decide the invite wall (G10).",
+    "Make the Connect your AI page public and link it (G6; today it is noindex), and finish the privacy and terms pages (the attorney).",
+    "Confirm the support mailbox is read (G7).",
+    "Create and fill the reviewer account (G5); Anthropic asks for test access by email for a Verified review; credentials never go into the repository, the board or a log.",
+    "Take the three carousel screenshots from packets-1219/screenshots (3 to 5 PNG, at least 1000 px wide, no prompt in the image) and enter the prompt text beside each.",
+    "Read the Anthropic AI-media-generation acknowledgement with the attorney before ticking it."
+  ],
+  "wording_note": "Tool descriptions and the server instructions describe what each tool does and how the tools fit together; they do not tell the model how to behave (12-19 wording pass)."
 }

@@ -68,7 +68,7 @@ export function makeGamesTools(): ToolDef[] {
   const listGames: ToolDef = {
     name: "list_games", title: "See the games", scope: "read", readOnly: true, idempotent: true,
     description: "Lists the games on Ryagram's Games page: each game's id, its name and one line about it. Read-only, nothing is started. "
-      + "Use it when the person asks what games there are. If games are not open for this person yet, it says so plainly: tell them, and do not promise a date.",
+      + "It answers \"what games are there\". If games are not open for this person yet, it says so plainly and gives no date.",
     inputSchema: obj(),
     async run(_a, ctx) {
       { const g = await gate(ctx, "Games"); if (g) return g; }
@@ -81,7 +81,7 @@ export function makeGamesTools(): ToolDef[] {
     name: "open_games_page", title: "Find the Games page", scope: "read", readOnly: true, idempotent: true,
     description: "Tells the person where Games is in Ryagram and how a game is run, in words: where the host picks a game and starts it, where the players join with a room code, and what the host's screen shows. "
       + "Read-only; nothing is started. You cannot press anything on the page, see a room, its players or their guesses, play, or change anything: a game lives on the host's own screen and the players' phones, "
-      + "so the person runs it themselves. Nothing here spends credits. If games are not open for this person yet, it says so plainly: tell them, and do not promise a date.",
+      + "so the person runs it themselves. Nothing here spends credits. If games are not open for this person yet, it says so plainly and gives no date.",
     inputSchema: obj(),
     async run(_a, ctx) {
       { const g = await gate(ctx, "The Games page"); if (g) return g; }

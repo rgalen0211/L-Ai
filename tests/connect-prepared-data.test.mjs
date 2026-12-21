@@ -69,7 +69,7 @@ test('the two tools are listed with honest annotations, in the right scopes, and
   assert.equal(list.list_my_data.annotations.readOnlyHint, true);
   assert.equal(TOOL_BY_NAME.get('submit_prepared_data').scope, 'submit_data'); assert.equal(TOOL_BY_NAME.get('list_my_data').scope, 'read');
   const d = list.submit_prepared_data.description;
-  assert.match(d, /waits for the PERSON/); assert.match(d, /you cannot accept, confirm or use it/); assert.match(d, /Unverified, user-supplied/); assert.match(d, /never fill a missing year/);
+  assert.match(d, /waits for the PERSON/); assert.match(d, /the AI cannot accept, confirm or use it/); assert.match(d, /Unverified, user-supplied/); assert.match(d, /a missing year is reported, not filled/);
   assert.ok(!/call it first|you must|read it before/i.test(d));
 });
 

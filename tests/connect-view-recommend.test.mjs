@@ -364,11 +364,11 @@ test('the recommendation text never goes through the claim-word check of the pla
 });
 
 test('the server instructions carry the rule: recommend from where the data is, name the others, the person picks, Done', () => {
-  assert.match(INSTRUCTIONS, /The person chooses the view; you recommend one from where their data is/);
+  assert.match(INSTRUCTIONS, /at the picture step it recommends a view from where their data is/);
   assert.match(INSTRUCTIONS, /I recommend the view, because the reason; you can also use the others; tell me if you want one of those instead/);
-  assert.match(INSTRUCTIONS, /whichever view they pick is the one you build: say Done and the view, and do not argue/);
+  assert.match(INSTRUCTIONS, /the view the person chooses is the view that is built/);
   assert.match(INSTRUCTIONS, /3D interactive globe/); assert.match(INSTRUCTIONS, /coming soon/);                    // the older rules are still there
-  assert.doesNotMatch(INSTRUCTIONS.match(/The person chooses the view.*?do not argue./)[0], /you must|\bonly\b/i);
+  assert.doesNotMatch(INSTRUCTIONS.match(/suggest_next_step takes.*?that is built\./)[0], /you must|\bonly\b/i);
 });
 
 test('SOURCE HYGIENE: the new and changed files are ASCII, with no at-sign, no address and no control characters', () => {

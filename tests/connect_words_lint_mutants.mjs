@@ -12,7 +12,7 @@ const C = 'supabase/functions/connect-core/';
 const SUITE = 'connect-words-lint-1127.test.mjs';
 const G = C + 'games_tools.ts', T = C + 'tools.ts';
 const OLD = 'L' + String.fromCharCode(0x2019) + 'Ai';                          // the old product name, built here so this file holds no escape
-const GAMES_USE = 'Use it when the person asks what games there are.';
+const GAMES_USE = 'It answers \\"what games are there\\".';
 const mutants = [
   // money
   ['money: a dollar sign in a department description', G, GAMES_USE, GAMES_USE + ' It costs $5.'],
@@ -25,17 +25,17 @@ const mutants = [
   ['free: "free" on a hidden (unlisted) write tool', T, 'Writes down a plan to fetch ONE public-domain video from NASA', 'Writes down a free plan to fetch ONE public-domain video from NASA'],
   // date
   ['date: "tomorrow" in a description', G, GAMES_USE, GAMES_USE + ' More games arrive tomorrow.'],
-  ['date: "will be available" in a description', T, 'To ask for a compilation, use set_compilation_request first.', 'To ask for a compilation, use set_compilation_request first. Songs will be available.'],
+  ['date: "will be available" in a description', T, 'A compilation request is written with set_compilation_request.', 'A compilation request is written with set_compilation_request. Songs will be available.'],
   // soon
   ['soon: "soon" in a department description', G, 'Read-only, nothing is started. ', 'Read-only, nothing is started. More games soon. '],
   // jargon
-  ['jargon: "scope" in a description', T, 'To ask for a compilation, use set_compilation_request first.', 'To ask for a compilation, use set_compilation_request first (it needs the write scope).'],
+  ['jargon: "scope" in a description', T, 'A compilation request is written with set_compilation_request.', 'To ask for a compilation, use set_compilation_request first (it needs the write scope).'],
   ['jargon: "JWT" in a description', G, 'Read-only; nothing is started.', 'Read-only; nothing is started (a JWT is checked).'],
   ['jargon: "PT403" in a refusal', G, 'is not available just now. Try again in a minute.', 'is not available just now (PT403). Try again in a minute.'],
   ['jargon: "Postgres" in a refusal', T, 'Compilation status is not available just now. Nothing was looked up.', 'Compilation status is not available just now (Postgres is down). Nothing was looked up.'],
   // address
   ['address: an email in a description', G, GAMES_USE, GAMES_USE + ' Write to alice@example.test.'],
-  ['address: a web address in a description', T, 'To ask for a compilation, use set_compilation_request first.', 'To ask for a compilation, use set_compilation_request first. See https://example.test/x.'],
+  ['address: a web address in a description', T, 'A compilation request is written with set_compilation_request.', 'A compilation request is written with set_compilation_request. See https://example.test/x.'],
   // names
   ['names: the old product name in a description', G, GAMES_USE, GAMES_USE + ' Made by ' + OLD + '.'],
   // refusal words

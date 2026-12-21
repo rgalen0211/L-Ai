@@ -17,7 +17,7 @@ const mutants = [
   ['the account card static page has the badge again', MA, String.raw`<div class=\"top\"><h1>Ryagramming</h1></div>`, String.raw`<div class=\"top\"><span class=\"mark\" aria-hidden=\"true\">L'Ai</span><h1>Ryagramming</h1></div>`],
   ['a badge with a curly apostrophe (L’Ai) on the card', MA, String.raw`t.appendChild(el('h1','','Ryagramming'));`, 't.appendChild(el(\'span\',\'x\',\\"L’Ai\\"));t.appendChild(el(\'h1\',\'\',\'Ryagramming\'));'],
   ['the server title names L\'Ai', MCP, 'title: "Ryagram", version', 'title: "L\'Ai Ryagram", version'],
-  ['the instructions say Made by L’Ai', MCP, 'Ryagram makes data-driven films. Call whoami_and_credits first', 'Ryagram makes data-driven films. Made by L’Ai. Call whoami_and_credits first'],
+  ['the instructions say Made by L’Ai', MCP, 'Ryagram makes data-driven films from public data, drawn as', 'Ryagram makes data-driven films from public data. Made by L’Ai. drawn as'],
 ];
 
 function run(cwd) { return noHang(spawnSync(process.execPath, ['--test', '--test-timeout=120000', path.join('tests', SUITE)], { encoding: 'utf8', cwd, timeout: 300000, killSignal: 'SIGKILL' })); }
