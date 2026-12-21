@@ -4,7 +4,7 @@
 <!-- Built by tools/build-community.py from community-source/community.json. Do not edit by hand: edit the source and rebuild. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://jxtkfishqfxuptwjzczz.supabase.co wss://jxtkfishqfxuptwjzczz.supabase.co; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://jxtkfishqfxuptwjzczz.supabase.co wss://jxtkfishqfxuptwjzczz.supabase.co; img-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Community | Ryagram</title>
 <meta name="description" content="Recipes for making films from your own videos, and films Ryagram has made from public data. Sharing your own is coming soon.">
@@ -25,9 +25,9 @@
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
-<link rel="stylesheet" href="/assets/recipes.css?v=20261221cr1">
+<link rel="stylesheet" href="/assets/recipes.css?v=20261221v1">
 </head>
-<body class="ryagram-look">
+<body class="ryagram-look" data-community-page="feed">
 <header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
 <main class="container help-main" id="main">
   <p><a class="recipe-tap" href="/ryagram/">Back to Ryagram</a></p>
@@ -36,6 +36,12 @@
   <p><a class="recipe-tap" href="/help/recipes/">How recipes work</a></p>
   <p class="rg-tag">Share your own: coming soon.</p>
   <p class="form-note">For now this page only shows recipes and films that Ryagram posts. The films are made by us from public data.</p>
+  <p><a class="recipe-tap" href="/community/post/">Post to Community</a></p>
+  <p class="form-note" role="status" aria-live="polite" data-community-note hidden></p>
+  <h2 data-community-feed-h hidden>Latest posts</h2>
+  <div data-community-feed></div>
+  <p><button type="button" class="button" data-community-more hidden>Load more</button></p>
+  <div data-community-static>
   <h2>Recipes</h2>
     <section class="recipe-card" id="sample-phrase-strung" data-community-kind="recipe">
       <h3>A phrase, strung together</h3>
@@ -107,6 +113,7 @@
       <p class="form-note">Licence: CC-BY-4.0</p>
       <p class="form-note">The full film is not posted yet.</p>
     </section>
+  </div>
   <h2>What Community never shows</h2>
   <p>It shows no sexual content of a real person, nothing that harms or exploits a child, no harassment, and no one pretending to be a real private person. Anyone whose realistic face or voice is in it has agreed.</p>
   <h2>Report a problem</h2>
@@ -119,5 +126,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="/assets/community-rules.js?v=20261221cr1"></script>
 <script src="/assets/community-report.js?v=20261221cr1"></script>
+<script src="/assets/community-v1.js?v=20261221v1"></script>
 </body>
 </html>

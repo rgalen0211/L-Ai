@@ -51,7 +51,7 @@
     return keys;
   }
 
-  async function hideListed(doc, client, log) {
+  async function hideListed(doc, client, log, root) {
     try {
       if (!client) throw new Error('no connection to read the hidden list');
       const r = await client.rpc('community_hidden_list');
@@ -59,7 +59,7 @@
       const keys = hiddenKeys(r && r.data);
       if (!keys) throw new Error('the hidden list was not a list');
       let n = 0;
-      for (const card of doc.querySelectorAll('[data-community-kind]')) {
+      for (const card of (root || doc).querySelectorAll('[data-community-kind]')) {
         if (keys.has(card.getAttribute('data-community-kind') + ':' + card.getAttribute('id'))) { card.remove(); n += 1; }
       }
       return n;
@@ -146,21 +146,14 @@
     });
   }
 
-  async function run({ document: doc, client, rules, log }) {
+  // root: only the cards inside it (the page keeps the feed's cards apart from the Beta 1 cards it falls back to)
+  async function run({ document: doc, client, rules, log, root }) {
     const say = log || (() => {});
-    await hideListed(doc, client, say);
-    for (const card of doc.querySelectorAll('[data-community-kind]')) await addReportRow(doc, card, client, rules, say);
+    await hideListed(doc, client, say, root);
+    for (const card of (root || doc).querySelectorAll('[data-community-kind]')) await addReportRow(doc, card, client, rules, say);
   }
 
-  const api = { WORDS, REASON_LABELS, run, hideListed, signedIn, hiddenKeys };
+  const api = { WORDS, REASON_LABELS, run, hideListed, signedIn, hiddenKeys, addReportRow };
   window.ryagramCommunityReport = Object.freeze(api);
-
-  if (typeof document !== 'undefined' && !window.RYAGRAM_COMMUNITY_REPORT_MANUAL) {
-    const cfg = window.ryagramConfig || {};
-    let client = null;
-    if (cfg.supabaseUrl && cfg.supabaseKey && window.supabase && window.supabase.createClient) {
-      client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });   // the same as /app/
-    }
-    run({ document, client, rules: window.ryagramCommunityRules, log: (...a) => console.error(...a) });
-  }
+  // The page script that owns the page (assets/community-v1.js) makes the one client and calls run() or addReportRow(): this file starts nothing by itself.
 })();

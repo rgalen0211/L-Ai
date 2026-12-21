@@ -28,19 +28,52 @@ export class El {
     if (attr && !(val === undefined ? this.hasAttribute(attr) : this.getAttribute(attr) === val.replace(/^["']|["']$/g, ''))) return false;
     return true;
   }
-  querySelectorAll(sel) { const out = []; const walk = n => { for (const k of n.children) { if (k.matches(sel)) out.push(k); walk(k); } }; walk(this); return out; }
+  querySelectorAll(sel) {                                     // 'a b' (descendant) is supported; each part is a simple selector
+    const parts = sel.trim().split(/\s+/), out = [];
+    const walk = (n, i) => { for (const k of n.children) { const hit = k.matches(parts[i]); if (hit && i === parts.length - 1) { if (!out.includes(k)) out.push(k); } walk(k, hit && i < parts.length - 1 ? i + 1 : i); } };
+    walk(this, 0); return out;
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
 export class Doc extends El {
   constructor() { super('body'); }
   createElement(t) { return new El(t); }
   createTextNode(s) { return new Text(s); }
+  querySelectorAll(sel) { return [...(!/\s/.test(sel.trim()) && this.matches(sel) ? [this] : []), ...super.querySelectorAll(sel)]; }      // like a document: the body itself can match
 }
 // The Community page's cards, as the build wrote them: one <section class="recipe-card" id=".." data-community-kind="..">, in page order.
 export function docFromPage(html) {
   const doc = new Doc();
   for (const m of html.matchAll(/<section class="recipe-card[^"]*" id="([^"]+)" data-community-kind="([^"]+)">/g)) {
     const s = doc.createElement('section'); s.setAttribute('class', 'recipe-card'); s.setAttribute('id', m[1]); s.setAttribute('data-community-kind', m[2]); doc.append(s);
+  }
+  return doc;
+}
+
+// ---------------------------------------------------------------------------------------------------------------- v1 additions (WEB 12-21)
+// innerHTML is a trap: a page script that writes HTML puts the raw string in html and the tree comes out EMPTY of the text, so a test that reads the text back fails.
+Object.defineProperty(El.prototype, 'innerHTML', { set(v) { this.html = String(v); this.kids.forEach(k => { k.parent = null; }); this.kids = []; }, get() { return this.html || ''; } });
+const decode = s => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const VOID = new Set(['meta', 'link', 'br', 'input', 'img', 'hr', 'source']);
+// The body of a page the build wrote, as a tree: every element with its attributes (so the hooks the page script looks for are the page's own), text in place. No script is run.
+export function docFromHtml(html) {
+  const doc = new Doc();
+  const i = html.indexOf('<body');
+  const bm = html.slice(i).match(/^<body([^>]*)>/);
+  for (const m of bm[1].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) doc.setAttribute(m[1], m[2] === undefined ? '' : decode(m[2]));
+  let cur = doc;
+  const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>\/]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)/g;
+  re.lastIndex = i + bm[0].length;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[4] !== undefined) { if (m[4].trim()) cur.append(decode(m[4])); continue; }
+    if (!m[2]) continue;
+    const tag = m[2].toLowerCase();
+    if (m[1]) { if (tag === 'body') break; if (cur.tag === tag && cur.parent) cur = cur.parent; continue; }
+    const n = new El(tag);
+    for (const a of m[3].matchAll(/([^\s=>\/]+)(?:="([^"]*)")?/g)) n.setAttribute(a[1], a[2] === undefined ? '' : decode(a[2]));
+    cur.append(n);
+    if (!VOID.has(tag) && !m[0].endsWith('/>')) cur = n;
   }
   return doc;
 }

@@ -96,14 +96,22 @@ test('the page equals what the generator makes from the source, has a download l
   for (const x of source.recipes) assert.ok(page.includes(`id="${x.id}"`));
 });
 
+const SCRIPTS = ['/assets/ryagram-config.js?v=20261208cfg1', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js', '/assets/community-rules.js?v=20261221cr1', '/assets/community-report.js?v=20261221cr1', '/assets/community-v1.js?v=20261221v1'];
+test('the profile and post pages load the same five scripts by address, none inline', () => {
+  for (const p of ['community/profile/index.html', 'community/post/index.html']) {
+    const h = rd(p);
+    assert.deepEqual([...h.matchAll(/<script\b([^>]*)>/g)].map(m => (m[1].match(/\ssrc="([^"]+)"/) || [])[1]), SCRIPTS, p);
+    assert.ok(!/<script(?![^>]*\ssrc=)/.test(h), p + ': no inline script');
+  }
+});
+
 test('the Community page is public and read-only: indexable with a description and card tags, a Beta tag, no script or form or upload, posters only from our own site, the one outside link is the YouTube film, uploads say coming soon, a report link and the rules words', () => {
   assert.ok(!/noindex/.test(page + help));
   for (const h of [page, help]) {
     assert.match(h, /<meta name="description" content="[^"]{40,}">/);
     assert.match(h, /<meta property="og:image" content="https:\/\/ryagram\.com\/assets\/ryagram-og\.jpg">/);
-    // WEB 12-21: the Community page now carries the report button, so it may load exactly four scripts (the app's own config, the pinned sign-in library, the rules and the report script), all by address, none inline.
-    const own = h === page ? ['/assets/ryagram-config.js?v=20261208cfg1', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js', '/assets/community-rules.js?v=20261221cr1', '/assets/community-report.js?v=20261221cr1'] : [];
-    assert.deepEqual([...h.matchAll(/<script\b([^>]*)>/g)].map(m => (m[1].match(/\ssrc="([^"]+)"/) || [])[1]), own.length ? own : []);
+    // WEB 12-21 (v1): the Community page is the feed, so it loads exactly five scripts (the app's own config, the pinned sign-in library, the rules, the report and the v1 page script), all by address, none inline.
+    assert.deepEqual([...h.matchAll(/<script\b([^>]*)>/g)].map(m => (m[1].match(/\ssrc="([^"]+)"/) || [])[1]), h === page ? SCRIPTS : []);
     assert.ok(!/<script(?![^>]*\ssrc=)/.test(h), 'no inline script');
     assert.ok(!/<video|<iframe|<form|<input|\son[a-z]+="/.test(h));
     assert.ok(!/\u2014|\u2013/.test(h));
