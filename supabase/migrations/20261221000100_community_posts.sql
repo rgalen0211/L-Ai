@@ -15,7 +15,9 @@
 --   recipe and 'media' for a film or a video, so the report and takedown calls of 114 and 117 need no change. The copyright case's owner is the post's owner.
 -- POSTING IS CLOSED until Ryan opens it (admin_community_posting_set(true)) AFTER the DMCA agent is registered. Reading, profiles and the admin seed work
 --   while it is closed.
--- EVERY SENTENCE, THE NUMBERS (10 posts a day, 3..80 title, 300 summary, 200 bio) AND THE RESERVED HANDLES ARE DRAFTS, PENDING LEGAL REVIEW AND RYAN'S YES.
+-- FILM SIZE CAP (Ryan 12-21: "cap film size (720p, short) and watch usage"): a film is posted only when its final video is known to be at most 720 on its
+--   shorter side, at most 120 seconds and at most 50 MB (numbers in the rules row; a film whose size is not recorded is refused).
+-- EVERY SENTENCE, THE NUMBERS (10 posts a day, 3..80 title, 300 summary, 200 bio, 720 / 120 s / 50 MB) AND THE RESERVED HANDLES ARE DRAFTS, PENDING LEGAL REVIEW AND RYAN'S YES.
 -- NEEDS 20261206000300 and 20261206000600 applied FIRST (live steps 114 and 117); applied before them, this file stops with that sentence and changes nothing.
 -- AFTER-CHECK: supabase/live-steps/120_community_posts_check.sql. UNDO: supabase/rollbacks/20261221000100_community_posts_rollback.sql.
 begin;
@@ -32,7 +34,10 @@ end $do$;
 create table ryagram_private.community_post_rules (
   id boolean primary key default true check (id),
   posts_open boolean not null default false,
-  per_day int not null default 10 check (per_day between 1 and 100)
+  per_day int not null default 10 check (per_day between 1 and 100),
+  film_max_side int not null default 720 check (film_max_side between 240 and 2160),            -- the film's shorter side: 720 = 1280x720 (Ryan 12-21: "720p, short")
+  film_max_seconds int not null default 120 check (film_max_seconds between 10 and 1800),
+  film_max_mb int not null default 50 check (film_max_mb between 1 and 500)
 );
 insert into ryagram_private.community_post_rules default values;
 revoke all on ryagram_private.community_post_rules from public, anon, authenticated, service_role;
@@ -335,7 +340,7 @@ end $$;
 
 create function public.my_community_post_film(p_version uuid, p_title text default null, p_summary text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me uuid; fp public.film_pages; f record; t text; s text; chk jsonb; st text; old public.community_posts; pid text;
+declare me uuid; fp public.film_pages; f record; t text; s text; chk jsonb; st text; old public.community_posts; pid text; a public.artifacts; r ryagram_private.community_post_rules;
 begin
   perform ryagram_private.require_active();
   me := ryagram_private.community_poster();
@@ -346,6 +351,15 @@ begin
   select * into f from ryagram_private.final_film(me, p_version);
   if f.uploaded_data then
     raise exception 'A film made from data you uploaded cannot be posted to Community yet. Films made from Ryagram''s own data can.' using errcode = '42501';
+  end if;
+  select * into r from ryagram_private.community_post_rules where id;
+  select * into a from public.artifacts x where x.storage_path = f.video_path and x.deleted_at is null;
+  if a.id is null or a.width is null or a.height is null or a.duration_s is null then
+    raise exception 'This film''s size is not recorded, so it cannot be posted.' using errcode = '42501';
+  end if;
+  if least(a.width, a.height) > r.film_max_side or a.duration_s > r.film_max_seconds or a.bytes > r.film_max_mb::bigint * 1000000 then
+    raise exception 'Community takes films up to %p, % seconds and % MB. Make a shorter 1280x720 version of this film to post it.',
+      r.film_max_side, r.film_max_seconds, r.film_max_mb using errcode = '22023';
   end if;
   select * into old from public.community_posts where version_id = p_version;
   if found and old.status <> 'withdrawn' then
