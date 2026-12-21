@@ -43,7 +43,7 @@ export const visible = el => !!el && !el.hidden && el.textContent !== '';
 
 export function loadAdmin(root = ROOT) {
   const win = {};
-  vm.runInNewContext(fs.readFileSync(new URL('assets/app-community-admin.js', root), 'utf8'), { window: win });
+  vm.runInNewContext(fs.readFileSync(new URL('assets/app-community-admin.js', root), 'utf8'), { window: win, URL });
   return win.ryagramCommunityAdmin;
 }
 

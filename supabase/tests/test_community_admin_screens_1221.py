@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_2a_core as core  # noqa: E402
 import test_2b_credits as credits  # noqa: E402
 import test_compilations_for_everyone as comp  # noqa: E402
+import test_community_posts_1221 as posts  # noqa: E402  (its listing() and film() fixtures)
 
 RYAN, OTHER, THIRD = core.RYAN, core.OTHER, comp.THIRD
 REPO = core.ROOT.parent
@@ -40,7 +41,9 @@ HELD = "This item is held on a copyright notice: decide it in its copyright case
 NOT_ADMIN = "Only an admin can do this."
 # The only functions the bridge runs: these screens' own, and is_app_admin for the route
 ALLOWED = {"is_app_admin", "admin_community_reports_list", "admin_community_item_decide", "admin_community_copyright_hold", "admin_community_copyright_record",
-           "admin_community_copyright_restore", "admin_community_copyright_take_down", "admin_community_copyright_due", "admin_community_copyright_owners"}
+           "admin_community_copyright_restore", "admin_community_copyright_take_down", "admin_community_copyright_due", "admin_community_copyright_owners",
+           "admin_community_posts", "admin_community_post_set", "admin_community_posting_set", "admin_community_blocked_name", "admin_community_seed",
+           "my_community_posts", "my_community_post_film"}
 WHO = {"admin": RYAN, "member": OTHER}
 setUpModule = comp.setUpModule
 
@@ -61,6 +64,7 @@ def start_bridge(uri):
                 out = {"data": None, "error": {"message": "not a function of these screens", "code": "bridge"}}
             else:
                 named = ", ".join(f"{k} => %s" for k in args)
+                args = {k: json.dumps(v) if isinstance(v, (list, dict)) else v for k, v in args.items()}        # a jsonb argument, as PostgREST sends it
                 try:
                     with lock:
                         val = db.as_(WHO[who]).one(f"select public.{name}({named})", *args.values())
@@ -127,9 +131,9 @@ class CommunityAdminScreens(unittest.TestCase):
     # ------------------------------------------------------------------ the route
     def test_the_route_opens_for_an_admin_only(self):
         a = self.node("admin", "gate")
-        self.assertEqual((a["isAdmin"], a["reports"], a["copyright"], a["opsOff"], a["other"]), (True, True, True, False, False))
+        self.assertEqual((a["isAdmin"], a["reports"], a["copyright"], a["posts"], a["opsOff"], a["other"]), (True, True, True, True, False, False))
         m = self.node("member", "gate")
-        self.assertEqual((m["isAdmin"], m["reports"], m["copyright"]), (False, False, False), "a member gets no route")
+        self.assertEqual((m["isAdmin"], m["reports"], m["copyright"], m["posts"]), (False, False, False, False), "a member gets no route")
 
     # ------------------------------------------------------------------ reports: an admin sees and decides
     def test_an_admin_sees_the_reports_and_decides_and_a_held_case_refuses_both(self):
@@ -201,6 +205,53 @@ class CommunityAdminScreens(unittest.TestCase):
         self.assertEqual(o["takeDownRefusal"], "A counter-notice is recorded and no court action: the item returns from business day 10 (the restore), it is not taken down.")
         self.assertEqual(self.admin("select outcome from public.community_copyright_cases where id = %s", new), "held", "nothing decided")
         self.assertIn("No copyright take-downs yet.", o["owners"])
+
+    # ------------------------------------------------------------------ Community version 1: the Posts tab and the film button's call
+    film = posts.CommunityPosts.film
+
+    def poster(self):
+        self.db.as_(RYAN).one("select admin_community_posting_set(true)")
+        self.db.as_(OTHER).one("select my_community_profile_set('oat-makes', 'Oat')")
+
+    def test_the_posts_tab_does_every_action_on_the_real_server(self):
+        self.poster()
+        pid = self.db.as_(OTHER).one("select my_community_post_recipe(%s::jsonb, true)", json.dumps(posts.listing()))["id"]
+        newer = self.db.as_(OTHER).one("select my_community_post_recipe(%s::jsonb)", json.dumps(posts.listing(title="A newer one")))["id"]
+        o = self.node("admin", "posts", COMMUNITY_WAITING=pid, COMMUNITY_ADMIN_NOTICE=self.today() - dt.timedelta(days=2))
+        said = lambda m: {"message": m, "refusal": None}  # noqa: E731
+        self.assertEqual(o["first"], {**said(None), "rows": [pid, newer], "state": "Posting is OPEN: people with a profile can post."}, "waiting first")
+        self.assertTrue(o["approveNo"], "No changes nothing")
+        self.assertEqual(o["approved"], said("Approved: the post is on Community."))
+        self.assertEqual(o["hidden"], said("Hidden: the post is off Community."))
+        self.assertEqual(o["shown"], said("Shown: the post is on Community again."))
+        self.assertEqual(o["seed1"], said("Added 8, skipped 0 already there, 0 waiting for review."))
+        self.assertEqual(o["seed2"], said("Added 0, skipped 8 already there, 0 waiting for review."))
+        self.assertEqual(o["video"], said("Added 1, skipped 0 already there, 0 waiting for review."))
+        self.assertEqual(self.admin("select count(*) from public.community_posts where seed_key is not null"), 9)
+        self.assertEqual(self.admin("select youtube_id from public.community_posts where title = 'Bridges by decade'"), "Ab3_dEfGhIj")
+        self.assertEqual((o["blockedAdd"], o["blockedRemove"]), (said("Done. 1 name is blocked."), said("Done. 0 names are blocked.")))
+        self.assertEqual(o["closed"], {**said("Posting is closed."), "state": "Posting is CLOSED: only Ryagram posts."})
+        self.assertEqual(o["opened"], {**said("Posting is open."), "state": "Posting is OPEN: people with a profile can post."})
+        self.assertEqual((o["went"], o["owner"]), (["#/admin/community/copyright"], OTHER), "the hold form has the post's owner")
+        self.assertEqual(o["held"], "Held: the item is hidden while the case is open.")
+        self.assertEqual(str(self.admin("select owner_id from public.community_copyright_cases where item_id = %s", pid)), OTHER)
+        self.assertEqual(o["showRefused"], "This post is hidden by a report or a copyright case: decide it there.")
+        self.assertEqual(len(o["asked"]), 3, "Approve twice (No, Yes) and Open posting")
+
+    def test_a_member_gets_no_posts_and_changes_nothing(self):
+        self.poster()
+        self.db.as_(OTHER).one("select my_community_post_recipe(%s::jsonb, true)", json.dumps(posts.listing()))
+        o = self.node("member", "posts")
+        self.assertEqual((o["first"]["refusal"], o["first"]["rows"]), (NOT_ADMIN, []))
+
+    def test_the_film_buttons_call_posts_or_gives_the_servers_sentence(self):
+        self.poster()
+        none = dict(w=None, h=None, secs=None)
+        films = [self.film(OTHER, **none), self.film(OTHER, **none, size=50_000_001), self.film(OTHER, uploaded=True)]
+        o = self.node("member", "film", COMMUNITY_FILMS=",".join([films[0], *films]))
+        self.assertEqual(o["films"], [{"status": "public"}, {"refusal": "This film is already posted."},
+                                      {"refusal": f"{posts.CAP}. Make a shorter or smaller version of this film to post it."},
+                                      {"refusal": "A film made from data you uploaded cannot be posted to Community yet. Films made from Ryagram's own data can."}])
 
 
 if __name__ == "__main__":

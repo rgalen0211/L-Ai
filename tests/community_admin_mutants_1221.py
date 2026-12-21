@@ -1,6 +1,6 @@
 """Must-fail proof for the Community admin screens (BUILDER 12-21): each mutant breaks ONE promise in a SCRATCH COPY (the tree is never edited), and the
 checks must then FAIL ON AN ASSERTION (a crash or a syntax error does not count as caught). Baseline first: the unmutated copy must pass.
-    python tests/community_admin_mutants_1221.py                 node lane only (tests/community-admin-screens-1221.test.mjs), no database
+    python tests/community_admin_mutants_1221.py                 node lane only (NODE_TESTS below), no database
     <pgvenv>/Scripts/python tests/community_admin_mutants_1221.py --pg   also the local-Postgres lane (supabase/tests/test_community_admin_screens_1221.py)
     python tests/community_admin_mutants_1221.py --check-targets  fast: every target text is in its file exactly once
 Run from the repo root with TEMP on D:. ONE runner at a time in a tree. With --pg, take the Postgres slot first.
@@ -16,8 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB, VIEW, DATA = "assets/app-library.js", "assets/app-community-admin.js", "assets/app-data.js"
 COPY = ["assets/app-library.js", "assets/app-community-admin.js", "assets/app-data.js", "app/index.html", "community-source/community.json",
-        "tests/community-admin-dom.mjs", "tests/community-admin-screens-1221.test.mjs", "tests/community_admin_pg_1221.mjs"]
-NODE_TEST = "tests/community-admin-screens-1221.test.mjs"
+        "tests/community-admin-dom.mjs", "tests/community-admin-screens-1221.test.mjs", "tests/community_admin_pg_1221.mjs",
+        "community-source/community-seed-1221.json", "assets/ryagram-config.js", "tests/community-posts-1221.test.mjs"]
+NODE_TESTS = ["tests/community-admin-screens-1221.test.mjs", "tests/community-posts-1221.test.mjs"]
 PG_TEST = "supabase/tests/test_community_admin_screens_1221.py"
 
 # (name, file, from, to): each "from" must be in the file exactly once
@@ -44,6 +45,18 @@ MUTANTS = [
      "return t || W.refusedEmpty; };", "return W.refusedEmpty; };"),
     ("refusal swallowed: a failed load shows nothing", VIEW,
      "catch (err) { out.replaceChildren(); say(error, refusal(err)); return; }", "catch (err) { out.replaceChildren(); return; }"),
+    # Community version 1: the Posts tab and "Post to Community"
+    ("gate dropped: the posts route skips isAppAdmin", LIB,
+     "hash === '#/admin/community/posts' && await data.isAppAdmin()", "hash === '#/admin/community/posts'"),
+    ("gate dropped: Post to Community shows with the switch off", LIB, "if (!communityPostsOn()) return null;", ""),
+    ("approve without confirm", VIEW, "b.onclick = () => (ask(W.confirmApprove(title)) ?", "b.onclick = () => (true ?"),
+    ("posting opened without confirm", VIEW, "openBtn.onclick = () => (ask(W.confirmOpen) ?", "openBtn.onclick = () => (true ?"),
+    ("refusal swallowed: an action on a post", VIEW,
+     "say(msg, typeof done === 'function' ? done(r) : done); } catch (err) { say(error, refusal(err)); }", "say(msg, typeof done === 'function' ? done(r) : done); } catch (err) { }"),
+    ("refusal swallowed: Post to Community", LIB, "fail.textContent = String((err && err.message) || '').trim() || COMMUNITY_POST.noReason; fail.hidden = false;", ""),
+    ("seed run twice adds twice: every run gets new keys", VIEW,
+     "return data.adminCommunitySeed(items);", "root.zzN = (root.zzN || 0) + 1; return data.adminCommunitySeed(items.map(i => (i.kind === 'recipe' ? { ...i, key: `${i.key}-${root.zzN}` } : i)));"),
+    ("the hold form loses the owner", VIEW, "f.owner.value = filled.owner || '';", ""),
 ]
 
 
@@ -65,7 +78,7 @@ def make_copy(dest, pg):
 
 
 def run_node(dest):
-    p = subprocess.run(["node", "--test", NODE_TEST], cwd=dest, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    p = subprocess.run(["node", "--test", *NODE_TESTS], cwd=dest, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     out = p.stdout + p.stderr
     fails = int((re.search(r"^\u2139 fail (\d+)", out, re.M) or re.search(r"^# fail (\d+)", out, re.M) or [0, -1])[1])
     passes = int((re.search(r"^\u2139 pass (\d+)", out, re.M) or re.search(r"^# pass (\d+)", out, re.M) or [0, -1])[1])

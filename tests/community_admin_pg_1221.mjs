@@ -23,13 +23,15 @@ const data = loadData(rpc);
 const A = loadAdmin();
 const asked = [];
 let answer = true;
-const ui = A.create({ h, data, titles: async () => COMMUNITY, confirm: t => { asked.push(t); return answer; } });
+const SEED = JSON.parse(read('community-source/community-seed-1221.json'));
+const went = [];
+const ui = A.create({ h, data, titles: async () => COMMUNITY, confirm: t => { asked.push(t); return answer; }, seed: async () => SEED, go: hash => went.push(hash) });
 
 // The route conditions, as written in assets/app-library.js, evaluated with the real data layer
 async function routeOpen(hash, opsOn = () => true) {
   const lib = read('assets/app-library.js');
-  const conds = [...lib.matchAll(/else if \((.+?)\) view = await communityUi\(\)\.(reportsView|copyrightView)\(\);/g)].map(m => m[1]);
-  assert.equal(conds.length, 2, 'two community routes');
+  const conds = [...lib.matchAll(/else if \((.+?)\) view = await communityUi\(\)\.(reportsView|copyrightView|postsView)\(\);/g)].map(m => m[1]);
+  assert.equal(conds.length, 3, 'three community routes');
   const f = new Function('opsOn', 'hash', 'data', `return (async () => [${conds.join(', ')}])();`);   // test-only: node, not the page (the page CSP forbids eval)
   return (await f(opsOn, hash, data)).some(Boolean);
 }
@@ -40,6 +42,7 @@ try {
     out.isAdmin = await data.isAppAdmin();
     out.reports = await routeOpen('#/admin/community');
     out.copyright = await routeOpen('#/admin/community/copyright');
+    out.posts = await routeOpen('#/admin/community/posts');
     out.opsOff = await routeOpen('#/admin/community', () => false);
     out.other = await routeOpen('#/admin/community/elsewhere');
   } else if (scenario === 'reports') {
@@ -98,6 +101,43 @@ try {
       answer = true; await p.key(`take-down-${id}`).click();
       out.takeDownRefusal = p.key('refusal').textContent;
       out.owners = p.key('owners').textContent;
+    }
+  } else if (scenario === 'posts') {                             // Community version 1 (migration 20261221000100)
+    const p = page(await ui.postsView());
+    const said = () => ({ message: visible(p.key('message')) ? p.key('message').textContent : null, refusal: visible(p.key('refusal')) ? p.key('refusal').textContent : null });
+    const rows = () => p.keys('post-p').map(li => li.attrs['data-key'].slice(5));
+    out.draft = p.key('draft').textContent;
+    out.first = { ...said(), rows: rows(), state: p.key('posting-state').textContent };
+    if (who === 'admin') {
+      const waiting = process.env.COMMUNITY_WAITING;
+      answer = false; await p.key(`approve-${waiting}`).click(); out.approveNo = !!p.key(`approve-${waiting}`);
+      answer = true; await p.key(`approve-${waiting}`).click(); out.approved = said();
+      p.key(`hide-why-${waiting}`).value = 'off topic'; await p.key(`hide-${waiting}`).click(); out.hidden = said();
+      await p.key(`show-${waiting}`).click(); out.shown = said();
+      p.key(`hide-why-${waiting}`).value = 'again'; await p.key(`hide-${waiting}`).click();
+      await p.key('seed').click(); out.seed1 = said();
+      await p.key('seed').click(); out.seed2 = said();
+      p.key('video-link').value = 'https://youtube.com/shorts/Ab3_dEfGhIj'; p.key('video-title').value = 'Bridges by decade'; p.key('video-credit').value = 'Made by Ryagram. Data: an invented source.';
+      await p.key('video-add').click(); out.video = said();
+      p.key('blocked-name').value = 'Zorblax Chronicles'; await p.key('blocked-add').click(); out.blockedAdd = said();
+      p.key('blocked-name').value = 'Zorblax Chronicles'; await p.key('blocked-remove').click(); out.blockedRemove = said();
+      await p.key('posting-close').click(); out.closed = { ...said(), state: p.key('posting-state').textContent };
+      await p.key('posting-open').click(); out.opened = { ...said(), state: p.key('posting-state').textContent };
+      // the copyright hold, filled in from the post's row
+      await p.key(`to-hold-${waiting}`).click();
+      const c = page(await ui.copyrightView());
+      out.went = went; out.owner = c.key('hold-owner').value;
+      c.key('hold-notice').value = process.env.COMMUNITY_ADMIN_NOTICE; c.key('hold-complete').value = 'yes';
+      await c.key('hold').click(); out.held = c.key('message').textContent;
+      // Show is refused while the case holds it, in the server's words
+      const again = page(await ui.postsView());
+      await again.key(`show-${waiting}`).click(); out.showRefused = again.key('refusal').textContent;
+      out.asked = asked;
+    }
+  } else if (scenario === 'film') {                              // what the "Post to Community" button calls, with the real data layer
+    out.films = [];
+    for (const v of process.env.COMMUNITY_FILMS.split(',')) {
+      try { out.films.push({ status: (await data.myCommunityPostFilm(v, null, null)).status }); } catch (err) { out.films.push({ refusal: err.message }); }
     }
   } else throw new Error(`unknown scenario ${scenario}`);
   console.log('RESULT ' + JSON.stringify(out));
