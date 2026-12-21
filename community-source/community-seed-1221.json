@@ -1,0 +1,323 @@
+[
+ {
+  "kind": "recipe",
+  "key": "sample-phrase-strung",
+  "listing": {
+   "schema": "ryagram.community-listing/0",
+   "title": "A phrase, strung together",
+   "summary": "Finds every time a phrase is said in your own videos and joins the moments with a short crossfade.",
+   "licence": {
+    "id": "CC0-1.0",
+    "declared": true,
+    "words": "1206a"
+   },
+   "preview": null,
+   "recipe": {
+    "schema": "ryagram.recipe/0",
+    "name": "A phrase, strung together",
+    "slots": [
+     {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+     }
+    ],
+    "find": {
+     "op": "words",
+     "text": "of the people, by the people, for the people",
+     "unit": "words",
+     "slots": [
+      "source-1"
+     ]
+    },
+    "select": {
+     "min_length": 1,
+     "max_length": 8,
+     "min_seconds": 0.2,
+     "max_seconds": 4.0,
+     "speakers": {
+      "include": [],
+      "exclude": []
+     }
+    },
+    "arrange": {
+     "order": "text",
+     "join": "crossfade",
+     "crossfade_ms": 120
+    },
+    "effects": {
+     "padding": {
+      "lead_ms": 120,
+      "trail_ms": 160
+     }
+    },
+    "render": {
+     "preset": "1080p30",
+     "crf": 18
+    }
+   }
+  }
+ },
+ {
+  "kind": "recipe",
+  "key": "sample-phrase-quick-cuts",
+  "listing": {
+   "schema": "ryagram.community-listing/0",
+   "title": "A phrase, quick cuts",
+   "summary": "The same idea with hard cuts and shorter moments, in a smaller film.",
+   "licence": {
+    "id": "CC0-1.0",
+    "declared": true,
+    "words": "1206a"
+   },
+   "preview": null,
+   "recipe": {
+    "schema": "ryagram.recipe/0",
+    "name": "A phrase, quick cuts",
+    "slots": [
+     {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+     }
+    ],
+    "find": {
+     "op": "words",
+     "text": "government of the people",
+     "unit": "words",
+     "slots": [
+      "source-1"
+     ]
+    },
+    "select": {
+     "min_length": 1,
+     "max_length": 5,
+     "min_seconds": 0.2,
+     "max_seconds": 2.5,
+     "speakers": {
+      "include": [],
+      "exclude": []
+     }
+    },
+    "arrange": {
+     "order": "text",
+     "join": "cut",
+     "crossfade_ms": 0
+    },
+    "effects": {
+     "padding": {
+      "lead_ms": 80,
+      "trail_ms": 100
+     }
+    },
+    "render": {
+     "preset": "720p30",
+     "crf": 22
+    }
+   }
+  }
+ },
+ {
+  "kind": "recipe",
+  "key": "every-time-hard-cuts",
+  "listing": {
+   "schema": "ryagram.community-listing/0",
+   "title": "Every time it is said",
+   "summary": "Finds every time a short phrase is said in your own videos and cuts the moments together, one after another.",
+   "licence": {
+    "id": "CC0-1.0",
+    "declared": true,
+    "words": "1206a"
+   },
+   "preview": null,
+   "recipe": {
+    "schema": "ryagram.recipe/0",
+    "name": "Every time it is said",
+    "slots": [
+     {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+     }
+    ],
+    "find": {
+     "op": "words",
+     "text": "thank you",
+     "unit": "words",
+     "slots": [
+      "source-1"
+     ]
+    },
+    "select": {
+     "min_length": 1,
+     "max_length": 2,
+     "min_seconds": 0.2,
+     "max_seconds": 2.0,
+     "speakers": {
+      "include": [],
+      "exclude": []
+     }
+    },
+    "arrange": {
+     "order": "text",
+     "join": "cut",
+     "crossfade_ms": 0
+    },
+    "effects": {
+     "padding": {
+      "lead_ms": 120,
+      "trail_ms": 160
+     }
+    },
+    "render": {
+     "preset": "1080p30",
+     "crf": 18
+    }
+   }
+  }
+ },
+ {
+  "kind": "recipe",
+  "key": "greeting-unhurried",
+  "listing": {
+   "schema": "ryagram.community-listing/0",
+   "title": "A greeting, unhurried",
+   "summary": "Joins the moments with more room before and after the words, so each one has time to land.",
+   "licence": {
+    "id": "CC0-1.0",
+    "declared": true,
+    "words": "1206a"
+   },
+   "preview": null,
+   "recipe": {
+    "schema": "ryagram.recipe/0",
+    "name": "A greeting, unhurried",
+    "slots": [
+     {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+     }
+    ],
+    "find": {
+     "op": "words",
+     "text": "good morning",
+     "unit": "words",
+     "slots": [
+      "source-1"
+     ]
+    },
+    "select": {
+     "min_length": 1,
+     "max_length": 4,
+     "min_seconds": 1.0,
+     "max_seconds": 4.0,
+     "speakers": {
+      "include": [],
+      "exclude": []
+     }
+    },
+    "arrange": {
+     "order": "text",
+     "join": "crossfade",
+     "crossfade_ms": 200
+    },
+    "effects": {
+     "padding": {
+      "lead_ms": 200,
+      "trail_ms": 280
+     }
+    },
+    "render": {
+     "preset": "1080p30",
+     "crf": 18
+    }
+   }
+  }
+ },
+ {
+  "kind": "recipe",
+  "key": "farewell-small-file",
+  "listing": {
+   "schema": "ryagram.community-listing/0",
+   "title": "A farewell, small file",
+   "summary": "The same idea made as a smaller film, which is quicker to make and easier to send.",
+   "licence": {
+    "id": "CC0-1.0",
+    "declared": true,
+    "words": "1206a"
+   },
+   "preview": null,
+   "recipe": {
+    "schema": "ryagram.recipe/0",
+    "name": "A farewell, small file",
+    "slots": [
+     {
+      "id": "source-1",
+      "label": "Your videos",
+      "accepts": "video",
+      "multiple": true
+     }
+    ],
+    "find": {
+     "op": "words",
+     "text": "see you tomorrow",
+     "unit": "words",
+     "slots": [
+      "source-1"
+     ]
+    },
+    "select": {
+     "min_length": 1,
+     "max_length": 6,
+     "min_seconds": 0.2,
+     "max_seconds": 3.0,
+     "speakers": {
+      "include": [],
+      "exclude": []
+     }
+    },
+    "arrange": {
+     "order": "text",
+     "join": "cut",
+     "crossfade_ms": 0
+    },
+    "effects": {
+     "padding": {
+      "lead_ms": 100,
+      "trail_ms": 140
+     }
+    },
+    "render": {
+     "preset": "720p30",
+     "crf": 26
+    }
+   }
+  }
+ },
+ {
+  "kind": "video",
+  "key": "UC4j77KYVQ8",
+  "title": "Rise of the Interstate Highway",
+  "summary": "Roads drawn across the country, one by one, in the year each was built.",
+  "credit": "Made by Ryagram. Data: Brooks and Liscow (2023), CC BY 4.0, transformed by Ryagram."
+ },
+ {
+  "kind": "video",
+  "key": "h32_9Gd8cOg",
+  "title": "Did Fast Food Grow With Obesity?",
+  "summary": "A map and a bar race side by side, from a film about fast food and obesity.",
+  "credit": "Made by Ryagram. Data: CDC BRFSS and U.S. Census Bureau County Business Patterns."
+ },
+ {
+  "kind": "video",
+  "key": "6Vgfp4WzHh4",
+  "title": "America Never Started Building Again",
+  "summary": "A map of counties changing colour year by year, from a film about building permits.",
+  "credit": "Made by Ryagram. Data: U.S. Census Bureau, Building Permits Survey."
+ }
+]
