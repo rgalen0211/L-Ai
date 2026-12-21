@@ -125,6 +125,7 @@
   // Every admin page that is switched on, in plain words and in groups (the Admin page #/admin, WEB 11-20: the admin tools live on ONE page, not in a menu and not scattered over the user pages).
   const adminPages = () => [
     ['#/admin/ops', 'Operations and invites', 'People, invite codes, support questions and abuse reports.', 'People', opsOn()],
+    ['#/admin/community', 'Community reports and copyright', 'Reports on Community items, and copyright notices. Draft, pending legal review.', 'People', opsOn()],      // BUILDER 12-21 (Community option 1)
     ['#/admin/waiting', 'Waiting list', 'People waiting for access. Approve them here.', 'People', waitingOn()],
     ['#/admin/waitlist', 'Waitlist by film', 'Signups per film link, per day.', 'People', true],
     ['#/admin/visits', 'Visits and signups', 'Who visited the site and who signed up.', 'People', true],
@@ -232,6 +233,8 @@
         else if (hash === '#/admin/waitlist' && await data.isAppAdmin()) view = await waitlistAdminView(onStop);
         else if (hash === '#/admin/visits' && await data.isAppAdmin()) view = await visitsAdminView(onStop);
         else if (opsOn() && hash === '#/admin/ops' && await data.isAppAdmin()) view = await opsAdminView(onStop);
+        else if (opsOn() && hash === '#/admin/community' && await data.isAppAdmin()) view = await communityUi().reportsView();      // BUILDER 12-21: gated like #/admin/ops; the server checks again (require_admin)
+        else if (opsOn() && hash === '#/admin/community/copyright' && await data.isAppAdmin()) view = await communityUi().copyrightView();
         else if (funnelOn() && hash === '#/admin/funnel' && await data.isAppAdmin()) view = await funnelAdminView(onStop);
         else if (desktopOn() && hash === '#/admin/tester' && await data.isAppAdmin()) view = await deviceUi().testerAdminView();
         else if (ordersOn() && hash === '#/admin/renders' && await data.isAppAdmin()) view = await rendersAdminView(onStop);
@@ -432,6 +435,8 @@
     const startUi = () => startCache || (startCache = window.ryagramStart.create({ h, data, refresh: () => route() }));
     const connectUi = () => connectCache || (connectCache = window.ryagramConnect.create({ h, data, busy, showError, errorLine, date }));
     let deviceCache = null;
+    let communityCache = null;
+    const communityUi = () => communityCache || (communityCache = window.ryagramCommunityAdmin.create({ h, data, busy }));      // assets/app-community-admin.js
     const deviceUi = () => deviceCache || (deviceCache = window.ryagramDevice.create({ h, data, busy, showError, errorLine, date, whoami: async () => (window.ryagramApp?.client ? (await window.ryagramApp.client.auth.getSession()).data.session?.user?.email || '' : '') }));
 
     // --- #/own-data  "Use my own data" (GAMES 12-06): name the film, then its page opens on Advanced, where the upload is; the rights tick and the keep choice stay there, as today

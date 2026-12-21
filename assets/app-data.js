@@ -489,6 +489,15 @@
       adminRenderQueue() { return run(client.rpc('admin_render_queue'), 'Couldn\u2019t load the render requests.'); },
       adminRenderDecide(stage, approve, note) { return run(client.rpc('admin_render_decide', { p_stage: stage, p_approve: approve === true, p_note: note ? String(note).slice(0, 500) : null }), 'Couldn\u2019t record that decision.'); },
       adminOps() { return run(client.rpc('admin_ops'), 'Couldn\u2019t load operations.'); },
+      // Community reports and copyright (BUILDER 12-21, Ryan's Community option 1; SQL 20261206000300 and 000600). Admin only: the server checks (require_admin).
+      adminCommunityReports(status, limit) { return run(client.rpc('admin_community_reports_list', { p_status: status === 'all' ? null : status, p_limit: limit || 100 }), 'Couldn\u2019t load the Community reports.'); },
+      adminCommunityDecide(kind, id, decision) { return run(client.rpc('admin_community_item_decide', { p_item_kind: kind, p_item_id: id, p_decision: decision }), 'Couldn\u2019t record that decision.'); },
+      adminCopyrightHold(c) { return run(client.rpc('admin_community_copyright_hold', { p_item_kind: c.kind, p_item_id: c.id, p_notice_on: c.noticeOn, p_notice_complete: c.complete, p_report_id: c.reportId ?? null, p_owner_id: c.ownerId || null, p_why: c.why || null }), 'Couldn\u2019t hold that item.'); },
+      adminCopyrightRecord(caseId, what, on, why) { return run(client.rpc('admin_community_copyright_record', { p_case_id: caseId, p_what: what, p_on: on || null, p_why: why || null }), 'Couldn\u2019t record that.'); },
+      adminCopyrightRestore(caseId, why) { return run(client.rpc('admin_community_copyright_restore', { p_case_id: caseId, p_why: why || null }), 'Couldn\u2019t restore that item.'); },
+      adminCopyrightTakeDown(caseId, why) { return run(client.rpc('admin_community_copyright_take_down', { p_case_id: caseId, p_why: why || null }), 'Couldn\u2019t take that item down.'); },
+      adminCopyrightDue() { return run(client.rpc('admin_community_copyright_due'), 'Couldn\u2019t load the copyright cases.'); },
+      adminCopyrightOwners() { return run(client.rpc('admin_community_copyright_owners'), 'Couldn\u2019t load the owner counts.'); },
       adminWorkerHealth() { return run(client.rpc('admin_worker_health'), 'Couldn\u2019t load the worker\u2019s health.'); },
       // Auto-render switch and per-person daily caps (PIPE-1, SQL 20261017000600). Admin only; the database refuses everyone else.
       async adminAutoRender() { const ops = await run(client.rpc('admin_ops'), 'Couldn\u2019t load the auto-render setting.'); return { on: ops?.orders?.auto_render === true, defaultCap: ops?.orders?.default_credits_per_day ?? null }; },
