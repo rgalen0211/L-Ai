@@ -101,7 +101,11 @@ test('the Community page is public and read-only: indexable with a description a
   for (const h of [page, help]) {
     assert.match(h, /<meta name="description" content="[^"]{40,}">/);
     assert.match(h, /<meta property="og:image" content="https:\/\/ryagram\.com\/assets\/ryagram-og\.jpg">/);
-    assert.ok(!/<script|<video|<iframe|<form|<input|\son[a-z]+="/.test(h));
+    // WEB 12-21: the Community page now carries the report button, so it may load exactly four scripts (the app's own config, the pinned sign-in library, the rules and the report script), all by address, none inline.
+    const own = h === page ? ['/assets/ryagram-config.js?v=20261208cfg1', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js', '/assets/community-rules.js?v=20261221cr1', '/assets/community-report.js?v=20261221cr1'] : [];
+    assert.deepEqual([...h.matchAll(/<script\b([^>]*)>/g)].map(m => (m[1].match(/\ssrc="([^"]+)"/) || [])[1]), own.length ? own : []);
+    assert.ok(!/<script(?![^>]*\ssrc=)/.test(h), 'no inline script');
+    assert.ok(!/<video|<iframe|<form|<input|\son[a-z]+="/.test(h));
     assert.ok(!/\u2014|\u2013/.test(h));
     assert.ok(!/[^\x00-\x7f]/.test(h), 'ASCII only');
     assert.ok(!/L['’]Ai[^,]|Ryan|uselai/.test(h.replace("Operated by L'Ai, LLC.", '')));

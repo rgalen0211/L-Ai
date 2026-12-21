@@ -11,6 +11,7 @@ import html, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'community-source', 'community.json')
 OUT = os.path.join(ROOT, 'community', 'index.html')
+COPY_OUT = os.path.join(ROOT, 'copyright', 'index.html')
 HELP_OUT = os.path.join(ROOT, 'help', 'recipes', 'index.html')
 FILES = os.path.join(ROOT, 'community', 'files')
 FILES_URL = '/community/files/'
@@ -26,6 +27,38 @@ WORDS = {
     'watch': 'Watch the full film', 'nowatch': 'The full film is not posted yet.', 'madeby': 'Made by Ryagram.',
     'never_h': 'What Community never shows', 'report_h': 'Report a problem',
     'report': 'If something here should not be here, tell us. We look at every report.', 'report_link': 'Report a problem',
+}
+# EVERY SENTENCE IN COPY_WORDS AND THE TWO NEW COMMUNITY LINES IS DRAFT, PENDING LEGAL REVIEW (WEB 12-21; proposals/WEB-ATTORNEY-PACKET-STATUS.md, "Community report and copyright words (12-21)").
+# The copyright page is proposals/BUILDER-DMCA-AGENT-AND-TAKEDOWN-1204.md section 2's DRAFT text (section 6 items 1 and 2): THE-AGENT-... are that paper's own placeholders.
+COPY_WORDS = {
+    'title': 'Copyright', 'banner': 'Draft, pending legal review', 'back': 'Back to Community',
+    'desc': 'How to send a copyright notice about something shown on Ryagram. Draft, pending legal review.',
+    'lead1': 'Ryagram respects copyright, and we ask the people who use it to do the same.',
+    'lead2': 'If you believe a film shown on Ryagram copies your work without permission, send a notice to our designated agent.',
+    'agent': "Designated agent: THE-AGENT-NAME, L'Ai, LLC, THE-AGENT-POSTAL-ADDRESS. Phone: THE-AGENT-PHONE. Email: THE-AGENT-ADDRESS.",
+    'notice_h': 'Your notice must include:',
+    'notice': ['Your physical or electronic signature, or that of someone allowed to act for the owner.',
+               'Which copyrighted work you say was copied, or a list if there are several.',
+               'Which film or clip you say infringes, with enough to find it, such as the link to the film page.',
+               'How to reach you: your name, address, phone and email.',
+               'A statement that you believe in good faith that the use is not allowed by the owner, its agent or the law.',
+               'A statement that the notice is accurate and, under penalty of perjury, that you may act for the owner.'],
+    'notice_note': 'A notice that leaves out these items may not be acted on. You may be liable for a notice that knowingly misstates that something infringes.',
+    'hide': 'When we receive a valid notice, we hide the film and tell the person who shared it.',
+    'counter_h': 'If your film was hidden and you believe it was a mistake, you can send a counter-notice with:',
+    'counter': ['Your physical or electronic signature.',
+                'Which film was taken down and where it was before, such as the link.',
+                'A statement under penalty of perjury that you believe in good faith it was removed by mistake or misidentification.',
+                'Your name, address and phone; your consent to the federal court for your address (or, outside the United States, any district where we can be found); and that you will accept service from the person who sent the notice.'],
+    'restore': 'We send the counter-notice to the person who sent the notice. Unless they tell us they have filed a court action, we restore the film in 10 to 14 business days.',
+    'repeat': 'We close the accounts of people who repeatedly share films that infringe copyright, in appropriate circumstances.',
+    'other': 'For other problems with a film (child safety, private information, harassment), use the Report page.',
+    'other_link': 'Report a problem',
+    'advice': 'This page does not give legal advice. If you are unsure whether a use is allowed, ask a lawyer.',
+}
+COMMUNITY_REPORT_WORDS = {
+    'draft': 'Draft, pending legal review.',
+    'copyright': 'To make a copyright claim, use the copyright notice page.', 'copyright_link': 'Copyright notice',
 }
 HELP_WORDS = {
     'title': 'Share a recipe, use a recipe', 'back': 'Back to Community',
@@ -55,23 +88,23 @@ def never_words():
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
 FOOT = '''<footer><div class="container footer-row"><span>Ryagram. Operated by L'Ai, LLC.</span><a href="/ryagram/">About Ryagram</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a></div></footer>'''
 HEADER = '<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>'
+SUPA = 'https://jxtkfishqfxuptwjzczz.supabase.co'          # the same project, library version and integrity hash as app/index.html
+SUPA_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js'
+SUPA_SRI = 'sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok'
+COMMUNITY_CSP = (f"default-src 'self'; script-src 'self' {SUPA_JS}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+                 f"connect-src {SUPA} wss://{SUPA[len('https://'):]}; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'")
+COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261221cr1">\n'
+COMMUNITY_SCRIPTS = (f'<script src="/assets/ryagram-config.js?v=20261208cfg1"></script>\n<script src="{SUPA_JS}" integrity="{SUPA_SRI}" crossorigin="anonymous"></script>\n'
+                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261221cr1"></script>\n')
 OG_IMG = 'https://ryagram.com/assets/ryagram-og.jpg'
 OG_ALT = 'The Ryagram logo beside a film frame: the Interstate Highway System drawn on a map of the United States.'
 CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261206cm1">\n'
 
-def head(title, desc, canon):
+def head(title, desc, canon, csp=None, noindex=False, css=None):
     t = f'{title} | Ryagram'
-    return f'''<!DOCTYPE html>
-<html lang="en">
-<head>
-<!-- Built by tools/build-community.py from community-source/community.json. Do not edit by hand: edit the source and rebuild. -->
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="{CSP}">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<title>{e(t)}</title>
-<meta name="description" content="{e(desc)}">
-<meta property="og:site_name" content="Ryagram">
+    csp = csp or CSP
+    css = css or CSS_LINK
+    meta = ('<meta name="robots" content="noindex">\n' if noindex else f'''<meta property="og:site_name" content="Ryagram">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{e(t)}">
 <meta property="og:description" content="{e(desc)}">
@@ -82,13 +115,24 @@ def head(title, desc, canon):
 <meta property="og:image:alt" content="{e(OG_ALT)}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://ryagram.com{canon}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+''')
+    return f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Built by tools/build-community.py from community-source/community.json. Do not edit by hand: edit the source and rebuild. -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{csp}">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>{e(t)}</title>
+<meta name="description" content="{e(desc)}">
+{meta}<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@100&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
-{CSS_LINK}</head>
+{css}</head>
 <body class="ryagram-look">
 {HEADER}
 '''
@@ -99,7 +143,7 @@ def recipe_card(x, files_dir):
         sys.exit(f'bad recipe id: {rid!r}')
     if not os.path.exists(os.path.join(files_dir, rid + '.json')):
         sys.exit(f'recipe file missing: {rid}.json')
-    out = [f'    <section class="recipe-card" id="{e(rid)}">', f'      <h3>{e(x["listing"]["title"])}</h3>']
+    out = [f'    <section class="recipe-card" id="{e(rid)}" data-community-kind="recipe">', f'      <h3>{e(x["listing"]["title"])}</h3>']
     if x.get('sample'):
         out.append(f'      <p class="rg-tag">{e(WORDS["sample"])}</p>')
     out += [f'      <p>{e(x["listing"]["summary"])}</p>',
@@ -111,7 +155,7 @@ def recipe_card(x, files_dir):
 
 def film_card(x):
     it = x['item']
-    out = [f'    <section class="recipe-card film-card" id="{e(x["id"])}">',
+    out = [f'    <section class="recipe-card film-card" id="{e(x["id"])}" data-community-kind="media">',
            f'      <img class="film-pic" src="{e(x["poster"])}" width="960" height="540" loading="lazy" alt="{e(x["poster_alt"])}">',
            f'      <h3>{e(it["title"])}</h3>', f'      <p>{e(it["summary"])}</p>',
            f'      <p class="form-note">{e(WORDS["madeby"])} {e(x["data"])}</p>',
@@ -140,9 +184,34 @@ def community_page(src, files_dir):
   <h2>{e(WORDS["report_h"])}</h2>
   <p>{e(WORDS["report"])}</p>
   <p><a class="recipe-tap" href="/report/">{e(WORDS["report_link"])}</a></p>
+  <p class="form-note">{e(COMMUNITY_REPORT_WORDS["copyright"])} <a href="/copyright/">{e(COMMUNITY_REPORT_WORDS["copyright_link"])}</a>. {e(COMMUNITY_REPORT_WORDS["draft"])}</p>
 </main>
 '''
-    return head(WORDS['title'], WORDS['desc'], '/community/') + body + FOOT + '\n</body>\n</html>\n'
+    return head(WORDS['title'], WORDS['desc'], '/community/', COMMUNITY_CSP, css=COMMUNITY_CSS) + body + FOOT + '\n' + COMMUNITY_SCRIPTS + '</body>\n</html>\n'
+
+def copyright_page():
+    w = COPY_WORDS
+    ol = lambda xs: '<ol class="copyright-list">' + ''.join(f'<li>{e(x)}</li>' for x in xs) + '</ol>'
+    body = f'''<main class="container help-main" id="main">
+  <p class="draft-banner" role="note">{e(w["banner"])}</p>
+  <p><a class="recipe-tap" href="/community/">{e(w["back"])}</a></p>
+  <h1>{e(w["title"])}</h1>
+  <p class="help-lede">{e(w["lead1"])}</p>
+  <p>{e(w["lead2"])}</p>
+  <p>{e(w["agent"])}</p>
+  <h2>{e(w["notice_h"])}</h2>
+  {ol(w["notice"])}
+  <p>{e(w["notice_note"])}</p>
+  <p>{e(w["hide"])}</p>
+  <h2>{e(w["counter_h"])}</h2>
+  {ol(w["counter"])}
+  <p>{e(w["restore"])}</p>
+  <p>{e(w["repeat"])}</p>
+  <p>{e(w["other"])} <a href="/report/">{e(w["other_link"])}</a>.</p>
+  <p class="form-note">{e(w["advice"])}</p>
+</main>
+'''
+    return head(w['title'], w['desc'], '/copyright/', noindex=True) + body + FOOT + '\n</body>\n</html>\n'
 
 def help_page():
     w = HELP_WORDS
@@ -174,17 +243,19 @@ def all_words(src):
         out += [x['listing']['title'], x['listing']['summary'], x['needs']]
     for x in src['examples']:
         out += [x['item']['title'], x['item']['summary'], x['poster_alt'], x['data']]
+    for v in list(COPY_WORDS.values()) + list(COMMUNITY_REPORT_WORDS.values()):
+        out += v if isinstance(v, list) else [v]
     for v in HELP_WORDS.values():
         out += v if isinstance(v, list) else [v]
     return out
 
 def main():
     src = json.load(open(arg('--source', SRC), encoding='utf-8'))
-    files_dir, out_path, help_path = arg('--files-dir', FILES), arg('--out', OUT), arg('--help-out', HELP_OUT)
+    files_dir, out_path, help_path, copy_path = arg('--files-dir', FILES), arg('--out', OUT), arg('--help-out', HELP_OUT), arg('--copyright-out', COPY_OUT)
     if '--words' in sys.argv:
         print('\n'.join(dict.fromkeys(all_words(src))))
         return
-    pages = [(out_path, community_page(src, files_dir)), (help_path, help_page())]
+    pages = [(out_path, community_page(src, files_dir)), (help_path, help_page()), (copy_path, copyright_page())]
     if '--check' in sys.argv:
         ok = True
         for p, txt in pages:

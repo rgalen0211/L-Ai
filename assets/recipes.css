@@ -5,3 +5,18 @@ body.ryagram-look .recipe-use{display:inline-flex;align-items:center;min-height:
 body.ryagram-look .recipe-tap{display:inline-block;padding:11px 2px;min-height:44px;box-sizing:border-box}
 body.ryagram-look .recipe-card h3{margin-top:0}
 body.ryagram-look .film-pic{display:block;width:100%;max-width:640px;height:auto;aspect-ratio:16/9;border-radius:6px;margin-bottom:.75rem}
+
+/* The report button, its form and the signed-out line (WEB 12-21, draft). Phone-sized targets, no horizontal overflow at 375. */
+body.ryagram-look .report-row{margin:.25rem 0 0}
+body.ryagram-look .report-form{margin-top:.75rem;max-width:34rem}
+body.ryagram-look .report-form fieldset{margin:0 0 .75rem;padding:0;border:0}
+body.ryagram-look .report-form legend{padding:0;margin-bottom:.5rem;font-weight:600}
+body.ryagram-look .report-form .choice{display:flex;gap:.6rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
+body.ryagram-look .report-form .choice input{margin:0;flex:none}
+body.ryagram-look .report-form textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:.35rem}
+body.ryagram-look .report-form label[for]{display:block}
+body.ryagram-look .report-form button{min-height:44px}
+body.ryagram-look .report-status{min-height:1.4em;overflow-wrap:anywhere}
+body.ryagram-look .draft-banner{margin:0 0 1.25rem;padding:.6rem .8rem;border:1px solid var(--line,#3a3a44);border-radius:6px;font-weight:600}
+body.ryagram-look .copyright-list{margin:.5rem 0 1rem;padding-left:1.4rem}
+body.ryagram-look .copyright-list li{margin:.35rem 0}
