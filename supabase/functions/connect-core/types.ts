@@ -128,6 +128,9 @@ export interface Data extends Omit<UserData, "submitJob"> {
   getGeo(id: string): Promise<GeoRow | null>;
   /** The person's departments, the database's own rule (migration 20261113000200: connect_my_departments, a token-checked twin of the site's my_departments()). Rows {id, label, status}. */
   departments(): Promise<DepartmentRow[]>;
+  /** Community v1 (CONNECT 12-21): the PUBLIC reads of migration 20261221000100, nothing else. No posting call exists here. Optional: without them the tools say Community is not available. */
+  communityFeed?(kind: string | null, limit: number): Promise<CommunityRow[]>;
+  communityProfile?(handle: string): Promise<CommunityProfileRead | null>;
   /** The person's OWN list of site switches (migration 20261113000200: connect_my_switches, the token-checked twin of my_switches()); empty on any problem. */
   switches(): Promise<string[]>;
   quote(versionId: string, jobType: "contact_sheet" | "preview" | "final_render"): Promise<Quote>;
@@ -276,3 +279,7 @@ export const LIMITS = Object.freeze({
 export interface PreparedSubmission { label: string; csv: string; sources: Record<string, unknown>; changeLog: string[]; measured: Record<string, unknown>; aiName: string | null }
 export interface MyDataItem { name: string; label: string | null; status: string; geography: string | null; cadence: string | null; trust_label: string; prepared_by_ai: boolean }
 export interface MyDataList { datasets: MyDataItem[]; waiting_for_you: number }
+
+/** One public post as community_feed / community_profile return it (only the fields the connector reads). */
+export interface CommunityRow { id?: string; kind?: string; title?: string; handle?: string; film_slug?: string | null }
+export interface CommunityProfileRead { handle?: string; official?: boolean; posts?: CommunityRow[] }

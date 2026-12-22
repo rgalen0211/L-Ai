@@ -297,6 +297,8 @@ const PINNED = {
   open_ryagram_home: ['read', true],
   list_games: ['read', true],
   open_games_page: ['read', true],
+  community_feed: ['read', true],
+  community_profile: ['read', true],
   get_help: ['read', true],
 };
 

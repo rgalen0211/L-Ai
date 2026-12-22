@@ -15,6 +15,8 @@ import { doneSentence, joinOr } from "../_shared/view_recommend.ts";
 import { makeEditorTools } from "./editor_tools.ts";
 import { makeGamesTools } from "./games_tools.ts";
 import { makeHelpTools } from "./help_tools.ts";
+import { makeCommunityTools } from "./community_tools.ts";
+import { COMMUNITY_WORDS } from "./community_words.ts";
 import { homeView } from "./home_panel.ts";
 import { LIMITS, type ChecklistItem, type CompilationRequest, type Data, type GeoRow, type LocalNode, type SeriesRequest, type ToolCtx, type ToolDef, type ToolResult } from "./types.ts";
 
@@ -1227,9 +1229,9 @@ const suggestNextStep: ToolDef = {
   name: "suggest_next_step", title: "What to ask the person next", scope: "read", readOnly: true, idempotent: true,
   description: "Tells you the ONE next question to put to a person who wants to make something, or the next thing to do, from what they have already told you. Pass every detail they have already given, "
     + "even in their first message (a county map of building permits in Ohio since 2010 answers the kind, the scale, the place, the topic, the years and the picture): it never asks again for a detail you pass. "
-    + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what to tell the person when their subject is not in the catalog. When it reaches the picture it recommends a view from where the data is (for example the Ohio map for data about Ohio) in words you can pass on, and names the other views that are also available; the person may pick any of them. Pass dataset_id (a catalog id) to keep the recommendation to the views that dataset can be drawn as. It changes nothing and reads nothing of the person's.",
+    + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what to tell the person when their subject is not in the catalog. When it reaches the picture it recommends a view from where the data is (for example the Ohio map for data about Ohio) in words you can pass on, and names the other views that are also available; the person may pick any of them. Pass dataset_id (a catalog id) to keep the recommendation to the views that dataset can be drawn as. It changes nothing and reads nothing of the person's." + " " + COMMUNITY_WORDS.stepNote,
   inputSchema: obj({
-    kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), series_short (a cooking, history, history counter or word counter Short, or an AMV music video, made from the person's own videos), or department (a part of Ryagram that is coming soon)." },
+    kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), series_short (a cooking, history, history counter or word counter Short, or an AMV music video, made from the person's own videos), or department (a part of Ryagram that is coming soon)." + " Also " + COMMUNITY_WORDS.kindNote + "." },
     scale: { type: "string", enum: [...SCALES], description: "How big a place: city, county, state, country or world." },
     place: { type: "string", maxLength: 100, description: "The place the person named, in their words." },
     dataset: { type: "string", maxLength: 100, description: "What they want to measure, in their words (for example building permits)." },
@@ -1959,4 +1961,6 @@ export const TOOLS: ToolDef[] = [whoami, listProjects, getStory, createProject, 
 TOOLS.push(...makeGamesTools());
 // HELP (CONNECT 12-05): get_help, read-only, steps from the one help source (help_source.ts is generated from help-source/setup-help.json); one line of its own
 TOOLS.push(...makeHelpTools());
+// COMMUNITY (CONNECT 12-21): community_feed and community_profile, read-only, the public reads; there is no posting tool; one line of its own
+TOOLS.push(...makeCommunityTools());
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

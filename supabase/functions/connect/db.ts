@@ -13,6 +13,11 @@ function wire(v: unknown): unknown {
   return v;
 }
 
+function communityError(e: unknown): unknown {
+  const code = (e as { code?: string })?.code;
+  return code === "42883" || code === "PGRST202" || code === "42501" ? Object.assign(new Error("Community is not available just now."), { code: "unavailable" }) : e;
+}
+
 export class ConnectDb {
   private q: Query;
   private appUrl: string;
@@ -93,6 +98,14 @@ export class ConnectDb {
           if (code === "42883" || code === "PGRST202") throw Object.assign(new Error("Compilation status is not available just now."), { code: "unavailable" });
           throw e;
         }
+      },
+      // migrations/20261221000100_community_posts.sql (NOT APPLIED): the two PUBLIC reads, never a my_community_* or admin_community_* call. The connector role needs EXECUTE on them;
+      // until the function exists (42883 / PGRST202) or the role may run it (42501), the answer is "unavailable" and no database text goes on.
+      async communityFeed(kind, limit) {
+        try { return await self.fn("community_feed", ["text", "timestamptz", "int"], [kind, null, limit]); } catch (e) { throw communityError(e); }
+      },
+      async communityProfile(handle) {
+        try { return await self.fn("community_profile", ["text"], [handle]); } catch (e) { throw communityError(e); }
       },
       askGeo: (q) => self.fn("connect_geo_ask", ["text", "float8", "float8", "int", "text[]"], [h, q.lat, q.lon, q.minutes, q.categories]),
       // the series goes in as the ARRAY it is: `fn` turns every jsonb parameter into JSON text itself, so a pre-stringified series was encoded twice and reached SQL as a JSON string, refused as "not 6 to 120 pairs"

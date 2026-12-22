@@ -7,11 +7,12 @@
 //      answer says so (reask: true).
 // Free text the AI passes (place, dataset, years) is never echoed back: the answer holds fixed sentences only.
 
+import { COMMUNITY_ASK, COMMUNITY_WORDS, communitySay } from "./community_words.ts";
 import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
 import { checkExtent, clipFieldProblems, datasetFields, dotSupport, fieldsSummary, NOT_ON_WORKER_YET, stateCodeOf, stateName, viewChoices, viewSupport, VIEW_FIELDS_ON_WORKER, type View, type ViewChoice } from "./view_fields.ts";
 
-export const KINDS = ["data_film", "compilation", "series_short", "department"] as const;
+export const KINDS = ["data_film", "compilation", "series_short", "department", "community_post"] as const;
 export const SCALES = ["city", "county", "state", "country", "world"] as const;
 export const PICTURES = ["county_map", "state_map", "prism_map", "line", "bars", "paired", "globe"] as const;
 export const CHOSE = ["phrase"] as const;
@@ -281,6 +282,11 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
   if (kind === null) {
     return mk({ step: "kind", asking: "kind", ask: "What would you like to make: a data film (numbers drawn as a map or a chart over time), a compilation of clips from your own videos, a series Short or a music video (AMV) from your own videos, or something else?",
       options: ["a data film", "a compilation of clips from my own videos", "a series Short or a music video (AMV) from my own videos", "something else (some departments are coming soon)"], say: null, then: "Pass the answer back as kind, then continue with suggest_next_step." });
+  }
+
+  // ---- Community (CONNECT 12-21): a person posts there themselves; the connector gives the addresses and posts nothing
+  if (kind === "community_post" || (kind === "department" && COMMUNITY_ASK.test(k.department ?? ""))) {
+    return mk({ step: "community_post", asking: null, ask: null, options: [], say: communitySay(), then: COMMUNITY_WORDS.stepThen, kind: "community_post" });
   }
 
   // ---- a department that is not built
