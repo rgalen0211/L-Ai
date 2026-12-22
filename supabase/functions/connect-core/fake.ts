@@ -11,6 +11,7 @@ type FJob = Job & { version_id: string; project_id: string; params: Record<strin
 interface FCard { id: string; project_id: string; version_id: string; sha: string; state: "asked" | "claimed" | "answered" | "failed"; answer: unknown; fail_code: string | null; fail_detail: string | null; asked: number; claimed: number | null; finished: number | null }
 interface FVersion { id: string; project_id: string; number: number; state: string; story_spec: Record<string, unknown>; story_sha256: string }
 /** r9: the person's own computer. `awake` = their Ryagram app is open and switched on; while it is not, an owner_local job just waits. */
+interface FakeFeedRow { kind: string; handle: string }
 interface FLocal { lastSeenAt: string | null; computerName: string | null; awake: boolean }
 interface FUser { desktopApp?: boolean; switches?: string[]; departments?: { id: string; label: string; status: "working" | "soon" }[]; cards: Map<string, FCard>; geo: Map<string, GeoRow>; prepared: { id: string; label: string; csv: string; sources: Record<string, unknown>; changeLog: string[]; measured: Record<string, unknown>; aiName: string | null; state: string; created_at: string }[]; uploads: { id: string; label: string; status: string; geography: string; cadence: string; prepared: boolean }[]; plans: { id: string; host: string; url: string; why: string; folder: string; state: string; created_at: string; receipt: DownloadRow["receipt"] }[]; requests: Map<string, { sha256: string; request: unknown }>; label: string; credits: number; held: number; projects: ProjectRow[]; versions: FVersion[]; jobs: FJob[]; previewsUsed: Map<string, number>; local?: FLocal; drafts: Map<string, Draft>; tracks: Map<string, unknown> }
 
@@ -41,6 +42,15 @@ export class FakeWorld {
 
   /** Tests: what the person's own computer reported for a compilation build (the database's compilation_runs row, as connect_compilation_get shows it); the AI cannot write this. */
   compilationRuns = new Map<string, unknown>();
+  /** Community v1: the posts a test puts here. The reads give only what the database would: status public and not hidden. communityOff = no migration or no grant. */
+  communityPosts: { id: string; kind: string; title: string; handle: string; film_slug?: string | null; status?: string; hidden?: boolean; official?: boolean }[] = [];
+  communityProfiles = new Map<string, { official?: boolean }>();
+  communityOff = false;
+  private communityRows(where: (p: FakeFeedRow) => boolean, limit: number) {
+    if (this.communityOff) throw Object.assign(new Error("Community is not available just now."), { code: "unavailable" });
+    return this.communityPosts.filter((p) => (p.status ?? "public") === "public" && !p.hidden && where(p)).slice(0, limit)
+      .map((p) => ({ id: p.id, kind: p.kind, title: p.title, handle: p.handle, film_slug: p.film_slug ?? null }));
+  }
   setCompilationRun(userId: string, projectId: string, run: unknown): void { this.compilationRuns.set(userId + "|" + projectId, run); }
   /** Tests: a stranger has no desktop app (the default is that the account has it, as the invited testers do). */
   setDesktopApp(userId: string, on: boolean): void { this.users.get(userId)!.desktopApp = on; }
@@ -243,6 +253,12 @@ export class FakeWorld {
       getGeo: async (gid) => { const g = u().geo.get(gid); return g ? JSON.parse(JSON.stringify(g)) : null; },
       // mirrors connect_my_departments: the site's list in its order; a test may set a person's own list
       departments: async () => JSON.parse(JSON.stringify(u().departments ?? this.departments)),
+      communityFeed: async (kind, limit) => this.communityRows((p) => kind === null || p.kind === kind, limit),
+      communityProfile: async (handle) => {
+        const posts = this.communityRows((p) => p.handle === handle, 100);
+        const pr = this.communityProfiles.get(handle);
+        return pr || posts.length ? { handle, official: pr?.official === true, posts } : null;
+      },
       switches: async () => [...(u().switches ?? [])],
       saveCompilationRequest: async (pid, request) => {
         const user = u();
