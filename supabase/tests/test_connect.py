@@ -895,6 +895,7 @@ EXPECTED_CALLABLE += ['connect_compilation_get(text, uuid)']      # where a comp
 
 EXPECTED_CALLABLE += ['connect_submit_prepared_data(text, text, text, jsonb, jsonb, jsonb, text)', 'connect_list_my_data(text)']      # AI-prepared data (migration 20261120000500, Q634; its own line)
 EXPECTED_CALLABLE += ['connect_calibration_status(text)']      # calibrate rounds, CONNECT's one read (migration 20261127001100; its own line)
+EXPECTED_CALLABLE += ['community_feed(text, timestamp with time zone, integer)', 'community_profile(text)']      # Community's two public reads (migration 20261221000100; its own line)
 
 def callable_by_runner(d):
     rows = d.all("""select p.oid::regprocedure::text

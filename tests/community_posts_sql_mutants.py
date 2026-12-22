@@ -35,6 +35,8 @@ W.MUTANTS[:] = [
         (W.MIG, 'public.admin_community_blocked_name(text, boolean), public.admin_community_seed(jsonb) to authenticated;',
          'public.admin_community_blocked_name(text, boolean), public.admin_community_seed(jsonb) to authenticated, connect_runner;'),
         (W.MIG, "  if exists (select 1 from pg_roles where rolname = 'connect_runner') then        -- a connected AI", "  if false then        -- a connected AI")]),
+    ('the connect_runner grant on the two public reads is missing',
+     "    grant execute on function public.community_feed(text, timestamptz, int), public.community_profile(text) to connect_runner;\n", "    null;\n"),
     ("the undo deletes people's posts", [
         (UNDO, "     and (exists (select 1 from public.community_posts where seed_key is null) or exists (select 1 from public.community_profiles where not official)) then",
          "     and false then")]),

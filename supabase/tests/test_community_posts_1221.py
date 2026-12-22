@@ -1,7 +1,7 @@
 """COMMUNITY VERSION 1, SERVER HALF (migrations/20261221000100_community_posts.sql, CC1 draft owned by BUILDER 12-21; NOT APPLIED) on a local Postgres with
 every migration (the shared template: supabase_stub.sql + every file in migrations/). Ports CC1's functional checks (proposals/CC1-COMMUNITY-V1-1221.md
 section 5, D:/Ryagram-scratch/CC1/tools-1215/community_v1_checks.py) into the repo, and adds: the seed's posts page through the feed's "Load more"; a seed
-video key that is not a YouTube id is refused in words; connect_runner holds no posting call; and the JS/SQL parity of the listing rules.
+video key that is not a YouTube id is refused in words; connect_runner reads the feed and a profile and holds no other Community call; and the JS/SQL parity of the listing rules.
 Run from the repo root with TEMP/TMP on D:: <pgvenv>/Scripts/python -m unittest supabase/tests/test_community_posts_1221.py -v
 
 People (invented): Ryan (admin, core.RYAN), Ann and Ben (active), a waiting account. Every name, title and summary here is invented.
@@ -240,7 +240,8 @@ class CommunityPosts(unittest.TestCase):
         self.assertIn(pid, self.ids(), "report kept: shown again")
         owner = next(p for p in self.ok(RYAN, "select admin_community_posts()") if p["id"] == pid)["owner_id"]
         self.assertEqual(owner, ANN, "the admin list gives the owner for a copyright case")
-        self.ok(RYAN, "select admin_community_copyright_hold('recipe', %s, current_date, true, null, %s::uuid, null)", pid, owner)
+        today = self.su("select ryagram_private.community_today()")      # U.S. Eastern, as the server compares: current_date is UTC here, already tomorrow in the evening
+        self.ok(RYAN, "select admin_community_copyright_hold('recipe', %s, %s::date, true, null, %s::uuid, null)", pid, today, owner)
         self.assertNotIn(pid, self.ids(), "a copyright hold hides it")
         self.refused(RYAN, "select admin_community_item_decide('recipe', %s, 'keep')", pid)
 
@@ -313,6 +314,41 @@ class CommunityPosts(unittest.TestCase):
                     self.assertIs(self.su("select has_function_privilege('connect_runner', %s, 'execute')", "public." + fn), False)
         else:
             self.fail("connect_runner is not in the template: the connected-AI role check did not run")
+
+    def runner(self, sql, *a):
+        """(value, None, None) or (None, SQLSTATE, the server's first line), called AS connect_runner with no person signed in, as the connector does."""
+        c = self.db.as_(None).c
+        c.execute("select set_config('request.jwt.claims', '', false)")
+        c.execute("set role connect_runner")
+        try:
+            return c.execute(sql, a).fetchone()[0], None, None
+        except psycopg.Error as e:
+            return None, e.sqlstate, e.diag.message_primary
+        finally:
+            c.execute("reset role")
+
+    def test_connect_runner_reads_the_feed_and_a_profile_and_nothing_else_of_community(self):
+        self.seed()
+        self.open_with_profiles()
+        shown = self.post()[0]["id"]
+        waiting = self.post(title="Waiting hellos", review=True)[0]["id"]
+        feed, _, e = self.runner("select public.community_feed()")
+        self.assertIsNone(e, "the feed is allowed for connect_runner")
+        self.assertEqual({x["id"] for x in feed}, self.ids(), "the same public posts a visitor sees")
+        self.assertIn(shown, {x["id"] for x in feed})
+        self.assertNotIn(waiting, {x["id"] for x in feed})
+        prof, _, e = self.runner("select public.community_profile('ann-makes')")
+        self.assertIsNone(e, "a profile is allowed for connect_runner")
+        self.assertEqual([x["id"] for x in prof["posts"]], [shown])
+        for sql in ("select public.my_community_posts()", "select public.my_community_post_withdraw('x')", "select public.admin_community_posts()"):
+            with self.subTest(sql):
+                _, state, said = self.runner(sql)
+                self.assertEqual(state, "42501", said)
+                self.assertIn("permission denied for function", said, "refused by the missing grant, not by a check inside the function")
+        mine = self.su("select coalesce(jsonb_agg(p.proname), '[]') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' "
+                       "and (starts_with(p.proname, 'my_community_') or starts_with(p.proname, 'admin_')) and has_function_privilege('connect_runner', p.oid, 'execute')")
+        self.assertEqual(mine, [], "no my_community_* and no admin_* function at all")
+        self.assertGreaterEqual(self.su("select count(*) from pg_proc where pronamespace = 'public'::regnamespace and (starts_with(proname, 'my_community_') or starts_with(proname, 'admin_'))"), 10)
 
     # ------------------------------------------------------------------ the undo
     def test_the_undo_refuses_while_people_have_posts_then_works_with_only_the_seed(self):
