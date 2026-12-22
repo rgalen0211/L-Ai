@@ -218,7 +218,7 @@ test(`[${MODE}] the page reads the sign-in the way /app/ does: the same config, 
   assert.equal(pc.match(/script-src[^;]+/)[0], ac.match(/script-src[^;]+/)[0]);
   assert.match(pc, /connect-src https:\/\/jxtkfishqfxuptwjzczz\.supabase\.co wss:\/\/jxtkfishqfxuptwjzczz\.supabase\.co;/);
   assert.match(pc, /form-action 'none'/); assert.doesNotMatch(pc, /unsafe-inline|unsafe-eval|\*/);
-  assert.match(reportJs, /persistSession: true, autoRefreshToken: true, detectSessionInUrl: false/);
+  assert.match(read('assets/community-v1.js'), /persistSession: true, autoRefreshToken: true, detectSessionInUrl: false/);      // v1 made the client; report.js starts nothing by itself
   assert.match(read('assets/app-auth.js'), /persistSession: true, autoRefreshToken: true, detectSessionInUrl: false/);
 });
 

@@ -20,3 +20,23 @@ body.ryagram-look .report-status{min-height:1.4em;overflow-wrap:anywhere}
 body.ryagram-look .draft-banner{margin:0 0 1.25rem;padding:.6rem .8rem;border:1px solid var(--line,#3a3a44);border-radius:6px;font-weight:600}
 body.ryagram-look .copyright-list{margin:.5rem 0 1rem;padding-left:1.4rem}
 body.ryagram-look .copyright-list li{margin:.35rem 0}
+
+/* Community v1 (WEB 12-21, draft): the feed, a profile, the post page. */
+body.ryagram-look .community-by{margin:.25rem 0}
+body.ryagram-look .community-mark{display:inline-block;margin-left:.4rem}
+body.ryagram-look .community-video{display:block;width:100%;max-width:640px;aspect-ratio:16/9;border:0;border-radius:6px}
+body.ryagram-look .community-play{min-height:44px}
+body.ryagram-look .post-form{margin:1.25rem 0;max-width:34rem}
+body.ryagram-look .post-form fieldset{margin:0 0 .75rem;padding:0;border:0}
+body.ryagram-look .post-form legend{padding:0;margin-bottom:.5rem;font-weight:600}
+body.ryagram-look .post-form label{display:block;margin-top:.6rem}
+body.ryagram-look .post-form label.choice{display:flex;gap:.6rem;align-items:flex-start;min-height:44px}
+body.ryagram-look .post-form input[type=text],body.ryagram-look .post-form input[type=file],body.ryagram-look .post-form textarea,body.ryagram-look .post-form select{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:.25rem;min-height:44px}
+body.ryagram-look .post-form button{min-height:44px}
+body.ryagram-look .post-mine{margin:.5rem 0 1rem;padding-left:1.2rem}
+body.ryagram-look .post-mine li{margin:.6rem 0;overflow-wrap:anywhere}
+body.ryagram-look [data-post-sentences] li{overflow-wrap:anywhere}
+/* a title, summary, handle or name a person typed may be one long word: it wraps, the page never scrolls sideways */
+[data-community-post], [data-profile-box], [data-post-mine-list] { min-width: 0; overflow-wrap: anywhere; }
+body.ryagram-look .post-form label.choice input{width:auto;flex:none;margin:.35rem 0 0}
+body.ryagram-look .post-mine button{min-height:44px;padding:0 .25rem;border:0;background:none;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = process.env.MUT_SCRATCH || path.join(os.tmpdir(), `ryagram-mut-community-report-${process.pid}`);
 const SRC = path.join(root, 'assets', 'community-report.js');
-const text = fs.readFileSync(SRC, 'utf8');
+const text = fs.readFileSync(SRC, 'utf8').replace(/\r\n/g, '\n');      // a checkout may hand the file over with CRLF
 const mutants = [
   ['hide filter off: a listed card is never dropped', 'if (keys.has(card.getAttribute(\'data-community-kind\') + \':\' + card.getAttribute(\'id\')))', 'if (false && keys.has(card.getAttribute(\'data-community-kind\') + \':\' + card.getAttribute(\'id\')))'],
   ['wrong kind on the hiding match: the id alone decides', "keys.add(x.kind + ':' + x.id);", "keys.add('recipe:' + x.id); keys.add('media:' + x.id);"],
@@ -28,7 +28,6 @@ const mutants = [
   ['the form takes a contact: an e-mail field is added', "el(doc, 'div', {}, el(doc, 'label', { for: 'report-note-' + id }, WORDS.note_label), note),", "el(doc, 'div', {}, el(doc, 'label', { for: 'report-note-' + id }, WORDS.note_label), note, el(doc, 'input', { type: 'email', name: 'contact' })),"],
   ['the note is sent as an empty string, not null', "p_note: text || null", "p_note: text"],
   ['the signed-out line drops the copyright notice link', "el(doc, 'a', { class: 'recipe-tap', href: COPYRIGHT_URL }, WORDS.copyright_link));\n  }\n\n  // ---", "'');\n  }\n\n  // ---"],
-  ['sign-in is read with a second storage (no shared sign-in)', 'persistSession: true, autoRefreshToken: true, detectSessionInUrl: false', 'persistSession: false, autoRefreshToken: true, detectSessionInUrl: false'],
 ];
 const runTest = file => {
   const r = spawnSync(process.execPath, ['--test', 'tests/community-report-1221.test.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, RYAGRAM_REPORT_JS: file, COMMUNITY_PG_BRIDGE: '' }, timeout: 180000 });
