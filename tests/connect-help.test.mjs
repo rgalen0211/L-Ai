@@ -48,10 +48,10 @@ test('the tool is listed, read-only, idempotent and closed-world, with the read 
 
 test('the words say guide only: the person does the steps, nothing is run for them, no secrets in the chat', () => {
   const d = TOOLS.find((x) => x.name === 'get_help').description;
-  assert.match(d, /GUIDE ONLY/); assert.match(d, /let THEM do each one on their own computer/); assert.match(d, /Never run a command for them/);
-  assert.match(d, /never tell them to turn off a security setting/); assert.match(d, /never ask them to paste a sign-in code or a password/);
+  assert.match(d, /It is a guide only/); assert.match(d, /for the person to carry out themselves, one at a time, on their own computer/); assert.match(d, /Nothing is run for them/);
+  assert.match(d, /no step turns off a security setting/); assert.match(d, /no step asks for a sign-in code or a password in the chat/);
   assert.match(d, /stores nothing, and does not keep the message/);
-  assert.match(INSTRUCTIONS, /get_help/); assert.match(INSTRUCTIONS, /never run anything for them/);
+  assert.match(INSTRUCTIONS, /get_help/); assert.match(INSTRUCTIONS, /nothing is run for them/);
   assert.ok(!/\$|\bfree\b|\bcredits?\b|\b20\d\d\b/i.test(d), d);                                  // no price, no credit amount, no date in the tool's own words
 });
 

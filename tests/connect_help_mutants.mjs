@@ -31,8 +31,8 @@ const mutants = [
   ['matching is case-sensitive', H, 's.toLowerCase().replace(', 's.replace('],
   // guide only, stops
   ['the answers stop saying the steps are for the person', H, 'const GUIDE_ONLY = "These steps are for the person to do themselves on their own computer, one at a time. Read them out in your own words and let them tell you what they see; do not run anything for them.";', 'const GUIDE_ONLY = "Follow these steps.";'],
-  ['the description no longer says guide only', H, 'THIS IS A GUIDE ONLY: read the steps', 'Read the steps'],
-  ['the description drops "never run a command for them"', H, 'Never run a command for them, ', ''],
+  ['the description no longer says guide only', H, 'It is a guide only: the steps are', 'The steps are'],
+  ['the description drops "never run a command for them"', H, 'Nothing is run for them, ', ''],
   ['a stop entry is no longer marked as a stop', H, 'if (e.stop) lines.push("   This is a safety stop.', 'if (false) lines.push("   This is a safety stop.'],
   ['the help picture capture notes are handed on', H, 'stop: e.stop, see: e.see, steps: e.steps });', 'stop: e.stop, see: e.see, steps: e.steps, image: e.image });'],
   ['the internal build notes are handed on', H, 'stop: e.stop, see: e.see, steps: e.steps });', 'stop: e.stop, see: e.see, steps: e.steps, last_checked: e.last_checked });'],
@@ -42,7 +42,7 @@ const mutants = [
   ['the message may be any length', H, 'maxLength: HELP_MESSAGE_MAX, ', ''],
   // the listing and the instructions
   ['the listing says get_help is not read-only', L, '"title": "Help with setting up Ryagram",\n      "readOnlyHint": true,', '"title": "Help with setting up Ryagram",\n      "readOnlyHint": false,'],
-  ['the AI instructions no longer name get_help', M, 'call get_help with what they see', 'call help with what they see'],
+  ['the AI instructions no longer name get_help', M, 'get_help returns the steps', 'help returns the steps'],
 ];
 
 const run = () => spawnSync(process.execPath, ['--test', '--test-timeout=120000', path.join('tests', SUITE)], { encoding: 'utf8', cwd: scratch, timeout: 300000, killSignal: 'SIGKILL' });

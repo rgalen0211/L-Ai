@@ -42,7 +42,7 @@ test('the words: no price, no credit amount, no "free" claim, no date; and they 
   for (const n of NAMES) {
     const t = TOOLS.find((x) => x.name === n);
     assert.ok(!/\$|\bfree\b|\bcosts?\b|\bcredits? (cost|price)|\b20\d\d\b|\bsoon\b/i.test(t.description + ' ' + t.title), n + ': ' + t.description);
-    assert.match(t.description, /do not promise a date/);
+    assert.match(t.description, /gives no date/);
   }
   const d = TOOLS.find((t) => t.name === 'open_games_page').description;
   assert.match(d, /cannot press anything/); assert.match(d, /their guesses/); assert.match(d, /Nothing here spends credits/);

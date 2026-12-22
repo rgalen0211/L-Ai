@@ -47,8 +47,8 @@ export function makeEditorTools(friendly: Friendly): ToolDef[] {
   const openEditor: ToolDef = {
     name: "open_editor", title: "Open the Ryagram editor", scope: "edit", readOnly: true, idempotent: true, chatEditor: "model",
     description: "Opens the Ryagram live editor for ONE of the person's own films, inside this conversation where the assistant can show it. The person can then move through the film, change its look or its clips and see it at once; "
-      + "every change they make there is a draft they save or build in the Ryagram app, and you are told in one line when they change something. It changes nothing by itself, costs nothing and starts nothing. "
-      + "For a clip film the person must first have shared their track list with you (a tick in the Ryagram app). Read get_edit_state before you change anything yourself.",
+      + "every change they make there is a draft they save or build in the Ryagram app, and the AI is told in one line when they change something. It changes nothing by itself, costs nothing and starts nothing. "
+      + "For a clip film the person must first have shared their track list with the AI (a tick in the Ryagram app). get_edit_state gives the current settings and revision that set_look and edit_tracks work from.",
     inputSchema: obj({ project_id: uuid, mode: MODE }, ["project_id", "mode"]),
     async run(a, ctx) {
       const id = String(a.project_id), mode = a.mode === "compilation" ? "compilation" : "data";
@@ -62,7 +62,7 @@ export function makeEditorTools(friendly: Friendly): ToolDef[] {
       const sw = await ctx.data.switches().catch(() => [] as string[]);
       const siteEditor = Array.isArray(sw) && sw.includes("liveEditor");
       return ok(`The Ryagram editor is open for ${untrusted("project-title", title)} (${mode === "data" ? "a data film" : "a clip film"}). `
-        + "The person can change it there; each change is a draft they save or build in the Ryagram app. Read get_edit_state before you change anything yourself.",
+        + "The person can change it there; each change is a draft they save or build in the Ryagram app. get_edit_state gives the current settings and revision.",
         { project_id: id, mode, title, site_editor: siteEditor });
     },
   };
@@ -108,7 +108,7 @@ export function makeEditorTools(friendly: Friendly): ToolDef[] {
   };
   const filmCard: ToolDef = {
     name: FILM_CARD_TOOL, title: "Editor panel: the film's picture and colours", scope: "read", readOnly: false, idempotent: true, chatEditor: "app",
-    description: "ONLY for the Ryagram editor panel in this conversation, which calls it. Asks for, and reads, the real colours and one real still picture of the person's film (drawn by the Ryagram computer). It changes nothing in the film.",
+    description: "Used only by the Ryagram editor panel in this conversation, which calls it. Asks for, and reads, the real colours and one real still picture of the person's film (drawn by the Ryagram computer). It changes nothing in the film.",
     inputSchema: obj({ p_project: uuid, p_ask: { type: "boolean" }, p_have: { type: "string", pattern: "^[0-9a-f]{64}$" } }, ["p_project"]),
     async run(a, ctx: ToolCtx) {
       const get = ctx.data.getFilmCard, ask = ctx.data.askFilmCard;
@@ -140,15 +140,15 @@ export function makeEditorTools(friendly: Friendly): ToolDef[] {
 
   return [
     openEditor, filmCard,
-    panel("editor_apply_ops", "Editor panel: make changes", "ONLY for the Ryagram editor panel in this conversation; do not call it yourself (use set_look or edit_tracks). Applies the person's changes to the shared draft.",
+    panel("editor_apply_ops", "Editor panel: make changes", "Used only by the Ryagram editor panel in this conversation, not a tool for the AI (set_look and edit_tracks are the AI's). Applies the person's changes to the shared draft.",
       { p_project: uuid, p_mode: MODE, p_base_revision: { type: "integer", minimum: 0, maximum: 1_000_000_000 }, p_ops: { type: "array", minItems: 1, maxItems: 20, items: { type: "object" } } }, false),
-    panel("editor_undo", "Editor panel: undo one change", "ONLY for the Ryagram editor panel; do not call it yourself. Undoes one earlier change made from the panel or by the AI.",
+    panel("editor_undo", "Editor panel: undo one change", "Used only by the Ryagram editor panel, not a tool for the AI. Undoes one earlier change made from the panel or by the AI.",
       { p_project: uuid, p_mode: MODE, p_op_id: { type: "integer", minimum: 1, maximum: 9_007_199_254_740_991 } }, false),
-    panel("editor_undo_all_ai", "Editor panel: undo all AI changes", "ONLY for the Ryagram editor panel; do not call it yourself. Takes back everything the AI side has changed and not had undone.",
+    panel("editor_undo_all_ai", "Editor panel: undo all AI changes", "Used only by the Ryagram editor panel, not a tool for the AI. Takes back everything the AI side has changed and not had undone.",
       { p_project: uuid, p_mode: MODE }, false),
-    panel("my_edit_ops_since", "Editor panel: read the changes", "ONLY for the Ryagram editor panel; do not call it yourself (use get_edit_state). Reads the draft and the changes since a revision.",
+    panel("my_edit_ops_since", "Editor panel: read the changes", "Used only by the Ryagram editor panel, not a tool for the AI (get_edit_state is the AI's). Reads the draft and the changes since a revision.",
       { p_project: uuid, p_mode: MODE, p_revision: { type: "integer", minimum: 0, maximum: 1_000_000_000 } }, true),
-    panel("editor_heartbeat", "Editor panel: still open", "ONLY for the Ryagram editor panel; do not call it yourself. Says an editor is open; changes nothing else.",
+    panel("editor_heartbeat", "Editor panel: still open", "Used only by the Ryagram editor panel, not a tool for the AI. Says an editor is open; changes nothing else.",
       { p_project: uuid, p_mode: MODE }, false),
   ];
 }

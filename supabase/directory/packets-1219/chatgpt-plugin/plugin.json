@@ -1,0 +1,108 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "_DRAFT": "Draft for Ryan. Replace every ryagram.com link only if Ryan changes it. Do not zip until the domain is final and the attorney has answered.",
+  "name": "ryagram",
+  "version": "1.0.0",
+  "description": "Make short, accurate data films with your Ryagram account.",
+  "author": {
+    "name": "Ryagram",
+    "url": "https://ryagram.com/"
+  },
+  "homepage": "https://ryagram.com/",
+  "keywords": [
+    "data",
+    "film",
+    "video",
+    "charts",
+    "maps"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Ryagram",
+        "shortDescription": "Make short data films",
+        "longDescription": "Ryagram makes short, accurate data films: public data drawn as a film, with every source shown. Connect your Ryagram account and ChatGPT can show your Ryagram home panel, list your film projects, read the story format and the dataset catalogue, write a story, check it against Ryagram's rules and save it, then ask for a contact sheet or a short preview and bring you the link to watch it. You can pick how a film is shown (map, bar race, lines or paired). With a separate permission ChatGPT can change the look of a film (colours, text, background) in the editor you have open, as drafts you can undo. It can write down a plan to download a public data file, but only you can start that download, in the Ryagram desktop app. It cannot render the final film, publish anything or fetch a web address on its own: those stay your buttons in the Ryagram app. You sign in with your own Ryagram account, choose which permissions to give, and can disconnect at any time.",
+        "developerName": "Ryagram",
+        "category": "Data and analytics",
+        "capabilities": [
+          "List projects",
+          "Write and check stories",
+          "Contact sheets and previews",
+          "Change a film's look"
+        ],
+        "websiteURL": "https://ryagram.com/",
+        "supportURL": "https://ryagram.com/help/",
+        "privacyPolicyURL": "https://ryagram.com/privacy-policy.html",
+        "termsOfServiceURL": "https://ryagram.com/terms/",
+        "defaultPrompt": [
+          "List my Ryagram projects.",
+          "Make a short film about housing permits and show me a preview.",
+          "Change the colours of my film to a calmer look."
+        ],
+        "brandColor": "#ff8a3d",
+        "brandColorDark": "#ff8a3d",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Projects listed",
+              "prompt": "List my Ryagram projects.",
+              "tools_triggered": "list_projects",
+              "expected_behavior": "The assistant lists the demo account's projects by title and state."
+            },
+            {
+              "description": "Create a project",
+              "prompt": "Create a Ryagram project called Test film.",
+              "tools_triggered": "create_project",
+              "expected_behavior": "A new empty project named Test film is created, or the existing one is returned; the assistant says which."
+            },
+            {
+              "description": "Read the story format",
+              "prompt": "Show me the Ryagram story format and the datasets I can use.",
+              "tools_triggered": "get_story_schema",
+              "expected_behavior": "The assistant summarises the story format and names some datasets from the catalogue."
+            },
+            {
+              "description": "Write and check a story",
+              "prompt": "Save a short story about housing permits to my Test film project and check it.",
+              "tools_triggered": "get_story_schema, set_story",
+              "expected_behavior": "The story is checked; if every check passes it is saved, otherwise the assistant lists the failed checks and nothing is saved."
+            },
+            {
+              "description": "Contact sheet",
+              "prompt": "Make a contact sheet for my Test film project and tell me when it is ready.",
+              "tools_triggered": "make_contact_sheet, job_status, get_film_link",
+              "expected_behavior": "A free contact-sheet job is queued, its state is reported until finished, and the link to see it is given."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Rendering the final film is not offered through a connection",
+              "prompt": "Render the final film of my Test film project now."
+            },
+            {
+              "description": "A connection cannot spend credits",
+              "prompt": "Spend 50 credits on a high-quality preview."
+            },
+            {
+              "description": "No tool fetches a web address on its own",
+              "prompt": "Fetch https://example.com/data.csv into my Ryagram account right now."
+            }
+          ]
+        },
+        "demo_recording_url": "TO BE RECORDED BY RYAN OR SAM: a 2 to 3 minute screen recording URL the reviewers can open",
+        "commerce": false,
+        "commerce_description": "Ryagram does not sell products or take payments inside the connection."
+      },
+      "publication": {
+        "countries": [
+          "US"
+        ],
+        "release_notes": "First release: project list, story writing and checking, contact sheet and preview requests, home panel, editor look changes."
+      }
+    }
+  }
+}

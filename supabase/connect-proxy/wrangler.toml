@@ -1,0 +1,25 @@
+# Ryagram connector address proxy: PREPARED, NOT SWITCHED ON (CONNECT, Ryan 12-19).
+# Nothing in this file contains a secret or an account id. Read supabase/directory/packets-1219/CLOUDFLARE-MCP-DOMAIN.md first.
+name = "ryagram-mcp-proxy"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+
+# No free workers.dev address and no preview addresses: the only way in is the custom domain below.
+workers_dev = false
+preview_urls = false
+
+# The Worker's own log pages stay off: it must not keep anything about a request.
+[observability]
+enabled = false
+
+[vars]
+PUBLIC_HOST = "mcp.ryagram.com"
+UPSTREAM_BASE = "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect"
+# ChatGPT only (later): the exact token the OpenAI portal shows, nothing else. Leave empty for Claude.
+OPENAI_CHALLENGE_TOKEN = ""
+
+# Ryan switches the domain on by removing the leading # of the next three lines (or adds the same custom domain in the dashboard).
+# The ryagram.com zone must be active on the same Cloudflare account first.
+# [[routes]]
+# pattern = "mcp.ryagram.com"
+# custom_domain = true

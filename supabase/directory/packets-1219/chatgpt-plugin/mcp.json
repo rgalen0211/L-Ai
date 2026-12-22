@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "_DRAFT": "The address below is the present supabase.co one and MUST be replaced by the final custom domain before the first upload; OpenAI never lets it change after publishing.",
+  "mcpServers": {
+    "ryagram": {
+      "type": "streamable-http",
+      "url": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/authorize",
+            "tokenUrl": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/token",
+            "registrationUrl": "https://jxtkfishqfxuptwjzczz.supabase.co/functions/v1/connect/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

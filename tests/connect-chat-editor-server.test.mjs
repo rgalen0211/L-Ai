@@ -79,7 +79,7 @@ test('ON: the AI sees open_editor (with the editor page), the five panel tools c
   for (const n of [...NAMES, 'editor_film_card']) assert.deepEqual(b.find((t) => t.name === n)._meta, { ui: { visibility: ['app'] } }, n);
   assert.ok(b.filter((t) => t._meta && t._meta.ui.resourceUri === CARD_URI).length === 2, 'the card tools are as before');
   for (const t of b.filter((x) => x.name === 'open_editor' || x.name === 'editor_film_card' || NAMES.includes(x.name))) {
-    assert.ok(t.inputSchema.additionalProperties === false); assert.match(t.description, t.name === 'open_editor' ? /ONE of the person's own films/ : /ONLY for the Ryagram editor panel/);
+    assert.ok(t.inputSchema.additionalProperties === false); assert.match(t.description, t.name === 'open_editor' ? /ONE of the person's own films/ : /Used only by the Ryagram editor panel/);
   }
 });
 

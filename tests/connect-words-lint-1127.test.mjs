@@ -48,8 +48,6 @@ const ALLOWED = [
   { tool: 'create_project', part: 'description', rule: 'free', sentence: 'Starts a new, empty film project. Free.', readOnly: false, exception: 'creating a project holds and spends no credit (checked below in the stand-in world)' },
   { tool: 'make_contact_sheet', part: 'description', rule: 'free', sentence: 'which also runs Ryagram\'s full correctness checks. Free.', readOnly: false, exception: 'a contact sheet is free by the code\'s own quote, and the tool refuses anything that would cost credits' },
   { tool: 'make_preview', part: 'description', rule: 'free', sentence: 'The first few per project are free', readOnly: false, exception: 'the first previews of a project are free by the code\'s own quote; a costing one is refused' },
-  // money: the sentence tells the AI NOT to promise a price
-  { tool: 'open_ryagram_home', part: 'description', rule: 'money', sentence: 'say so, never promise a date or a price.', readOnly: true },
   // soon: REVIEW, existing: the home panel and suggest_next_step describe the departments that are still "coming soon"; the word is the product's own status word
   { tool: 'suggest_next_step', part: 'description', rule: 'soon', sentence: 'says plainly when something is coming soon', readOnly: true, review: true },
   { tool: 'open_ryagram_home', part: 'description', rule: 'soon', sentence: 'and what is coming soon, with a line about each.', readOnly: true, review: true },

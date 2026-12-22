@@ -21,7 +21,7 @@ const mutants = [
   ['list_games is not marked read-only', G, 'title: "See the games", scope: "read", readOnly: true,', 'title: "See the games", scope: "read", readOnly: false,'],
   ['open_games_page is not marked read-only', G, 'title: "Find the Games page", scope: "read", readOnly: true,', 'title: "Find the Games page", scope: "read", readOnly: false,'],
   ['the description says it is free', G, 'Nothing here spends credits.', 'It is free.'],
-  ['the description no longer says not to promise a date', G, 'Use it when the person asks what games there are. If games are not open for this person yet, it says so plainly: tell them, and do not promise a date.', 'Use it when the person asks what games there are.'],
+  ['the description no longer says there is no date', G, 'It answers \\"what games are there\\". If games are not open for this person yet, it says so plainly and gives no date.', 'It answers \\"what games are there\\".'],
   ['the description drops what the AI cannot do', G, 'You cannot press anything on the page, see a room, its players or their guesses, play, or change anything', 'You can see everything'],
   // the switch
   ['the switch is not checked at all', G, 'if (on) return null;', 'return null;'],

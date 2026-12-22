@@ -187,7 +187,7 @@ test('the tool through the real dispatch: read-only, flat fields, free text is n
 });
 
 test('the server instructions carry the three rules in short', () => {
-  assert.match(INSTRUCTIONS, /basic question first/); assert.match(INSTRUCTIONS, /never ask for something they already told you/);
+  assert.match(INSTRUCTIONS, /The question it starts from is the basic one/); assert.match(INSTRUCTIONS, /Details a person gave are never asked for again/);
   assert.match(INSTRUCTIONS, /suggest_next_step/); assert.match(INSTRUCTIONS, /3D interactive globe/); assert.match(INSTRUCTIONS, /coming soon/);
   assert.match(INSTRUCTIONS, /confirm=true/);                                                                  // the older rules are still there
 });
