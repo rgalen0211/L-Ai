@@ -16,7 +16,8 @@
 -- POSTING IS CLOSED until Ryan opens it (admin_community_posting_set(true)) AFTER the DMCA agent is registered. Reading, profiles and the admin seed work
 --   while it is closed.
 -- FILM SIZE CAP (Ryan 12-21: "cap film size (720p, short) and watch usage"): a film is posted only when its final video is known to be at most 1080 on its
---   shorter side (Ryan 12-21 later: 1080, so vertical 1080x1920 posts), at most 120 seconds and at most 50 MB (numbers in the rules row; a film whose size is not recorded is refused).
+--   shorter side (Ryan 12-21 later: 1080, so vertical 1080x1920 posts), at most 120 seconds and at most 50 MB (numbers in the rules row; a film whose picture size or length is not recorded
+--   is held to the 50 MB alone; whatever is recorded is held to the full cap).
 -- EVERY SENTENCE, THE NUMBERS (10 posts a day, 3..80 title, 300 summary, 200 bio, 1080 / 120 s / 50 MB) AND THE RESERVED HANDLES ARE DRAFTS, PENDING LEGAL REVIEW AND RYAN'S YES.
 -- NEEDS 20261206000300 and 20261206000600 applied FIRST (live steps 114 and 117); applied before them, this file stops with that sentence and changes nothing.
 -- AFTER-CHECK: supabase/live-steps/120_community_posts_check.sql. UNDO: supabase/rollbacks/20261221000100_community_posts_rollback.sql.
@@ -606,11 +607,17 @@ grant execute on function public.my_community_profile_set(text, text, text), pub
 grant execute on function public.community_feed(text, timestamptz, int), public.community_profile(text), public.community_recipe(text) to anon, authenticated;
 do $$
 begin
-  if exists (select 1 from pg_roles where rolname = 'connect_runner') then        -- a connected AI reads the feed like anyone, but never posts or decides
+  if exists (select 1 from pg_roles where rolname = 'connect_runner') then        -- a connected AI never posts or decides
     revoke execute on function public.my_community_profile_set(text, text, text), public.my_community_post_recipe(jsonb, boolean),
       public.my_community_post_film(uuid, text, text), public.my_community_post_withdraw(text), public.my_community_posts(),
       public.admin_community_posts(text, int), public.admin_community_post_set(text, text, text), public.admin_community_posting_set(boolean),
       public.admin_community_blocked_name(text, boolean), public.admin_community_seed(jsonb) from connect_runner;
+  end if;
+end $$;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'connect_runner') then        -- ... but it reads the public feed and a public profile, as any visitor does (Ryan 12-21): these two only
+    grant execute on function public.community_feed(text, timestamptz, int), public.community_profile(text) to connect_runner;
   end if;
 end $$;
 

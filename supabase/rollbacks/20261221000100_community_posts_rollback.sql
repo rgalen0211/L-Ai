@@ -8,6 +8,10 @@ begin
      and (exists (select 1 from public.community_posts where seed_key is null) or exists (select 1 from public.community_profiles where not official)) then
     raise exception 'People have made Community profiles or posts: undoing would delete them. Close posting or hide posts instead. Nothing was changed.';
   end if;
+  if exists (select 1 from pg_roles where rolname = 'connect_runner')                 -- the connector's two public reads
+     and to_regprocedure('public.community_feed(text,timestamptz,int)') is not null and to_regprocedure('public.community_profile(text)') is not null then
+    revoke execute on function public.community_feed(text, timestamptz, int), public.community_profile(text) from connect_runner;
+  end if;
 end $do$;
 
 drop function if exists public.admin_community_seed(jsonb);

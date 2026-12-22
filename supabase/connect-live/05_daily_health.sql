@@ -7,7 +7,9 @@ calls24 as (select * from public.connect_calls where at > now() - interval '24 h
 runner as (
   select ((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where p.prokind in ('f', 'p') and has_schema_privilege('connect_runner', n.oid, 'USAGE') and has_function_privilege('connect_runner', p.oid, 'EXECUTE') and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and not (n.nspname = 'net' and p.proname in ('http_get', 'http_post', 'http_delete', 'http_collect_response', '_await_response', '_encode_url_with_params_array', '_http_collect_response', '_urlencode_string', 'check_worker_is_up', 'wait_until_running', 'wake', 'worker_restart') and pg_get_userbyid(p.proowner) = 'supabase_admin')
-              and n.nspname not in ('pg_catalog', 'information_schema') and not (n.nspname = 'public' and p.proname like 'connect\_%'))
+              and n.nspname not in ('pg_catalog', 'information_schema') and not (n.nspname = 'public' and p.proname like 'connect\_%')
+              and p.oid is distinct from to_regprocedure('public.community_feed(text, timestamptz, int)')::oid          -- the two public Community reads (20261221000100), by exact signature
+              and p.oid is distinct from to_regprocedure('public.community_profile(text)')::oid)
           + (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
               where c.relkind in ('r', 'v', 'm', 'p', 'f') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('connect_runner', n.oid, 'USAGE')
                 and (has_table_privilege('connect_runner', c.oid, 'SELECT') or has_table_privilege('connect_runner', c.oid, 'INSERT')
@@ -43,7 +45,7 @@ rows as (
          case when exists (select 1 from pg_policy where polrelid = to_regclass('realtime.messages')) then 'act' else 'ok' end,
          'If not zero: a private Realtime channel was added. Tell CONNECT before anything else; connections must be proven unable to read it.'
   union all
-  select 0, 'connect_runner: functions it can call outside public.connect_*, plus table privileges it can reach',
+  select 0, 'connect_runner: functions it can call outside public.connect_* and the two public Community reads, plus table privileges it can reach',
          rr.n::text, case when rr.n = 0 then 'ok' else 'act' end,
          'If not zero: the connector login can do more than it should (a new function or table was granted to everyone, in a schema it can enter). Run 04_runner_privilege_report.sql, then tell CONNECT; consider 90_switch_off.sql until fixed.'
     from runner rr
