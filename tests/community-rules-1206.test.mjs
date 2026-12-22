@@ -44,7 +44,10 @@ function good() {
 }
 const rules = r => r.problems.map(p => p.rule).sort();
 const reviews = r => r.review.map(p => p.rule).sort();
-const check = l => JSON.parse(JSON.stringify(CR.checkListing(l, LISTS)));          // plain objects: the rules run in their own vm realm
+// BUILDER 12-21: COMMUNITY_RULES_CAPTURE=<file> writes every listing checked here, one JSON line each, for the JS/SQL parity test
+// (supabase/tests/test_community_posts_1221.py runs this file with it and checks the same listings against ryagram_private.community_listing_check).
+const CAPTURE = process.env.COMMUNITY_RULES_CAPTURE;
+const check = l => { if (CAPTURE) fs.appendFileSync(CAPTURE, JSON.stringify(l) + '\n'); return JSON.parse(JSON.stringify(CR.checkListing(l, LISTS))); };   // plain objects: the rules run in their own vm realm
 function withFault(edit) { const l = good(); edit(l); return check(l); }
 
 test('the lists are what the page loads: closed shapes, every source public domain with its credit, the blocked list starts empty', () => {

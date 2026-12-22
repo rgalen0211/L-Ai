@@ -61,7 +61,7 @@ test('routes: both screens are gated like #/admin/ops (opsOn() and isAppAdmin())
   const lib = read('assets/app-library.js');
   assert.match(lib, /else if \(opsOn\(\) && hash === '#\/admin\/community' && await data\.isAppAdmin\(\)\) view = await communityUi\(\)\.reportsView\(\);/);
   assert.match(lib, /else if \(opsOn\(\) && hash === '#\/admin\/community\/copyright' && await data\.isAppAdmin\(\)\) view = await communityUi\(\)\.copyrightView\(\);/);
-  assert.equal((lib.match(/communityUi\(\)\./g) || []).length, 2, 'no other way into the screens');
+  assert.equal((lib.match(/communityUi\(\)\./g) || []).length, 3, 'no other way into the screens (the posts screen is the third: tests/community-posts-1221.test.mjs)');
   assert.match(lib, /\['#\/admin\/community', 'Community reports and copyright', '[^']+', 'People', opsOn\(\)\]/);
   const html = read('app/index.html');
   assert.match(html, /<script src="\/assets\/app-community-admin\.js\?v=[0-9a-z]+"><\/script>/);

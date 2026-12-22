@@ -49,6 +49,19 @@
   // Buying credits (Stripe) shows once checkout and the webhook are deployed (payments: true), or in mock mode.
   // Public film pages show once the film-page function is deployed (filmPages: true), or in mock mode.
   const filmPagesOn = () => window.ryagramConfig?.filmPages === true || !!window.ryagramMock;
+  // "Post to Community" on a published film shows once Community version 1 is live (communityPosts: true, migration 20261221000100), or in mock mode (BUILDER 12-21).
+  const COMMUNITY_POST = {      // Draft, pending legal review (BUILDER 12-21)
+    title: 'Community',
+    draft: 'Draft, pending legal review: the Community words here.',
+    about: 'Post this film to Community, where anyone can find it. Films made from Ryagram\u2019s own data can be posted, up to 1080p, 120 seconds and 50 MB.',
+    button: 'Post to Community',
+    confirm: 'Post this film to Community? Anyone can see it there, with a link to its public page. If you stop sharing the public page, it leaves Community too.',
+    busy: 'Posting\u2026',
+    posted: 'Posted to Community.',
+    waiting: 'Sent to Community: a person will look at it before it shows.',
+    noReason: 'That was refused, and the server gave no reason.'
+  };
+  const communityPostsOn = () => window.ryagramConfig?.communityPosts === true || !!window.ryagramMock;
   // Data choice and account deletion show once SQL 0900 and delete-account are live (accountTools: true), or in mock mode.
   const byodGuideOn = () => (window.ryagramConfig?.uploads === true && window.ryagramConfig?.byodGuide === true) || !!window.ryagramMock;
   const uploadsOn = () => window.ryagramConfig?.uploads === true || !!window.ryagramMock;
@@ -235,6 +248,7 @@
         else if (opsOn() && hash === '#/admin/ops' && await data.isAppAdmin()) view = await opsAdminView(onStop);
         else if (opsOn() && hash === '#/admin/community' && await data.isAppAdmin()) view = await communityUi().reportsView();      // BUILDER 12-21: gated like #/admin/ops; the server checks again (require_admin)
         else if (opsOn() && hash === '#/admin/community/copyright' && await data.isAppAdmin()) view = await communityUi().copyrightView();
+        else if (opsOn() && hash === '#/admin/community/posts' && await data.isAppAdmin()) view = await communityUi().postsView();      // BUILDER 12-21: Community version 1 posts
         else if (funnelOn() && hash === '#/admin/funnel' && await data.isAppAdmin()) view = await funnelAdminView(onStop);
         else if (desktopOn() && hash === '#/admin/tester' && await data.isAppAdmin()) view = await deviceUi().testerAdminView();
         else if (ordersOn() && hash === '#/admin/renders' && await data.isAppAdmin()) view = await rendersAdminView(onStop);
@@ -1725,7 +1739,7 @@
           el.replaceChildren(heading,
             h('p', {}, `On since ${date(page.published_at)}. Anyone with the link can watch this film and read its sources.`),
             h('p', { class: 'share-link' }, h('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
-            h('div', { class: 'actions-row' }, copy, stop), error, shareBlock(page.slug, url));
+            h('div', { class: 'actions-row' }, copy, stop), error, shareBlock(page.slug, url), communityBlock());
           return;
         }
         const title = h('input', { id: 'share-title-input', maxlength: '120', value: page?.title || project.title, autocomplete: 'off' });
@@ -1746,6 +1760,29 @@
             : 'Off. A public page shows this film, where its data came from and how it was drawn, marked “Made with Ryagram”. Nothing is public until you publish.'),
           h('label', { for: 'share-title-input' }, 'Page title'),
           h('div', { class: 'inline-row' }, title, go), error);
+      }
+      // Post to Community (BUILDER 12-21, Community version 1): a published page's film, posted once. Every refusal is the server's sentence as it said it
+      // (a film from uploaded data, already posted, over the size cap, size not recorded). DRAFT WORDS, PENDING LEGAL REVIEW (counsel packet "Community v1 (12-21)").
+      function communityBlock() {
+        if (!communityPostsOn()) return null;
+        const note = h('p', { class: 'form-note', role: 'status', 'data-key': 'community-note' });
+        note.hidden = true;
+        const fail = errorLine();
+        const post = h('button', { class: 'button secondary small', type: 'button', 'data-key': 'community-post' }, COMMUNITY_POST.button);
+        post.onclick = async () => {
+          if (!confirm(COMMUNITY_POST.confirm)) return;
+          fail.hidden = true; note.hidden = true;
+          await busy(post, COMMUNITY_POST.busy, async () => {
+            try {
+              const r = await data.myCommunityPostFilm(v.id, null, null);
+              note.textContent = r && r.status === 'waiting_review' ? COMMUNITY_POST.waiting : COMMUNITY_POST.posted;
+              note.hidden = false;
+            } catch (err) { fail.textContent = String((err && err.message) || '').trim() || COMMUNITY_POST.noReason; fail.hidden = false; }      // the server's sentence, as is
+          });
+        };
+        return h('div', { class: 'community-post', 'data-key': 'community-block' },
+          h('h3', {}, COMMUNITY_POST.title), h('p', { class: 'draft-line' }, COMMUNITY_POST.draft), h('p', { class: 'form-note' }, COMMUNITY_POST.about),
+          h('div', { class: 'actions-row' }, post), note, fail);
       }
       draw();
       return el;

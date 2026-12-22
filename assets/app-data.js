@@ -498,6 +498,14 @@
       adminCopyrightTakeDown(caseId, why) { return run(client.rpc('admin_community_copyright_take_down', { p_case_id: caseId, p_why: why || null }), 'Couldn\u2019t take that item down.'); },
       adminCopyrightDue() { return run(client.rpc('admin_community_copyright_due'), 'Couldn\u2019t load the copyright cases.'); },
       adminCopyrightOwners() { return run(client.rpc('admin_community_copyright_owners'), 'Couldn\u2019t load the owner counts.'); },
+      // Community version 1 posts (BUILDER 12-21; migration 20261221000100, NOT APPLIED). The server decides every refusal; run() passes its sentence on as is.
+      adminCommunityPosts(status, limit) { return run(client.rpc('admin_community_posts', { p_status: !status || status === 'all' ? null : status, p_limit: limit || 200 }), 'Couldn\u2019t load the Community posts.'); },
+      adminCommunityPostSet(id, status, why) { return run(client.rpc('admin_community_post_set', { p_id: id, p_status: status, p_why: why || null }), 'Couldn\u2019t change that post.'); },
+      adminCommunityPostingSet(open) { return run(client.rpc('admin_community_posting_set', { p_open: open === true }), 'Couldn\u2019t change the posting switch.'); },
+      adminCommunityBlockedName(name, add) { return run(client.rpc('admin_community_blocked_name', { p_name: name, p_add: add === true }), 'Couldn\u2019t change the blocked names.'); },
+      adminCommunitySeed(items) { return run(client.rpc('admin_community_seed', { p_items: items }), 'Couldn\u2019t add those posts.'); },
+      myCommunityPosts() { return run(client.rpc('my_community_posts'), 'Couldn\u2019t load your Community posts.'); },
+      myCommunityPostFilm(versionId, title, summary) { return run(client.rpc('my_community_post_film', { p_version: versionId, p_title: title || null, p_summary: summary || null }), 'Couldn\u2019t post this film to Community.'); },
       adminWorkerHealth() { return run(client.rpc('admin_worker_health'), 'Couldn\u2019t load the worker\u2019s health.'); },
       // Auto-render switch and per-person daily caps (PIPE-1, SQL 20261017000600). Admin only; the database refuses everyone else.
       async adminAutoRender() { const ops = await run(client.rpc('admin_ops'), 'Couldn\u2019t load the auto-render setting.'); return { on: ops?.orders?.auto_render === true, defaultCap: ops?.orders?.default_credits_per_day ?? null }; },

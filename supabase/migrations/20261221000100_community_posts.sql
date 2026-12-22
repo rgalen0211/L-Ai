@@ -183,7 +183,7 @@ end $$;
 -- the whole listing, as checkListing answers it: { status: refused | needs_review | ready_for_review, problems, review }
 create function ryagram_private.community_listing_check(p_listing jsonb) returns jsonb
 language plpgsql stable set search_path = '' as $$
-declare pr jsonb := '[]'; rv jsonb := '[]'; r jsonb; s record; k text; lic jsonb; rec jsonb; phrase boolean; lastk text;
+declare pr jsonb := '[]'; rv jsonb := '[]'; r jsonb; s record; k text; lic jsonb; rec jsonb; phrase boolean; lastk text; pv jsonb;
 begin
   if p_listing is null or jsonb_typeof(p_listing) <> 'object' or p_listing ->> 'schema' is distinct from 'ryagram.community-listing/0' then
     return jsonb_build_object('status', 'refused', 'problems', '[{"field": "schema", "rule": "shape"}]'::jsonb, 'review', '[]'::jsonb);
@@ -209,8 +209,21 @@ begin
     elsif lic -> 'words' is distinct from '"1206a"'::jsonb then pr := pr || '{"field": "licence.words", "rule": "declaration_old"}';
     end if;
   end if;
-  if p_listing -> 'preview' is distinct from 'null'::jsonb then              -- v1: no preview footage on a person's post (the checked list is the site's)
-    pr := pr || '{"field": "preview.kind", "rule": "preview_kind"}';
+  -- v1: no preview footage on a person's post. The same answer and rule names as checkListing with an EMPTY source list (BUILDER 12-21, parity test
+  -- in supabase/tests/test_community_posts_1221.py): a missing or unknown kind is preview_kind; any other preview names no accepted source.
+  pv := p_listing -> 'preview';
+  if pv is distinct from 'null'::jsonb then
+    if jsonb_typeof(pv) is distinct from 'object' or coalesce(pv ->> 'kind', '') <> all (array['public_domain', 'ryagram_sample']) then
+      pr := pr || '{"field": "preview.kind", "rule": "preview_kind"}';
+    else
+      for k in select jsonb_object_keys(pv) loop
+        if k <> all (array['kind', 'source_id', 'credit', 'file']) then pr := pr || jsonb_build_object('field', 'preview.' || k, 'rule', 'unknown_key'); end if;
+      end loop;
+      pr := pr || '{"field": "preview.source_id", "rule": "preview_source"}';
+      if pv ? 'file' and (jsonb_typeof(pv -> 'file') is distinct from 'string' or (pv ->> 'file') !~ '^[a-z0-9][a-z0-9-]{0,62}\.(png|webp|jpg|mp4|webm)$') then
+        pr := pr || '{"field": "preview.file", "rule": "preview_file"}';
+      end if;
+    end if;
   end if;
   rec := p_listing -> 'recipe';
   if jsonb_typeof(rec) is distinct from 'object' or coalesce(rec ->> 'schema', '') <> all (array['ryagram.recipe/0', 'ryagram.recipe/1'])
@@ -354,10 +367,14 @@ begin
   end if;
   select * into r from ryagram_private.community_post_rules where id;
   select * into a from public.artifacts x where x.storage_path = f.video_path and x.deleted_at is null;
-  if a.id is null or a.width is null or a.height is null or a.duration_s is null then
-    raise exception 'This film''s size is not recorded, so it cannot be posted.' using errcode = '42501';
+  if a.id is null then
+    raise exception 'This film''s video file is not there, so it cannot be posted.' using errcode = '42501';
   end if;
-  if least(a.width, a.height) > r.film_max_side or a.duration_s > r.film_max_seconds or a.bytes > r.film_max_mb::bigint * 1000000 then
+  -- Ryan 12-21: the worker does not record width, height or duration_s yet, so a film without them is held to the file size alone (bytes is NOT NULL);
+  -- whatever IS recorded is held to the full cap. Follow-up after the release: the worker records all three.
+  if a.bytes > r.film_max_mb::bigint * 1000000
+     or (a.width is not null and a.height is not null and least(a.width, a.height) > r.film_max_side)
+     or (a.duration_s is not null and a.duration_s > r.film_max_seconds) then
     raise exception 'Community takes films up to %p, % seconds and % MB. Make a shorter or smaller version of this film to post it.',
       r.film_max_side, r.film_max_seconds, r.film_max_mb using errcode = '22023';
   end if;
@@ -462,9 +479,9 @@ begin
                                                        'title', p.title, 'summary', p.summary, 'status', p.status, 'review', p.review, 'at', p.created_at,
                                                        'status_at', p.status_at, 'status_why', p.status_why, 'youtube_id', p.youtube_id, 'seed', p.seed_key is not null,
                                                        'hidden', exists (select 1 from public.community_hidden h where h.item_kind = p.item_kind and h.item_id = p.id))
-                                    order by p.created_at desc)
+                                    order by (p.status = 'waiting_review') desc, p.created_at desc)      -- waiting first, also under the limit (BUILDER 12-21)
                      from (select * from public.community_posts x where p_status is null or x.status = p_status
-                           order by x.created_at desc limit least(greatest(coalesce(p_limit, 200), 1), 500)) p
+                           order by (x.status = 'waiting_review') desc, x.created_at desc limit least(greatest(coalesce(p_limit, 200), 1), 500)) p
                      left join public.community_profiles pr on pr.owner_id = p.owner_id), '[]'::jsonb);
 end $$;
 
@@ -539,6 +556,9 @@ begin
     if key !~ '^(recipe|video):[A-Za-z0-9_-]{1,64}$' then
       raise exception 'A seed item needs kind recipe or video and a plain key: %', key using errcode = '22023';
     end if;
+    if it ->> 'kind' = 'video' and (it ->> 'key') !~ '^[A-Za-z0-9_-]{11}$' then        -- BUILDER 12-21: a sentence, not the table's check
+      raise exception 'Seed video % needs the 11-character YouTube id as its key.', key using errcode = '22023';
+    end if;
     if exists (select 1 from public.community_posts where seed_key = key) then
       skipped := skipped + 1;
       continue;
@@ -549,16 +569,19 @@ begin
         raise exception 'Seed recipe % is refused by the listing check. Nothing was seeded.', key using errcode = '22023', detail = (chk -> 'problems')::text;
       end if;
       st := case when chk ->> 'status' = 'needs_review' then 'waiting_review' else 'public' end;
-      insert into public.community_posts (owner_id, kind, title, summary, listing, licence, status, review, seed_key)
-        values (me, 'recipe', btrim(it #>> '{listing,title}'), btrim(it #>> '{listing,summary}'), it -> 'listing', it #>> '{listing,licence,id}', st, chk -> 'review', key);
+      -- clock_timestamp, not now(): one seed is one transaction, and equal times would let the feed's "Load more" (p_before) skip posts (BUILDER 12-21)
+      insert into public.community_posts (owner_id, kind, title, summary, listing, licence, status, review, seed_key, created_at, status_at)
+        values (me, 'recipe', btrim(it #>> '{listing,title}'), btrim(it #>> '{listing,summary}'), it -> 'listing', it #>> '{listing,licence,id}', st, chk -> 'review', key,
+                clock_timestamp(), clock_timestamp());
     else
       r := ryagram_private.community_card_check(it ->> 'title', nullif(btrim(it ->> 'summary'), ''), 80);
       if jsonb_array_length(r -> 'problems') > 0 then
         raise exception 'Seed video % is refused by the card check. Nothing was seeded.', key using errcode = '22023', detail = (r -> 'problems')::text;
       end if;
       st := 'public';                                                       -- Ryagram's own video: Ryan is the reviewer
-      insert into public.community_posts (owner_id, kind, title, summary, youtube_id, credit, status, review, seed_key)
-        values (me, 'video', btrim(it ->> 'title'), nullif(btrim(it ->> 'summary'), ''), it ->> 'key', nullif(btrim(it ->> 'credit'), ''), st, r -> 'review', key);
+      insert into public.community_posts (owner_id, kind, title, summary, youtube_id, credit, status, review, seed_key, created_at, status_at)
+        values (me, 'video', btrim(it ->> 'title'), nullif(btrim(it ->> 'summary'), ''), it ->> 'key', nullif(btrim(it ->> 'credit'), ''), st, r -> 'review', key,
+                clock_timestamp(), clock_timestamp());
     end if;
     added := added + 1;
     waiting := waiting + (st = 'waiting_review')::int;
