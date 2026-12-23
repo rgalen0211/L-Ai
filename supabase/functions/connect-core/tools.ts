@@ -9,7 +9,7 @@ import { checkStoryStructured, usesViewFields } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { allowedViews, CONTAINER_KINDS, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, viewFieldsFor, type Known } from "./intake.ts";
+import { allowedViews, CONTAINER_KINDS, inferKind, matchDataset, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, viewFieldsFor, type Known } from "./intake.ts";
 import { commas, fieldsSummary, NOT_ON_WORKER_YET, stateName, VIEW_FIELDS_ON_WORKER } from "./view_fields.ts";
 import { doneSentence, joinOr } from "../_shared/view_recommend.ts";
 import { makeEditorTools } from "./editor_tools.ts";
@@ -261,7 +261,7 @@ const createProject: ToolDef = {
       return refuse(`You can create ${LIMITS.projectsPerDayPerUser} projects a day through a connection. Try tomorrow, or create it in the app.`, "rate");
     }
     const p = await ctx.data.createProject(title);
-    return ok(`Created project ${p.id} (version r${p.number}). Next: get_story_schema, then set_story.`, { project_id: p.id, version_id: p.version_id, created: true });
+    return ok(`Created project ${p.id} (version r${p.number}). Next: set_story (with the story suggest_next_step gave, or one written from get_story_schema).`, { project_id: p.id, version_id: p.version_id, created: true });
   },
 };
 
@@ -325,7 +325,7 @@ const setStory: ToolDef = {
     const saved = await ctx.data.saveStory(versionId, a.story);
     const vw = chosenViews(a.story);
     const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ? ` ${NOT_ON_WORKER_YET}` : "";
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note} Earlier sheets and previews no longer match. Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}`,
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}`,
       { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}) });
   },
 };
@@ -1061,6 +1061,7 @@ const jobStatus: ToolDef = {
     if (adv) text += adv.text;
     if (j.error_detail) text += `\nWhat Ryagram said:\n${untrusted("job-error", j.error_detail.slice(0, 1500))}`;
     if (j.state === "complete") text += " Use get_film_link to open the results.";
+    if (j.state === "complete" && j.job_type === "contact_sheet") text += " When the person is happy with the sheet, call make_preview: there is nothing to price or confirm first.";
     return ok(text, { job_id: j.id, job_type: j.job_type, state: j.state, progress: j.progress ?? null, queue_position: local ? null : (j.queue_position ?? null), error_code: j.error_code,
       ...(step ? step.data : {}), ...(adv ? adv.data : {}), ...(j.run_on === "owner_local" ? { run_on: "owner_local", waiting_for: waiting ? "your_computer" : null, last_seen_at: j.node?.last_seen_at ?? null } : {}) });
   },
@@ -1229,6 +1230,7 @@ const suggestNextStep: ToolDef = {
   name: "suggest_next_step", title: "What to ask the person next", scope: "read", readOnly: true, idempotent: true,
   description: "Returns the ONE next question for a person who wants to make something, or the next thing to do, from the details already given. It takes every detail given so far, "
     + "even from a first message (a county map of building permits in Ohio since 2010 answers the kind, the scale, the place, the topic, the years and the picture), and never asks again for a detail it was given. "
+    + "A topic that names one catalog dataset (building permits, unemployment, obesity) is enough on its own: the answer says the data, years and area it will use, recommends the view, and carries a story set_story accepts as it is. "
     + "It offers only what Ryagram can draw today and says plainly when something is coming soon, and what applies when a subject is not in the catalog. At the picture step it recommends a view from where the data is (for example the Ohio map for data about Ohio), in words ready to pass on, and names the other views that are also available; the person may pick any of them. With dataset_id (a catalog id) the recommendation is limited to the views that dataset can be drawn as. It changes nothing and reads nothing of the person's." + " " + COMMUNITY_WORDS.stepNote,
   inputSchema: obj({
     kind: { type: "string", enum: [...KINDS], description: "data_film (numbers as a map or chart over time), compilation (clips from the person's own videos), series_short (a cooking, history, history counter or word counter Short, or an AMV music video, made from the person's own videos), or department (a part of Ryagram that is coming soon)." + " Also " + COMMUNITY_WORDS.kindNote + "." },
@@ -1260,13 +1262,16 @@ const suggestNextStep: ToolDef = {
     level: { type: "string", maxLength: 20, description: "Optional: the place level (state, county or city) if the person asked for one; left out otherwise." },
   }),
   async run(a, ctx) {
-    const { dataset_id: datasetId, ...rest } = a as Known & { dataset_id?: string };
+    const { dataset_id: given, ...rest } = a as Known & { dataset_id?: string };
+    // a topic that names one catalog dataset answers it without a second call (matchDataset: exact phrases only)
+    const datasetId = typeof given === "string" ? given : inferKind(rest) === "data_film" ? matchDataset(rest.dataset, rest.scale) : undefined;
     let views: string[] | undefined;
     if (typeof datasetId === "string") {
       const rec = DATASET_RECORDS.get(datasetId);
       if (!rec) return refuse(`There is no dataset "${datasetId}" in the engine's records. get_story_schema lists the datasets you can draw today; pass its id as dataset_id, or leave dataset_id out.`, "not_found");
       views = allowedViews(rec.views, BLOCKED_VIEWS[rec.id] ?? []);
       if (rest.dataset === undefined) rest.dataset = rec.id;
+      if (rest.scale === undefined) rest.scale = scaleOfGeography(rec.geography.noun, rec.geography.label) ?? undefined;   // the data says whether it is counties or states
     }
     const step = nextStep(rest, views, typeof datasetId === "string" ? datasetId : undefined);
     if ((step.kind === "compilation" || step.kind === "series_short") && (await ctx.data.whoami()).desktop_app === false && !(await compilationsOpen(ctx))) {
@@ -1274,7 +1279,7 @@ const suggestNextStep: ToolDef = {
         { step: "not_available", asking: null, reask: false, ask: null, options: ["a data film instead"], say: null, then: "Continue with kind data_film if they want one.", kind: "compilation", already_known: step.known });
     }
     return ok(stepText(step), { step: step.step, asking: step.asking, reask: step.reask === true, ask: step.ask, options: step.options, say: step.say, then: step.then, kind: step.kind, already_known: step.known,
-      recommended: step.recommended ?? null, others: step.others ?? [], soon: step.soon ?? [], chosen: step.chosen ?? null, clip: step.clip ?? null, extras: step.extras ?? [],
+      recommended: step.recommended ?? null, others: step.others ?? [], soon: step.soon ?? [], chosen: step.chosen ?? null, clip: step.clip ?? null, extras: step.extras ?? [], dataset_id: datasetId ?? null, story: step.story ?? null,
       view_fields: typeof datasetId === "string" ? viewFieldsFor(rest, datasetId) : null });
   },
 };

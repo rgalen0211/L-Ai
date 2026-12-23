@@ -7,7 +7,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { makeCompile } from '../supabase/functions/connect-core/ajv_adapter.ts';
 import { callTool } from '../supabase/functions/connect-core/dispatch.ts';
 import { FakeWorld } from '../supabase/functions/connect-core/fake.ts';
-import { nextStep, KINDS, SCALES, PICTURES, CHOSE } from '../supabase/functions/connect-core/intake.ts';
+import { nextStep, stepText, KINDS, SCALES, PICTURES, CHOSE } from '../supabase/functions/connect-core/intake.ts';
 import { INSTRUCTIONS, toolList } from '../supabase/functions/connect-core/mcp.ts';
 
 const compile = makeCompile(Ajv2020);
@@ -33,7 +33,7 @@ test('a department that is not built is said plainly, and nothing is started in 
   assert.equal(inferred.step, 'coming_soon');
 });
 
-test('a data film: scale, then the place, the topic, the years and the picture, one question at a time, in that order', () => {
+test('a data film with no catalog id: the topic, then the scale, the place, the years and the picture, one question at a time, in that order', () => {
   const order = [];
   const known = { kind: 'data_film' };
   const answers = { scale: 'county', place: 'Ohio', dataset: 'rent', years: '2010 to 2020', picture: 'county_map' };
@@ -43,7 +43,7 @@ test('a data film: scale, then the place, the topic, the years and the picture, 
     order.push(s.asking);
     known[s.asking] = answers[s.asking];
   }
-  assert.deepEqual(order, ['scale', 'place', 'dataset', 'years', 'picture', 'confirm_and_build']);
+  assert.deepEqual(order, ['dataset', 'scale', 'place', 'years', 'picture', 'confirm_and_build']);
 });
 
 test('the opening already answers: "a county map of rent in Ohio since 2010" asks nothing and goes to confirming the dataset and a contact sheet', () => {
@@ -63,7 +63,8 @@ test('a partial opening asks only what is missing: "unemployment by state" asks 
   k.years = '2019 to 2022';
   const p = nextStep(k);
   assert.equal(p.asking, 'picture');
-  assert.ok(p.options.some((o) => /state map/.test(o)) && p.options.some((o) => /prism/.test(o)));
+  assert.ok(p.options.some((o) => /state map/.test(o)));
+  assert.ok(!p.options.some((o) => /prism|side by side/.test(o)), 'a view a story cannot carry is not offered');
 });
 
 test('only what the engine draws today is offered; the globe is coming soon and never an option', () => {
@@ -71,8 +72,9 @@ test('only what the engine draws today is offered; the globe is coming soon and 
     const s = nextStep({ scale, place: 'X', dataset: 'y', years: '2020' });
     assert.equal(s.asking, 'picture');
     assert.ok(!s.options.some((o) => /globe/i.test(o)), 'the globe is not offered');
-    assert.match(s.say, /globe is coming soon/);
-    assert.ok(s.options.length >= 4);
+    assert.doesNotMatch(stepText(s), /coming soon/, 'the globe is not raised unless the person asks for it');
+    assert.ok(s.soon.some((x) => /globe/.test(x)), 'the structured answer still names it');
+    assert.ok(s.options.length >= 3);
   }
   const g = nextStep({ scale: 'state', place: 'X', dataset: 'y', years: '2020', picture: 'globe' });
   assert.equal(g.step, 'picture_coming_soon'); assert.equal(g.reask, true);

@@ -10,6 +10,7 @@
 import { COMMUNITY_ASK, COMMUNITY_WORDS, communitySay } from "./community_words.ts";
 import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
+import { DATASETS, slug, TEMPLATES } from "../_shared/templates.ts";
 import { checkExtent, clipFieldProblems, datasetFields, dotSupport, fieldsSummary, NOT_ON_WORKER_YET, stateCodeOf, stateName, viewChoices, viewSupport, VIEW_FIELDS_ON_WORKER, type View, type ViewChoice } from "./view_fields.ts";
 
 export const KINDS = ["data_film", "compilation", "series_short", "department", "community_post"] as const;
@@ -58,7 +59,9 @@ export interface Step {
   soon?: string[];                      // what is coming soon (never offered)
   chosen?: ViewOption & { recommended: boolean }; // the last step only: the view the person chose, and whether it is the recommended one
   clip?: { view: string; settings?: Record<string, unknown> };   // the last step only, when the dataset is known: the render clip's view and settings for the picture the person chose (ENGINE's story fields)
-  extras?: string[];                    // the last step only: what else the engine says this data can do (dots), and what to tell the person about the drawing machine
+  extras?: string[];                    // the last step only: what the AI still has to know (the one-state clip needs the dataset's id)
+  plan?: string;                        // a catalog dataset: the data, years and area that will be used, to tell the person before they choose
+  story?: Record<string, unknown>;      // a catalog dataset: a story that set_story accepts as it is (at the picture step, for the recommended view)
 }
 
 const PICTURE_WORDS: Record<string, string> = {
@@ -186,7 +189,7 @@ export function recommendView(known: Pick<Known, "scale" | "place"> & { state?: 
   const base: Picture[] = (known.scale === "county" ? SCALE_PICTURES.county : known.scale === "state" ? SCALE_PICTURES.state : DRAWN_NOW).filter((p) => usMapsDraw || p === "line" || p === "bars");
   const wantedEngine = ENGINE_VIEW_OF[r.wanted];
   const refused = choices && wantedEngine ? choices.find((c) => c.view === wantedEngine && !c.ok) : undefined;
-  return { view, label: viewLabel(r.view, r.state), why: r.why, others: base.filter((p) => p !== view && ok(p)), soon: [...SOON], wanted: r.wanted, comingSoon: r.comingSoon, checked: datasetViews !== undefined || !!choices, viewId: r.view,
+  return { view, label: viewLabel(r.view, r.state), why: r.why, others: base.filter((p) => p !== view && buildable(p) && ok(p)), soon: [...SOON], wanted: r.wanted, comingSoon: r.comingSoon, checked: datasetViews !== undefined || !!choices, viewId: r.view,
     ...(refused && r.view !== r.wanted ? { engineSays: refused.why } : {}) };
 }
 
@@ -259,17 +262,87 @@ const REFUSED_ASK: Record<string, string> = {
   dot_value: "What number should one dot stand for instead, or should it use colour with no dots?",
 };
 
-/** What the engine says this data can do besides the picture: dots (when it counts something), and what to tell the person about the drawing machine when the story uses the new fields. */
+/** What the AI still has to know before it writes the story. Dots are not offered unasked (CONNECT 12-23): a person who wants them says so, and the engine answers then. */
 function extrasFor(k: Known, datasetId: string | undefined, usesFields: boolean): string[] {
   const out: string[] = [];
-  if (datasetId && k.dot_value === undefined) {
-    const d = dotSupport(datasetId);
-    if (d.ok) out.push(`This data counts ${d.counted}, so the person may also ask for dots: 1 dot = N, N a whole number (settings.dot_value, from 1 to 1,000,000). The engine says: ${d.why}`);
-  }
   // a place that names one state, county data, and no dataset the engine can be asked about: the one-state clip needs the data's answer, so ask for it rather than guess
   if (!datasetId && k.scale === "county" && stateCodeOfKnown(k)) out.push("The engine can draw ONE state of county data (settings.extent). Pass dataset_id (from get_story_schema) so it can say whether this data can, and the clip will carry the state.");
   if (usesFields && !VIEW_FIELDS_ON_WORKER) out.push(NOT_ON_WORKER_YET);
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------- what a new user is NOT asked (CONNECT 12-23, Ryan: cut every question that does not change the film)
+// A topic that names one catalog dataset answers the dataset, its scale and its years; no place means the whole U.S. The person is told what will be used and may change any of it. The words are only
+// READ against the fixed list below (never echoed); anything else, or a level that does not fit the data, is left to the questions.
+const TOPICS: { id: string; scale: Scale; words: string[] }[] = [
+  { id: "bps_county_permits", scale: "county", words: ["permits", "building permits", "residential building permits", "new building permits", "housing permits", "home building permits"] },
+  { id: "bls_state_unemployment", scale: "state", words: ["unemployment", "unemployment rate", "unemployment rates", "jobless rate"] },
+  { id: "state_obesity_fastfood", scale: "state", words: ["obesity", "obesity rate", "obesity rates", "adult obesity", "obesity and fast food"] },
+];
+/** The one catalog dataset a topic names, or undefined: an exact phrase only, so no subject is ever swapped for a different one. */
+export function matchDataset(topic: string | undefined, scale?: Scale): string | undefined {
+  if (typeof topic !== "string") return undefined;
+  const text = topic.toLowerCase().replace(/\bu\.s\.a?\.?/g, " ").replace(/[^a-z\s]/g, " ");
+  const level: Scale | undefined = /\bcount(y|ies)\b/.test(text) ? "county" : /\bstates?\b/.test(text) ? "state" : undefined;
+  const bare = text.replace(/\b(the|a|an|by|of|in|for|data|county|counties|state|states|us|usa)\b/g, " ").replace(/\s+/g, " ").trim();
+  const hit = TOPICS.find((t) => t.words.includes(bare));
+  if (!hit || (scale !== undefined && scale !== hit.scale) || (level !== undefined && level !== hit.scale)) return undefined;
+  return hit.id;
+}
+
+/** A view offered to a person must be one the story can carry: there is no prism setting (the county map is what would be drawn), and a paired film needs a measured number this connection cannot give. */
+const buildable = (p: Picture): boolean => p !== "prism_map" && p !== "paired";
+
+/** The years a story of this dataset starts from: the dataset's own, or the window a template measured for that view (the county permits MAP passes the checks from 2002). */
+function yearsWindow(datasetId: string, view: string): { start: string; end: string; floor: string | null } {
+  const d = DATASETS[datasetId];
+  const t = TEMPLATES.find((x) => x.view === view && x.datasets.includes(datasetId)) as { years?: Record<string, { start?: string; end?: string }> } | undefined;
+  const w = t?.years?.[datasetId] ?? {};
+  return { start: w.start ?? d.start, end: w.end ?? d.end, floor: w.start ?? null };
+}
+
+/** "2019", "2010 to 2020", "since 2010": the two years, or null when the words are anything else. */
+export function parseYears(words: string): { from: number; to: number | null } | null {
+  const t = words.trim().toLowerCase();
+  const y = "((?:19|20)[0-9]{2})";
+  let m = t.match(new RegExp(`^${y}$`));
+  if (m) return { from: Number(m[1]), to: Number(m[1]) };
+  m = t.match(new RegExp(`^(?:from )?${y} ?(?:to|-|through) ?${y}$`));
+  if (m) return Number(m[1]) <= Number(m[2]) ? { from: Number(m[1]), to: Number(m[2]) } : null;
+  m = t.match(new RegExp(`^(?:since|from) ${y}$`)) ?? t.match(new RegExp(`^${y} ?(?:to|-) ?(?:now|today|present)$`));
+  return m ? { from: Number(m[1]), to: null } : null;
+}
+
+export interface FilmPlan { start: string; end: string; years: string; note: string }
+/** The start and end a story of this dataset and view will carry, and the words that say them. */
+export function filmYears(datasetId: string, view: string, asked: string | undefined): FilmPlan {
+  const w = yearsWindow(datasetId, view);
+  const monthly = DATASETS[datasetId].start.includes("-");
+  let { start, end } = w;
+  let note = "";
+  const p = asked === undefined ? null : parseYears(asked);
+  if (p) {
+    const from = monthly ? `${p.from}-01` : String(p.from);
+    const to = p.to === null ? end : monthly ? `${p.to}-12` : String(p.to);
+    const low = w.floor !== null && from < w.floor ? w.floor : from;
+    if (low <= to) {
+      start = low; end = to;
+      if (low !== from) note = ` This map passes Ryagram's checks from ${w.floor!.slice(0, 4)}, so it starts there.`;
+    } else note = " Set the story's start and end to the years the person asked for.";
+  } else if (asked !== undefined) note = " Set the story's start and end to the years the person asked for.";
+  const a = start.slice(0, 4), b = end.slice(0, 4);
+  return { start, end, years: a === b ? a : `${a} to ${b}`, note };
+}
+
+/** A story that set_story takes as it is: a title card and the one data view. */
+export function storyFor(datasetId: string, clip: { view: string; settings?: Record<string, unknown> }, when: { start: string; end: string }): Record<string, unknown> {
+  const d = DATASETS[datasetId];
+  const headline = (d.headline ?? d.label).slice(0, 160);
+  const settings = { ...(clip.view === "line" ? { line_top_n: 6 } : {}), ...(clip.settings ?? {}) };
+  return { schema: 1, name: slug(headline), engine: "sequence",
+    sequence: { canvas: [1920, 1080], fps: 30, theme: "dark", hold_seconds: 0.5, ...(d.style && Object.keys(d.style).length ? { style_overrides: JSON.parse(JSON.stringify(d.style)) } : {}),
+      clips: [{ kind: "title", id: "open", seconds: 3, fade: 0.4, headline, subhead: d.label.slice(0, 160) },
+        { kind: "render", id: "main", dataset: datasetId, view: clip.view, start: when.start, end: when.end, transition: { kind: "crossfade", seconds: 0.6 }, ...(Object.keys(settings).length ? { settings } : {}) }] } };
 }
 
 export function nextStep(input: Known, datasetViews?: readonly string[], datasetId?: string): Step {
@@ -402,7 +475,14 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
         + ". Tell them to open the Ryagram desktop app, where the request waits for them to check and build." + (t === "word-counter" ? " Every hit must be checked by a person in the app before the Short can be shared." : "") });
   }
 
-  // ---- a data film
+  // ---- a data film: the topic first (it usually answers the scale, and a catalog dataset answers the years and the place)
+  const cat = datasetId !== undefined && Object.hasOwn(DATASETS, datasetId) ? datasetId : undefined;
+  // (a scale that is not drawn is said first, below: asking for a topic would only delay that answer)
+  const drawnScale = k.scale === undefined || k.scale === "county" || k.scale === "state";
+  if (drawnScale && k.dataset === undefined && datasetId === undefined) {
+    return mk({ step: "dataset", asking: "dataset", ask: "What do you want to measure (for example building permits, unemployment, obesity, or the jobs in one industry)?", options: [], say: CATALOG_SAYS,
+      then: `Pass dataset as a short name of the topic (and dataset_id once you have matched it in get_story_schema's catalog), then continue with suggest_next_step. ${NO_MATCH}` });
+  }
   if (k.scale === undefined) {
     return mk({ step: "scale", asking: "scale", ask: "What place do you want to look at, and at what scale: a city, a county, a state, a country, or the world?", options: [...SCALES].map((s) => s), say: null,
       then: "Pass scale (and place if they named one), then continue with suggest_next_step." });
@@ -413,51 +493,77 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
     return mk({ step: "scale_not_drawn", asking: "scale", reask: true, ask: "Would you like to look at it by state or by county instead?", options: ["by state", "by county"], say: `${notReadySentence(NOT_DRAWN_LABEL[k.scale] ?? "that picture", nowWords(rec))} ${NOT_DRAWN_SCALE}`,
       then: "Pass scale as state or county, then continue with suggest_next_step.", recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon });
   }
-  if (k.place === undefined) {
+  if (cat === undefined && k.place === undefined) {
     return mk({ step: "place", asking: "place", ask: k.scale === "county" ? "Which state or counties do you want to look at?" : "Which states do you want to look at, or all of them?", options: [], say: null,
       then: "Pass place, then continue with suggest_next_step." });
   }
-  if (k.dataset === undefined) {
-    return mk({ step: "dataset", asking: "dataset", ask: "What do you want to measure (for example building permits, unemployment, obesity, or the jobs in one industry)?", options: [], say: CATALOG_SAYS,
-      then: `Use get_story_schema to see the catalog and pick the dataset that matches; pass dataset as a short name of the topic, then continue with suggest_next_step. ${NO_MATCH}` });
+  if (cat === undefined && k.years === undefined) {
+    return mk({ step: "years", asking: "years", ask: "Which years do you want to cover?", options: [], say: null,
+      then: "Pass years (the dataset's own years are in get_story_schema), then continue with suggest_next_step." });
   }
-  if (k.years === undefined) {
-    return mk({ step: "years", asking: "years", ask: "Which years do you want to cover?", options: [], say: "Only the years the chosen dataset covers can be used; get_story_schema lists them.",
-      then: "Pass years, then continue with suggest_next_step." });
-  }
+  // no place named for a catalog dataset: the whole U.S. (never a state the person did not name). It is used for the picture and the clip and is not listed as answered
+  const w: Known = cat !== undefined && k.place === undefined && k.state === undefined ? { ...k, place: "all states" } : k;
   // what the person asked for in ENGINE's three fields is checked first, in the engine's own sentences, never worded again: the first refusal is asked about again
-  const early = fieldRefusal(k, datasetId, "map");
+  const early = fieldRefusal(w, datasetId, "map");
   if (early) {
     return mk({ step: `${early.field}_refused`, asking: early.field, reask: true, ask: REFUSED_ASK[early.field], options: [], say: early.why,
       then: `Tell the person that sentence as it is, then pass ${early.field} again (a different one) or leave it out, and continue with suggest_next_step.` });
   }
   const allowed = SCALE_PICTURES[k.scale];
-  const rec = recommendView(k, datasetViews, choices, oneStateBlocked(datasetId));
+  const rec = recommendView(w, datasetViews, choices, oneStateBlocked(datasetId));
+  // offered: what a story can carry AND this data can be drawn as (the recommended view and the others)
+  const offered = allowed.filter((p) => buildable(p) && (p === rec.view || rec.others.includes(p)));
+  const offer = offered.map((p) => PICTURE_WORDS[p]);
+  // what will be used, in one line: the data, the years and the area (catalog datasets only)
+  const planFor = (view: string, clip: { settings?: Record<string, unknown> } | null): { plan: string; when: FilmPlan } => {
+    const when = filmYears(cat!, view, k.years);
+    const code = (clip?.settings?.extent as { state?: string } | undefined)?.state;
+    return { when, plan: `I'll use this data: ${DATASETS[cat!].label}; ${k.years !== undefined && when.note.includes("asked for") ? "the years you asked for" : when.years}; ${code ? stateName(code) : "the whole country"}.` };
+  };
   const shown = { recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon };
   if (k.picture === undefined) {
-    return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: allowed.map((p) => PICTURE_WORDS[p]), say: "A line chart works for every dataset; a map or a ranked bar race works for some (ask dataset_info for the dataset, or pass dataset_id here: it lists the views to use), so check before you promise a map or bars. The 3D interactive globe is coming soon and is not offered yet.",
-      then: "Pass picture as county_map, state_map, prism_map, line, bars or paired, then continue with suggest_next_step. Whichever view the person picks is the one to build.", ...shown });
+    if (cat !== undefined) {
+      const clip = clipFor({ ...w, picture: rec.view }, datasetId, choices);
+      const { plan, when } = planFor(clip?.view ?? STORY_VIEW_OF[rec.view], clip);
+      const changes = [k.years === undefined ? "other years" : "", w.scale === "county" && k.place === undefined && k.state === undefined ? "one state" : "", "another view"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " or $1");
+      return mk({ step: "picture", asking: "picture", ask: `Shall I make it as ${rec.label}? (You can also name ${changes}.)`, options: offer, say: null, plan: plan + when.note,
+        ...(clip ? { story: storyFor(cat, clip, when) } : {}),
+        then: `If they say yes: create_project, set_story with the story below exactly, then make_contact_sheet. If they name another view or change something, pass it (picture as ${offered.join(", ")}) and call suggest_next_step again.`, ...shown });
+    }
+    return mk({ step: "picture", asking: "picture", ask: "Which picture do you want?", options: offer, say: null,
+      then: "Pass picture as one of the options, then continue with suggest_next_step. Whichever view the person picks is the one to build. Without dataset_id the views are not checked against the data: pass it (a catalog id) so only views it can be drawn as are offered.", ...shown });
   }
   if (k.picture === "globe") {
-    return mk({ step: "picture_coming_soon", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: allowed.map((p) => PICTURE_WORDS[p]), say: `${notReadySentence(GLOBE_LABEL, nowWords(rec))} ${GLOBE}`,
+    return mk({ step: "picture_coming_soon", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: offer, say: `${notReadySentence(GLOBE_LABEL, nowWords(rec))} ${GLOBE}`,
       then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
   }
   if (!allowed.includes(k.picture)) {
-    return mk({ step: "picture_not_for_scale", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: allowed.map((p) => PICTURE_WORDS[p]),
+    return mk({ step: "picture_not_for_scale", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: offer,
       say: `That picture does not fit a ${k.scale}-level film. These do.`, then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
   }
-  const chosenLabel = k.picture === rec.view ? rec.label : PICTURE_WORDS[k.picture];
+  // a picture this data cannot be drawn as is asked about now, not refused at the sheet (the dataset's own list of views)
+  if (datasetViews && k.picture !== "prism_map" && !NEEDS[k.picture].every((n) => datasetViews.includes(n))) {
+    return mk({ step: "picture_not_for_data", asking: "picture", reask: true, ask: "Which of these would you like instead?", options: offer, say: notReadySentence(PICTURE_WORDS[k.picture], offered.map((p) => PICTURE_WORDS[p])),
+      then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });
+  }
+  // there is no prism setting in a story, so a person who asks for the prism map is told what is drawn instead
+  const prism = k.picture === "prism_map";
+  const chosenLabel = prism ? PICTURE_WORDS[w.scale === "state" ? "state_map" : "county_map"] : k.picture === rec.view ? rec.label : PICTURE_WORDS[k.picture];
   // the three fields go on a map: a dot number or a place level asked for with a chart is refused in words (the connector's own sentence), and the person chooses again
-  const late = fieldRefusal(k, datasetId, STORY_VIEW_OF[k.picture]);
+  const late = fieldRefusal(w, datasetId, STORY_VIEW_OF[k.picture]);
   if (late) {
     return mk({ step: `${late.field}_refused`, asking: late.field, reask: true, ask: `${REFUSED_ASK[late.field]} Or choose a map picture.`, options: [], say: late.why,
       then: `Tell the person that sentence as it is, then pass ${late.field} again, leave it out, or pass picture as a map, and continue with suggest_next_step.`, ...shown });
   }
-  const clip = clipFor(k, datasetId, choices);
+  const clip = clipFor(w, datasetId, choices);
   const extras = extrasFor(k, datasetId, !!clip?.settings && Object.keys(clip.settings).some((s) => s === "extent" || s === "dot_value" || s === "level"));
+  const told = cat !== undefined && clip ? planFor(clip.view, clip) : null;
+  const flat = prism ? "Tell the person the raised 3D prism look is not a choice here, so it is drawn as the flat map. " : "";
   return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(chosenLabel),
     chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown, ...(clip ? { clip } : {}), ...(extras.length ? { extras } : {}),
-    then: `${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
+    ...(told ? { plan: told.plan + told.when.note, story: storyFor(cat!, clip!, told.when) } : {}),
+    then: told ? `${flat}create_project, then set_story with the story below, then make_contact_sheet; show it with get_film_link when it is ready.`
+      : `${flat}${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
 }
 
 /** The render clip's view and settings for the picture the person chose, when the dataset is known: a county map of one state carries the engine's extent; what the person asked for (level, dots) rides along. */
@@ -490,11 +596,14 @@ export { datasetFields };
 export function stepText(s: Step): string {
   const lines: string[] = [];
   if (s.say) lines.push(s.say);
-  if (s.recommended && s.step !== "confirm_and_build" && !/_refused$/.test(s.step)) lines.push(`Tell the person: ${recommendSentence(s.recommended.label, s.recommended.why, (s.others ?? []).map((o) => o.label))}${s.recommended.engine_says ? ` The engine says why: ${s.recommended.engine_says}` : ""}`);
+  const offers = s.plan !== undefined && s.step === "picture";      // one sentence says it all: the plan, the recommended view and the others
+  if (s.plan !== undefined && s.step !== "picture") lines.push(`Tell the person: ${s.plan}`);
+  if (s.recommended && s.step !== "confirm_and_build" && !/_refused$/.test(s.step)) lines.push(`Tell the person: ${offers ? `${s.plan} ` : ""}${recommendSentence(s.recommended.label, s.recommended.why, (s.others ?? []).map((o) => o.label))}${s.recommended.engine_says ? ` The engine says why: ${s.recommended.engine_says}` : ""}`);
   if (s.ask) lines.push(`Ask the person (one question only): ${s.ask}`);
-  if (s.options.length) lines.push("Offer: " + s.options.join("; ") + ".");
+  if (s.options.length && !offers) lines.push("Offer: " + s.options.join("; ") + ".");
   if (s.extras?.length) for (const e of s.extras) lines.push(`Also: ${e}`);
   lines.push(`Then: ${s.then}`);
+  if (s.story) lines.push(`Story: ${JSON.stringify(s.story)}`);
   if (s.known.length) lines.push(`Already answered, do not ask again: ${s.known.join(", ")}.`);
   return lines.join("\n");
 }

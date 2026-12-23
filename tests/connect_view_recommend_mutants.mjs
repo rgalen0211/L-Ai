@@ -58,11 +58,12 @@ const mutants = [
   ['PLACE: West Virginia is read as Virginia (longest name no longer first)', I, '].sort((a, b) => b.length - a.length).map((n) => [n,', '].map((n) => [n,'],
   ['PLACE: the wrong state is named', I, 'if (pl.kind === "one") return { kind: "one_state", state: pl.states[0] };', 'if (pl.kind === "one") return { kind: "one_state", state: "Ohio" };'],
   // ---- the steps
-  ['STEP: the recommendation is dropped from the picture step', I, 'Whichever view the person picks is the one to build.", ...shown });', 'Whichever view the person picks is the one to build." });'],
+  ['STEP: the recommendation is dropped from the picture step', I, 'only views it can be drawn as are offered.", ...shown });', 'only views it can be drawn as are offered." });'],
+  ['STEP: the recommendation is dropped from the picture step of a catalog dataset', I, 'call suggest_next_step again.`, ...shown });', 'call suggest_next_step again.` });'],
   ['STEP: the recommendation is dropped from the globe step', I, 'then: "Pass picture as one of the options, then continue with suggest_next_step.", ...shown });\n  }\n  if (!allowed.includes', 'then: "Pass picture as one of the options, then continue with suggest_next_step." });\n  }\n  if (!allowed.includes'],
   ['STEP: the recommendation is dropped from the not-drawn step', I, 'recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon });', '});'],
   ['STEP: the others are left out of the sentence', I, '(s.others ?? []).map((o) => o.label)', '[]'],
-  ['STEP: the recommendation overrides the person\'s choice (any other pick is asked again)', I, '  if (k.picture === undefined) {\n    return mk({ step: "picture"', '  if (k.picture === undefined || k.picture !== rec.view) {\n    return mk({ step: "picture"'],
+  ['STEP: the recommendation overrides the person\'s choice (any other pick is asked again)', I, '  if (k.picture === undefined) {\n    if (cat !== undefined) {', '  if (k.picture === undefined || k.picture !== rec.view) {\n    if (cat !== undefined) {'],
   ['STEP: the globe is silently replaced by the recommended view', I, '  if (k.picture === "globe") {\n', '  if (k.picture === "globe") {\n    return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(rec.label), then: "Build it." });\n  }\n  if (false) {\n'],
   ['STEP: the globe is accepted as a picture', I, '  if (k.picture === "globe") {', '  if (false) {'],
   ['STEP: a dataset without a map view is still given a map (the dataset list is ignored)', I, 'let usable: ViewId[] | undefined = datasetViews ? (', 'let usable: ViewId[] | undefined = undefined ? ('],
@@ -70,7 +71,7 @@ const mutants = [
   ['STEP: the world is recommended a U.S. map', I, 'if (s === "world") return { kind: "countries" };', 'if (s === "world") return { kind: "states" };'],
   ['STEP: U.S. maps are listed for world data', I, 'const usMapsDraw = ex.kind !== "countries"', 'const usMapsDraw = true || ex.kind !== "countries"'],
   ['STEP: what is coming soon is no longer carried', I, 'soon: [...SOON], wanted: r.wanted,', 'soon: [], wanted: r.wanted,'],
-  ['STEP: the picture step tells the AI it must use one view only', I, 'so check before you promise a map or bars.', 'so you must use a map only.'],
+  ['STEP: the picture step tells the AI it must use one view only', I, 'Whichever view the person picks is the one to build.', 'You must use a map only.'],
   ['STEP: the globe is offered for a county film', I, 'county: ["county_map", "prism_map", "line", "bars"],', 'county: ["county_map", "prism_map", "line", "bars", "globe"],'],
   // ---- the tools and the instructions
   ['TOOL: dataset_id is ignored', T, 'views = allowedViews(rec.views, BLOCKED_VIEWS[rec.id] ?? []);', 'views = undefined;'],

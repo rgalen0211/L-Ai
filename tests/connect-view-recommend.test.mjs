@@ -27,7 +27,7 @@ function world() {
 }
 const ask = (args) => world()('suggest_next_step', args);
 const OHIO = { scale: 'county', place: 'Ohio', dataset: 'permits', years: '2010 to 2020' };
-const C1_OHIO = 'I recommend the Ohio map, because your data covers Ohio only. You can also use the living 3D prism map, a line chart, or a ranked bar race; tell me if you want one of those instead.';
+const C1_OHIO = 'I recommend the Ohio map, because your data covers Ohio only. You can also use a line chart or a ranked bar race; tell me if you want one of those instead.';
 
 // ---------------------------------------------------------------------------------------------------------------- the shared recommender (GEO's rules, GAMES' reasons)
 test('SHARED TABLE: every case in tests/data/view-recommend-cases.json gives its view and its reason (GEO and WEB may reuse the file)', () => {
@@ -131,12 +131,12 @@ test('the picture step tells the person the recommendation in GAMES\' words, wit
   const s = nextStep(OHIO);
   assert.equal(s.step, 'picture'); assert.equal(s.asking, 'picture');
   assert.equal(s.recommended.view, 'county_map'); assert.equal(s.recommended.label, 'the Ohio map'); assert.equal(s.recommended.why, 'your data covers Ohio only');
-  assert.deepEqual(s.others.map((o) => o.view), ['prism_map', 'line', 'bars']);
+  assert.deepEqual(s.others.map((o) => o.view), ['line', 'bars']);
   assert.deepEqual(s.soon, ['the 3D interactive globe']);
   assert.ok(stepText(s).includes('Tell the person: ' + C1_OHIO), stepText(s));
-  assert.deepEqual(s.options, ['a county map', 'the living 3D prism map', 'a line chart', 'a ranked bar race']);                       // the person is offered every view, unchanged
-  assert.match(s.say, /globe is coming soon/);
-  assert.doesNotMatch(s.say, /offer the line first/);
+  assert.deepEqual(s.options, ['a county map', 'a line chart', 'a ranked bar race']);                       // every view a story can carry
+  assert.equal(s.say, null, 'no warning before the recommendation');
+  assert.doesNotMatch(stepText(s), /offer the line first|coming soon|promise|\bmust\b/i);
 });
 
 test('EVERY step that asks for or answers a picture carries the recommendation and the others (picture, not drawn, globe, not for the scale)', () => {
@@ -171,7 +171,8 @@ test('the person\'s own pick of ANY allowed picture is accepted exactly as befor
       assert.match(s.say, /^Done: .+\.$/);
       const rec = recommendView({ scale, place: 'Ohio' });
       assert.equal(s.chosen.recommended, picture === rec.view);
-      assert.equal(s.say, doneSentence(picture === rec.view ? rec.label : { county_map: 'a county map', state_map: 'a state map', prism_map: 'the living 3D prism map', line: 'a line chart', bars: 'a ranked bar race', paired: 'a map and a bar race side by side' }[picture]));
+      if (picture === 'prism_map') assert.match(s.then, /raised 3D prism look is not a choice here, so it is drawn as the flat map/);
+      assert.equal(s.say, doneSentence(picture === rec.view ? rec.label : { county_map: 'a county map', state_map: 'a state map', prism_map: scale === 'state' ? 'a state map' : 'a county map', line: 'a line chart', bars: 'a ranked bar race', paired: 'a map and a bar race side by side' }[picture]));
       assert.doesNotMatch(stepText(s), /I recommend|instead\./, 'no second try at persuading them');
     }
   }
@@ -235,10 +236,10 @@ test('SWEEP: over every scale, place, dataset shape and picture, a view that is 
 
 // ---------------------------------------------------------------------------------------------------------------- through the real tool
 test('suggest_next_step through the real dispatch: the structured answer carries recommended, others and soon; free text is not echoed', async () => {
-  const r = await ask({ ...OHIO, place: 'Ohio' });
+  const r = await ask({ ...OHIO, place: 'Ohio', dataset: 'rent' });   // a topic with no catalog name of its own: nothing is filled in
   assert.ok(!r.isError, r.text);
   assert.equal(r.data.recommended.view, 'county_map'); assert.equal(r.data.recommended.label, 'the Ohio map'); assert.equal(r.data.recommended.why, 'your data covers Ohio only');
-  assert.deepEqual(r.data.others.map((o) => o.view), ['prism_map', 'line', 'bars']); assert.deepEqual(r.data.soon, ['the 3D interactive globe']);
+  assert.deepEqual(r.data.others.map((o) => o.view), ['line', 'bars']); assert.deepEqual(r.data.soon, ['the 3D interactive globe']);
   assert.ok(r.text.includes('Tell the person: ' + C1_OHIO));
   const none = await ask({ scale: 'county' });
   assert.equal(none.data.recommended, null); assert.deepEqual(none.data.others, []);                              // only the picture steps recommend

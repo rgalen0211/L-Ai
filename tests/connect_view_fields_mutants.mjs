@@ -15,7 +15,7 @@ const V = C + 'view_fields.ts', S = C + 'story_check.ts', I = C + 'intake.ts', T
 const SUITES = ['tests/connect-view-fields.test.mjs', 'tests/connect-view-fields-tools.test.mjs'];
 const mutants = [
   ['RULE: v4 map_state: the one-state map is still recommended', I, 'if (noOneState) usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => v !== "state_map");', 'if (false) usable = (usable ?? (["line", "state_map", "us_map"] as ViewId[])).filter((v) => v !== "state_map");'],
-  ['RULE: v4 map_state: the recommender never asks the block list (second call)', I, 'const rec = recommendView(k, datasetViews, choices, oneStateBlocked(datasetId));\n  const shown =', 'const rec = recommendView(k, datasetViews, choices);\n  const shown ='],
+  ['RULE: v4 map_state: the recommender never asks the block list (second call)', I, 'const rec = recommendView(w, datasetViews, choices, oneStateBlocked(datasetId));', 'const rec = recommendView(w, datasetViews, choices);'],
   ['RULE: v4 map_state: every dataset is a no-one-state dataset for the recommender', I, 'datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");\n\nexport function', 'datasetId !== undefined;\n\nexport function'],
   ['RULE: v4 map_state is not read: a one-state block lets the state into the clip', I, 'if (noOneState) { /* no extent */ }', 'if (false) { /* no extent */ }'],
   ['RULE: v4 map_state blocks every dataset\'s extent', I, 'const noOneState = datasetId !== undefined && (BLOCKED_VIEWS[datasetId] ?? []).includes("map_state");', 'const noOneState = datasetId !== undefined;'],
@@ -71,7 +71,7 @@ const mutants = [
   ['WORDS: the engine\'s reason is not passed on', I, '...(refused && r.view !== r.wanted ? { engineSays: refused.why } : {}) };', '...({}) };'],
   ['RULE: the state the person asked for does not change the map', I, 'if (asked && asked.ok && (known.scale === "county" || known.scale === "state")) return', 'if (false) return'],
   ['WORDS: the next step warns about the drawing machine although it has the fields', I, 'if (usesFields && !VIEW_FIELDS_ON_WORKER) out.push(NOT_ON_WORKER_YET);', 'if (usesFields) out.push(NOT_ON_WORKER_YET);'],
-  ['RULE: dots are offered for data that does not count', I, 'if (d.ok) out.push(', 'if (true) out.push('],
+  ['RULE: dots are raised although the person did not ask', I, 'if (usesFields && !VIEW_FIELDS_ON_WORKER) out.push(NOT_ON_WORKER_YET);', 'if (usesFields && !VIEW_FIELDS_ON_WORKER) out.push(NOT_ON_WORKER_YET);\n  out.push("The person may also ask for dots: 1 dot = N.");'],
   ['RULE: a line chart is a map picture', I, 'prism_map: "map", line: "line"', 'prism_map: "map", line: "map"'],
   ['WORDS: the saved story warns about the drawing machine although it has the fields', T, 'const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ?', 'const fieldsNote = usesViewFields(a.story) ?'],
   ['WORDS: one state is not named in the saved story\'s answer', T, 'if (oneState) label = `the ${oneState} map`;', 'if (false) label = `the ${oneState} map`;'],

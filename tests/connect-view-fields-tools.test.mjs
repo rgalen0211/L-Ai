@@ -250,12 +250,13 @@ test('the AI RECOMMENDS the Ohio map from the data and the person CHOOSES: the e
   assert.equal(line.data.chosen.recommended, false);
 }));
 
-test('NEVER GUESSED: no state, no dots, no level unless the person asked (a whole-US map has no extent; dots are offered, never added)', lifted('cbp_county_establishments', async () => {
+test('NEVER GUESSED: no state, no dots, no level unless the person asked (a whole-US map has no extent; dots are not raised unasked, never added)', lifted('cbp_county_establishments', async () => {
   const call = world();
   const all = await call('suggest_next_step', { ...OH, place: 'all states', picture: 'county_map' });
   assert.deepEqual(all.data.clip, { view: 'map' });
   assert.equal(all.data.recommended.label, 'the U.S. map');
-  assert.ok(all.data.extras.some((e) => /may also ask for dots: 1 dot = N/.test(e) && /grocery stores/.test(e)), 'this data counts something, so dots are OFFERED');
+  assert.ok(!(all.data.extras ?? []).some((e) => /dot/.test(e)), 'dots are not offered unasked');
+  assert.doesNotMatch(all.text, /1 dot = N/);
   assert.ok(!all.data.extras.some((e) => e.includes(vf.NOT_ON_WORKER_YET)), 'no new field is used, so no drawing-machine note');
   const rate = await call('suggest_next_step', { kind: 'data_film', scale: 'county', place: 'all states', dataset: 'permits', years: '2010', dataset_id: 'bps_county_permits', picture: 'county_map' });
   assert.ok(!(rate.data.extras ?? []).some((e) => /dots/.test(e)), 'a rate is never offered as dots');
@@ -365,7 +366,7 @@ test('the old intake is unchanged for everyone who passes none of the new fields
   assert.deepEqual(noDs.clip, { view: 'map' }, 'no dataset known: the view only, no state is guessed into the clip');
   assert.ok(noDs.extras.some((e) => /Pass dataset_id/.test(e)), 'and the AI is told how to get the one-state clip');
   assert.equal(nextStep({ ...k, picture: 'globe' }).step, 'picture_coming_soon', 'the 3D interactive globe is still coming soon');
-  assert.equal(nextStep({ kind: 'data_film', state: 'OH' }).step, 'scale');
+  assert.equal(nextStep({ kind: 'data_film', state: 'OH' }).step, 'dataset');
   assert.equal(nextStep({ state: 'OH' }).kind, 'data_film', 'a state alone says a data film');
   assert.match(stepText(nextStep({ ...k, picture: 'county_map' })), /Done: the Ohio map\./);
   assert.equal(viewFieldsFor({}, 'nope'), null);

@@ -17,9 +17,9 @@ const JOBS = ['connect-job-wait.test.mjs'];
 const I = C + 'intake.ts';
 const mutants = [
   ['the scale is asked even when known', I, 'if (k.scale === undefined) {', 'if (true) {'],
-  ['the place is asked even when known', I, 'if (k.place === undefined) {', 'if (true) {'],
-  ['the dataset is asked even when known', I, 'if (k.dataset === undefined) {', 'if (true) {'],
-  ['the years are asked even when known', I, 'if (k.years === undefined) {', 'if (true) {'],
+  ['the place is asked even when known', I, 'if (cat === undefined && k.place === undefined) {', 'if (true) {'],
+  ['the dataset is asked even when known', I, 'if (drawnScale && k.dataset === undefined && datasetId === undefined) {', 'if (true) {'],
+  ['the years are asked even when known', I, 'if (cat === undefined && k.years === undefined) {', 'if (true) {'],
   ['the picture is asked even when known', I, 'if (k.picture === undefined) {', 'if (true) {'],
   ['the app is asked even when known', I, 'if (kind === "compilation") {\n    if (k.have_app === undefined) {', 'if (kind === "compilation") {\n    if (true) {'],
   ['the folders are asked even when known', I, 'if (k.folders_named === undefined) {\n      return mk({ step: "folders", asking: "folders_named", ask: "Which folders of your videos should it look in?', 'if (true) {\n      return mk({ step: "folders", asking: "folders_named", ask: "Which folders of your videos should it look in?'],
