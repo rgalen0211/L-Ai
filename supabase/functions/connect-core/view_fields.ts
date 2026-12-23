@@ -161,8 +161,9 @@ export function placeLevels(id: string): { ok: boolean; levels: string[]; drawn_
 /** ENGINE's worker story file (ryagram/worker/schema.py at engine head 64498080) takes what the engine's own clips carry: a render clip's `view` may be "globe" (besides map, bars, line, paired, panel, shares) and its
  *  `settings` may carry `state_insets` (the U.S. map's Alaska and Hawaii insets, a true or false) besides `extent`, `dot_value` and `level`. So a saved story keeps the engine's clip as the engine gives it. The story
  *  schema VENDORED here is older (pinned to the engine the live worker runs, and not edited by hand): story_check.ts peels the globe view and these settings before that schema runs and judges them by the engine's rules. */
-/** CONNECTOR'S OWN FACT: false until the drawing machine (the worker) runs an engine that takes these fields and the globe view; while it is false every answer that uses them says so. Flip it when WORKER's update has them. */
-export const VIEW_FIELDS_ON_WORKER = false;
+/** CONNECTOR'S OWN FACT: does the drawing machine (the worker) run an engine that takes these fields and the globe view? True since 12-22 16:46, when the live worker took Ryagram 57386910 (its story file takes
+ *  extent, dot_value, level, state_insets and the globe view). While it is false every answer that uses them says so, so set it back to false only if the worker goes back to an older engine. */
+export const VIEW_FIELDS_ON_WORKER: boolean = true;
 export const NOT_ON_WORKER_YET = "These story fields (one state, 1 dot = N, the place level, the U.S. map's insets) and the globe view are new in the engine. They are checked and saved here, but the drawing machine takes them only once it has been updated with the engine's change; until then it may refuse a contact sheet of this story, and the refusal says so.";
 
 export interface ViewChoice {

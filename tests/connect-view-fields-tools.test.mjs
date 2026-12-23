@@ -64,17 +64,16 @@ test('set_story saves ONE STATE (settings.extent), a place level and 1 dot = N o
   assert.equal(r.data.saved, true, 'any case of the postal code');
 });
 
-test('the drawing machine note: said whenever a story uses the new fields while the live worker lacks them, and only then', async () => {
+test('the drawing machine takes the new fields (live worker on Ryagram 57386910, 12-22): no story, one state or otherwise, is saved with a warning about it', async () => {
   const call = world();
-  const used = await save(call, story({ extent: { state: 'OH' } }));
-  assert.ok(used.text.includes(vf.NOT_ON_WORKER_YET));
-  assert.equal(used.data.view_fields_on_worker, false);
-  const plain = await save(call, story(null, 'line', 'bls_state_unemployment', '2019-01', '2022-12'));
-  assert.equal(plain.data.saved, true);
-  assert.ok(!plain.text.includes(vf.NOT_ON_WORKER_YET));
-  assert.equal(plain.data.view_fields_on_worker, undefined);
-  assert.equal(vf.VIEW_FIELDS_ON_WORKER, false, 'flip VIEW_FIELDS_ON_WORKER (and these tests) when the worker has the engine change');
-  assert.match(vf.NOT_ON_WORKER_YET, /new in the engine/);
+  assert.equal(vf.VIEW_FIELDS_ON_WORKER, true, 'set back to false only if the worker goes back to an engine without these fields');
+  for (const s of [story({ extent: { state: 'OH' } }), story(null, 'line', 'bls_state_unemployment', '2019-01', '2022-12'), story(null, 'globe')]) {
+    const saved = await save(call, s);
+    assert.equal(saved.data.saved, true, JSON.stringify(saved.data.errors));
+    assert.ok(!saved.text.includes(vf.NOT_ON_WORKER_YET));
+    assert.doesNotMatch(saved.text, /new in the engine|drawing machine/);
+    assert.equal(saved.data.view_fields_on_worker, undefined);
+  }
 });
 
 test('every refusal is ENGINE\'s sentence, word for word, at the clip\'s own field (nothing saved)', async () => {
@@ -119,12 +118,12 @@ test('an unknown key is still refused, and the globe view and settings.state_ins
   assert.ok(r.data.errors.some((e) => e.code === 'unknown_field' && /colour/.test(e.message)));
   r = await save(call, story({ state_insets: true }));
   assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
-  assert.match(r.text, /drawing machine takes them only once it has been updated/, 'the live worker does not have them yet: said, as for the other fields');
+  assert.doesNotMatch(r.text, /drawing machine/, 'the live worker takes it: no warning');
   r = await save(call, story({ state_insets: false }));
   assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
   r = await save(call, story(null, 'globe'));
   assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
-  assert.equal(r.data.view_fields_on_worker, false, 'a globe clip also waits for the worker update');
+  assert.equal(r.data.view_fields_on_worker, undefined, 'a globe clip is taken too: nothing to say');
   // a mixed settings: the new field is judged on its own, the schema still judges the rest
   r = await save(call, story({ extent: { state: 'OH' }, state_insets: true, colour: 'red' }));
   assert.equal(r.data.errors.length, 1);
@@ -242,7 +241,7 @@ test('the AI RECOMMENDS the Ohio map from the data and the person CHOOSES: the e
   assert.equal(chosen.data.step, 'confirm_and_build');
   assert.deepEqual(chosen.data.clip, { view: 'map', settings: { extent: { state: 'OH' } } });
   assert.match(chosen.text, /Put this in the story's render clip: view "map" and settings \{"extent":\{"state":"OH"\}\}/);
-  assert.ok(chosen.data.extras.some((e) => e.includes(vf.NOT_ON_WORKER_YET)));
+  assert.ok(!(chosen.data.extras ?? []).some((e) => /new in the engine|drawing machine/.test(e)), 'one state is taken by the live worker: no warning');
   // the person picks another view: it stands, with no second try at persuading them
   const line = await call('suggest_next_step', { ...OH, picture: 'line' });
   assert.equal(line.data.step, 'confirm_and_build');
@@ -341,7 +340,8 @@ test('view_fields in the answer: the five views, each with the engine\'s ok and 
   assert.equal(by.state.needs_state, undefined, 'the state is known');
   assert.deepEqual(by.lines.story_clip, { view: 'line' });
   assert.equal(r.data.view_fields.dots.ok, true);
-  assert.equal(r.data.view_fields.worker.takes_view_fields, false);
+  assert.equal(r.data.view_fields.worker.takes_view_fields, true);
+  assert.equal(r.data.view_fields.worker.note, '');
   const noState = await call('suggest_next_step', { ...OH, place: 'all states', picture: 'county_map' });
   const ex = noState.data.view_fields.views.find((v) => v.view === 'state');
   assert.equal(ex.ok, true);
