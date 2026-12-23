@@ -52,7 +52,7 @@ def entry(x, img_dir=None):
     if x.get('image'):
         out.append(figure(x['image'], img_dir or IMG_DIR))
     if x.get('last_checked'):
-        out.append(f'      <p class="form-note">{e(WORDS["checked"])} {e(x["last_checked"])}</p>')
+        out.append(f'      <p class="form-note">{e(WORDS["checked"])} {e(re.sub(r"^L-Ai [0-9a-f]{7,40}, ", "", x["last_checked"]))}</p>')   # the repository's name and commit are our own note, not for the reader
     out.append('    </section>')
     return '\n'.join(out)
 
