@@ -9,7 +9,7 @@ import { checkStoryStructured, usesViewFields } from "./story_check.ts";
 import { describeMeasured, measure, parseCsv, PREPARED_LIMITS } from "./prepared.ts";
 import datasetInfo from "../_shared/dataset_info.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { allowedViews, CONTAINER_KINDS, inferKind, matchDataset, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, viewFieldsFor, type Known } from "./intake.ts";
+import { allowedViews, dataYears, CONTAINER_KINDS, inferKind, matchDataset, KINDS, LOOK_FOR, nextStep, pictureOfStoryView, PICTURES, recommendView, scaleOfGeography, SCALES, SERIES, stepText, TITLE_LOOKS as INTAKE_LOOKS, viewFieldsFor, type Known } from "./intake.ts";
 import { commas, fieldsSummary, NOT_ON_WORKER_YET, stateName, VIEW_FIELDS_ON_WORKER } from "./view_fields.ts";
 import { doneSentence, joinOr } from "../_shared/view_recommend.ts";
 import { makeEditorTools } from "./editor_tools.ts";
@@ -292,12 +292,18 @@ function chosenViews(story: unknown): { text: string; views: ChosenView[] } {
   return { text: labels.length ? doneSentence(joinOr(labels)) : "", views: out };
 }
 
-/** CONNECT 12-23: a saved map outside the dataset's own map defaults is said, never changed: the story stays as it was sent. "" when nothing is outside them. */
-function mapDefaultsNote(story: unknown): string {
+/** CONNECT 12-23: a saved story outside its data's years, or outside the dataset's own map defaults, is said, never changed: the story stays as it was sent. "" when nothing is. */
+function storyNotes(story: unknown): string {
   const clips = (story as { sequence?: { clips?: unknown } } | null)?.sequence?.clips;
   const notes = new Set<string>();
-  for (const c of Array.isArray(clips) ? clips as { kind?: unknown; view?: unknown; dataset?: unknown; start?: unknown; settings?: { state_insets?: unknown } }[] : []) {
-    if (c?.kind !== "render" || c.view !== "map" || typeof c.dataset !== "string" || !Object.hasOwn(DATASETS, c.dataset)) continue;
+  for (const c of Array.isArray(clips) ? clips as { kind?: unknown; view?: unknown; dataset?: unknown; start?: unknown; end?: unknown; settings?: { state_insets?: unknown } }[] : []) {
+    if (c?.kind !== "render" || typeof c.dataset !== "string" || !Object.hasOwn(DATASETS, c.dataset)) continue;
+    const has = dataYears(c.dataset);
+    const latest = has.open ? new Date().getUTCFullYear() : has.to;   // a series still going has part of this year too
+    if (typeof c.start === "string" && typeof c.end === "string" && (Number(c.start.slice(0, 4)) < has.from || Number(c.end.slice(0, 4)) > latest)) {
+      notes.add(`Note: "${DATASETS[c.dataset].label}" covers ${has.words}; this story asks for ${c.start} to ${c.end}, and there are no figures outside what it covers.`);
+    }
+    if (c.view !== "map") continue;
     const from = mapStartOf(c.dataset);
     if (from && typeof c.start === "string" && c.start < from) notes.add(`Note: as a map, "${DATASETS[c.dataset].label}" starts in ${from.slice(0, 4)} in Ryagram's own template, because one of the sheet's checks stops an earlier start.`);
     if (c.settings?.state_insets === true && INSETS_OFF_DATASETS.includes(c.dataset)) notes.add(`Note: Ryagram's own map of "${DATASETS[c.dataset].label}" leaves the Alaska and Hawaii insets off; over its full range of years they stop one of the sheet's checks.`);
@@ -338,7 +344,7 @@ const setStory: ToolDef = {
     const saved = await ctx.data.saveStory(versionId, a.story);
     const vw = chosenViews(a.story);
     const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ? ` ${NOT_ON_WORKER_YET}` : "";
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}${mapDefaultsNote(a.story)}`,
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}${storyNotes(a.story)}`,
       { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}) });
   },
 };

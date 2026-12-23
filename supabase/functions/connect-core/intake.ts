@@ -10,7 +10,8 @@
 import { COMMUNITY_ASK, COMMUNITY_WORDS, communitySay } from "./community_words.ts";
 import { BUILT_IN_CONNECTOR, doneSentence, notReadySentence, recommendFromExtent, recommendSentence, viewLabel, type Extent, type ViewId } from "../_shared/view_recommend.ts";
 import { BLOCKED_VIEWS } from "../_shared/blocked_views.ts";
-import { DATASETS, slug, TEMPLATES } from "../_shared/templates.ts";
+import { DATASETS, mapStartOf, slug, TEMPLATES } from "../_shared/templates.ts";
+import datasetInfo from "../_shared/dataset_info.ts";
 import { checkExtent, clipFieldProblems, datasetFields, dotSupport, fieldsSummary, NOT_ON_WORKER_YET, stateCodeOf, stateName, viewChoices, viewSupport, VIEW_FIELDS_ON_WORKER, type View, type ViewChoice } from "./view_fields.ts";
 
 export const KINDS = ["data_film", "compilation", "series_short", "department", "community_post"] as const;
@@ -301,40 +302,60 @@ function yearsWindow(datasetId: string, view: string): { start: string; end: str
   return { start: w.start ?? d.start, end: w.end ?? d.end, floor: w.start ?? null };
 }
 
-/** "2019", "2010 to 2020", "since 2010": the two years, or null when the words are anything else. */
-export function parseYears(words: string): { from: number; to: number | null } | null {
-  const t = words.trim().toLowerCase();
+/** "2019", "2010 to 2020", "between 2010 and 2020", "since 2010", "all years": the first and last year (null: the data's own), or null when the words are anything else. */
+export function parseYears(words: string): { from: number | null; to: number | null } | null {
+  const t = words.trim().toLowerCase().replace(/[\u2013\u2014]/g, "-").replace(/\.$/, "");
+  if (/^(all|all years|all of them|all available years|every year|everything)$/.test(t)) return { from: null, to: null };
   const y = "((?:19|20)[0-9]{2})";
   let m = t.match(new RegExp(`^${y}$`));
   if (m) return { from: Number(m[1]), to: Number(m[1]) };
-  m = t.match(new RegExp(`^(?:from )?${y} ?(?:to|-|through) ?${y}$`));
+  m = t.match(new RegExp(`^(?:from )?${y} ?(?:to|-|through) ?${y}$`)) ?? t.match(new RegExp(`^between ${y} and ${y}$`));
   if (m) return Number(m[1]) <= Number(m[2]) ? { from: Number(m[1]), to: Number(m[2]) } : null;
   m = t.match(new RegExp(`^(?:since|from) ${y}$`)) ?? t.match(new RegExp(`^${y} ?(?:to|-) ?(?:now|today|present)$`));
   return m ? { from: Number(m[1]), to: null } : null;
 }
 
-export interface FilmPlan { start: string; end: string; years: string; note: string; outside?: boolean }   // outside: every year asked for is before the map's own start
+const RECORD_PERIODS = new Map((datasetInfo as { datasets: { id: string; periods: { from: string; to: string | null } }[] }).datasets.map((d) => [d.id, d.periods]));
+/** The years the DATA has, from the engine's record (what dataset_info shows), not the catalog's default window. A series that is still going ("to": null) is taken to the last full year. */
+export function dataYears(datasetId: string, now: Date = new Date()): { from: number; to: number; open: boolean; words: string } {
+  const p = RECORD_PERIODS.get(datasetId), d = DATASETS[datasetId];
+  const open = p !== undefined && p.to === null;
+  const from = Number((p?.from ?? d.start).slice(0, 4));
+  const to = open ? now.getUTCFullYear() - 1 : Number((p?.to ?? d.end).slice(0, 4));
+  return { from, to, open, words: open ? `${from} onward, and ${to} is the last full year` : `${from} to ${to}` };
+}
+
+const spanWords = (a: number | string, b: number | string): string => (String(a) === String(b) ? String(a) : `${a} to ${b}`);
+/** outside "data": nothing asked for is in the data. outside "map": all of it is before the map's own start. Either way no story is handed over. */
+export interface FilmPlan { start: string; end: string; years: string; note: string; outside?: "data" | "map"; wanted?: string }
 /** The start and end a story of this dataset and view will carry, and the words that say them. */
-export function filmYears(datasetId: string, view: string, asked: string | undefined): FilmPlan {
+export function filmYears(datasetId: string, view: string, asked: string | undefined, now: Date = new Date()): FilmPlan {
   const w = yearsWindow(datasetId, view);
   const monthly = DATASETS[datasetId].start.includes("-");
   let { start, end } = w;
   let note = "";
-  let outside = false;
+  let outside: FilmPlan["outside"];
+  let wanted: string | undefined;
   const p = asked === undefined ? null : parseYears(asked);
   if (p) {
-    const from = monthly ? `${p.from}-01` : String(p.from);
-    const to = p.to === null ? end : monthly ? `${p.to}-12` : String(p.to);
-    const low = w.floor !== null && from < w.floor ? w.floor : from;
-    if (low <= to) {
-      start = low; end = to;
-      if (low !== from) note = ` This map passes Ryagram's checks from ${w.floor!.slice(0, 4)}, so it starts there.`;
-    } else if (w.floor !== null && to < w.floor) {
-      outside = true; note = ` This map passes Ryagram's checks only from ${w.floor.slice(0, 4)}, so it cannot show those earlier years; a line chart can.`;
-    } else note = " Set the story's start and end to the years the person asked for.";
-  } else if (asked !== undefined) note = " Set the story's start and end to the years the person asked for.";
-  const a = start.slice(0, 4), b = end.slice(0, 4);
-  return { start, end, years: a === b ? a : `${a} to ${b}`, note, ...(outside ? { outside } : {}) };
+    const has = dataYears(datasetId, now);
+    const first = p.from ?? has.from, last = p.to ?? has.to;
+    const lo = Math.max(first, has.from), hi = Math.min(last, has.to);
+    const said = p.to === null && p.from !== null ? `${first} onward` : spanWords(first, last);
+    if (lo > hi) {
+      outside = "data"; note = ` This data covers ${has.words}, so there is nothing to build for ${said}.`;
+    } else {
+      if (lo !== first || hi !== last) note = ` You asked for ${said}; this data covers ${has.words}.`;
+      const from = monthly ? `${lo}-01` : String(lo), to = monthly ? `${hi}-12` : String(hi);
+      if (w.floor !== null && to < w.floor) {
+        outside = "map"; wanted = spanWords(lo, hi); note += ` This map passes Ryagram's checks only from ${w.floor.slice(0, 4)}, so it cannot show those earlier years; a line chart can.`;
+      } else {
+        start = w.floor !== null && from < w.floor ? w.floor : from; end = to;
+        if (start !== from) note += ` This map passes Ryagram's checks from ${w.floor!.slice(0, 4)}, so it starts there.`;
+      }
+    }
+  }
+  return { start, end, years: spanWords(start.slice(0, 4), end.slice(0, 4)), note, ...(outside ? { outside } : {}), ...(wanted ? { wanted } : {}) };
 }
 
 /** A story that set_story takes as it is: a title card and the one data view. */
@@ -504,6 +525,16 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
     return mk({ step: "years", asking: "years", ask: "Which years do you want to cover?", options: [], say: null,
       then: "Pass years (the dataset's own years are in get_story_schema), then continue with suggest_next_step." });
   }
+  // years the words do not give as a first and a last year are asked for, never guessed; so are years the data does not have (Ryan 12-23)
+  const askYears = (say: string): Step => mk({ step: "years", asking: "years", reask: true, known: known.filter((x) => x !== "years"), ask: "Which first and last year do you want?", options: [], say,
+    then: "Build nothing yet. Pass years as a first and a last year, like 2015 to 2020, then continue with suggest_next_step." });
+  if (k.years !== undefined && parseYears(k.years) === null) {
+    return askYears(`I could not read which years you mean.${cat !== undefined ? ` This data covers ${dataYears(cat).words}.` : ""}`);
+  }
+  if (cat !== undefined && k.years !== undefined) {
+    const when = filmYears(cat, "line", k.years);
+    if (when.outside === "data") return askYears(`${DATASETS[cat].label}:${when.note}`);
+  }
   // no place named for a catalog dataset: the whole U.S. (never a state the person did not name). It is used for the picture and the clip and is not listed as answered
   const w: Known = cat !== undefined && k.place === undefined && k.state === undefined ? { ...k, place: "all states" } : k;
   // what the person asked for in ENGINE's three fields is checked first, in the engine's own sentences, never worded again: the first refusal is asked about again
@@ -521,13 +552,18 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
   const planFor = (view: string, clip: { settings?: Record<string, unknown> } | null): { plan: string; when: FilmPlan } => {
     const when = filmYears(cat!, view, k.years);
     const code = (clip?.settings?.extent as { state?: string } | undefined)?.state;
-    return { when, plan: `I'll use this data: ${DATASETS[cat!].label}; ${k.years !== undefined && when.note.includes("asked for") ? "the years you asked for" : when.years}; ${code ? stateName(code) : "the whole country"}.` };
+    return { when, plan: `I'll use this data: ${DATASETS[cat!].label}; ${when.years}; ${code ? stateName(code) : "the whole country"}.` };
   };
   const shown = { recommended: recommendedOf(rec), others: optionsOf(rec), soon: rec.soon };
+  // every year asked for is before the map's own start: the person chooses between a line chart of those years and the map from its start, at the picture step and the last one alike
+  const mapYears = (when: FilmPlan): Step => mk({ step: "map_years", asking: "picture", reask: true, known: known.filter((x) => x !== "years" && x !== "picture"),
+    ask: `Shall I make it as a line chart of ${when.wanted}, or as the map from ${mapStartOf(cat!)!.slice(0, 4)} on?`, options: [PICTURE_WORDS.line, PICTURE_WORDS[w.scale === "state" ? "state_map" : "county_map"]],
+    say: `${DATASETS[cat!].label}:${when.note}`, then: "Build nothing yet: the person chooses. For the line chart pass picture as line; for the map pass years that start there or later; then continue with suggest_next_step." });
   if (k.picture === undefined) {
     if (cat !== undefined) {
       const clip = clipFor({ ...w, picture: rec.view }, datasetId, choices);
       const { plan, when } = planFor(clip?.view ?? STORY_VIEW_OF[rec.view], clip);
+      if (when.outside === "map") return mapYears(when);
       const changes = [k.years === undefined ? "other years" : "", w.scale === "county" && k.place === undefined && k.state === undefined ? "one state" : "", "another view"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " or $1");
       return mk({ step: "picture", asking: "picture", ask: `Shall I make it as ${rec.label}? (You can also name ${changes}.)`, options: offer, say: null, plan: plan + when.note,
         ...(clip ? { story: storyFor(cat, clip, when) } : {}),
@@ -561,13 +597,13 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
   const clip = clipFor(w, datasetId, choices);
   const extras = extrasFor(k, datasetId, !!clip?.settings && Object.keys(clip.settings).some((s) => s === "extent" || s === "dot_value" || s === "level"));
   const told = cat !== undefined && clip ? planFor(clip.view, clip) : null;
+  if (told?.when.outside === "map") return mapYears(told.when);
   const flat = prism ? "Tell the person the raised 3D prism look is not a choice here, so it is drawn as the flat map. " : "";
   return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(chosenLabel),
     chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown, ...(clip ? { clip } : {}), ...(extras.length ? { extras } : {}),
-    ...(told ? { plan: told.plan + told.when.note, ...(told.when.outside ? {} : { story: storyFor(cat!, clip!, told.when) }) } : {}),
-    then: told?.when.outside ? `${flat}Build nothing yet: the person chooses between this map over the years it covers and a line chart of the years they asked for. Pass that choice (picture, years) to suggest_next_step.`
-      : told ? `${flat}create_project, then set_story with the story below, then make_contact_sheet; show it with get_film_link when it is ready.`
-      : `${flat}${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
+    ...(told ? { plan: told.plan + told.when.note, story: storyFor(cat!, clip!, told.when) } : {}),
+    then: told ? `${flat}create_project, then set_story with the story below, then make_contact_sheet; show it with get_film_link when it is ready.`
+      : `${flat}${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose and which years it covers (dataset_info); the story uses only those years. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
 }
 
 /** The render clip's view and settings for the picture the person chose, when the dataset is known: a county map of one state carries the engine's extent; what the person asked for (level, dots) rides along. */

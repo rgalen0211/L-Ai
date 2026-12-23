@@ -14,8 +14,8 @@ const IN = 'supabase/functions/connect-core/intake.ts', TL = 'supabase/functions
 const mutants = [
   ['the dataset question no longer says what the catalog holds', IN, 'options: [], say: CATALOG_SAYS,', 'options: [], say: null,'],
   ['the dataset question forgets the no-match rule', IN, 'continue with suggest_next_step. ${NO_MATCH}` });', 'continue with suggest_next_step.` });'],
-  ['the confirm step forgets the no-match rule', IN, 'which one you chose. ${NO_MATCH} Then create_project', 'which one you chose. Then create_project'],
-  ['the old poor-match line is back', IN, 'which one you chose. ${NO_MATCH} Then create_project', 'which one you chose (ask only if it is a poor match). ${NO_MATCH} Then create_project'],
+  ['the confirm step forgets the no-match rule', IN, 'the story uses only those years. ${NO_MATCH} Then create_project', 'the story uses only those years. Then create_project'],
+  ['the old poor-match line is back', IN, 'the story uses only those years. ${NO_MATCH} Then create_project', 'the story uses only those years (ask only if it is a poor match). ${NO_MATCH} Then create_project'],
   ['the question gives rent as an example again', IN, 'for example building permits, unemployment, obesity, or the jobs in one industry)', 'for example rent, building permits, unemployment, obesity)'],
   ['the tool description gives a rent example again', TL, '(a county map of building permits in Ohio since 2010', '(a county map of rent in Ohio since 2010'],
   ['the rule lets the AI invent a dataset id', IN, 'never invent a dataset id, and do not build', 'and do not build'],

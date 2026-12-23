@@ -74,7 +74,8 @@ test('the person\'s own view, state and years are used, and each story saves', a
   const months = await next(call, { kind: 'data_film', dataset: 'unemployment', years: '2020' });
   assert.deepEqual([render(months.data.story).start, render(months.data.story).end], ['2020-01', '2020-12']);
   const vague = await next(call, { kind: 'data_film', dataset: 'unemployment', years: 'the pandemic' });
-  assert.match(vague.text, /Set the story's start and end to the years the person asked for/);
+  assert.equal(vague.data.step, 'years', vague.text);
+  assert.equal(vague.data.story, null);
   assert.ok(!vague.text.includes('pandemic'), 'the words are not echoed');
 });
 

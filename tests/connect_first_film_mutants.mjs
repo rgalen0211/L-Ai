@@ -21,7 +21,7 @@ const MUTANTS = [
   ['the years are asked for a catalog dataset', INTAKE, 'if (cat === undefined && k.years === undefined) {', 'if (k.years === undefined) {'],
   ['a county subject is matched to state data', INTAKE, '|| (level !== undefined && level !== hit.scale)', ''],
   ['a word inside a longer subject is enough', INTAKE, 'TOPICS.find((t) => t.words.includes(bare))', 'TOPICS.find((t) => t.words.some((x) => bare.includes(x)))'],
-  ['the permits map starts before its checks pass', INTAKE, 'const low = w.floor !== null && from < w.floor ? w.floor : from;', 'const low = from;'],
+  ['the permits map starts before its checks pass', INTAKE, 'start = w.floor !== null && from < w.floor ? w.floor : from; end = to;', 'start = from; end = to;'],
   ['the person is not told what will be used', INTAKE, 'lines.push(`Tell the person: ${offers ? `${s.plan} ` : ""}${recommendSentence(', 'lines.push(`Tell the person: ${recommendSentence('],
   ['the story is not handed over', INTAKE, 'if (s.story) lines.push(`Story: ${JSON.stringify(s.story)}`);', ''],
   ['the prism map is offered again', INTAKE, 'const buildable = (p: Picture): boolean => p !== "prism_map" && p !== "paired";', 'const buildable = (p: Picture): boolean => p !== "paired";'],

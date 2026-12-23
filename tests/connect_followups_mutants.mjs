@@ -25,10 +25,19 @@ const MUTANTS = [
   ['the map view says nothing about its years', FIELDS, 'if (own) c.story_note', 'if (false) c.story_note'],
   ['the dataset record says nothing about its years', FIELDS, '(mapDefaultsWords(id) ? ` For this data:', '(false ? ` For this data:'],
   ['the catalog says nothing about the years', TOOLS, '${mapDefaultsWords(id) ? `. ${mapDefaultsWords(id)}` : ""}', ''],
-  ['a saved story outside the defaults is not mentioned', TOOLS, '${fieldsNote}${mapDefaultsNote(a.story)}', '${fieldsNote}'],
-  ['the note is given for a line chart too', TOOLS, 'c?.kind !== "render" || c.view !== "map" ||', 'c?.kind !== "render" ||'],
-  ['years before 2002 still build a map', INTAKE, '...(told.when.outside ? {} : { story:', '...(false ? {} : { story:'],
-  ['years before 2002 are not noticed', INTAKE, '} else if (w.floor !== null && to < w.floor) {', '} else if (false) {'],
+  ['a saved story outside the defaults is not mentioned', TOOLS, '${fieldsNote}${storyNotes(a.story)}', '${fieldsNote}'],
+  ['the note is given for a line chart too', TOOLS, 'if (c.view !== "map") continue;', ''],
+  ['years before 2002 still build a map at the last step', INTAKE, 'if (told?.when.outside === "map") return mapYears(told.when);', ''],
+  ['years before 2002 still build a map at the picture step', INTAKE, 'if (when.outside === "map") return mapYears(when);', ''],
+  ['years before 2002 are not noticed', INTAKE, 'if (w.floor !== null && to < w.floor) {', 'if (false) {'],
+  ['an order to fix the story is added to the job report', TOOLS, '"Ryagram did not say which check it was. "}${WAIT_FOR_PERSON}`;', '"Ryagram did not say which check it was. "}${WAIT_FOR_PERSON} Adjust the story and try again.`;'],
+  ['an order to fix the story is added to the preview refusal', TOOLS, 'job_status on that sheet says why. ${WAIT_FOR_PERSON}`', 'job_status on that sheet says why. Edit the story and run it again. ${WAIT_FOR_PERSON}`'],
+  ['an order to fix the story is added to the third-failure refusal', TOOLS, 'A changed story starts fresh, and the Ryagram app shows the same project.`', 'Correct the story and save it again.`'],
+  ['the reason for the stop loses its fence', TOOLS, '${untrusted("job-error", j.error_detail.slice(0, 1500))}', '${j.error_detail.slice(0, 1500)}'],
+  ['stopped sheets drop out of the three-failure limit', TOOLS, 'const FAILED_JOB = new Set(["failed", "editorial_action_required"]);', 'const FAILED_JOB = new Set(["failed"]);'],
+  ['a map ending in 2002 is refused as outside', INTAKE, 'if (w.floor !== null && to < w.floor) {', 'if (w.floor !== null && to <= w.floor) {'],
+  ['the insets note fires for every dataset', TOOLS, 'INSETS_OFF_DATASETS.includes(c.dataset)', 'true'],
+  ['the record no longer says to leave the insets off', FIELDS, ' Leave state_insets off for it.', ''],
 ];
 
 const run = (cwd) => noHang(spawnSync(process.execPath, ['--test', '--test-timeout=60000', path.join('tests', 'connect-followups-1223.test.mjs')], { encoding: 'utf8', cwd, timeout: 200000, killSignal: 'SIGKILL' }));
