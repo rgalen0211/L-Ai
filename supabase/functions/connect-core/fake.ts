@@ -141,7 +141,7 @@ export class FakeWorld {
   data(userId: string): Data {
     const u = () => { const x = this.users.get(userId); if (!x) throw err("Sign in first.", "PT401"); return x; };
     const advance = (j: FJob) => {                  // each look at a job moves it one step: queued, running, complete
-      if (j.state === "complete" || j.state === "failed" || j.state === "cancelled") return;
+      if (j.state === "complete" || j.state === "failed" || j.state === "cancelled" || j.state === "editorial_action_required") return;   // final in the database
       if (j.run_on === "owner_local" && !u().local?.awake) return;            // the computer is asleep or the app is closed: the job waits, it does not move and it does not fail
       if (j.run_on !== "owner_local" && this.rendering === "delayed") return;       // the render machine is not responding: the job waits where it is
       j.steps++;

@@ -7,6 +7,7 @@
 // Nothing here DECIDES a view for a person: the AI recommends one from the data, the person chooses (Ryan's view rule 12-09), and every refusal below is a sentence to pass on, unchanged.
 // The connector's own sentences (the ones that are NOT the engine's) are named as such where they are, so a reader always knows whose words they are.
 import { VIEW_FIELDS, VIEW_FIELDS_UNKNOWN } from "./view_fields_data.ts";
+import { INSETS_OFF_DATASETS, mapDefaultsWords } from "../_shared/templates.ts";
 
 export const VIEWS = ["globe", "world", "us", "state", "lines"] as const;
 export type View = (typeof VIEWS)[number];
@@ -182,6 +183,15 @@ export function storyClipOf(a: ViewAnswer): { clip: ViewChoice["story_clip"] } {
   return { clip: Object.keys(settings).length ? { view: a.clip.view, settings } : { view: a.clip.view } };
 }
 
+/** The engine's clip with the insets taken off, for a dataset whose map is drawn without them (INSETS_OFF_DATASETS). */
+function insetsOff<T extends { settings?: unknown } | null | undefined>(clip: T): T {
+  const settings = clip?.settings as Record<string, unknown> | undefined;
+  if (!clip || !settings || !("state_insets" in settings)) return clip;
+  const { state_insets: _off, ...rest } = settings;
+  const { settings: _was, ...bare } = clip as Record<string, unknown>;
+  return (Object.keys(rest).length ? { ...bare, settings: rest } : bare) as T;
+}
+
 /** The five views for one dataset, each with the engine's answer, in the engine's order. `state` is the postal code of the one state asked about (the one-state view needs it). */
 export function viewChoices(id: string, opts: { state?: string; level?: string } = {}): ViewChoice[] | null {
   if (!datasetFields(id)) return null;
@@ -194,6 +204,10 @@ export function viewChoices(id: string, opts: { state?: string; level?: string }
     const s = storyClipOf(a);
     const c: ViewChoice = { view, label: VIEW_WORDS[view], ok: a.ok, why: a.why, clip: a.clip, story_clip: s.clip };
     if (example && a.ok) { c.needs_state = true; c.example_state = example; c.story_note = `${example} is only an example: put the person's own state, as its two-letter postal code, in settings.extent.`; }
+    // a map this dataset draws with its own defaults (Ryan 12-15): the clip handed over carries no insets, and the words say which years work
+    if (INSETS_OFF_DATASETS.includes(id)) { c.clip = insetsOff(c.clip); c.story_clip = insetsOff(c.story_clip); }
+    const own = c.ok && c.story_clip?.view === "map" ? mapDefaultsWords(id) : "";
+    if (own) c.story_note = c.story_note ? `${c.story_note} ${own}` : own;
     return c;
   });
 }
@@ -275,7 +289,7 @@ export function fieldsSummary(id: string, opts: { state?: string; level?: string
     dataset: id, views,
     dots: { ok: f.dots.ok, why: f.dots.why, counted: f.dots.counted, dot_value_max: DOT_VALUE_MAX },
     levels: { have: f.levels.have, drawn: f.levels.drawn, why: f.levels.why, state_version: f.levels.state_version, choices: f.levels.choices },
-    story_fields: 'In the render clip of the story: "view" ("map", "line" or "globe"), and in its "settings": "extent" {"state": "FL"} for one state, "dot_value" (a whole number, 1 dot = N) for dots, "level" ("state", "county" or "city") for the place level, "state_insets" (true) for the U.S. map with Alaska and Hawaii in their insets. Dots, a place level, one state and the insets go on a map. The globe is its own view: a clip with view "globe" (the engine draws it with no settings).',
+    story_fields: 'In the render clip of the story: "view" ("map", "line" or "globe"), and in its "settings": "extent" {"state": "FL"} for one state, "dot_value" (a whole number, 1 dot = N) for dots, "level" ("state", "county" or "city") for the place level, "state_insets" (true) for the U.S. map with Alaska and Hawaii in their insets. Dots, a place level, one state and the insets go on a map. The globe is its own view: a clip with view "globe" (the engine draws it with no settings).' + (mapDefaultsWords(id) ? ` For this data: ${mapDefaultsWords(id)} Leave state_insets off for it.` : ""),
     worker: { takes_view_fields: VIEW_FIELDS_ON_WORKER, note: VIEW_FIELDS_ON_WORKER ? "" : NOT_ON_WORKER_YET },
   };
 }

@@ -2,7 +2,7 @@
 // A tool's arguments are data from an untrusted client: no argument skips, waives or overrides a check, and
 // nothing a client sends reaches a path, a command line or an SQL string except as a validated value.
 import storySchema from "../_shared/story_schema.ts";
-import { cleanText, DATASETS, TEMPLATES, build } from "../_shared/templates.ts";
+import { cleanText, DATASETS, TEMPLATES, build, INSETS_OFF_DATASETS, mapDefaultsWords, mapStartOf } from "../_shared/templates.ts";
 import { untrusted } from "../ai-editor/prompt.ts";
 import { textOk } from "./edit_state.ts";
 import { checkStoryStructured, usesViewFields } from "./story_check.ts";
@@ -236,7 +236,7 @@ const getSchema: ToolDef = {
   description: "Returns the story format (a JSON Schema), the engine rules in plain words, the dataset catalog and a small example. set_story checks a story against exactly this schema and these rules.",
   inputSchema: obj(),
   async run() {
-    const catalog = Object.entries(DATASETS).map(([id, d]) => `${id}: ${d.label}, ${d.start} to ${d.end}`);
+    const catalog = Object.entries(DATASETS).map(([id, d]) => `${id}: ${d.label}, ${d.start} to ${d.end}${mapDefaultsWords(id) ? `. ${mapDefaultsWords(id)}` : ""}`);
     let example: unknown = null;
     try { const t = TEMPLATES[0]; example = build(t.id, t.datasets[0], null); } catch { /* the example is a courtesy */ }
     return ok(
@@ -292,6 +292,19 @@ function chosenViews(story: unknown): { text: string; views: ChosenView[] } {
   return { text: labels.length ? doneSentence(joinOr(labels)) : "", views: out };
 }
 
+/** CONNECT 12-23: a saved map outside the dataset's own map defaults is said, never changed: the story stays as it was sent. "" when nothing is outside them. */
+function mapDefaultsNote(story: unknown): string {
+  const clips = (story as { sequence?: { clips?: unknown } } | null)?.sequence?.clips;
+  const notes = new Set<string>();
+  for (const c of Array.isArray(clips) ? clips as { kind?: unknown; view?: unknown; dataset?: unknown; start?: unknown; settings?: { state_insets?: unknown } }[] : []) {
+    if (c?.kind !== "render" || c.view !== "map" || typeof c.dataset !== "string" || !Object.hasOwn(DATASETS, c.dataset)) continue;
+    const from = mapStartOf(c.dataset);
+    if (from && typeof c.start === "string" && c.start < from) notes.add(`Note: as a map, "${DATASETS[c.dataset].label}" starts in ${from.slice(0, 4)} in Ryagram's own template, because one of the sheet's checks stops an earlier start.`);
+    if (c.settings?.state_insets === true && INSETS_OFF_DATASETS.includes(c.dataset)) notes.add(`Note: Ryagram's own map of "${DATASETS[c.dataset].label}" leaves the Alaska and Hawaii insets off; over its full range of years they stop one of the sheet's checks.`);
+  }
+  return notes.size ? ` ${[...notes].join(" ")} The story was saved as you sent it.` : "";
+}
+
 const setStory: ToolDef = {
   name: "set_story", title: "Save the story", scope: "write", readOnly: false, destructive: true, idempotent: true,
   description: "Checks a story against Ryagram's rules and saves it as the project's working version only if every check passes. Otherwise nothing is saved and every failed check is listed in plain words. Saving a story makes earlier sheets and previews out of date.",
@@ -325,7 +338,7 @@ const setStory: ToolDef = {
     const saved = await ctx.data.saveStory(versionId, a.story);
     const vw = chosenViews(a.story);
     const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ? ` ${NOT_ON_WORKER_YET}` : "";
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}`,
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}${mapDefaultsNote(a.story)}`,
       { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}) });
   },
 };
@@ -868,6 +881,8 @@ export function waitAdvice(state: string, rendering: string, local: boolean, tim
 }
 
 const FAILED_JOB = new Set(["failed", "editorial_action_required"]);
+// CONNECT 12-23 (Ryan): what a stopped sheet means for the next move. The connection changes nothing on its own and waits for the person.
+export const WAIT_FOR_PERSON = "Ryagram waits for the person here: tell them what stopped it in plain words, and change the story or make another sheet only when they ask.";
 
 async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnType<Data["getVersion"]>>, jobType: "contact_sheet" | "preview",
                         params: Record<string, unknown>, label: string): Promise<ToolResult> {
@@ -893,8 +908,8 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
           "sheet_running", { data: { started: false, sheet_job_id: live.id } });
       }
       if (sheets.length) {
-        return refuse("The contact sheet for this story did not finish, so NOTHING was started. Read why with job_status on the sheet, change the story with set_story, make a new contact sheet, and then the preview.",
-          "sheet_failed", { data: { started: false } });
+        return refuse(`The contact sheet for this story did not finish (job ${sheets[0].id}), so NOTHING was started and nothing in the story was changed. job_status on that sheet says why. ${WAIT_FOR_PERSON}`,
+          "sheet_failed", { data: { started: false, sheet_job_id: sheets[0].id } });
       }
       return refuse("Make the contact sheet of this saved story first (make_contact_sheet). NOTHING was started: the sheet runs Ryagram's correctness checks, and a preview waits until it is finished so a free preview is not used on a story those checks would stop.",
         "sheet_first", { data: { started: false } });
@@ -903,7 +918,7 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
   // NEXT-CONNECT 169: the same story that has already failed this many times will fail again; stop asking and say what to do (a changed story has another hash, so it starts fresh)
   const failedBefore = view.jobs.filter((j) => j.job_type === jobType && j.story_sha256 === sha && FAILED_JOB.has(j.state)).length;
   if (failedBefore >= LIMITS.failedJobsPerStory) {
-    return refuse(`${label} of this exact story has already failed ${failedBefore} times (the limit is ${LIMITS.failedJobsPerStory}). NOTHING was started. Read why with job_status on the last one, change the story with set_story (a changed story starts fresh), or tell the person to look in the Ryagram app.`,
+    return refuse(`${label} of this exact story has already failed ${failedBefore} times (the limit is ${LIMITS.failedJobsPerStory}). NOTHING was started and nothing in the story was changed. job_status on the last one says why. ${WAIT_FOR_PERSON} A changed story starts fresh, and the Ryagram app shows the same project.`,
       "repeated_failures", { data: { started: false, failed_attempts: failedBefore, limit: LIMITS.failedJobsPerStory } });
   }
   const q = await ctx.data.quote(versionId, jobType);
@@ -965,7 +980,7 @@ const fullRender: ToolDef = {
 
 const PLAIN: Record<string, string> = {
   queued: "waiting in the queue", claimed: "picked up by the render machine", running: "rendering", validating: "being checked",
-  uploading: "being uploaded", complete: "finished", failed: "failed", editorial_action_required: "stopped because a correctness check needs a change to the story",
+  uploading: "being uploaded", complete: "finished", failed: "failed", editorial_action_required: "stopped by one of Ryagram's checks",
   cancelled: "cancelled",
 };
 
@@ -1060,6 +1075,7 @@ const jobStatus: ToolDef = {
     const adv = waitAdvice(j.state, rendering, !!local, step?.data.time_left_s != null);
     if (adv) text += adv.text;
     if (j.error_detail) text += `\nWhat Ryagram said:\n${untrusted("job-error", j.error_detail.slice(0, 1500))}`;
+    if (j.state === "editorial_action_required") text += `\nNothing in the story was changed and nothing new was started. ${j.error_detail ? "" : "Ryagram did not say which check it was. "}${WAIT_FOR_PERSON}`;
     if (j.state === "complete") text += " Use get_film_link to open the results.";
     if (j.state === "complete" && j.job_type === "contact_sheet") text += " When the person is happy with the sheet, call make_preview: there is nothing to price or confirm first.";
     return ok(text, { job_id: j.id, job_type: j.job_type, state: j.state, progress: j.progress ?? null, queue_position: local ? null : (j.queue_position ?? null), error_code: j.error_code,

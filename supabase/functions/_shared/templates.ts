@@ -60,6 +60,20 @@ export const TEMPLATES = [
     datasets: SECTORS.map(([slug]) => `cbp_${slug}_share_state`), settings: { top_n: 10, axis: "fixed" }, confirmed: false },
 ];
 
+// The county permits map as Ryagram's own map template draws it (Ryan 12-15): from the template's start year, with the Alaska and Hawaii insets off (over 1990 to 2024
+// the insets fail universe_matches_geometry, five old Alaska area codes). Drop an entry here only when a full-range sheet passes with ENGINE's fix.
+export const INSETS_OFF_DATASETS: readonly string[] = ["bps_county_permits"];
+/** The first year the map template draws a dataset from, when it is later than the data's own (null: the data's own). */
+export function mapStartOf(datasetId: string): string | null {
+  return TEMPLATES.find((t) => t.id === "map")?.years?.[datasetId]?.start ?? null;
+}
+/** Words for a dataset whose map has its own defaults ("" for every other dataset). */
+export function mapDefaultsWords(datasetId: string): string {
+  const from = mapStartOf(datasetId);
+  const parts = [from ? `starts in ${from.slice(0, 4)}` : "", INSETS_OFF_DATASETS.includes(datasetId) ? "leaves the Alaska and Hawaii insets off" : ""].filter(Boolean);
+  return parts.length ? `As a map, Ryagram's own template ${parts.join(" and ")}.` : "";
+}
+
 export const UNMEASURED_WORDS =
   "A paired or panel view needs keyframes_per_year: how many pictures a year it draws, measured for this film. That takes minutes of drawing and cannot be chosen here, so use a line view (it works for every dataset; a map or bars only where dataset_info says the engine draws them).";
 

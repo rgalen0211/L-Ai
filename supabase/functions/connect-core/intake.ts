@@ -313,13 +313,14 @@ export function parseYears(words: string): { from: number; to: number | null } |
   return m ? { from: Number(m[1]), to: null } : null;
 }
 
-export interface FilmPlan { start: string; end: string; years: string; note: string }
+export interface FilmPlan { start: string; end: string; years: string; note: string; outside?: boolean }   // outside: every year asked for is before the map's own start
 /** The start and end a story of this dataset and view will carry, and the words that say them. */
 export function filmYears(datasetId: string, view: string, asked: string | undefined): FilmPlan {
   const w = yearsWindow(datasetId, view);
   const monthly = DATASETS[datasetId].start.includes("-");
   let { start, end } = w;
   let note = "";
+  let outside = false;
   const p = asked === undefined ? null : parseYears(asked);
   if (p) {
     const from = monthly ? `${p.from}-01` : String(p.from);
@@ -328,10 +329,12 @@ export function filmYears(datasetId: string, view: string, asked: string | undef
     if (low <= to) {
       start = low; end = to;
       if (low !== from) note = ` This map passes Ryagram's checks from ${w.floor!.slice(0, 4)}, so it starts there.`;
+    } else if (w.floor !== null && to < w.floor) {
+      outside = true; note = ` This map passes Ryagram's checks only from ${w.floor.slice(0, 4)}, so it cannot show those earlier years; a line chart can.`;
     } else note = " Set the story's start and end to the years the person asked for.";
   } else if (asked !== undefined) note = " Set the story's start and end to the years the person asked for.";
   const a = start.slice(0, 4), b = end.slice(0, 4);
-  return { start, end, years: a === b ? a : `${a} to ${b}`, note };
+  return { start, end, years: a === b ? a : `${a} to ${b}`, note, ...(outside ? { outside } : {}) };
 }
 
 /** A story that set_story takes as it is: a title card and the one data view. */
@@ -561,8 +564,9 @@ export function nextStep(input: Known, datasetViews?: readonly string[], dataset
   const flat = prism ? "Tell the person the raised 3D prism look is not a choice here, so it is drawn as the flat map. " : "";
   return mk({ step: "confirm_and_build", asking: null, ask: null, options: [], say: doneSentence(chosenLabel),
     chosen: { view: k.picture, label: chosenLabel, recommended: k.picture === rec.view }, ...shown, ...(clip ? { clip } : {}), ...(extras.length ? { extras } : {}),
-    ...(told ? { plan: told.plan + told.when.note, story: storyFor(cat!, clip!, told.when) } : {}),
-    then: told ? `${flat}create_project, then set_story with the story below, then make_contact_sheet; show it with get_film_link when it is ready.`
+    ...(told ? { plan: told.plan + told.when.note, ...(told.when.outside ? {} : { story: storyFor(cat!, clip!, told.when) }) } : {}),
+    then: told?.when.outside ? `${flat}Build nothing yet: the person chooses between this map over the years it covers and a line chart of the years they asked for. Pass that choice (picture, years) to suggest_next_step.`
+      : told ? `${flat}create_project, then set_story with the story below, then make_contact_sheet; show it with get_film_link when it is ready.`
       : `${flat}${clip ? `Put this in the story's render clip: view "${clip.view}"${clip.settings ? ` and settings ${JSON.stringify(clip.settings)}` : ""} (the engine's own fields: set_story checks them). ` : ""}Do NOT ask the person anything else they already told you. Call get_story_schema, choose the catalog dataset that matches the topic and the years it covers, and tell the person which one you chose. ${NO_MATCH} Then create_project, set_story (it checks every rule), and make_contact_sheet; show the result with get_film_link when it is ready.` });
 }
 

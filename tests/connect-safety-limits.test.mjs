@@ -94,7 +94,8 @@ test('a story that keeps failing: the 4th contact sheet is refused until the sto
   }
   const r = await call(A, 'make_contact_sheet', { project_id: id });
   assert.equal(r.isError, true); assert.equal(r.code, 'repeated_failures');
-  assert.match(r.text, /already failed 3 times/); assert.match(r.text, /NOTHING was started/); assert.match(r.text, /set_story/);
+  assert.match(r.text, /already failed 3 times/); assert.match(r.text, /NOTHING was started/); assert.match(r.text, /nothing in the story was changed/); assert.match(r.text, /only when they ask/);
+  assert.doesNotMatch(r.text, /change the story with set_story|make a new contact sheet/);
   assert.deepEqual([r.data.started, r.data.failed_attempts, r.data.limit], [false, 3, 3]);
   const changed = await call(A, 'set_story', { project_id: id, story: story('A changed story') });
   assert.equal(changed.isError, undefined, changed.text);

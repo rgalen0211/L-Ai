@@ -27,7 +27,7 @@ const mutants = [
   ['failed jobs of the other kind count', T, 'view.jobs.filter((j) => j.job_type === jobType && j.story_sha256 === sha && FAILED_JOB.has(j.state)).length;', 'view.jobs.filter((j) => j.story_sha256 === sha && FAILED_JOB.has(j.state)).length;'],
   ['cancelled jobs count as failures', T, 'const FAILED_JOB = new Set(["failed", "editorial_action_required"]);', 'const FAILED_JOB = new Set(["failed", "cancelled", "editorial_action_required"]);'],
   ['the failure limit is far too high', Y, 'failedJobsPerStory: 3,', 'failedJobsPerStory: 30,'],
-  ['the failure refusal does not say nothing was started', T, 'NOTHING was started. Read why with job_status on the last one,', 'Read why with job_status on the last one,'],
+  ['the failure refusal does not say nothing was started', T, 'NOTHING was started and nothing in the story was changed. job_status on the last one says why.', 'job_status on the last one says why.'],
   ['the oversized story gives no way out', S, 'Make the story smaller than 256 KB: shorten long texts, leave out clips you do not need, or split the film into two projects, then send the whole story again.', 'Send the whole story as one JSON object under 256 KB.'],
   ['the oversized story does not say nothing was saved', S, ' Nothing was saved.`, "story_size"', '`, "story_size"'],
 ];

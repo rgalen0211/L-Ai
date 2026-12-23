@@ -452,13 +452,15 @@ test('MUST-FAIL: a preview while the sheet is still running is refused and names
   assert.equal(w.users.get(A.userId).jobs.filter((j) => j.job_type === 'preview').length, 0);
 });
 
-test('MUST-FAIL: a preview after the sheet FAILED is refused: change the story and make a new sheet first', async () => {
+test('MUST-FAIL: a preview after the sheet FAILED is refused: nothing is changed and the person decides what happens next', async () => {
   const { call, w } = world();
   const id = await savedProject(call);
   const sheet = await call(A, 'make_contact_sheet', { project_id: id });
   w.users.get(A.userId).jobs.find((j) => j.id === sheet.data.job_id).state = 'failed';
   const r = await call(A, 'make_preview', { project_id: id });
-  assert.equal(r.code, 'sheet_failed'); assert.equal(r.data.started, false); assert.match(r.text, /set_story/);
+  assert.equal(r.code, 'sheet_failed'); assert.equal(r.data.started, false); assert.equal(r.data.sheet_job_id, sheet.data.job_id);
+  assert.match(r.text, /nothing in the story was changed/); assert.match(r.text, /only when they ask/);
+  assert.doesNotMatch(r.text, /change the story with set_story|make a new contact sheet/);
   assert.equal(w.users.get(A.userId).jobs.filter((j) => j.job_type === 'preview').length, 0);
 });
 

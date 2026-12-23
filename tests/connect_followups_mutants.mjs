@@ -1,0 +1,57 @@
+// Must-fail proof for CC1's two follow-ups (CONNECT 12-23): a stopped sheet is reported and left alone, and the permits map is from 2002 with the insets off. Each fault breaks ONE rule and
+// tests/connect-followups-1223.test.mjs MUST fail. Faults are planted in a scratch copy (.mut-followups/), never in the real files.
+// Run:  node tests/connect_followups_mutants.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const scratch = path.join(root, '.mut-followups');
+const D = 'supabase/functions/connect-core/';
+const INTAKE = D + 'intake.ts', TOOLS = D + 'tools.ts', FIELDS = D + 'view_fields.ts', SHARED = 'supabase/functions/_shared/templates.ts';
+
+// a run that was killed for hanging proves nothing: the whole runner stops
+const noHang = (r) => { if (r.error || r.signal) { console.log(`A RUN DID NOT FINISH (nothing proved): ${r.error?.message ?? r.signal}`); process.exit(2); } return r; };
+
+const MUTANTS = [
+  ['a stopped sheet is reported with nothing about waiting', TOOLS, 'if (j.state === "editorial_action_required") text +=', 'if (false) text +='],
+  ['the words tell the AI to change the story itself', TOOLS, 'and change the story or make another sheet only when they ask.', 'then change the story with set_story and make a new contact sheet.'],
+  ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by one of Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
+  ['the preview refusal does not wait for the person', TOOLS, 'job_status on that sheet says why. ${WAIT_FOR_PERSON}`', 'job_status on that sheet says why.`'],
+  ['a missing reason is passed over', TOOLS, '"Ryagram did not say which check it was. "', '""'],
+  ['the permits clip keeps its insets', FIELDS, 'if (INSETS_OFF_DATASETS.includes(id)) {', 'if (false) {'],
+  ['no dataset is listed for insets off', SHARED, 'export const INSETS_OFF_DATASETS: readonly string[] = ["bps_county_permits"];', 'export const INSETS_OFF_DATASETS: readonly string[] = [];'],
+  ['the map view says nothing about its years', FIELDS, 'if (own) c.story_note', 'if (false) c.story_note'],
+  ['the dataset record says nothing about its years', FIELDS, '(mapDefaultsWords(id) ? ` For this data:', '(false ? ` For this data:'],
+  ['the catalog says nothing about the years', TOOLS, '${mapDefaultsWords(id) ? `. ${mapDefaultsWords(id)}` : ""}', ''],
+  ['a saved story outside the defaults is not mentioned', TOOLS, '${fieldsNote}${mapDefaultsNote(a.story)}', '${fieldsNote}'],
+  ['the note is given for a line chart too', TOOLS, 'c?.kind !== "render" || c.view !== "map" ||', 'c?.kind !== "render" ||'],
+  ['years before 2002 still build a map', INTAKE, '...(told.when.outside ? {} : { story:', '...(false ? {} : { story:'],
+  ['years before 2002 are not noticed', INTAKE, '} else if (w.floor !== null && to < w.floor) {', '} else if (false) {'],
+];
+
+const run = (cwd) => noHang(spawnSync(process.execPath, ['--test', '--test-timeout=60000', path.join('tests', 'connect-followups-1223.test.mjs')], { encoding: 'utf8', cwd, timeout: 200000, killSignal: 'SIGKILL' }));
+function fresh() {
+  fs.rmSync(scratch, { recursive: true, force: true });
+  for (const d of ['supabase/functions', 'tests']) fs.cpSync(path.join(root, d), path.join(scratch, d), { recursive: true });
+  if (fs.existsSync(path.join(root, 'package.json'))) fs.copyFileSync(path.join(root, 'package.json'), path.join(scratch, 'package.json'));
+}
+
+fresh();
+if (run(scratch).status !== 0) { console.log('BASELINE FAILS (nothing proved)'); process.exit(2); }
+console.log('baseline passes');
+let missed = 0, total = 0;
+for (const [name, file, from, to] of MUTANTS) {
+  total++;
+  fresh();
+  const p = path.join(scratch, file);
+  const text = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+  if (text.split(from).length !== 2) { console.log(`BROKEN MUTANT (text found ${text.split(from).length - 1} times, need 1): ${name}`); missed++; continue; }
+  fs.writeFileSync(p, text.replace(from, () => to));
+  if (run(scratch).status === 0) { console.log(`NOT CAUGHT: ${name}`); missed++; } else console.log(`caught  ${name}`);
+}
+fs.rmSync(scratch, { recursive: true, force: true });
+
+console.log(missed ? `${missed} mutant(s) not caught or broken` : `all ${total} mutants caught`);
+process.exit(missed ? 1 : 0);
