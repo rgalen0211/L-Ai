@@ -12,12 +12,12 @@ const scratch = path.join(root, '.mut-req');
 const D = 'supabase/functions/connect-core/';
 const SUITES = ['connect-compilation-request.test.mjs', 'cloud-site-connect-mustfail.test.mjs', 'connect-cards.test.mjs', 'connect-clip-labels.test.mjs'];   // the second holds the trimmed-folder bug test (CLOUD-SITE 11-02)
 const mutants = [
-  ['no ownership check on the project', D + 'tools.ts', 'if (!saved) return NOT_YOURS("project");', 'if (false) return NOT_YOURS("project");'],
-  ['no daily limit', D + 'tools.ts', 'if (!(await ctx.policy.hit(ctx.principal, "compilation_requests"', 'if (false && !(await ctx.policy.hit(ctx.principal, "compilation_requests"'],
+  ['no ownership check on the project', D + 'tools.ts', 'if (!saved) return NOT_YOURS("project");', 'if (false) return NOT_YOURS("project");', 'compilation'],
+  ['no daily limit', D + 'tools.ts', 'if (!(await ctx.policy.hit(ctx.principal, "compilation_requests"', 'if (false && !(await ctx.policy.hit(ctx.principal, "compilation_requests"', 'compilation'],
   ['a place hidden in the words is accepted', D + 'tools.ts', 'if (words.some((w) => w && looksLikePlace(w)))', 'if (false)'],
   ['a folder may be a path', D + 'tools.ts', 'const NAME_PATTERN = String.raw`^[^\\\\/:*?"<>|\\u0000-\\u001f]{1,80}$`;', 'const NAME_PATTERN = String.raw`^.{0,300}$`;'],
-  ['a folder may be . or ..', D + 'tools.ts', ', not: { enum: [".", ".."] } }', ' }'],
-  ['a trimmed folder may be . or .. (CLOUD-SITE 11-02)', D + 'tools.ts', 'if (folders.some((f) => f === "." || f === ".."))', 'if (false)'],
+  ['a folder may be . or ..', D + 'tools.ts', ', not: { enum: [".", ".."] } }', ' }', 'compilation'],
+  ['a trimmed folder may be . or .. (CLOUD-SITE 11-02)', D + 'tools.ts', 'if (folders.some((f) => f === "." || f === ".."))', 'if (false)', 'compilation'],
   ['a picture may be any file', D + 'tools.ts', 'const PICTURE_PATTERN = String.raw`^[^\\\\/:*?"<>|\\u0000-\\u001f]{1,100}\\.(png|jpg|jpeg|webp|PNG|JPG|JPEG|WEBP)$`;', 'const PICTURE_PATTERN = String.raw`^.{1,300}$`;'],
   ['the tool is a read tool', D + 'tools.ts', 'title: "Ask for a compilation", scope: "write", readOnly: false,', 'title: "Ask for a compilation", scope: "read", readOnly: false,'],
   ['the tool says it is read-only', D + 'tools.ts', 'title: "Ask for a compilation", scope: "write", readOnly: false,', 'title: "Ask for a compilation", scope: "write", readOnly: true,'],
@@ -41,7 +41,7 @@ const mutants = [
   ['clip_labels: dropped from the saved request', D + 'tools.ts', '...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ', ''],
   ['clip_labels: always saved, even when absent', D + 'tools.ts', '...(a.clip_labels ? { clip_labels: a.clip_labels as "file" | "file_and_time" } : {}), ', '...({ clip_labels: (a.clip_labels ?? "file") as "file" | "file_and_time" }), '],
   ['clip_labels: not told to the AI in the answer', D + 'tools.ts', '...(request.clip_labels ? { clip_labels: request.clip_labels } : {}), ', ''],
-  ['the answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. If the person has', 'The film is being built. If the person has'],
+  ['the answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. If the person has', 'The film is being built. If the person has', 'compilation'],
   ['a song with pictures, texts or cards is not told they are not drawn', D + 'tools.ts', '(rules.length || texts.length || cards.length ? " Pictures, texts', '(false ? " Pictures, texts'],
   ['a song with clean cuts is not told they are not made', D + 'tools.ts', '(a.clean_cuts === true ? " Clean cuts are not made yet', '(false ? " Clean cuts are not made yet'],
   ['the SONG answer claims a build was started', D + 'tools.ts', 'Nothing has been built and no credit was used. The person picks', 'The song film is being built. The person picks'],
@@ -61,13 +61,18 @@ const base = run(scratch);
 if (base.status !== 0) { console.log('BASELINE FAILS (nothing proved):\n' + base.stdout.slice(-800)); fs.rmSync(scratch, { recursive: true, force: true }); process.exit(2); }
 console.log('baseline passes');
 let missed = 0;
-for (const [name, file, from, to] of mutants) {
+// scope 'compilation': the series Short tool repeats some of these lines (it has its own runner), so the fault is planted inside set_compilation_request only
+const compilationPart = (src) => [src.indexOf('const setCompilationRequest: ToolDef'), src.indexOf('const setSeriesShortRequest: ToolDef')];
+for (const [name, file, from, to, scope] of mutants) {
   fresh();
   const target = path.join(scratch, file);
   const src = fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n');
-  const n = src.split(from).length - 1;
+  const [a, b] = scope === 'compilation' ? compilationPart(src) : [0, src.length];
+  if (a < 0 || b <= a) { console.log(`BROKEN MUTANT (the compilation tool was not found): ${name}`); missed++; continue; }
+  const part = src.slice(a, b);
+  const n = part.split(from).length - 1;
   if (n !== 1 || from === to) { console.log(`BROKEN MUTANT (text found ${n} times, need 1, or no change): ${name}`); missed++; continue; }
-  fs.writeFileSync(target, src.replace(from, () => to));          // a FUNCTION: a plain string would expand $` and $' in the fault (two faults below end in $` and were "caught" only because the file stopped parsing, 11-20 audit)
+  fs.writeFileSync(target, src.slice(0, a) + part.replace(from, () => to) + src.slice(b));          // a FUNCTION: a plain string would expand $` and $' in the fault (two faults below end in $` and were "caught" only because the file stopped parsing, 11-20 audit)
   const caught = run(scratch).status !== 0;
   console.log(`${caught ? 'caught ' : 'MISSED '} ${name}`);
   if (!caught) missed++;
