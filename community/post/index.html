@@ -14,17 +14,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@100&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
-<link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
-<link rel="stylesheet" href="/assets/recipes.css?v=20261221v1">
+<link rel="icon" href="/favicon.ico?v=20261205lg" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/ryagram-32.png?v=20261205lg"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png?v=20261205lg"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
+<link rel="stylesheet" href="/assets/recipes.css?v=20261223cl1">
 </head>
 <body class="ryagram-look" data-community-page="post">
-<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
+<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
 <main class="container help-main" id="main">
   <p><a class="recipe-tap" href="/community/">Back to Community</a></p>
   <h1>Post to Community</h1>
   <p class="help-lede">Share a recipe you made. It is checked on this page first and again on our server.</p>
   <p class="form-note" role="status" aria-live="polite" data-post-status hidden></p>
-  <p data-post-signedout hidden><a class="button" href="/app/">Sign in to post</a></p>
+  <p data-post-signedout hidden><a class="button primary" href="/app/">Sign in to post</a></p>
   <p data-post-closed hidden>Posting opens soon</p>
   <form class="post-form" data-form="profile" data-post-profile novalidate hidden>
     <fieldset><legend>Your Community profile</legend>
@@ -33,7 +33,7 @@
       <div><label for="pf-name">Name to show</label><input id="pf-name" type="text" data-field="name" autocomplete="off" maxlength="40"></div>
       <div><label for="pf-bio">A short bio (optional)</label><textarea id="pf-bio" rows="3" data-field="bio" maxlength="200"></textarea></div>
     </fieldset>
-    <p><button type="submit" class="button">Save profile</button></p>
+    <p><button type="submit" class="button primary">Save profile</button></p>
   </form>
   <form class="post-form" data-form="recipe" data-post-recipe novalidate hidden>
     <fieldset><legend>Post a recipe</legend>
@@ -43,7 +43,7 @@
       <div><label for="pr-licence">Licence</label><select id="pr-licence" data-field="licence"><option value="CC0-1.0">CC0-1.0</option><option value="CC-BY-4.0">CC-BY-4.0</option></select></div>
       <label class="choice"><input type="checkbox" data-field="declared"> I wrote this recipe. It names no film, show, song or other work, and it holds no video, sound, picture or lyric.</label>
     </fieldset>
-    <p><button type="submit" class="button">Check and post</button></p>
+    <p><button type="submit" class="button primary">Check and post</button></p>
     <div data-post-sentences aria-live="polite"></div>
   </form>
   <p data-post-films hidden>Post a film from your films in the app. <a href="/app/">Open the app</a></p>
@@ -56,7 +56,7 @@
 <script src="/assets/ryagram-config.js?v=20261208cfg1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="/assets/community-rules.js?v=20261221cr1"></script>
-<script src="/assets/community-report.js?v=20261221cr1"></script>
-<script src="/assets/community-v1.js?v=20261221v1"></script>
+<script src="/assets/community-report.js?v=20261223cl1"></script>
+<script src="/assets/community-v1.js?v=20261223cl1"></script>
 </body>
 </html>

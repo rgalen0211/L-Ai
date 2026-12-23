@@ -92,8 +92,8 @@
       return { r, input, label: el(doc, 'label', { class: 'choice' }, input, ' ' + REASON_LABELS[r]) };
     });
     const note = el(doc, 'textarea', { id: 'report-note-' + id, rows: '3', autocomplete: 'off' });
-    const send = el(doc, 'button', { type: 'submit', class: 'button' }, WORDS.send);
-    const cancel = el(doc, 'button', { type: 'button', class: 'recipe-tap' }, WORDS.cancel);
+    const send = el(doc, 'button', { type: 'submit', class: 'button primary' }, WORDS.send);
+    const cancel = el(doc, 'button', { type: 'button', class: 'button' }, WORDS.cancel);
     const form = el(doc, 'form', { class: 'report-form', novalidate: '', 'aria-label': WORDS.region },
       el(doc, 'fieldset', {}, el(doc, 'legend', {}, WORDS.legend), ...radios.map(x => x.label)),
       el(doc, 'div', {}, el(doc, 'label', { for: 'report-note-' + id }, WORDS.note_label), note),
@@ -135,7 +135,7 @@
     const kind = card.getAttribute('data-community-kind'), id = card.getAttribute('id');
     if (!KINDS.includes(kind) || !id) return;
     if (!(await signedIn(client))) { card.append(signedOutRow(doc)); return; }
-    const open = el(doc, 'button', { type: 'button', class: 'recipe-tap report-open', 'aria-expanded': 'false' }, WORDS.open);
+    const open = el(doc, 'button', { type: 'button', class: 'button small report-open', 'aria-expanded': 'false' }, WORDS.open);
     const row = el(doc, 'p', { class: 'report-row', 'data-report': 'signed-in' }, open);
     card.append(row);
     let built = null;

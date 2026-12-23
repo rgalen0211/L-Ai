@@ -113,7 +113,7 @@ def declaration_words():
 
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
 FOOT = '''<footer><div class="container footer-row"><span>Ryagram. Operated by L'Ai, LLC.</span><a href="/ryagram/">About Ryagram</a><a href="/terms/">Terms of Use</a><a href="/privacy-policy.html">Privacy Policy</a><a href="/ai-content/">AI content</a></div></footer>'''
-HEADER = '<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>'
+HEADER = '<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>'
 SUPA = 'https://jxtkfishqfxuptwjzczz.supabase.co'          # the same project, library version and integrity hash as app/index.html
 SUPA_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js'
 SUPA_SRI = 'sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok'
@@ -122,12 +122,12 @@ def community_csp(post=False):
     return (f"default-src 'self'; script-src 'self' {SUPA_JS}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
             f"connect-src {chr(39) + 'self' + chr(39) + ' ' if post else ''}{SUPA} wss://{SUPA[len('https://'):]}; img-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'")
 COMMUNITY_CSP = community_csp()
-COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261221v1">\n'
+COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261223cl1">\n'
 COMMUNITY_SCRIPTS = (f'<script src="/assets/ryagram-config.js?v=20261208cfg1"></script>\n<script src="{SUPA_JS}" integrity="{SUPA_SRI}" crossorigin="anonymous"></script>\n'
-                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261221cr1"></script>\n<script src="/assets/community-v1.js?v=20261221v1"></script>\n')
+                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261223cl1"></script>\n<script src="/assets/community-v1.js?v=20261223cl1"></script>\n')
 OG_IMG = 'https://ryagram.com/assets/ryagram-og.jpg'
 OG_ALT = 'The Ryagram logo beside a film frame: the Interstate Highway System drawn on a map of the United States.'
-CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261206cm1">\n'
+CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261223cl1">\n'
 
 def head(title, desc, canon, csp=None, noindex=False, css=None, body_attr=''):
     t = f'{title} | Ryagram'
@@ -160,7 +160,7 @@ def head(title, desc, canon, csp=None, noindex=False, css=None, body_attr=''):
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@100&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
-<link rel="icon" href="/favicon.ico" sizes="any"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
+<link rel="icon" href="/favicon.ico?v=20261205lg" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/ryagram-32.png?v=20261205lg"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png?v=20261205lg"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
 {css}</head>
 <body class="ryagram-look"{body_attr}>
 {HEADER}
@@ -178,7 +178,7 @@ def recipe_card(x, files_dir):
     out += [f'      <p>{e(x["listing"]["summary"])}</p>',
             f'      <p class="form-note">{e(WORDS["needs"])} {e(x["needs"])}</p>',
             f'      <p class="form-note">{e(WORDS["licence"])} {e(x["listing"]["licence"]["id"])}</p>',
-            f'      <p><a class="button recipe-use" href="{FILES_URL}{e(rid)}.json" download>{e(WORDS["use"])}</a></p>',
+            f'      <p><a class="button primary recipe-use" href="{FILES_URL}{e(rid)}.json" download>{e(WORDS["use"])}</a></p>',
             '    </section>']
     return '\n'.join(out)
 
@@ -250,7 +250,7 @@ def post_page():
   <h1>{e(w["post_title"])}</h1>
   <p class="help-lede">{e(w["post_lede"])}</p>
   <p class="form-note" role="status" aria-live="polite" data-post-status hidden></p>
-  <p data-post-signedout hidden><a class="button" href="/app/">{e(w["post_signed_out"])}</a></p>
+  <p data-post-signedout hidden><a class="button primary" href="/app/">{e(w["post_signed_out"])}</a></p>
   <p data-post-closed hidden>{e(w["post_closed"])}</p>
   <form class="post-form" data-form="profile" data-post-profile novalidate hidden>
     <fieldset><legend>{e(w["post_profile_legend"])}</legend>
@@ -259,7 +259,7 @@ def post_page():
       <div><label for="pf-name">{e(w["post_name"])}</label><input id="pf-name" type="text" data-field="name" autocomplete="off" maxlength="40"></div>
       <div><label for="pf-bio">{e(w["post_bio"])}</label><textarea id="pf-bio" rows="3" data-field="bio" maxlength="200"></textarea></div>
     </fieldset>
-    <p><button type="submit" class="button">{e(w["post_profile_save"])}</button></p>
+    <p><button type="submit" class="button primary">{e(w["post_profile_save"])}</button></p>
   </form>
   <form class="post-form" data-form="recipe" data-post-recipe novalidate hidden>
     <fieldset><legend>{e(w["post_recipe_legend"])}</legend>
@@ -269,7 +269,7 @@ def post_page():
       <div><label for="pr-licence">{e(w["post_licence"])}</label><select id="pr-licence" data-field="licence"><option value="CC0-1.0">CC0-1.0</option><option value="CC-BY-4.0">CC-BY-4.0</option></select></div>
       <label class="choice"><input type="checkbox" data-field="declared"> {e(declaration_words())}</label>
     </fieldset>
-    <p><button type="submit" class="button">{e(w["post_send"])}</button></p>
+    <p><button type="submit" class="button primary">{e(w["post_send"])}</button></p>
     <div data-post-sentences aria-live="polite"></div>
   </form>
   <p data-post-films hidden>{e(w["post_films"])}. <a href="/app/">{e(w["post_films_link"])}</a></p>

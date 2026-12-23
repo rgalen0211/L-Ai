@@ -180,7 +180,7 @@ def main():
             c.locator("button.report-open").click()
             c.locator("input[value=harassment]").check()
             common(page, logs, w, "report-form")
-            c.locator("form.report-form button.button").click()
+            c.locator("form.report-form button[type=submit]").click()
             for _ in range(50):
                 if len(c.locator("p.report-status").inner_text()) > 20:
                     break

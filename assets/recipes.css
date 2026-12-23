@@ -40,3 +40,9 @@ body.ryagram-look [data-post-sentences] li{overflow-wrap:anywhere}
 [data-community-post], [data-profile-box], [data-post-mine-list] { min-width: 0; overflow-wrap: anywhere; }
 body.ryagram-look .post-form label.choice input{width:auto;flex:none;margin:.35rem 0 0}
 body.ryagram-look .post-mine button{min-height:44px;padding:0 .25rem;border:0;background:none;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+
+/* The site's current look on the Community pages (WEB 12-23): the report form's edge is the orange, not the old wheat colour; the file picker is a pill like the other buttons. */
+body.ryagram-look .report-form{border-top-color:var(--accent)}
+body.ryagram-look input[type=file]{max-width:100%;color:var(--muted)}
+body.ryagram-look input[type=file]::file-selector-button{min-height:44px;margin-right:12px;padding:8px 18px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-weight:800;cursor:pointer}
+body.ryagram-look .brand-mark{display:inline-block;width:32px;height:32px;align-self:center;vertical-align:middle;background:url(/assets/icons/ryagram-64.png?v=20261205lg) center/contain no-repeat}

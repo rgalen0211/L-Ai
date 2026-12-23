@@ -85,7 +85,7 @@
     card.append(byLine(doc, p));
     if (p.kind === 'recipe') {
       const status = el(doc, 'p', { class: 'form-note', role: 'status', 'aria-live': 'polite' });
-      const use = el(doc, 'button', { type: 'button', class: 'button recipe-use' }, WORDS.use);
+      const use = el(doc, 'button', { type: 'button', class: 'button primary recipe-use' }, WORDS.use);
       use.addEventListener('click', async () => {
         try {
           const r = await ctx.client.rpc('community_recipe', { p_id: p.id });
@@ -216,7 +216,7 @@
       const words = p.hidden && p.status === 'public' ? WORDS.status_hidden : WORDS['status_' + p.status] || '';
       const li = el(doc, 'li', { 'data-post-id': String(p.id) }, el(doc, 'strong', {}, String(p.title == null ? '' : p.title)), ' ', el(doc, 'span', { class: 'form-note' }, WORDS['tag_' + p.kind] + ': ' + words));
       if (p.status === 'public' || p.status === 'waiting_review') {
-        const b = el(doc, 'button', { type: 'button', class: 'recipe-tap' }, WORDS.take_down);
+        const b = el(doc, 'button', { type: 'button', class: 'button small' }, WORDS.take_down);
         b.addEventListener('click', async () => {
           try {
             const w = await client.rpc('my_community_post_withdraw', { p_id: p.id });
