@@ -83,7 +83,9 @@ body.ryagram-look .community-body .form-note{margin:0 0 6px;font-size:.8rem}
 body.ryagram-look .community-video-holder{position:relative;width:100%;margin-bottom:8px;aspect-ratio:16/9;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--dark)}
 body.ryagram-look .community-thumb{display:block;width:100%;height:100%;object-fit:cover}
 body.ryagram-look .community-video-holder .community-video{max-width:none;height:100%;border-radius:0}
-body.ryagram-look .community-video-holder .community-play{position:absolute;left:14px;bottom:14px;margin:0}
+body.ryagram-look .community-video-holder .community-thumb{cursor:pointer}
+body.ryagram-look .community-body>.community-play{margin:0 0 8px}
+body.ryagram-look .community-post{scroll-margin-top:84px}
 body.ryagram-look .community-recipe{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center;margin-bottom:8px;padding:16px 18px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius-sm);background:var(--soft)}
 body.ryagram-look .community-body .community-steps{margin:0;font-size:.85rem;color:var(--muted)}
 body.ryagram-look .community-steps span{display:inline-block;margin:3px 0;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:8px;color:var(--ink)}

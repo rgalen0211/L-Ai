@@ -1,9 +1,14 @@
-// Community video pictures (WEB 12-23; Ryan: no visitor's browser contacts YouTube until they press Play). When the admin adds a Ryagram video, this fetches that video's
-// picture from YouTube ONCE, here on the server, and keeps our own copy in the public bucket community-thumbs as <video id>.jpg. Admin only: the caller's own login is
-// checked and the DATABASE says whether they are an admin. The only address it ever fetches is built from an 11-character video id on i.ytimg.com. Tests: tests/community-thumb.test.mjs.
+// Community video pictures (WEB 12-23; Ryan: no visitor's browser contacts YouTube until they press Play). We keep our own copy of each video's YouTube picture in the
+// PRIVATE bucket community-thumbs as <video id>.jpg, and this function is the only way to it:
+//   GET ?id=   anyone: the picture, ONLY while a post the public can see uses that video. A hidden, taken-down or withdrawn post's picture is not served (copyright
+//              notices; WEB 12-24). "Can see" is the public feed itself (community_feed), so the rule is the same as the page's. No copy yet: fetched and kept then.
+//   POST       admin only, when a video is added: fetch and keep the copy now. The caller's own login is checked and the DATABASE says whether they are an admin.
+// The only address it ever fetches is built from an 11-character video id on i.ytimg.com. Tests: tests/community-thumb.test.mjs.
 export const BUCKET = "community-thumbs";
 export const MAX_BYTES = 1024 * 1024;
 const YT = /^[A-Za-z0-9_-]{11}$/;
+export const PAGE = 100, MAX_PAGES = 20;                                    // how far back the visible-post search goes: 2000 videos
+export const KEEP_SECONDS = 60;                                              // a hidden picture is gone from browsers within a minute
 export const SOURCES = (id: string) => [`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, `https://i.ytimg.com/vi/${id}/mqdefault.jpg`];   // both 16:9
 
 export interface Deps {
@@ -12,6 +17,39 @@ export interface Deps {
   isAdmin(jwt: string): Promise<boolean>;                                  // runs as the caller
   fetch(url: string, init: { redirect: "error"; signal: AbortSignal }): Promise<Response>;
   store(path: string, bytes: Uint8Array): Promise<void>;
+  load(path: string): Promise<Uint8Array | null>;                          // our kept copy, or null
+  feed(before: string | null): Promise<{ youtube_id?: unknown; at?: unknown }[]>;   // one page of community_feed('video'), asked as a visitor
+  lock(): Promise<void>;                                                   // the bucket is not public
+}
+
+export async function shown(id: string, deps: Pick<Deps, "feed">): Promise<boolean> {
+  let before: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const rows = await deps.feed(before);
+    if (rows.some((r) => r.youtube_id === id)) return true;
+    const last = rows[rows.length - 1]?.at;
+    if (rows.length < PAGE || typeof last !== "string") return false;
+    before = last;
+  }
+  return false;
+}
+
+async function serveImage(req: Request, deps: Deps): Promise<Response> {
+  const no = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  if (!YT.test(id)) return no(404);
+  await deps.lock().catch((err) => console.error(`community-thumb lock: ${(err as Error).message}`));
+  let visible: boolean;
+  try { visible = await shown(id, deps); }
+  catch (err) { console.error(`community-thumb feed: ${(err as Error).message}`); return no(503); }   // not known to be visible: not served
+  if (!visible) return no(404);
+  let bytes = await deps.load(`${id}.jpg`).catch(() => null);
+  if (!bytes) {
+    bytes = await picture(id, deps);
+    if (!bytes) return no(404);
+    await deps.store(`${id}.jpg`, bytes).catch((err) => console.error(`community-thumb store: ${(err as Error).message}`));
+  }
+  return new Response(bytes, { status: 200, headers: { "Content-Type": "image/jpeg", "Cache-Control": `public, max-age=${KEEP_SECONDS}`, "X-Content-Type-Options": "nosniff" } });
 }
 
 export async function picture(id: string, deps: Pick<Deps, "fetch">): Promise<Uint8Array | null> {
@@ -27,6 +65,7 @@ export async function picture(id: string, deps: Pick<Deps, "fetch">): Promise<Ui
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
+  if (req.method === "GET") return serveImage(req, deps);              // an <img> sends no Origin and no login
   const origin = req.headers.get("origin");
   const allowed = !!origin && deps.allowedOrigins.includes(origin);
   const headers: Record<string, string> = allowed
