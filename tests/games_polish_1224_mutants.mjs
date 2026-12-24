@@ -7,9 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const K = 'tools/maker-karaoke/', G = 'assets/app-games.css', S = `${K}sing.css`, L = `${K}line.css`, J = `${K}phone.js`, M = 'tools/desktop_maker.py';
-const FILES = [G, 'assets/app-games.js', 'assets/app-site.css', 'assets/game-phone.css', S, L, J, `${K}karaoke.css`, `${K}phone.css`, `${K}sing.html`, M];
+const K = 'tools/maker-karaoke/', G = 'assets/app-games.css', S = `${K}sing.css`, L = `${K}line.css`, J = `${K}phone.js`, M = 'tools/desktop_maker.py', PL = 'assets/game-phone-live.js';
+const FILES = [PL, '404.html', 'game-tv/index.html', 'game-phone/index.html', G, 'assets/app-games.js', 'assets/app-site.css', 'assets/game-phone.css', S, L, J, `${K}karaoke.css`, `${K}phone.css`, `${K}sing.html`, M];
 const FAULTS = [
+  ['the lobby runs the code together', PL, 'You are in room ${shown(s.code)}', 'You are in room ${s.code}'],
+  ['the way back runs the code together', PL, 'You were in room ${shown(seat.code)}', 'You were in room ${seat.code}'],
+  ['the code is not split', PL, "? Room.showCode(c) : c)", "? c : c)"],
+  ['the TV page offers the same link twice', 'game-tv/index.html', '<li><a href="/app/">', '<li><a href="/ryagram/">The Ryagram home page</a></li><li><a href="/app/">'],
   ['the game choices are too weak for the site rule', G, '.games-host .gh-modes .gh-mode:not(.gh-mode-soon){display:grid', '.games-host .gh-mode:not(.gh-mode-soon){display:grid'],
   ['the hint goes back beside the name', G, '.meta{grid-column:2}', '.meta{}'],
   ['New room code touches the text above', G, '#gh-newcode{margin-top:12px}', '#gh-newcode{}'],

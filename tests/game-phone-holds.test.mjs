@@ -44,6 +44,7 @@ function stubRoom() {
   const R = {
     CODE_LEN: 8, verifies: 0, connects: 0, closed: 0, codes, sent,
     normCode: s => String(s ?? '').toUpperCase().replace(/[\s-]/g, ''),
+    showCode: c => c.slice(0, 4) + ' ' + c.slice(4),
     newNonce: () => b64(16),
     validate: m => (m && typeof m === 'object' && typeof m.t === 'string' ? JSON.parse(JSON.stringify(m)) : null),
     keyPair: async jwk => {
@@ -150,7 +151,7 @@ async function joinScenario(w) {
     // the host's real welcome, echoing the FIRST nonce (still one of this phone's, under 10 s old)
     t.R.deliver(await t.hostSigned({ t: 'welcome', pid: join.pid, ok: true, name: 'Ana', nonce: join.nonce, pub: t.host.pub }));
     await going;
-    out.joined = /You are in room HQRMWKTP/.test(t.text()) && !!t.seat() && t.seat().hostSeq === t.hostSeqNow() && t.seat().code === CODE;
+    out.joined = /You are in room HQRM WKTP/.test(t.text()) && !!t.seat() && t.seat().hostSeq === t.hostSeqNow() && t.seat().code === CODE;
     // the floor: the recorded states (seq below the welcome's) are dropped BEFORE verify; a new one is verified once and shown
     const v0 = t.R.verifies;
     for (const m of old) t.R.deliver(m);
@@ -322,7 +323,7 @@ async function keptScenario(w) {
     const { going, join: j2 } = await startJoin(t2, 'ana');
     out.rejoinSamePid = j2.pid === join.pid && j2.nonce !== join.nonce && j2.seq > join.seq;
     t2.R.deliver(await t2.hostSigned({ t: 'welcome', pid: j2.pid, ok: true, name: 'Ana', nonce: j2.nonce, pub: t2.host.pub })); await going;
-    out.rejoined = /You are in room HQRMWKTP/.test(t2.text());
+    out.rejoined = /You are in room HQRM WKTP/.test(t2.text());
     // an old 6-letter seat reads as no seat
     const store = new Map([['ryagram-game-seat', JSON.stringify({ ...t2.seat(), code: 'HQRMWK' })]]);
     const t3 = await setup({ ...w, store });
@@ -378,7 +379,7 @@ async function missesScenario(w) {
     const { going, join } = await startJoin(t);
     t.R.deliver(await t.hostSigned({ t: 'welcome', pid: join.pid, ok: true, name: 'Ana', nonce: join.nonce, pub: t.host.pub }));
     await going;
-    out.thenJoins = t.R.from('join').length > before && /You are in room HQRMWKTP/.test(t.text());
+    out.thenJoins = t.R.from('join').length > before && /You are in room HQRM WKTP/.test(t.text());
   } catch (e) { out.crashed = String(e && e.stack || e).slice(0, 300); }
   return out;
 }
@@ -401,7 +402,7 @@ test('two-press leave and the silent-host notice are still there', () => {
 
 test('the phone page loads the new phone script and stylesheet versions', () => {
   const html = read('game-phone/index.html');
-  assert.match(html, /\/assets\/game-phone-live\.js\?v=20261127p1d"/); assert.match(html, /\/assets\/game-phone\.css\?v=20261224gp1"/);
+  assert.match(html, /\/assets\/game-phone-live\.js\?v=20261224gp2"/); assert.match(html, /\/assets\/game-phone\.css\?v=20261224gp1"/);
 });
 
 test('the 11-27 holds lines added to the phone script are plain ASCII', () => {

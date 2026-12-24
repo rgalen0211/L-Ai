@@ -57,3 +57,18 @@ test('Game night card: its report wraps, and its buttons do not touch', () => {
   assert.ok(py.includes('#gn-lines{white-space:pre-wrap;overflow-wrap:anywhere}')); assert.ok(py.includes("el('pre', { id: 'gn-lines' }"), 'the same box');
   assert.ok(py.includes('#gn-body>.button{margin:var(--s1) var(--s2) var(--s1) 0}')); assert.ok(py.includes('#gn-body summary{padding:10px 0;cursor:pointer}'));
 });
+
+// Ryan 12-24, his yes to the open questions
+test('phone page: the room code is in two halves, as on the host\'s screen, everywhere it is shown', () => {
+  const js = read('assets/game-phone-live.js');
+  assert.ok(js.includes("(typeof Room.showCode === 'function' ? Room.showCode(c) : c)"), 'the host page\'s own split');
+  for (const s of ['You joined room ${shown(s.code)} as', 'You were in room ${shown(seat.code)} as', 'You are in room ${shown(s.code)}`']) assert.ok(js.includes(s), s);
+  assert.ok(!/room \$\{(s|seat)\.code\}/.test(js), 'never run together');
+});
+
+test('not-available pages: no link is offered twice', () => {
+  for (const f of ['404.html', 'game-tv/index.html', 'game-phone/index.html']) {
+    const list = (read(f).match(/<ul class="not-found-links">([\s\S]*?)<\/ul>/) || [])[1] || '', to = [...list.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(to, ['/ryagram/', '/app/', '/help/'], f);
+  }
+});

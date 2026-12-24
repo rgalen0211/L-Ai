@@ -227,7 +227,7 @@ async function phoneScenario(w) {
   root.querySelector('#ph-code').value = CODE.slice(0, 3).toLowerCase() + '-' + CODE.slice(3); root.querySelector('#ph-name').value = 'Ana';
   await submit(root.querySelector('form'));
   const text = () => root.textContent;
-  out.joined = text().includes('You are in room ' + CODE);
+  out.joined = text().includes('You are in room ' + w.G.showCode(CODE));
   out.strangerWelcomeIgnored = Eve.answered === true && out.joined && !/taken by Eve/.test(text());
   const Ben = await fakePhone(w, room, 'ben'); await Ben.send({ t: 'join', name: 'Ben', pub: Ben.pair.pub });
   const join = room.from('phone', 'join')[0];
