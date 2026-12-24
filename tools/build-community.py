@@ -27,6 +27,10 @@ WORDS = {
     'recipes_h': 'Recipes', 'films_h': 'Films made by Ryagram',
     'sample': 'Sample recipe', 'use': 'Use this recipe', 'needs': 'You will need:', 'licence': 'Licence:',
     'watch': 'Watch the full film', 'nowatch': 'The full film is not posted yet.', 'madeby': 'Made by Ryagram.',
+    'about_h': 'About Community', 'side_button': 'About Community and rules', 'short_lede': 'Recipes and films shared by Ryagram.',
+    'recipe_about': 'A recipe is a way of making a film, without the footage: download one, then give it your own videos on your own computer.',
+    'sort_label': 'Sort', 'hot': 'Hot', 'new': 'New', 'top': 'Top', 'later': 'soon', 'show_label': 'Show', 'all': 'All', 'only_recipes': 'Recipes', 'only_films': 'Films', 'only_videos': 'Videos',
+    'post_button': 'Post: posting opens soon',
     'never_h': 'What Community never shows', 'report_h': 'Report a problem',
     'report': 'If something here should not be here, tell us. We look at every report.', 'report_link': 'Report a problem',
 }
@@ -120,14 +124,14 @@ SUPA_SRI = 'sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy
 def community_csp(post=False):
     # the video frame is allowed only from the no-cookie player (the page puts one in only after a click); the post page also reads its own rules lists
     return (f"default-src 'self'; script-src 'self' {SUPA_JS}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-            f"connect-src {chr(39) + 'self' + chr(39) + ' ' if post else ''}{SUPA} wss://{SUPA[len('https://'):]}; img-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'")
+            f"connect-src {chr(39) + 'self' + chr(39) + ' ' if post else ''}{SUPA} wss://{SUPA[len('https://'):]}; img-src 'self' {SUPA}; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; object-src 'none'")
 COMMUNITY_CSP = community_csp()
-COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261223cl1">\n'
+COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261224fd1">\n'
 COMMUNITY_SCRIPTS = (f'<script src="/assets/ryagram-config.js?v=20261208cfg1"></script>\n<script src="{SUPA_JS}" integrity="{SUPA_SRI}" crossorigin="anonymous"></script>\n'
-                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261223cl1"></script>\n<script src="/assets/community-v1.js?v=20261223cl1"></script>\n')
+                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261223cl1"></script>\n<script src="/assets/community-v1.js?v=20261224fd1"></script>\n')
 OG_IMG = 'https://ryagram.com/assets/ryagram-og.jpg'
 OG_ALT = 'The Ryagram logo beside a film frame: the Interstate Highway System drawn on a map of the United States.'
-CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261223cl1">\n'
+CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261224fd1">\n'
 
 def head(title, desc, canon, csp=None, noindex=False, css=None, body_attr=''):
     t = f'{title} | Ryagram'
@@ -197,33 +201,68 @@ def film_card(x):
     return '\n'.join(out)
 
 def community_page(src, files_dir):
-    body = f'''<main class="container help-main" id="main">
-  <p><a class="recipe-tap" href="/ryagram/">{e(WORDS["back"])}</a></p>
-  <h1>{e(WORDS["title"])} <span class="rg-tag">{e(WORDS["tag"])}</span></h1>
-  <p class="help-lede">{e(WORDS["lede"])}</p>
-  <p><a class="recipe-tap" href="/help/recipes/">{e(WORDS["how"])}</a></p>
-  <p class="rg-tag">{e(WORDS["soon"])}</p>
-  <p class="form-note">{e(WORDS["soonnote"])}</p>
-  <p><a class="recipe-tap" href="/community/post/">{e(V1_WORDS["post_link"])}</a></p>
+    w = WORDS
+    body = f'''<main class="container help-main community-main" id="main">
+  <p><a class="recipe-tap" href="/ryagram/">{e(w["back"])}</a></p>
+  <h1>{e(w["title"])} <span class="rg-tag">{e(w["tag"])}</span></h1>
+  <p class="help-lede">{e(w["short_lede"])}</p>
+  <p><button type="button" class="button community-side-button" aria-expanded="false" aria-controls="community-side" data-community-side-button hidden>{e(w["side_button"])}</button></p>
+  <div class="community-layout" data-community-layout>
+  <div class="community-column">
+  <div class="community-bar" data-community-bar hidden>
+    <div class="community-sorts" role="group" aria-label="{e(w["sort_label"])}">
+      <button type="button" disabled>{e(w["hot"])} <span class="community-soon">{e(w["later"])}</span></button>
+      <button type="button" aria-pressed="true">{e(w["new"])}</button>
+      <button type="button" disabled>{e(w["top"])} <span class="community-soon">{e(w["later"])}</span></button>
+    </div>
+    <div class="community-filters" role="group" aria-label="{e(w["show_label"])}">
+      <button type="button" data-community-filter="" aria-pressed="true">{e(w["all"])}</button>
+      <button type="button" data-community-filter="recipe" aria-pressed="false">{e(w["only_recipes"])}</button>
+      <button type="button" data-community-filter="film" aria-pressed="false">{e(w["only_films"])}</button>
+      <button type="button" data-community-filter="video" aria-pressed="false">{e(w["only_videos"])}</button>
+    </div>
+  </div>
   <p class="form-note" role="status" aria-live="polite" data-community-note hidden></p>
-  <h2 data-community-feed-h hidden>{e(V1_WORDS["feed_h"])}</h2>
+  <h2 class="community-sr" data-community-feed-h hidden>{e(V1_WORDS["feed_h"])}</h2>
   <div data-community-feed></div>
+  <p class="community-empty" role="status" data-community-empty hidden></p>
   <p><button type="button" class="button" data-community-more hidden>{e(V1_WORDS["more"])}</button></p>
   <div data-community-static>
-  <h2>{e(WORDS["recipes_h"])}</h2>
+  <h2>{e(w["recipes_h"])}</h2>
 ''' + '\n'.join(recipe_card(x, files_dir) for x in src['recipes']) + f'''
-  <h2>{e(WORDS["films_h"])}</h2>
+  <h2>{e(w["films_h"])}</h2>
 ''' + '\n'.join(film_card(x) for x in src['examples']) + f'''
   </div>
-  <h2>{e(WORDS["never_h"])}</h2>
-  <p>{e(never_words())}</p>
-  <h2>{e(WORDS["report_h"])}</h2>
-  <p>{e(WORDS["report"])}</p>
-  <p><a class="recipe-tap" href="/report/">{e(WORDS["report_link"])}</a></p>
-  <p class="form-note">{e(COMMUNITY_REPORT_WORDS["copyright"])} <a href="/copyright/">{e(COMMUNITY_REPORT_WORDS["copyright_link"])}</a>. {e(COMMUNITY_REPORT_WORDS["draft"])}</p>
+  </div>
+  <aside class="community-side" id="community-side">
+    <div class="community-box">
+      <h2>{e(w["about_h"])}</h2>
+      <p>{e(w["recipe_about"])}</p>
+      <p>{e(w["soon"])}</p>
+      <p>{e(w["soonnote"])}</p>
+      <p><button type="button" class="community-post-button" disabled>{e(w["post_button"])}</button></p>
+      <p><a class="recipe-tap" href="/community/post/">{e(V1_WORDS["post_link"])}</a></p>
+    </div>
+    <div class="community-box">
+      <h2>{e(w["never_h"])}</h2>
+      <p>{e(never_words())}</p>
+    </div>
+    <div class="community-box">
+      <h2>{e(w["how"])}</h2>
+      <p>{e(HELP_WORDS["p1"])}</p>
+      <p><a class="recipe-tap" href="/help/recipes/">{e(w["how"])}</a></p>
+    </div>
+    <div class="community-box">
+      <h2>{e(w["report_h"])}</h2>
+      <p>{e(w["report"])}</p>
+      <p><a class="recipe-tap" href="/report/">{e(w["report_link"])}</a></p>
+      <p class="form-note">{e(COMMUNITY_REPORT_WORDS["copyright"])} <a href="/copyright/">{e(COMMUNITY_REPORT_WORDS["copyright_link"])}</a>. {e(COMMUNITY_REPORT_WORDS["draft"])}</p>
+    </div>
+  </aside>
+  </div>
 </main>
 '''
-    return head(WORDS['title'], WORDS['desc'], '/community/', COMMUNITY_CSP, css=COMMUNITY_CSS, body_attr=' data-community-page="feed"') + body + FOOT + '\n' + COMMUNITY_SCRIPTS + '</body>\n</html>\n'
+    return head(w['title'], w['desc'], '/community/', COMMUNITY_CSP, css=COMMUNITY_CSS, body_attr=' data-community-page="feed"') + body + FOOT + '\n' + COMMUNITY_SCRIPTS + '</body>\n</html>\n'
 
 def profile_page():
     w = V1_WORDS

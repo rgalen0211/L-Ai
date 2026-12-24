@@ -69,7 +69,7 @@ test('every edge function reads its origins and site address from the one module
     if (/allowedOrigins:\s*resolveSiteOrigins\(\)/.test(t)) { withOrigins++; assert.match(t, /import \{[^}]*resolveSiteOrigins[^}]*\} from "\.\.\/_shared\/site_origins\.ts";/, f); }
     if (/siteUrl:\s*resolveSiteUrl\(\)/.test(t)) { withSite++; assert.match(t, /import \{[^}]*resolveSiteUrl[^}]*\} from "\.\.\/_shared\/site_origins\.ts";/, f); }
   }
-  assert.equal(withOrigins, 15);
+  assert.equal(withOrigins, 16);
   assert.equal(withSite, 6);
 });
 

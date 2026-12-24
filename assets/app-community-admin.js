@@ -86,6 +86,7 @@
     videoSummary: 'Summary (optional)',
     videoCredit: 'Credit (who made it, and the data it uses)',
     videoAdd: 'Add the video',
+    noPicture: 'Its picture could not be stored, so it shows without one. Press Add the video again to retry.',
     badLink: 'That is not a YouTube video link. Paste the link from the video\u2019s Share button.',
     blockedTitle: 'Blocked names',
     blockedAbout: 'A post that uses a blocked name is refused. Names match whole words, whatever the case or punctuation.',
@@ -411,7 +412,14 @@
         if (!id) { clearLines(); say(videoError, W.badLink); return undefined; }
         const item = { kind: 'video', key: id, title: v.title.value.trim(), summary: v.summary.value.trim(), credit: v.credit.value.trim() };
         // a refusal throws before the clearing, so what was typed stays
-        return act(videoBtn, async () => { const r = await data.adminCommunitySeed([item]); for (const k of Object.keys(v)) v[k].value = ''; recount(); return r; }, W.seeded, videoMsg, videoError);
+        // then the server keeps our own copy of its picture; if that fails the post is in all the same, and the fields stay so a second press tries the picture again
+        return act(videoBtn, async () => {
+          const r = await data.adminCommunitySeed([item]);
+          let stored = true;
+          try { await data.communityThumb(id); } catch { stored = false; }
+          if (stored) { for (const k of Object.keys(v)) v[k].value = ''; recount(); }
+          return { ...r, stored };
+        }, r => (r.stored ? W.seeded(r) : `${W.seeded(r)} ${W.noPicture}`), videoMsg, videoError);
       };
 
       // blocked names: add and remove; the server says how many there are

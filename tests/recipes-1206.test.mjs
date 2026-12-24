@@ -96,7 +96,7 @@ test('the page equals what the generator makes from the source, has a download l
   for (const x of source.recipes) assert.ok(page.includes(`id="${x.id}"`));
 });
 
-const SCRIPTS = ['/assets/ryagram-config.js?v=20261208cfg1', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js', '/assets/community-rules.js?v=20261221cr1', '/assets/community-report.js?v=20261223cl1', '/assets/community-v1.js?v=20261223cl1'];
+const SCRIPTS = ['/assets/ryagram-config.js?v=20261208cfg1', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js', '/assets/community-rules.js?v=20261221cr1', '/assets/community-report.js?v=20261223cl1', '/assets/community-v1.js?v=20261224fd1'];
 test('the profile and post pages load the same five scripts by address, none inline', () => {
   for (const p of ['community/profile/index.html', 'community/post/index.html']) {
     const h = rd(p);

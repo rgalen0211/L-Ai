@@ -503,6 +503,11 @@
       adminCommunityPostSet(id, status, why) { return run(client.rpc('admin_community_post_set', { p_id: id, p_status: status, p_why: why || null }), 'Couldn\u2019t change that post.'); },
       adminCommunityPostingSet(open) { return run(client.rpc('admin_community_posting_set', { p_open: open === true }), 'Couldn\u2019t change the posting switch.'); },
       adminCommunityBlockedName(name, add) { return run(client.rpc('admin_community_blocked_name', { p_name: name, p_add: add === true }), 'Couldn\u2019t change the blocked names.'); },
+      // our own copy of a video's YouTube picture, made once on the server (functions/community-thumb)
+      async communityThumb(youtubeId) {
+        const { data, error } = await client.functions.invoke('community-thumb', { body: { youtube_id: youtubeId } });
+        if (error || !data || data.stored !== true) throw new Error('The picture could not be stored.');
+      },
       adminCommunitySeed(items) { return run(client.rpc('admin_community_seed', { p_items: items }), 'Couldn\u2019t add those posts.'); },
       myCommunityPosts() { return run(client.rpc('my_community_posts'), 'Couldn\u2019t load your Community posts.'); },
       myCommunityPostFilm(versionId, title, summary) { return run(client.rpc('my_community_post_film', { p_version: versionId, p_title: title || null, p_summary: summary || null }), 'Couldn\u2019t post this film to Community.'); },

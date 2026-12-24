@@ -279,3 +279,21 @@ test('a list that cannot load shows the server sentence and no rows', async () =
   assert.equal(p.key('refusal').textContent, 'Only an admin can do this.');
   assert.equal(order(p).length, 0);
 });
+
+test('Add a Ryagram video: the server is asked to keep the picture, once, after the post is in; if it cannot, the line says so and the fields stay for a retry', async () => {
+  const db = fakeDb();
+  const asked = [];
+  let ok = true;
+  const invoke = async (name, { body }) => { asked.push([name, plain(body), db.st.calls.filter(c => c[0] === 'admin_community_seed').length]); return ok ? { data: { stored: true }, error: null } : { data: null, error: { message: 'non-2xx' } }; };
+  const p = page(await A.create({ h, data: loadData(db.rpc, undefined, invoke), titles: async () => COMMUNITY, confirm: () => true, seed: async () => SEED, go: () => {} }).postsView());
+  p.key('video-link').value = 'https://youtu.be/Ab3_dEfGhIj'; p.key('video-title').value = 'Bridges';
+  ok = false;
+  await p.key('video-add').click();
+  assert.equal(p.key('video-result').textContent, `Added 1, skipped 0 already there, 0 waiting for review. ${A.WORDS.noPicture}`);
+  assert.equal(p.key('video-title').value, 'Bridges', 'kept for the retry');
+  ok = true;
+  await p.key('video-add').click();
+  assert.equal(p.key('video-result').textContent, 'Added 0, skipped 1 already there, 0 waiting for review.');
+  assert.equal(p.key('video-title').value, '');
+  assert.deepEqual(asked, [['community-thumb', { youtube_id: 'Ab3_dEfGhIj' }, 1], ['community-thumb', { youtube_id: 'Ab3_dEfGhIj' }, 2]]);
+});
