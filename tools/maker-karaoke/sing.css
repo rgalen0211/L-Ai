@@ -5,7 +5,7 @@ h3 { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
 .row { margin: 0.5rem 0; }
 .label { font-weight: 600; min-width: 12rem; }
 .name { flex: 1 1 8rem; overflow-wrap: anywhere; color: var(--ink-2, inherit); }
-button.link { background: none; border: none; padding: 0; min-height: 0; text-decoration: underline; color: var(--link, inherit); cursor: pointer; font: inherit; }
+button.link { background: none; border: none; padding: 0; min-height: 44px; text-decoration: underline; color: var(--link, inherit); cursor: pointer; font: inherit; }
 .big { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; margin: 0.2rem 0; }
 .code { letter-spacing: 0.25em; }
 .qr { width: 12rem; height: 12rem; background: #fff; padding: 0.5rem; border-radius: var(--radius-xs, 8px); }
@@ -32,8 +32,10 @@ fieldset.tone { border: 0; padding: 0; margin: 0 0 0.6rem 0; }
 .tl-seg:focus-visible { outline: 2px solid currentColor; }
 .tl-head { position: absolute; top: 0; bottom: 0; width: 2px; background: currentColor; pointer-events: none; }
 fieldset.tone legend { padding: 0; font-weight: 700; margin-bottom: 0.2rem; }
-fieldset.tone label { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1.4rem; width: auto; }
+label:has(> #use-mic) { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+fieldset.tone label { display: inline-flex; align-items: center; min-height: 44px; gap: 0.4rem; margin-right: 1.4rem; width: auto; }
 /* GAMES 12-15: voice effects on the take (sing-fx.js, only while that switch is on) */
 .fx-settings .fx-field, .fx-field { margin: 0.3rem 0; }
 .fx-field input[type=number] { width: 6rem; }
-.fx-own { display: flex; gap: 0.4rem; align-items: flex-start; }
+.fx-own { display: flex; gap: 0.6rem; align-items: center; min-height: 44px; }
+.fx-own label { display: flex; align-items: center; min-height: 44px; }

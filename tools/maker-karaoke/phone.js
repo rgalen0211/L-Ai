@@ -73,7 +73,7 @@
     // the AudioContext is made and resumed INSIDE the tap: iOS starts one made later (after the Allow prompt) suspended, and a suspended one draws a flat bar all song
     let ctx = null;
     try { const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); actx = { ctx, an: null }; if (ctx.resume) ctx.resume().catch(() => {}); } catch (e) { ctx = null; actx = null; }
-    $('msg').textContent = ''; blob = null; $('chosen').textContent = ''; ready();
+    $('msg').textContent = ''; $('msg').className = ''; blob = null; $('chosen').textContent = ''; ready();
     try {
       // audio only: the camera is never asked for. The raw sound is asked for: noise suppression and auto gain can thin the count-in beeps that Score listens for.
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -120,13 +120,15 @@
   $('stop').addEventListener('click', ev => { if (ev.isTrusted && rec && rec.state !== 'inactive') { stopping = true; rec.stop(); } });
   $('send').addEventListener('click', async ev => {
     if (!ev.isTrusted || !blob) return;
-    const b = ev.currentTarget; b.disabled = true; $('msg').textContent = 'Sending...';
+    const b = ev.currentTarget; b.disabled = true; $('msg').className = 'good'; $('msg').textContent = 'Sending...';
     try {
       const r = await fetch('/k/take', { method: 'POST', headers: { 'X-Ryagram-Code': code(), 'Content-Type': blob.type || 'audio/mp4' }, body: blob });
       let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
       if (r.ok) report('sent');
+      $('msg').className = r.ok ? 'good' : '';      // GAMES 12-24: good news is not in the colour of a fault
       $('msg').textContent = r.ok ? (j.words || 'Sent.') : (j.error || 'It did not send. Try again.');
     } catch (e) {
+      $('msg').className = '';
       $('msg').textContent = 'It did not send: the phone could not reach the computer. Check both are on the same Wi-Fi, then try again.';
     }
     ready();
