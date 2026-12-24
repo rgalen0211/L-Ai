@@ -52,7 +52,7 @@ MUTANTS = [
     ("approve without confirm", VIEW, "b.onclick = () => (ask(W.confirmApprove(title)) ?", "b.onclick = () => (true ?"),
     ("posting opened without confirm", VIEW, "openBtn.onclick = () => (ask(W.confirmOpen) ?", "openBtn.onclick = () => (true ?"),
     ("refusal swallowed: an action on a post", VIEW,
-     "say(msg, typeof done === 'function' ? done(r) : done); } catch (err) { say(error, refusal(err)); }", "say(msg, typeof done === 'function' ? done(r) : done); } catch (err) { }"),
+     "say(ok, typeof done === 'function' ? done(r) : done); } catch (err) { say(no, refusal(err)); }", "say(ok, typeof done === 'function' ? done(r) : done); } catch (err) { }"),
     ("refusal swallowed: Post to Community", LIB, "fail.textContent = String((err && err.message) || '').trim() || COMMUNITY_POST.noReason; fail.hidden = false;", ""),
     ("seed run twice adds twice: every run gets new keys", VIEW,
      "return data.adminCommunitySeed(items);", "root.zzN = (root.zzN || 0) + 1; return data.adminCommunitySeed(items.map(i => (i.kind === 'recipe' ? { ...i, key: `${i.key}-${root.zzN}` } : i)));"),

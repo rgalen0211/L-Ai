@@ -190,7 +190,7 @@ test('Add a Ryagram video: sent through admin_community_seed with kind video and
   p.key('video-link').value = 'https://www.youtube.com/vimeo';
   await p.key('video-add').click();
   assert.equal(called(db, 'admin_community_seed').length, 0);
-  assert.equal(p.key('refusal').textContent, A.WORDS.badLink);
+  assert.equal(p.key('video-refusal').textContent, A.WORDS.badLink);
   p.key('video-link').value = 'https://youtube.com/shorts/Ab3_dEfGhIj';
   p.key('video-title').value = ' Bridges by decade ';
   p.key('video-summary').value = 'Every bridge, decade by decade.';
@@ -198,8 +198,44 @@ test('Add a Ryagram video: sent through admin_community_seed with kind video and
   await p.key('video-add').click();
   assert.deepEqual(called(db, 'admin_community_seed'), [['admin_community_seed', { p_items: [{ kind: 'video', key: 'Ab3_dEfGhIj', title: 'Bridges by decade',
     summary: 'Every bridge, decade by decade.', credit: 'Made by Ryagram. Data: an invented source.' }] }]]);
-  assert.equal(p.key('message').textContent, 'Added 1, skipped 0 already there, 0 waiting for review.');
+  assert.equal(p.key('video-result').textContent, 'Added 1, skipped 0 already there, 0 waiting for review.');
+  assert.ok(visible(p.key('video-result')) && !visible(p.key('video-refusal')) && !visible(p.key('message')), 'said under the button, not at the top');
   assert.equal(p.key('video-link').value, '', 'the form is cleared');
+  assert.deepEqual([p.key('video-summary-count').textContent, p.key('video-credit-count').textContent], ['0\u00a0/\u00a0300', '0\u00a0/\u00a0200'], 'the counts start over');
+});
+
+test('Add a Ryagram video: the result and the refusals sit right under the button; a refusal keeps every field', async () => {
+  const db = fakeDb();
+  const SAID = 'Seed video video:Ab3_dEfGhIj is refused by the card check. Nothing was seeded.';
+  const rpc = async (name, args) => (name === 'admin_community_seed' ? { data: null, error: { message: SAID, code: '22023' } } : db.rpc(name, args));
+  const nodes = await A.create({ h, data: loadData(rpc), titles: async () => COMMUNITY, confirm: () => true, seed: async () => SEED, go: () => {} }).postsView();
+  const p = page(nodes);
+  const at = nodes.indexOf(p.key('video-add'));
+  assert.deepEqual(Array.from(nodes).slice(at + 1, at + 3).map(e => e.attrs['data-key']), ['video-result', 'video-refusal']);
+  const typed = { 'video-link': 'https://youtu.be/Ab3_dEfGhIj', 'video-title': 'Bridges', 'video-summary': 'Line one.\nLine two.', 'video-credit': 'Ryagram' };
+  for (const [k, value] of Object.entries(typed)) p.key(k).value = value;
+  await p.key('video-add').click();
+  assert.equal(p.key('video-refusal').textContent, SAID, 'the server sentence as is');
+  assert.ok(visible(p.key('video-refusal')) && !visible(p.key('video-result')) && !visible(p.key('refusal')));
+  for (const [k, value] of Object.entries(typed)) assert.equal(p.key(k).value, value, `${k} stays filled`);
+  p.key('video-link').value = 'https://vimeo.com/1';
+  await p.key('video-add').click();
+  assert.equal(p.key('video-refusal').textContent, A.WORDS.badLink);
+  assert.equal(p.key('video-title').value, 'Bridges', 'a bad link clears nothing');
+  await p.key('blocked-add').click();
+  assert.ok(!visible(p.key('video-refusal')), 'another action takes the old line away');
+});
+
+test('Add a Ryagram video: Summary is a text area of 3 rows toward 300, Credit counts toward 200, live', async () => {
+  const { p } = await posts();
+  const summary = p.key('video-summary'), credit = p.key('video-credit');
+  assert.deepEqual([summary.tag, summary.getAttribute('rows'), summary.getAttribute('maxlength'), credit.getAttribute('maxlength')], ['textarea', '3', '300', '200']);
+  assert.deepEqual([p.key('video-summary-count').textContent, p.key('video-credit-count').textContent], ['0\u00a0/\u00a0300', '0\u00a0/\u00a0200']);
+  summary.value = 'Line one.\nTwo.';
+  for (const fn of summary.listeners.input) await fn();
+  credit.value = 'Ryagram';
+  for (const fn of credit.listeners.input) await fn();
+  assert.deepEqual([p.key('video-summary-count').textContent, p.key('video-credit-count').textContent], ['14\u00a0/\u00a0300', '7\u00a0/\u00a0200']);
 });
 
 test('the posting switch: the state from my_community_posts; Open asks first and names the DMCA agent; No sends nothing; Close does not ask', async () => {
