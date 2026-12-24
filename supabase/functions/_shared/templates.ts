@@ -60,9 +60,10 @@ export const TEMPLATES = [
     datasets: SECTORS.map(([slug]) => `cbp_${slug}_share_state`), settings: { top_n: 10, axis: "fixed" }, confirmed: false },
 ];
 
-// The county permits map as Ryagram's own map template draws it (Ryan 12-15): from the template's start year, with the Alaska and Hawaii insets off (over 1990 to 2024
-// the insets fail universe_matches_geometry, five old Alaska area codes). Drop an entry here only when a full-range sheet passes with ENGINE's fix.
-export const INSETS_OFF_DATASETS: readonly string[] = ["bps_county_permits"];
+// The datasets whose U.S. map is never handed the Alaska and Hawaii insets (CC1 12-23): every county business (cbp_) set and three state sets, which the engine refuses with them on (no
+// values for Alaska or Hawaii), and county permits (over 1990 to 2024 a sheet check fails). Take one off only when ENGINE posts a sheet that passes with the insets on.
+const INSETS_OFF_IDS: readonly string[] = ["bps_county_permits", "easterlin_state_income_index", "redistricting_2026", "fdic_zero_branch_counties"];
+export const insetsOffFor = (datasetId: string): boolean => datasetId.startsWith("cbp_") || INSETS_OFF_IDS.includes(datasetId);
 /** The first year the map template draws a dataset from, when it is later than the data's own (null: the data's own). */
 export function mapStartOf(datasetId: string): string | null {
   return TEMPLATES.find((t) => t.id === "map")?.years?.[datasetId]?.start ?? null;
@@ -70,8 +71,8 @@ export function mapStartOf(datasetId: string): string | null {
 /** Words for a dataset whose map has its own defaults ("" for every other dataset). */
 export function mapDefaultsWords(datasetId: string): string {
   const from = mapStartOf(datasetId);
-  const parts = [from ? `starts in ${from.slice(0, 4)}` : "", INSETS_OFF_DATASETS.includes(datasetId) ? "leaves the Alaska and Hawaii insets off" : ""].filter(Boolean);
-  return parts.length ? `As a map, Ryagram's own template ${parts.join(" and ")}.` : "";
+  if (from) return `As a map, Ryagram's own template starts in ${from.slice(0, 4)}${insetsOffFor(datasetId) ? " and leaves the Alaska and Hawaii insets off" : ""}.`;
+  return insetsOffFor(datasetId) ? "As a map, the Alaska and Hawaii insets stay off for this data." : "";
 }
 
 export const UNMEASURED_WORDS =

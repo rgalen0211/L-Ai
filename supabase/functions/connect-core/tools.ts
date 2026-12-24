@@ -2,7 +2,7 @@
 // A tool's arguments are data from an untrusted client: no argument skips, waives or overrides a check, and
 // nothing a client sends reaches a path, a command line or an SQL string except as a validated value.
 import storySchema from "../_shared/story_schema.ts";
-import { cleanText, DATASETS, TEMPLATES, build, INSETS_OFF_DATASETS, mapDefaultsWords, mapStartOf } from "../_shared/templates.ts";
+import { cleanText, DATASETS, TEMPLATES, build, insetsOffFor, mapDefaultsWords, mapStartOf } from "../_shared/templates.ts";
 import { untrusted } from "../ai-editor/prompt.ts";
 import { textOk } from "./edit_state.ts";
 import { checkStoryStructured, usesViewFields } from "./story_check.ts";
@@ -306,7 +306,7 @@ function storyNotes(story: unknown): string {
     if (c.view !== "map") continue;
     const from = mapStartOf(c.dataset);
     if (from && typeof c.start === "string" && c.start < from) notes.add(`Note: as a map, "${DATASETS[c.dataset].label}" starts in ${from.slice(0, 4)} in Ryagram's own template, because one of the sheet's checks stops an earlier start.`);
-    if (c.settings?.state_insets === true && INSETS_OFF_DATASETS.includes(c.dataset)) notes.add(`Note: Ryagram's own map of "${DATASETS[c.dataset].label}" leaves the Alaska and Hawaii insets off; over its full range of years they stop one of the sheet's checks.`);
+    if (c.settings?.state_insets === true && insetsOffFor(c.dataset)) notes.add(`Note: as a map, "${DATASETS[c.dataset].label}" is drawn with the Alaska and Hawaii insets off; with them on, the contact sheet can be refused.`);
   }
   return notes.size ? ` ${[...notes].join(" ")} The story was saved as you sent it.` : "";
 }

@@ -7,7 +7,7 @@
 // Nothing here DECIDES a view for a person: the AI recommends one from the data, the person chooses (Ryan's view rule 12-09), and every refusal below is a sentence to pass on, unchanged.
 // The connector's own sentences (the ones that are NOT the engine's) are named as such where they are, so a reader always knows whose words they are.
 import { VIEW_FIELDS, VIEW_FIELDS_UNKNOWN } from "./view_fields_data.ts";
-import { INSETS_OFF_DATASETS, mapDefaultsWords } from "../_shared/templates.ts";
+import { insetsOffFor, mapDefaultsWords } from "../_shared/templates.ts";
 
 export const VIEWS = ["globe", "world", "us", "state", "lines"] as const;
 export type View = (typeof VIEWS)[number];
@@ -183,8 +183,8 @@ export function storyClipOf(a: ViewAnswer): { clip: ViewChoice["story_clip"] } {
   return { clip: Object.keys(settings).length ? { view: a.clip.view, settings } : { view: a.clip.view } };
 }
 
-/** The engine's clip with the insets taken off, for a dataset whose map is drawn without them (INSETS_OFF_DATASETS). */
-function insetsOff<T extends { settings?: unknown } | null | undefined>(clip: T): T {
+/** The engine's clip with the insets taken off, for a dataset whose map is drawn without them (insetsOffFor). */
+export function insetsOff<T extends { settings?: unknown } | null | undefined>(clip: T): T {
   const settings = clip?.settings as Record<string, unknown> | undefined;
   if (!clip || !settings || !("state_insets" in settings)) return clip;
   const { state_insets: _off, ...rest } = settings;
@@ -205,7 +205,10 @@ export function viewChoices(id: string, opts: { state?: string; level?: string }
     const c: ViewChoice = { view, label: VIEW_WORDS[view], ok: a.ok, why: a.why, clip: a.clip, story_clip: s.clip };
     if (example && a.ok) { c.needs_state = true; c.example_state = example; c.story_note = `${example} is only an example: put the person's own state, as its two-letter postal code, in settings.extent.`; }
     // a map this dataset draws with its own defaults (Ryan 12-15): the clip handed over carries no insets, and the words say which years work
-    if (INSETS_OFF_DATASETS.includes(id)) { c.clip = insetsOff(c.clip); c.story_clip = insetsOff(c.story_clip); }
+    if (insetsOffFor(id)) {
+      if (c.ok && c.clip?.settings && "state_insets" in c.clip.settings) c.why = "The lower 48 states, without the Alaska and Hawaii insets.";   // the engine's sentence promises the insets
+      c.clip = insetsOff(c.clip); c.story_clip = insetsOff(c.story_clip);
+    }
     const own = c.ok && c.story_clip?.view === "map" ? mapDefaultsWords(id) : "";
     if (own) c.story_note = c.story_note ? `${c.story_note} ${own}` : own;
     return c;

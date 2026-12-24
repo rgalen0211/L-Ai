@@ -324,16 +324,16 @@ test('state-level data and ONE state: the engine\'s sentence says why the one-st
   assert.deepEqual(chosen.data.clip, { view: 'map' }, 'no one-state extent for data the engine says is published by state only');
 });
 
-test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story carries (the engine\'s own: the globe view and the U.S. map\'s state_insets too)', lifted('cbp_county_establishments', async () => {
+test('view_fields in the answer: the five views, each with the engine\'s ok and sentence, and the clip a saved story carries (the engine\'s own, the globe view too; county business data without the insets)', lifted('cbp_county_establishments', async () => {
   const call = world();
   const r = await call('suggest_next_step', { ...OH, picture: 'county_map' });
   const by = Object.fromEntries(r.data.view_fields.views.map((v) => [v.view, v]));
   assert.deepEqual(Object.keys(by), ['globe', 'world', 'us', 'state', 'lines']);
   assert.equal(by.world.ok, false);
   assert.match(by.world.why, /so a world map would show nothing for the rest of the world/);
-  assert.deepEqual(by.us.story_clip, { view: 'map', settings: { state_insets: true } });
-  assert.deepEqual(by.us.clip.settings, { state_insets: true }, 'the engine\'s own clip is shown as it is');
-  assert.equal(by.us.story_note, undefined, 'nothing is left out of the clip, so nothing to explain');
+  assert.deepEqual(by.us.story_clip, { view: 'map' });
+  assert.equal(by.us.clip.settings, undefined, 'county business data: the engine refuses it with the insets on, so neither clip carries them');
+  assert.match(by.us.story_note, /Alaska and Hawaii insets stay off/);
   assert.equal(by.globe.ok, true);
   assert.deepEqual(by.globe.story_clip, { view: 'globe' });
   assert.equal(by.globe.story_note, undefined);

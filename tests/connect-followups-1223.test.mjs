@@ -7,8 +7,9 @@ import { makeCompile } from '../supabase/functions/connect-core/ajv_adapter.ts';
 import { callTool } from '../supabase/functions/connect-core/dispatch.ts';
 import { FakeWorld } from '../supabase/functions/connect-core/fake.ts';
 import { filmYears, storyFor } from '../supabase/functions/connect-core/intake.ts';
-import { fieldsSummary } from '../supabase/functions/connect-core/view_fields.ts';
-import { INSETS_OFF_DATASETS, mapDefaultsWords, mapStartOf } from '../supabase/functions/_shared/templates.ts';
+import { FIELD_DATASETS, fieldsSummary, insetsOff } from '../supabase/functions/connect-core/view_fields.ts';
+import { VIEW_FIELDS } from '../supabase/functions/connect-core/view_fields_data.ts';
+import { insetsOffFor, mapDefaultsWords, mapStartOf } from '../supabase/functions/_shared/templates.ts';
 
 const compile = makeCompile(Ajv2020);
 const A = { tokenHash: 'h-a', userId: 'u-a', clientId: 'client-a' };
@@ -66,7 +67,7 @@ test('no connector answer tells the AI to change a stopped story on its own', ()
 });
 
 test('the permits map handed to the AI carries no insets; other data keeps them; the words say the years', () => {
-  assert.deepEqual([...INSETS_OFF_DATASETS], ['bps_county_permits']);
+  assert.equal(insetsOffFor('bps_county_permits'), true);
   assert.equal(mapStartOf('bps_county_permits'), '2002');
   const own = fieldsSummary('bps_county_permits');
   for (const v of own.views) {
@@ -76,9 +77,11 @@ test('the permits map handed to the AI carries no insets; other data keeps them;
   }
   const us = own.views.find((v) => v.view === 'us');
   assert.deepEqual(us.story_clip, { view: 'map' }, 'an emptied settings object is left out');
-  const other = fieldsSummary('cbp_county_establishments').views.find((v) => v.view === 'us');
+  const other = fieldsSummary('state_obesity_fastfood').views.find((v) => v.view === 'us');
   assert.equal(other.story_clip.settings.state_insets, true, 'only the listed data loses its insets');
-  assert.equal(mapDefaultsWords('cbp_county_establishments'), '');
+  assert.match(other.why, /Alaska and Hawaii beside it/);
+  assert.equal(mapDefaultsWords('state_obesity_fastfood'), '');
+  assert.equal(mapDefaultsWords('cbp_county_establishments'), 'As a map, the Alaska and Hawaii insets stay off for this data.');
 });
 
 test('the catalog and the dataset record say it: from 2002, insets off', async () => {
@@ -127,7 +130,7 @@ test('a story outside the map defaults is saved as sent and said; inside them no
   const { id, r } = await saved(call, sent);
   assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
   assert.match(r.text, /starts in 2002 in Ryagram's own template, because one of the sheet's checks stops an earlier start\./);
-  assert.match(r.text, /leaves the Alaska and Hawaii insets off/);
+  assert.match(r.text, /is drawn with the Alaska and Hawaii insets off; with them on, the contact sheet can be refused\./);
   assert.match(r.text, /The story was saved as you sent it\./);
   const kept = (await call('get_story', { project_id: id })).data.story;
   assert.deepEqual(kept, sent, 'not one field was changed');
@@ -180,10 +183,70 @@ test('stopped sheets count toward the three-failure limit, and the fourth is ref
 
 test('the insets words are only for the listed data, and the permits record says to leave them off', async () => {
   assert.match(fieldsSummary('bps_county_permits').story_fields, /Leave state_insets off for it\./);
-  assert.doesNotMatch(fieldsSummary('cbp_county_establishments').story_fields, /Leave state_insets off/);
+  assert.doesNotMatch(fieldsSummary('state_obesity_fastfood').story_fields, /Leave state_insets off/);
   const { call } = world();
   const other = storyFor('state_obesity_fastfood', { view: 'map', settings: { state_insets: true } }, { start: '2012', end: '2022' });
   const { r } = await saved(call, other);
   assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
   assert.doesNotMatch(r.text, /insets off/);
+});
+
+const THREE = ['easterlin_state_income_index', 'redistricting_2026', 'fdic_zero_branch_counties'];
+const OFF = FIELD_DATASETS.filter((id) => id.startsWith('cbp_') || THREE.includes(id));
+const handsOn = (x) => /"state_insets":\s*true/.test(JSON.stringify(x));
+
+test('no county business set, and none of the three state sets, is handed state_insets true, in clip or story_clip', () => {
+  const engine = OFF.filter((id) => handsOn(VIEW_FIELDS.datasets[id].views));
+  assert.ok(engine.filter((id) => id.startsWith('cbp_')).length >= 74 && THREE.every((id) => engine.includes(id)), 'the engine\'s own table does offer them, so this test has something to take off');
+  for (const id of OFF) {
+    const own = fieldsSummary(id);
+    for (const v of own.views) {
+      assert.ok(!handsOn(v.clip) && !handsOn(v.story_clip), `${id} ${v.view}`);
+      if (v.ok && v.view === 'us') assert.doesNotMatch(v.why, /beside it/, id);
+    }
+    assert.match(own.story_fields, /Leave state_insets off for it\./, id);
+  }
+});
+
+test('dataset_info and suggest_next_step hand none of them out either', async () => {
+  for (const id of OFF) {
+    const { call } = world();   // a fresh person each time: these reads are rate limited
+    const info = await call('dataset_info', { dataset_id: id });
+    assert.ok(!info.isError && !handsOn(info.data) && /Leave state_insets off for it\./.test(info.text), `${id}: ${info.text.slice(0, 200)}`);
+    for (const extra of [{}, { picture: 'county_map' }]) {
+      const s = await call('suggest_next_step', { kind: 'data_film', dataset_id: id, ...extra });
+      assert.ok(!s.isError && !handsOn(s.data) && !/"state_insets":\s*true/.test(s.text), `${id}: ${s.text.slice(0, 200)}`);
+      assert.ok(s.data.view_fields, id);
+    }
+  }
+});
+
+test('a county business story with the insets on is saved as sent, with a plain note', async () => {
+  const { call } = world();
+  const sent = storyFor('cbp_retail_share_state', { view: 'map', settings: { state_insets: true } }, { start: '2012', end: '2022' });
+  const { id, r } = await saved(call, sent);
+  assert.equal(r.data.saved, true, JSON.stringify(r.data.errors));
+  assert.match(r.text, /is drawn with the Alaska and Hawaii insets off; with them on, the contact sheet can be refused\. The story was saved as you sent it\./);
+  assert.deepEqual((await call('get_story', { project_id: id })).data.story, sent);
+});
+
+test('before 2002 with a state named: still nothing built, at the picture step and the last one, and only years the data has are offered', async () => {
+  const { call } = world();
+  for (const where of [{ place: 'Ohio' }, { state: 'OH' }]) {
+    for (const extra of [{}, { picture: 'county_map' }]) {
+      const s = await call('suggest_next_step', { kind: 'data_film', dataset: 'building permits', years: '1980 to 2000', ...where, ...extra });
+      assert.equal(s.data.step, 'map_years', JSON.stringify({ ...where, ...extra }) + s.text);
+      assert.equal(s.data.story, null);
+      assert.equal(s.data.ask, 'Shall I make it as a line chart of 1990 to 2000, or as the map from 2002 on?');
+      assert.match(s.data.say, /You asked for 1980 to 2000; this data covers 1990 to 2024\./);
+    }
+  }
+});
+
+test('taking the insets off keeps the one state that was asked for', () => {
+  const one = fieldsSummary('bps_county_permits', { state: 'OH' }).views.find((v) => v.view === 'state');
+  assert.deepEqual(one.story_clip, { view: 'map', settings: { extent: { state: 'OH' } } });
+  // no clip in the engine's table carries both today, so the rule is checked on the function itself
+  assert.deepEqual(insetsOff({ view: 'map', settings: { state_insets: true, extent: { state: 'OH' } } }), { view: 'map', settings: { extent: { state: 'OH' } } });
+  assert.deepEqual(insetsOff({ view: 'map', settings: { state_insets: true } }), { view: 'map' });
 });
