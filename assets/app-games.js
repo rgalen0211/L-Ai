@@ -603,7 +603,6 @@
         const round = rounds[s.round], last = s.round + 1 >= rounds.length;
         kids = [h('h2', { tabindex: '-1' }, `Round ${s.round + 1}: the answer`), h('p', { class: 'gh-heard', id: 'gh-answer' }, `\u201c${round.answer.map(w => w.word).join(' ')}\u201d`),
           h('ul', { class: 'gh-results', id: 'gh-results' }, s.results.map(r => h('li', {}, h('strong', {}, r.name), ` ${r.points} points (${r.verdict})`, r.text ? h('span', { class: 'meta' }, ` \u201c${r.text}\u201d`) : null,          // GAMES 12-24: the verdict already says (no guess)
-           
             r.text ? h('span', { class: 'gh-marks' }, ' ', r.marks.map(markWord)) : null))),
           ...(s.mode === 'watch' ? [h('p', { class: 'meta', id: 'gw-resume' }, 'Press play on the TV and Playing below. This screen tells you when to pause for the next round.'), watchBox()] : []),
           h('button', { class: 'button primary', type: 'button', id: 'gh-next', onclick: act(() => dealNext()) }, last ? 'See the final scores' : (s.mode === 'watch' ? 'Deal the round' : 'Next round')), ...panel()];
