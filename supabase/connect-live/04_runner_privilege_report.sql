@@ -1,7 +1,7 @@
 -- NON-LIVE project (and later live, read-only): everything the role connect_runner can do, in ONE result grid, from the real catalogs.
 -- It looks at EVERY schema (no fixed list): any schema the role can enter, any function it can run, and any table, view or sequence it holds a privilege on, anywhere.
 -- Expected: schema usage on public only; EXECUTE on the connect_* functions listed in CONNECT-DESIGN.md; the harmless built-in helpers
--- every role has (auth.uid / auth.jwt / storage.foldername...); and NO table, view or sequence rows at all.
+-- every role has (auth.uid / auth.jwt / storage.foldername...); and NO table, view or sequence rows at all, except the two pg_net tables Ryan accepted (2026-12-23), which say 'look'.
 select 'schema usage'::text as kind, n.nspname::text as name
   from pg_namespace n where has_schema_privilege('connect_runner', n.oid, 'USAGE') and n.nspname not like 'pg\_%' and n.nspname <> 'information_schema'
 union all
@@ -17,7 +17,9 @@ select case when p.prorettype in ('trigger'::regtype, 'event_trigger'::regtype)
     -- graphql_public executable by everyone, but connect_runner has no usage on those schemas, so it cannot call them.
     and has_schema_privilege('connect_runner', n.oid, 'USAGE')
 union all
-select case when has_schema_privilege('connect_runner', n.oid, 'USAGE') then 'RELATION PRIVILEGE (must be none)'
+select case when has_schema_privilege('connect_runner', n.oid, 'USAGE') and n.nspname = 'net' and c.relname in ('_http_response', 'http_request_queue') and pg_get_userbyid(c.relowner) = 'supabase_admin'
+              then 'ACCEPTED RESIDUAL, look (Ryan, Q55 extension, typed to CC1 2026-12-23): pg_net table in schema net, owned by supabase_admin'
+            when has_schema_privilege('connect_runner', n.oid, 'USAGE') then 'RELATION PRIVILEGE (must be none)'
              else 'relation privilege in a schema it cannot enter (platform default, unreachable)' end, n.nspname || '.' || c.relname
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\_%' and c.relkind in ('r', 'v', 'm', 'p', 'f')
