@@ -61,8 +61,8 @@ export const TEMPLATES = [
 ];
 
 // The datasets whose U.S. map is never handed the Alaska and Hawaii insets (CC1 12-23): every county business (cbp_) set and three state sets, which the engine refuses with them on (no
-// values for Alaska or Hawaii), and county permits (over 1990 to 2024 a sheet check fails). Take one off only when ENGINE posts a sheet that passes with the insets on.
-const INSETS_OFF_IDS: readonly string[] = ["bps_county_permits", "easterlin_state_income_index", "redistricting_2026", "fdic_zero_branch_counties"];
+// values for Alaska or Hawaii), county permits (over 1990 to 2024 a sheet check fails) and the 1990s county population (CC1 18:17: it fails with them on). Take one off only when ENGINE posts a sheet that passes with the insets on.
+const INSETS_OFF_IDS: readonly string[] = ["bps_county_permits", "easterlin_state_income_index", "redistricting_2026", "fdic_zero_branch_counties", "county_population_1990s"];
 export const insetsOffFor = (datasetId: string): boolean => datasetId.startsWith("cbp_") || INSETS_OFF_IDS.includes(datasetId);
 /** The first year the map template draws a dataset from, when it is later than the data's own (null: the data's own). */
 export function mapStartOf(datasetId: string): string | null {

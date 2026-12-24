@@ -81,6 +81,7 @@ test('the permits map handed to the AI carries no insets; other data keeps them;
   assert.equal(other.story_clip.settings.state_insets, true, 'only the listed data loses its insets');
   assert.match(other.why, /Alaska and Hawaii beside it/);
   assert.equal(mapDefaultsWords('state_obesity_fastfood'), '');
+  assert.equal(insetsOffFor('county_population_2000s'), false, 'only the 1990s county population fails with them on');
   assert.equal(mapDefaultsWords('cbp_county_establishments'), 'As a map, the Alaska and Hawaii insets stay off for this data.');
 });
 
@@ -191,13 +192,13 @@ test('the insets words are only for the listed data, and the permits record says
   assert.doesNotMatch(r.text, /insets off/);
 });
 
-const THREE = ['easterlin_state_income_index', 'redistricting_2026', 'fdic_zero_branch_counties'];
-const OFF = FIELD_DATASETS.filter((id) => id.startsWith('cbp_') || THREE.includes(id));
+const NAMED = ['easterlin_state_income_index', 'redistricting_2026', 'fdic_zero_branch_counties', 'county_population_1990s'];
+const OFF = FIELD_DATASETS.filter((id) => id.startsWith('cbp_') || NAMED.includes(id));
 const handsOn = (x) => /"state_insets":\s*true/.test(JSON.stringify(x));
 
-test('no county business set, and none of the three state sets, is handed state_insets true, in clip or story_clip', () => {
+test('no county business set, and none of the four other listed sets, is handed state_insets true, in clip or story_clip', () => {
   const engine = OFF.filter((id) => handsOn(VIEW_FIELDS.datasets[id].views));
-  assert.ok(engine.filter((id) => id.startsWith('cbp_')).length >= 74 && THREE.every((id) => engine.includes(id)), 'the engine\'s own table does offer them, so this test has something to take off');
+  assert.ok(engine.filter((id) => id.startsWith('cbp_')).length >= 74 && NAMED.every((id) => engine.includes(id)), 'the engine\'s own table does offer them, so this test has something to take off');
   for (const id of OFF) {
     const own = fieldsSummary(id);
     for (const v of own.views) {
