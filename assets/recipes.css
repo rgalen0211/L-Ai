@@ -6,17 +6,25 @@ body.ryagram-look .recipe-tap{display:inline-block;padding:11px 2px;min-height:4
 body.ryagram-look .recipe-card h3{margin-top:0}
 body.ryagram-look .film-pic{display:block;width:100%;max-width:640px;height:auto;aspect-ratio:16/9;border-radius:6px;margin-bottom:.75rem}
 
-/* The report button, its form and the signed-out line (WEB 12-21, draft). Phone-sized targets, no horizontal overflow at 375. */
+/* The report button, its dialog and the signed-out line (restyled 12-25 to match the feed). Phone-sized targets, no horizontal overflow at 375. */
 body.ryagram-look .report-row{margin:.25rem 0 0}
-body.ryagram-look .report-form{margin-top:.75rem;max-width:34rem}
+body.ryagram-look .report-open::before{content:"\2691\00a0\00a0"}
+body.ryagram-look .report-row a.recipe-tap{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:.86rem;font-weight:600;text-decoration:none}
+body.ryagram-look dialog.report-dialog,body.ryagram-look .community-post>dialog.report-dialog{width:min(30rem,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);margin:auto;padding:0;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink);box-shadow:0 18px 60px #0008}
+body.ryagram-look .report-dialog::backdrop{background:#000a}
+body.ryagram-look .report-dialog h2{margin:0;padding:16px 20px;border-bottom:1px solid var(--line);font-size:1.1rem;line-height:1.3;letter-spacing:0}
+body.ryagram-look .report-form{margin:0;padding:14px 20px 16px;border:0;background:none;box-shadow:none}
 body.ryagram-look .report-form fieldset{margin:0 0 .75rem;padding:0;border:0}
-body.ryagram-look .report-form legend{padding:0;margin-bottom:.5rem;font-weight:600}
-body.ryagram-look .report-form .choice{display:flex;gap:.6rem;align-items:center;min-height:44px;margin:0;cursor:pointer}
-body.ryagram-look .report-form .choice input{margin:0;flex:none}
-body.ryagram-look .report-form textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;margin-top:.35rem}
-body.ryagram-look .report-form label[for]{display:block}
-body.ryagram-look .report-form button{min-height:44px}
-body.ryagram-look .report-status{min-height:1.4em;overflow-wrap:anywhere}
+body.ryagram-look .report-form legend{padding:0;margin-bottom:.5rem;font-weight:700}
+body.ryagram-look .report-form .choice{display:flex;gap:.7rem;align-items:center;min-height:44px;margin:0 0 6px;padding:6px 14px;border:1px solid var(--line);border-radius:14px;font-size:.93rem;font-weight:400;cursor:pointer}
+body.ryagram-look .report-form .choice:hover{background:var(--soft)}
+body.ryagram-look .report-form .choice:has(input:checked){border-color:var(--accent);background:var(--tint);font-weight:700}
+body.ryagram-look .report-form .choice input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--accent)}
+body.ryagram-look .report-form textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;margin:.35rem 0 0}
+body.ryagram-look .report-form label[for]{display:block;font-size:.85rem}
+body.ryagram-look .report-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px 0 0}
+body.ryagram-look .report-form .report-actions button{min-height:44px;margin:0}
+body.ryagram-look .report-status{min-height:1.4em;margin:8px 0 0;overflow-wrap:anywhere}
 body.ryagram-look .draft-banner{margin:0 0 1.25rem;padding:.6rem .8rem;border:1px solid var(--line,#3a3a44);border-radius:6px;font-weight:600}
 body.ryagram-look .copyright-list{margin:.5rem 0 1rem;padding-left:1.4rem}
 body.ryagram-look .copyright-list li{margin:.35rem 0}
@@ -26,7 +34,7 @@ body.ryagram-look .community-by{margin:.25rem 0}
 body.ryagram-look .community-mark{display:inline-block;margin-left:.4rem}
 body.ryagram-look .community-video{display:block;width:100%;max-width:640px;aspect-ratio:16/9;border:0;border-radius:6px}
 body.ryagram-look .community-play{min-height:44px}
-body.ryagram-look .post-form{margin:1.25rem 0;max-width:34rem}
+body.ryagram-look .post-form{margin:1.25rem 0;max-width:34rem;box-sizing:border-box;padding:18px 20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper)}
 body.ryagram-look .post-form fieldset{margin:0 0 .75rem;padding:0;border:0}
 body.ryagram-look .post-form legend{padding:0;margin-bottom:.5rem;font-weight:600}
 body.ryagram-look .post-form label{display:block;margin-top:.6rem}
@@ -39,10 +47,10 @@ body.ryagram-look [data-post-sentences] li{overflow-wrap:anywhere}
 /* a title, summary, handle or name a person typed may be one long word: it wraps, the page never scrolls sideways */
 [data-community-post], [data-profile-box], [data-post-mine-list] { min-width: 0; overflow-wrap: anywhere; }
 body.ryagram-look .post-form label.choice input{width:auto;flex:none;margin:.35rem 0 0}
-body.ryagram-look .post-mine button{min-height:44px;padding:0 .25rem;border:0;background:none;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+body.ryagram-look .post-mine button{min-height:44px;margin-left:6px;padding:6px 16px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+body.ryagram-look .post-mine button:hover{border-color:var(--accent);background:var(--soft)}
 
 /* The site's current look on the Community pages (WEB 12-23): the report form's edge is the orange, not the old wheat colour; the file picker is a pill like the other buttons. */
-body.ryagram-look .report-form{border-top-color:var(--accent)}
 body.ryagram-look input[type=file]{max-width:100%;color:var(--muted)}
 body.ryagram-look input[type=file]::file-selector-button{min-height:44px;margin-right:12px;padding:8px 18px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-weight:800;cursor:pointer}
 body.ryagram-look .brand-mark{display:inline-block;width:32px;height:32px;align-self:center;vertical-align:middle;background:url(/assets/icons/ryagram-64.png?v=20261205lg) center/contain no-repeat}
@@ -90,6 +98,11 @@ body.ryagram-look .community-steps span{display:inline-block;margin:3px 0;paddin
 body.ryagram-look .community-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
 body.ryagram-look .community-act{min-height:44px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:.86rem;font-weight:600;cursor:pointer}
 body.ryagram-look .community-act:disabled{cursor:default}
+body.ryagram-look .community-foot .community-act{border-radius:999px;background:var(--soft);padding:8px 14px}
+body.ryagram-look .community-foot .community-act:not(:disabled):hover{background:var(--tint);color:var(--accent-text)}
+/* the links that act as buttons in the side column and under a post */
+body.ryagram-look .community-box a.recipe-tap,body.ryagram-look .community-body a.recipe-tap,body.ryagram-look .recipe-card>p:not(.report-row)>a.recipe-tap{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border:1px solid var(--line-strong);border-radius:999px;color:var(--ink);font-size:.9rem;font-weight:700;text-decoration:none}
+body.ryagram-look .community-box a.recipe-tap:hover,body.ryagram-look .community-body a.recipe-tap:hover{border-color:var(--accent);background:var(--soft)}
 body.ryagram-look .community-share-said{margin:0;overflow-wrap:anywhere}
 body.ryagram-look .community-share-said[hidden]{display:none}
 body.ryagram-look .community-foot .report-row{margin:0 0 0 auto;font-size:.86rem}
@@ -111,7 +124,6 @@ body.ryagram-look .community-side-button{display:none;width:100%}
   body.ryagram-look .community-post>.community-vote{grid-column:1;grid-row:auto;flex-direction:row;justify-content:flex-start;gap:8px;margin:0;padding:6px 12px}
   body.ryagram-look .community-vote button{width:32px;height:32px}
   body.ryagram-look .community-vote small .community-soon{display:inline}
-  body.ryagram-look .community-foot .report-row{margin-left:0;flex-basis:100%}
 }
 /* the profile page lists the same cards without the side column */
 body.ryagram-look [data-profile-posts] .community-post{margin-top:16px}

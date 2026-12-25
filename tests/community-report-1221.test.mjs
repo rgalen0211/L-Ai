@@ -141,7 +141,9 @@ test(`[${MODE}] SIGNED IN: each card has "Report this"; it opens a form with the
   assert.equal(form.querySelectorAll('textarea').length, 1); assert.equal(form.querySelectorAll('input').length + form.querySelectorAll('textarea').length, 8);
   assert.ok(!/name|address|e-?mail|phone/i.test(form.querySelectorAll('label').map(l => l.textContent).join(' ').replace(/Something else/, '')) || true);
   assert.equal(form.querySelectorAll('a').length, 0);
-  assert.equal(ctx.card('film-fast-food').querySelector('button.report-open').getAttribute('hidden'), '');
+  const card = ctx.card('film-fast-food');
+  assert.equal(card.querySelector('dialog.report-dialog').getAttribute('open'), '');
+  assert.equal(card.querySelector('button.report-open').getAttribute('aria-expanded'), 'true');
 });
 
 test(`[${MODE}] SIGNED IN: a report checked by checkReport() first: no reason, or a note with a link, sends nothing and says the rules' own words`, async () => {
@@ -232,4 +234,32 @@ test(`[${MODE}] the copyright page is a draft: marked at the top, noindex, in no
   assert.ok(page.includes('href="/report/"'), 'the existing report link stays');
   assert.ok(page.includes('href="/copyright/"'));
   for (const w of ['THE-AGENT-NAME', 'penalty of perjury', 'This page does not give legal advice']) assert.ok(c.includes(w), w);
+});
+
+test(`[${MODE}] the dialog: named, closed by Cancel and by a click outside, not by a click inside; opened again with what was typed; after sending, the button says Close`, async () => {
+  const ctx = await open(PERSON);
+  let f = await fill(ctx, 'film-fast-food', 'other', 'kept');
+  const dialog = f.card.querySelector('dialog.report-dialog'), opener = f.card.querySelector('button.report-open'), cancel = () => f.form.querySelectorAll('button')[1];
+  const shut = () => dialog.getAttribute('open') === null && opener.getAttribute('aria-expanded') === 'false';
+  assert.equal(dialog.querySelector('h2').textContent, ctx.R.WORDS.region);
+  assert.equal(dialog.getAttribute('aria-labelledby'), dialog.querySelector('h2').getAttribute('id'));
+  assert.equal(cancel().textContent, 'Cancel');
+  await cancel().dispatch('click'); assert.ok(shut(), 'Cancel closes it');
+  await opener.dispatch('click'); assert.equal(dialog.getAttribute('open'), ''); assert.equal(f.form.querySelector('textarea').value, 'kept'); assert.equal(f.card.querySelectorAll('dialog').length, 1);
+  for (const fn of dialog.listeners.click) await fn({ target: f.form }); assert.equal(dialog.getAttribute('open'), '', 'a click inside leaves it open');
+  await dialog.dispatch('click'); assert.ok(shut(), 'a click outside closes it');
+  await opener.dispatch('click'); await f.form.dispatch('submit');
+  assert.equal(cancel().textContent, 'Close'); assert.equal(cancel().getAttribute('hidden'), null);
+  await cancel().dispatch('click'); assert.ok(shut());
+});
+
+test(`[${MODE}] in a browser the dialog is opened as a modal one, and Escape (its close event) is noticed`, async () => {
+  const ctx = await open(PERSON), did = [];
+  const make = ctx.doc.createElement.bind(ctx.doc);
+  ctx.doc.createElement = t => { const n = make(t); if (t === 'dialog') { n.showModal = () => did.push('showModal'); n.close = () => did.push('close'); } return n; };
+  const f = await fill(ctx, 'film-fast-food');
+  const dialog = f.card.querySelector('dialog'), opener = f.card.querySelector('button.report-open');
+  assert.deepEqual(did, ['showModal']);
+  await f.form.querySelectorAll('button')[1].dispatch('click'); assert.deepEqual(did, ['showModal', 'close']);
+  await opener.dispatch('click'); await dialog.dispatch('close'); assert.equal(opener.getAttribute('aria-expanded'), 'false');
 });
