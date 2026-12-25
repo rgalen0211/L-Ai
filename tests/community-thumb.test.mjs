@@ -53,10 +53,10 @@ test('a store that fails is said, not hidden', async () => {
 
 const get = (d, id = ID) => handle(new Request('https://x.test/f?id=' + id), d);      // an <img>: no Origin, no login
 
-test('GET: the picture of a post the public can see, from our copy, kept a day; nothing is asked of YouTube', async () => {
+test('GET: the picture of a post the public can see, from our copy, kept an hour; nothing is asked of YouTube', async () => {
   const x = deps({ load: async p => (p === `${ID}.jpg` ? jpeg(30) : null) });
   const r = await get(x.d);
-  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.equal(r.headers.get('cache-control'), 'public, max-age=86400, s-maxage=86400');
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.equal(r.headers.get('cache-control'), 'public, max-age=3600, s-maxage=3600');
   assert.equal((await r.arrayBuffer()).byteLength, 30); assert.equal(x.fetched.length, 0);
 });
 

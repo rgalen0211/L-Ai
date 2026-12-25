@@ -4,13 +4,14 @@
 //              notices; WEB 12-24). "Can see" is the public feed itself (community_feed), so the rule is the same as the page's. No copy yet: fetched and kept then.
 //   POST       admin only, when a video is added: fetch and keep the copy now. The caller's own login is checked and the DATABASE says whether they are an admin.
 //   GET is limited per caller (the house hit counter): PER_MINUTE pictures a minute and PER_DAY a day, then 429. The caller is a hash of the platform's address, never the address.
-//   Browsers and any cache in front keep a picture one day (Ryan 12-24), so a post hidden today can still show its picture to someone who already had it, for up to a day.
+//   Browsers and any cache in front keep a picture one hour (Ryan 12-25), so a hidden or taken-down post's picture is gone for everyone within the hour. No purge: it could
+//   never reach a browser's own copy.
 // The only address it ever fetches is built from an 11-character video id on i.ytimg.com. Tests: tests/community-thumb.test.mjs.
 export const BUCKET = "community-thumbs";
 export const MAX_BYTES = 1024 * 1024;
 const YT = /^[A-Za-z0-9_-]{11}$/;
 export const PAGE = 100, MAX_PAGES = 20;                                    // how far back the visible-post search goes: 2000 videos
-export const KEEP_SECONDS = 86400;                                           // one day in browsers and caches (Ryan 12-24)
+export const KEEP_SECONDS = 3600;                                            // one hour in browsers and caches (Ryan 12-25)
 export const PER_MINUTE = 120, PER_DAY = 1000;                               // pictures for one caller
 export const SOURCES = (id: string) => [`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, `https://i.ytimg.com/vi/${id}/mqdefault.jpg`];   // both 16:9
 
