@@ -123,9 +123,25 @@ def main():
             # the feed, signed out
             page, seen, ctx, logs = open_page(b, port, w, "/community/", {})
             check(page.locator("[data-community-kind]").count() == 4 and page.locator("[data-community-static]").count() == 0, f"{w} feed: the four posts replace the Beta 1 cards")
-            check(page.locator("iframe").count() == 0 and not any("youtube" in u for _, u in seen), f"{w} feed: nothing from YouTube before a click")
+            check(page.locator("iframe").count() == 0 and not any("youtube" in u or "ytimg" in u for _, u in seen), f"{w} feed: nothing from YouTube before a click")
             check(not page.locator("[data-community-note]").is_visible() and not page.locator("[data-community-more]").is_visible(), f"{w} feed: no failure note, no Load more for four posts")
             common(page, logs, w, "feed")
+            # the side column: beside the feed on a wide screen; folded under one button on a phone
+            side, fold = page.locator(".community-side"), page.locator("[data-community-side-button]")
+            if w == 375:
+                check(fold.is_visible() and not side.is_visible(), f"{w} feed: the side column is folded under its button")
+                fold.click()
+                check(side.is_visible() and fold.get_attribute("aria-expanded") == "true", f"{w} feed: the button opens it")
+                fold.click()
+            else:
+                check(side.is_visible() and not fold.is_visible(), f"{w} feed: the side column shows beside the posts")
+            check(page.locator(".community-sorts button:disabled").count() == 2 and page.locator(".community-vote button:disabled").count() == 4, f"{w} feed: Hot, Top and the votes are off")
+            before = len([u for _, u in seen if "community_feed" in u])
+            page.locator('[data-community-filter="video"]').click()
+            page.wait_for_timeout(500)
+            check(len([u for _, u in seen if "community_feed" in u]) == before + 1, f"{w} feed: a kind button asks the server again")
+            page.locator('[data-community-filter=""]').click()
+            page.wait_for_timeout(500)
             with page.expect_download() as d:
                 page.locator("button.recipe-use").first.click()
             check(d.value.suggested_filename.endswith(".json"), f"{w} feed: 'Use this recipe' downloads a .json file ({d.value.suggested_filename})")
@@ -180,7 +196,7 @@ def main():
             c.locator("button.report-open").click()
             c.locator("input[value=harassment]").check()
             common(page, logs, w, "report-form")
-            c.locator("form.report-form button.button").click()
+            c.locator("form.report-form button[type=submit]").click()
             for _ in range(50):
                 if len(c.locator("p.report-status").inner_text()) > 20:
                     break

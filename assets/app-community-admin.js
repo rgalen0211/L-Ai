@@ -86,6 +86,7 @@
     videoSummary: 'Summary (optional)',
     videoCredit: 'Credit (who made it, and the data it uses)',
     videoAdd: 'Add the video',
+    noPicture: 'Its picture could not be stored, so it shows without one. Press Add the video again to retry.',
     badLink: 'That is not a YouTube video link. Paste the link from the video\u2019s Share button.',
     blockedTitle: 'Blocked names',
     blockedAbout: 'A post that uses a blocked name is refused. Names match whole words, whatever the case or punctuation.',
@@ -308,6 +309,10 @@
     // ---------------------------------------------------------------------------------------- #/admin/community/posts (Community version 1)
     async function postsView() {
       const error = errorBox(), msg = messageLine();
+      // the video form's own two lines, under its button: the screen's top lines are out of sight from down there
+      const videoMsg = messageLine(), videoError = errorBox();
+      videoMsg.setAttribute('data-key', 'video-result');
+      videoError.setAttribute('data-key', 'video-refusal');
       const out = h('div', { 'data-key': 'posts' }, h('p', { class: 'form-note' }, W.loading));
       const counts = h('p', { class: 'form-note', 'data-key': 'waiting-count' });
       let status = 'all';
@@ -319,11 +324,12 @@
         }, label)));
       }
       // One call, its sentence or the server's refusal, then everything is read again (refused or not).
-      async function act(button, work, done) {
-        say(error, ''); say(msg, '');
+      const clearLines = () => { for (const el of [error, msg, videoError, videoMsg]) say(el, ''); };
+      async function act(button, work, done, ok = msg, no = error) {
+        clearLines();
         await busy(button, '\u2026', async () => {
           let r;
-          try { r = await work(); say(msg, typeof done === 'function' ? done(r) : done); } catch (err) { say(error, refusal(err)); }
+          try { r = await work(); say(ok, typeof done === 'function' ? done(r) : done); } catch (err) { say(no, refusal(err)); }
           await Promise.all([load(), readSwitch()]);
         });
       }
@@ -391,15 +397,29 @@
       const v = {
         link: h('input', { type: 'url', id: 'cp-video-link', maxlength: '200', autocomplete: 'off', 'data-key': 'video-link' }),
         title: h('input', { type: 'text', id: 'cp-video-title', maxlength: '60', autocomplete: 'off', 'data-key': 'video-title' }),
-        summary: h('input', { type: 'text', id: 'cp-video-summary', maxlength: '300', autocomplete: 'off', 'data-key': 'video-summary' }),
-        credit: h('input', { type: 'text', id: 'cp-video-credit', maxlength: '200', autocomplete: 'off', 'data-key': 'video-credit' })
+        summary: h('textarea', { rows: '3', id: 'cp-video-summary', maxlength: '300', autocomplete: 'off', 'data-key': 'video-summary', 'aria-describedby': 'cp-video-summary-count', oninput: () => recount() }),
+        credit: h('input', { type: 'text', id: 'cp-video-credit', maxlength: '200', autocomplete: 'off', 'data-key': 'video-credit', 'aria-describedby': 'cp-video-credit-count', oninput: () => recount() })
       };
+      // on the label's line; aria-hidden keeps it out of the label's name, the box's aria-describedby still reads it
+      const countLine = name => h('span', { class: 'meta', id: `cp-video-${name}-count`, 'data-key': `video-${name}-count`, 'aria-hidden': 'true' });
+      const counted = { summary: countLine('summary'), credit: countLine('credit') };
+      const recount = () => { for (const [k, el] of Object.entries(counted)) el.textContent = `${v[k].value.length}\u00a0/\u00a0${v[k].getAttribute('maxlength')}`; };
+      recount();
+      const countedField = (label, name) => { const [l, input] = field(label, v[name]); l.append(' \u00b7 ', counted[name]); return [l, input]; };
       const videoBtn = h('button', { class: 'button secondary small', type: 'button', 'data-key': 'video-add' }, W.videoAdd);
       videoBtn.onclick = () => {
         const id = youtubeId(v.link.value);
-        if (!id) { say(msg, ''); say(error, W.badLink); return undefined; }
+        if (!id) { clearLines(); say(videoError, W.badLink); return undefined; }
         const item = { kind: 'video', key: id, title: v.title.value.trim(), summary: v.summary.value.trim(), credit: v.credit.value.trim() };
-        return act(videoBtn, async () => { const r = await data.adminCommunitySeed([item]); for (const k of Object.keys(v)) v[k].value = ''; return r; }, W.seeded);
+        // a refusal throws before the clearing, so what was typed stays
+        // then the server keeps our own copy of its picture; if that fails the post is in all the same, and the fields stay so a second press tries the picture again
+        return act(videoBtn, async () => {
+          const r = await data.adminCommunitySeed([item]);
+          let stored = true;
+          try { await data.communityThumb(id); } catch { stored = false; }
+          if (stored) { for (const k of Object.keys(v)) v[k].value = ''; recount(); }
+          return { ...r, stored };
+        }, r => (r.stored ? W.seeded(r) : `${W.seeded(r)} ${W.noPicture}`), videoMsg, videoError);
       };
 
       // blocked names: add and remove; the server says how many there are
@@ -407,7 +427,7 @@
       const nameBtn = (add, label, key) => {
         const b = h('button', { class: 'button secondary small', type: 'button', 'data-key': key }, label);
         b.onclick = () => (name.value.trim() ? act(b, async () => { const r = await data.adminCommunityBlockedName(name.value.trim(), add); name.value = ''; return r; }, r => W.blockedCount(r && r.names))
-          : (say(msg, ''), say(error, W.needName)));
+          : (clearLines(), say(error, W.needName)));
         return b;
       };
       const field = (label, input) => [h('label', { for: input.getAttribute('id') }, label), input];
@@ -420,7 +440,9 @@
         h('h2', {}, W.switchTitle), switchState, h('div', { class: 'inline-row' }, openBtn, ' ', closeBtn),
         h('h2', {}, W.seedTitle), h('p', { class: 'form-note' }, W.seedAbout), seedBtn,
         h('h2', {}, W.videoTitle), h('p', { class: 'form-note' }, W.videoAbout),
-        h('div', { class: 'template-fields', 'data-key': 'video-form' }, field(W.videoLink, v.link), field(W.videoName, v.title), field(W.videoSummary, v.summary), field(W.videoCredit, v.credit), videoBtn),
+        h('div', { class: 'template-fields', 'data-key': 'video-form' }, h('div', {}, field(W.videoLink, v.link)), h('div', {}, field(W.videoName, v.title)),
+          h('div', {}, countedField(W.videoSummary, 'summary')), h('div', {}, countedField(W.videoCredit, 'credit'))),
+        videoBtn, videoMsg, videoError,
         h('h2', {}, W.blockedTitle), h('p', { class: 'form-note' }, W.blockedAbout),
         h('div', { class: 'inline-row', 'data-key': 'blocked-form' }, ...field(W.blockedName, name), ' ', nameBtn(true, W.blockedAdd, 'blocked-add'), ' ', nameBtn(false, W.blockedRemove, 'blocked-remove'))];
     }

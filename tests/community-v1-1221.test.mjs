@@ -150,7 +150,9 @@ test(`[${MODE}] FEED: user text is text. A hostile title, summary, credit, name 
   const feed = [post({ title: evil, summary: '<b>bold</b> & "quotes"', handle: 'maker"><script>alert(1)</script>', display_name: evil, kind: 'video', item_kind: 'media', youtube_id: 'dQw4w9WgXcQ', credit: '<i>credit</i>' })];
   const c = await open('feed', 'anon', { feed });
   const card = c.q('section');
-  assert.equal(card.querySelector('h3').textContent, evil); assert.equal(card.querySelectorAll('img').length + card.querySelectorAll('script').length + card.querySelectorAll('b').length + card.querySelectorAll('i').length, 0);
+  assert.equal(card.querySelector('h3').textContent, evil);
+  assert.equal(card.querySelectorAll('img').length + card.querySelectorAll('script').length + card.querySelectorAll('i').length, 0);
+  assert.deepEqual(card.querySelectorAll('b').map(x => x.textContent), ['0'], 'the one <b> is the card\'s own vote count');
   assert.equal(card.querySelectorAll('p').map(p => p.textContent).includes('<b>bold</b> & "quotes"'), true);
   assert.ok(card.querySelectorAll('p').map(p => p.textContent).includes('Credit: <i>credit</i>'));
   assert.equal(card.querySelector('p.community-by').querySelectorAll('a').length, 0, 'a handle that is not a handle is not made a link');
@@ -356,4 +358,43 @@ test(`[${MODE}] CARDS: "Use this recipe" on a seeded recipe downloads exactly th
   const gone = await open('feed', 'anon', { feed: [post({ id: card.id })] });                 // a stale page still showing the card
   await gone.q('button.recipe-use').dispatch('click');
   assert.equal(gone.saved.length, 0); assert.equal(gone.q('section p[role=status]').textContent, 'This recipe could not be downloaded. Try again later.');
+});
+
+// ---------------------------------------------------------------------------------------------------------------- the feed's look (WEB 12-23, Ryan approved the mockup)
+test(`[${MODE}] FEED CARDS: the real posted time, disabled votes and comments, the report line in the foot; nothing is written when the server sent no time`, async () => {
+  const feed = [post({ id: 'pBBBBBBBBBBBBBBBBBBBBBB', at: '2026-12-20T09:00:00Z' }), post({ id: 'pCCCCCCCCCCCCCCCCCCCCCC', at: undefined })];
+  const c = await open('feed', 'anon', { feed });
+  const [a, b] = c.qa('[data-community-kind]');
+  const t = a.querySelector('time');
+  assert.equal(t.getAttribute('datetime'), '2026-12-20T09:00:00Z'); assert.equal(t.getAttribute('title'), 'Dec 20, 2026'); assert.match(t.textContent, /^(just now|\d+ (minute|hour|day)s? ago|Dec 20, 2026)$/);
+  assert.equal(b.querySelector('time'), null);
+  assert.ok(a.querySelector('div.community-vote button').hasAttribute('disabled')); assert.equal(a.querySelector('div.community-vote b').textContent, '0');
+  assert.ok(a.querySelector('button.community-act').hasAttribute('disabled'));
+  assert.equal(a.querySelectorAll('div.community-foot p.report-row').length, 1);
+});
+
+test(`[${MODE}] FEED FILTERS: each kind asks the server for that kind; an empty one says so; All asks for everything again`, async () => {
+  await server.seed([...recipes, ...videos(2)]);
+  const c = await open('feed', 'anon');
+  assert.ok(shown(c.q('[data-community-bar]')));
+  const pick = async k => { await c.q(`[data-community-filter="${k}"]`).dispatch('click'); return byKind(c); };
+  assert.deepEqual(await pick('video'), ['video', 'video']);
+  assert.deepEqual(await pick('film'), []); assert.equal(c.q('[data-community-empty]').textContent, 'No films posted yet. Sharing your own is coming soon.'); assert.ok(shown(c.q('[data-community-empty]')));
+  assert.equal((await pick('recipe')).length, 5); assert.ok(!shown(c.q('[data-community-empty]')));
+
+  await c.qa('[data-community-filter]')[0].dispatch('click');
+  assert.equal(cardIds(c).length, 7);
+  assert.deepEqual(c.calls.filter(x => x.name === 'community_feed').map(x => x.args.p_kind), [null, 'video', 'film', 'recipe', null]);
+  assert.equal(c.qa('p.report-row').length, 7, 'every drawn card has its report line');
+});
+
+test(`[${MODE}] PICTURES: the five videos posted before the server kept them use this site's copies, which are here; a later video uses our storage; neither is YouTube`, () => {
+  const win = { RYAGRAM_COMMUNITY_V1_MANUAL: true };
+  vm.runInNewContext(v1Js, { window: win, console });
+  const { thumbUrl, OWN_THUMBS } = win.ryagramCommunityV1;
+  assert.deepEqual([...OWN_THUMBS].sort(), ['-HleR4Xtgjc', '6Vgfp4WzHh4', 'UC4j77KYVQ8', 'dHZNQs4udVY', 'h32_9Gd8cOg']);
+  for (const id of OWN_THUMBS) { const u = thumbUrl(id, 'https://x.supabase.co'); assert.equal(u, `/assets/community-thumbs/${id}.jpg`); assert.ok(fs.statSync(new URL('.' + u, root)).size > 10000, id); }
+  assert.equal(thumbUrl('Ab3_dEfGhIj', 'https://x.supabase.co'), 'https://x.supabase.co/storage/v1/object/public/community-thumbs/Ab3_dEfGhIj.jpg');
+  assert.equal(thumbUrl('Ab3_dEfGhIj', ''), null);
+  for (const p of [pages.feed, pages.profile]) assert.match(p, /img-src 'self' https:\/\/jxtkfishqfxuptwjzczz\.supabase\.co;/);
 });

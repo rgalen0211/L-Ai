@@ -23,7 +23,10 @@ const mutants = [
   // the rest
   ['an empty feed shows an empty page', 'if (!cards.length) { await fallback(false); return; }', 'if (!cards.length) { if (stat) stat.remove(); return; }'],
   ['a feed failure has no note', 'if (failed) say(note, WORDS.feed_failed);', ''],
-  ['the cards get no Report button', 'for (const c of cards) await ctx.report.addReportRow(doc, c, ctx.client, ctx.rules, ctx.log);', ''],
+  ['the cards get no Report button', 'await ctx.report.addReportRow(doc, c, ctx.client, ctx.rules, ctx.log);', ''],
+  ['the kind buttons ask for everything', "kind = f.getAttribute('data-community-filter') || null;", 'kind = null;'],
+  ['a video picture is asked of YouTube', "'/assets/community-thumbs/' + id + '.jpg'", "'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'"],
+  ['an empty kind says nothing', "say(empty, next.length ? '' : kind === 'film' ? WORDS.empty_film : WORDS.empty);", ''],
   ['Load more asks for the first page again', 'const next = await load(last && last.at ? last.at : null);', 'const next = await load(null);'],
   ['the video player is the cookie-setting youtube host', 'https://www.youtube-nocookie.com/embed/', 'https://www.youtube.com/embed/'],
   ['a handle that is not a handle is made a link', 'const who = HANDLE.test(handle) ? el(', 'const who = true ? el('],

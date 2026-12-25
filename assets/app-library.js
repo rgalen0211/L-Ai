@@ -873,7 +873,7 @@
         const mcVendor = vendorSelect('cost-mc-vendor', false);
         const mcAmount = num('cost-mc-amount');
         const mcDate = day('cost-mc-date');
-        const mcNote = h('input', { id: 'cost-mc-note', name: 'note', type: 'text', maxlength: '300', placeholder: 'For example: uselai.com renewal' });
+        const mcNote = h('input', { id: 'cost-mc-note', name: 'note', type: 'text', maxlength: '300', placeholder: 'For example: ryagram.com renewal' });
         const th = (t, numeric) => h('th', { scope: 'col', class: numeric ? 'num' : null }, t);
         return section('Costs',
           h('p', { class: c.thresholds.some(t => t.status === 'over') ? 'app-error' : '' }, O.costLine(c)),
@@ -1017,7 +1017,7 @@
       return [
         h('a', { href: '#/', class: 'back' }, '\u2190 All projects'),
         h('h1', { tabindex: '-1' }, 'Visits and signups'),
-        h('p', { class: 'form-note' }, 'Page loads of uselai.com/ryagram/ by day (New York time) and by link source (?ref=youtube, or the film link\u2019s utm_source), next to waitlist signups. A cookieless tally: nothing identifies a visitor, so these are visits, not people. Cloudflare Web Analytics is the independent total.'),
+        h('p', { class: 'form-note' }, 'Page loads of ryagram.com/ryagram/ by day (New York time) and by link source (?ref=youtube, or the film link\u2019s utm_source), next to waitlist signups. A cookieless tally: nothing identifies a visitor, so these are visits, not people. Cloudflare Web Analytics is the independent total.'),
         h('div', { class: 'inline-row' }, h('label', { for: DAYS_ID }, 'Period'), range),
         body, error
       ];

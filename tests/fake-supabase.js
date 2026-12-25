@@ -1052,6 +1052,7 @@
             log.push({ joined: email });
             return { data: { message: 'If that email can join, a link to finish making your account is on its way. It works once. If it has not come in a few minutes, try again later. Already have an account? Sign in instead.' }, error: null };
           }
+          if (name === 'community-thumb') return { data: { stored: true }, error: null };   // CONNECT's pattern: the mock answers as the function does (supabase/functions/community-thumb/core.ts)
           if (name === 'approve-waiting') {
             // Mock of CONNECT's approve-waiting: admin only; refuses an unconfirmed address; answers {status, message} (mail is not switched on in the mock, so 'saved').
             if (!adminMock()) return { data: null, error: { message: 'x', context: { status: 403, json: async () => ({ error: 'Only an admin can approve.' }) } } };

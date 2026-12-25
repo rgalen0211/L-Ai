@@ -13,6 +13,10 @@
     more_failed: 'More posts could not be loaded. Try again later.',
     by: 'by ',
     official: 'Ryagram',
+    votes: 'votes', soon: 'soon', vote_label: 'Vote, coming soon', comments: 'Comments', share: 'Share', copied: 'Link copied', share_failed: 'Copy this link: ',
+    empty: 'Nothing here yet.', empty_film: 'No films posted yet. Sharing your own is coming soon.', filter_failed: 'These posts could not be loaded. Try again later.',
+    now: 'just now', ago: ' ago', minute: 'minute', hour: 'hour', day: 'day',
+    step_videos: 'Your videos', step_recipe: 'This recipe', step_film: 'Your film',
     tag_recipe: 'Recipe', tag_film: 'Film', tag_video: 'Video',
     licence: 'Licence: ',
     credit: 'Credit: ',
@@ -64,12 +68,47 @@
   }
 
   // ------------------------------------------------------------------------------------------------------------------ a card
-  function byLine(doc, p) {
+  // The five videos posted before the server kept pictures: their copies are in this site. Any later one is in our own storage, put there by the community-thumb function
+  // when the admin adds the video. Either way the picture comes from us: nothing is asked of YouTube until Play is pressed.
+  const OWN_THUMBS = Object.freeze(['dHZNQs4udVY', '-HleR4Xtgjc', '6Vgfp4WzHh4', 'h32_9Gd8cOg', 'UC4j77KYVQ8']);
+  const thumbUrl = (id, storage) => (OWN_THUMBS.includes(id) ? '/assets/community-thumbs/' + id + '.jpg' : storage ? storage + '/storage/v1/object/public/community-thumbs/' + id + '.jpg' : null);
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // The real time the server says the post was made: "3 hours ago" for under 30 days, else the date. No time the server did not send is ever written.
+  function timeFor(doc, at, now) {
+    const t = typeof at === 'string' ? Date.parse(at) : NaN;
+    if (!Number.isFinite(t)) return null;
+    const d = new Date(t), date = MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
+    const min = Math.floor(Math.max(0, now - t) / 60000);
+    const some = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's') + WORDS.ago;
+    const text = min < 1 ? WORDS.now : min < 60 ? some(min, WORDS.minute) : min < 1440 ? some(Math.floor(min / 60), WORDS.hour) : min < 43200 ? some(Math.floor(min / 1440), WORDS.day) : date;
+    return el(doc, 'time', { datetime: at, title: date }, text);
+  }
+
+  function metaLine(doc, p, now) {
     const handle = typeof p.handle === 'string' ? p.handle : '';
     const who = HANDLE.test(handle) ? el(doc, 'a', { href: '/community/profile/?h=' + encodeURIComponent(handle) }, handle) : el(doc, 'span', {}, handle);
-    const line = el(doc, 'p', { class: 'form-note community-by' }, WORDS.by, who);
-    if (p.official === true) line.append(' ', el(doc, 'span', { class: 'rg-tag community-mark' }, WORDS.official));
+    const by = el(doc, 'p', { class: 'community-by' }, WORDS.by, who);
+    if (p.official === true) by.append(' ', el(doc, 'span', { class: 'rg-tag community-mark' }, WORDS.official));
+    const line = el(doc, 'div', { class: 'community-meta' }, el(doc, 'span', { class: 'rg-tag community-kind' }, WORDS['tag_' + p.kind]), ' ', by);
+    const when = timeFor(doc, p.at, now);
+    if (when) line.append(' ', when);
     return line;
+  }
+
+  const soon = doc => el(doc, 'span', { class: 'community-soon' }, WORDS.soon);
+
+  // The row under a post: Comments (not built yet), Share, and the report line that community-report.js adds (attachReports moves it here).
+  function footFor(doc, p, ctx) {
+    const comments = el(doc, 'button', { type: 'button', class: 'community-act', disabled: '' }, WORDS.comments, ' ', soon(doc));
+    const share = el(doc, 'button', { type: 'button', class: 'community-act community-share' }, WORDS.share);
+    const said = el(doc, 'span', { class: 'form-note community-share-said', role: 'status', 'aria-live': 'polite' });
+    share.addEventListener('click', async () => {
+      const url = (ctx.origin || '') + '/community/#' + p.id;
+      try { if (await ctx.share(url, String(p.title == null ? '' : p.title)) === 'copied') say(said, WORDS.copied); }
+      catch (e) { if (!e || e.name !== 'AbortError') say(said, WORDS.share_failed + url); }   // the person closing the share sheet is not a failure
+    });
+    return el(doc, 'div', { class: 'community-foot' }, comments, ' ', share, ' ', said);
   }
 
   // The card of one post, or null when it is not something a public page may show.
@@ -77,15 +116,14 @@
     if (!p || typeof p !== 'object' || !ID.test(p.id) || !['recipe', 'film', 'video'].includes(p.kind)) return null;
     if (p.status !== undefined && p.status !== 'public') return null;                 // the server sends only public posts; a page never shows a waiting or hidden one
     const itemKind = p.kind === 'recipe' ? 'recipe' : 'media';                         // a film and a video are reported as media, a recipe as a recipe
-    const card = el(doc, 'section', { class: 'recipe-card' + (p.kind === 'recipe' ? '' : ' film-card'), id: p.id, 'data-community-kind': itemKind, 'data-community-post': p.kind });
-    card.append(el(doc, 'p', { class: 'rg-tag' }, WORDS['tag_' + p.kind]), el(doc, 'h3', {}, String(p.title == null ? '' : p.title)));
-    if (p.summary) card.append(el(doc, 'p', {}, String(p.summary)));
-    if (p.licence) card.append(el(doc, 'p', { class: 'form-note' }, WORDS.licence + String(p.licence)));
-    if (p.kind === 'video' && p.credit) card.append(el(doc, 'p', { class: 'form-note' }, WORDS.credit + String(p.credit)));
-    card.append(byLine(doc, p));
+    const card = el(doc, 'section', { class: 'recipe-card community-post' + (p.kind === 'recipe' ? '' : ' film-card'), id: p.id, 'data-community-kind': itemKind, 'data-community-post': p.kind });
+    const vote = el(doc, 'div', { class: 'community-vote' },
+      el(doc, 'button', { type: 'button', disabled: '', 'aria-label': WORDS.vote_label }, '\u25b2'), el(doc, 'b', {}, '0'), el(doc, 'small', {}, WORDS.votes + ' ', soon(doc)));
+    const body = el(doc, 'div', { class: 'community-body' }, metaLine(doc, p, ctx.now()), el(doc, 'h3', {}, String(p.title == null ? '' : p.title)));
+    if (p.summary) body.append(el(doc, 'p', {}, String(p.summary)));
     if (p.kind === 'recipe') {
       const status = el(doc, 'p', { class: 'form-note', role: 'status', 'aria-live': 'polite' });
-      const use = el(doc, 'button', { type: 'button', class: 'button recipe-use' }, WORDS.use);
+      const use = el(doc, 'button', { type: 'button', class: 'button primary recipe-use' }, WORDS.use);
       use.addEventListener('click', async () => {
         try {
           const r = await ctx.client.rpc('community_recipe', { p_id: p.id });
@@ -94,21 +132,31 @@
           say(status, '');
         } catch (e) { ctx.log('Community: the recipe download failed.', e && e.message ? e.message : e); say(status, WORDS.recipe_failed); }
       });
-      card.append(el(doc, 'p', {}, use), status);
+      const steps = el(doc, 'p', { class: 'community-steps' }, el(doc, 'span', {}, WORDS.step_videos), ' \u2192 ', el(doc, 'span', {}, WORDS.step_recipe), ' \u2192 ', el(doc, 'span', {}, WORDS.step_film));
+      body.append(el(doc, 'div', { class: 'community-recipe' }, steps, use), status);
     } else if (p.kind === 'film') {
-      if (typeof p.film_slug === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(p.film_slug)) card.append(el(doc, 'p', {}, el(doc, 'a', { class: 'recipe-tap', href: '/film/?s=' + encodeURIComponent(p.film_slug) }, WORDS.watch)));
+      if (typeof p.film_slug === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(p.film_slug)) body.append(el(doc, 'p', {}, el(doc, 'a', { class: 'recipe-tap', href: '/film/?s=' + encodeURIComponent(p.film_slug) }, WORDS.watch)));
     } else if (YT.test(String(p.youtube_id))) {
-      // The video is not loaded until it is clicked: no frame, no picture, nothing from YouTube before that.
+      // The player is not loaded until it is clicked: no frame and nothing from YouTube before that. The picture is our own copy; without one the button stands alone.
       const holder = el(doc, 'div', { class: 'community-video-holder' });
-      const play = el(doc, 'button', { type: 'button', class: 'button community-play' }, WORDS.play);
+      const src = thumbUrl(p.youtube_id, ctx.storage);
+      if (src) {
+        const img = el(doc, 'img', { class: 'community-thumb', src, alt: '', width: '1280', height: '720', loading: 'lazy' });
+        img.addEventListener('error', () => img.remove());
+        holder.append(img);
+      }
+      const play = el(doc, 'button', { type: 'button', class: 'button primary community-play' }, WORDS.play);
       play.addEventListener('click', () => {
         const frame = el(doc, 'iframe', { class: 'community-video', src: 'https://www.youtube-nocookie.com/embed/' + p.youtube_id + '?autoplay=1&rel=0', title: WORDS.play_label + String(p.title == null ? '' : p.title),
           allow: 'autoplay; encrypted-media; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' });
         holder.textContent = ''; holder.append(frame);
       });
       holder.append(play);
-      card.append(holder);
+      body.append(holder);
     }
+    if (p.licence) body.append(el(doc, 'p', { class: 'form-note' }, WORDS.licence + String(p.licence)));
+    if (p.kind === 'video' && p.credit) body.append(el(doc, 'p', { class: 'form-note' }, WORDS.credit + String(p.credit)));
+    card.append(vote, body, footFor(doc, p, ctx));
     return card;
   }
   function fileName(title, id) {
@@ -117,7 +165,11 @@
   }
 
   async function attachReports(doc, cards, ctx) {
-    for (const c of cards) await ctx.report.addReportRow(doc, c, ctx.client, ctx.rules, ctx.log);
+    for (const c of cards) {
+      await ctx.report.addReportRow(doc, c, ctx.client, ctx.rules, ctx.log);
+      const row = c.querySelector('p.report-row'), foot = c.querySelector('div.community-foot');
+      if (row && foot) foot.append(row);
+    }
   }
 
   // ------------------------------------------------------------------------------------------------------------------ the feed
@@ -129,8 +181,9 @@
       if (failed) say(note, WORDS.feed_failed);
       await ctx.report.run({ document: doc, client: ctx.client, rules: ctx.rules, log: ctx.log, root: stat || doc });
     };
+    let kind = null, turn = 0;                                                       // turn: an answer to a filter the person has since left is dropped
     const load = async before => {
-      const r = await ctx.client.rpc('community_feed', { p_kind: null, p_before: before, p_limit: LIMIT });
+      const r = await ctx.client.rpc('community_feed', { p_kind: kind, p_before: before, p_limit: LIMIT });
       if (!r || r.error || !Array.isArray(r.data)) throw new Error((r && r.error && r.error.message) || 'the feed was not a list');
       return r.data;
     };
@@ -139,24 +192,66 @@
     const cards = first.map(p => cardFor(doc, p, ctx)).filter(Boolean);
     if (!cards.length) { await fallback(false); return; }                           // nothing posted yet (or nothing a page may show): today's cards, never an empty page
     if (stat) stat.remove();
+    const bar = doc.querySelector('[data-community-bar]'), empty = doc.querySelector('[data-community-empty]');
     show(head, true);
+    show(bar, true);
     for (const c of cards) feed.append(c);
     await attachReports(doc, cards, ctx);
-    let last = first[first.length - 1], more_ok = first.length >= LIMIT, busy = false;
-    show(more, more_ok);
+    let last = first[first.length - 1], busy = false;
+    show(more, first.length >= LIMIT);
+    const filters = doc.querySelectorAll('[data-community-filter]');
+    for (const f of filters) f.addEventListener('click', async () => {
+      const mine = ++turn;
+      kind = f.getAttribute('data-community-filter') || null;
+      for (const o of filters) o.setAttribute('aria-pressed', String(o === f));
+      try {
+        const rows = await load(null);
+        const next = rows.map(p => cardFor(doc, p, ctx)).filter(Boolean);
+        if (mine !== turn) return;
+        feed.textContent = '';
+        for (const c of next) feed.append(c);
+        last = rows[rows.length - 1];
+        show(more, rows.length >= LIMIT);
+        say(empty, next.length ? '' : kind === 'film' ? WORDS.empty_film : WORDS.empty);
+        say(note, '');
+        await attachReports(doc, next, ctx);
+      } catch (e) {
+        if (mine !== turn) return;
+        ctx.log('Community: the posts of that kind could not be loaded.', e && e.message ? e.message : e);
+        feed.textContent = ''; show(more, false); say(empty, ''); say(note, WORDS.filter_failed);
+      }
+    });
     if (more) more.addEventListener('click', async () => {
       if (busy) return;
       busy = true;
+      const mine = turn;
       try {
         const next = await load(last && last.at ? last.at : null);
         const add = next.map(p => cardFor(doc, p, ctx)).filter(Boolean);
-        for (const c of add) feed.append(c);
-        await attachReports(doc, add, ctx);
-        if (next.length) last = next[next.length - 1];
-        show(more, next.length >= LIMIT);
-        say(note, '');
+        if (mine === turn) {
+          for (const c of add) feed.append(c);
+          await attachReports(doc, add, ctx);
+          if (next.length) last = next[next.length - 1];
+          show(more, next.length >= LIMIT);
+          say(note, '');
+        }
       } catch (e) { ctx.log('Community: more posts could not be loaded.', e && e.message ? e.message : e); say(note, WORDS.more_failed); }
       busy = false;
+    });
+    const linked = String(ctx.hash || '').slice(1);
+    if (ID.test(linked)) { const c = cards.find(x => x.getAttribute('id') === linked); if (c && c.scrollIntoView) c.scrollIntoView(); }
+  }
+
+  // On a narrow screen the side column folds under one button. Without this script the column just stays in the page.
+  function wireSide(doc) {
+    const button = doc.querySelector('[data-community-side-button]'), layout = doc.querySelector('[data-community-layout]');
+    if (!button || !layout) return;
+    show(button, true);
+    layout.setAttribute('data-side', 'closed');
+    button.addEventListener('click', () => {
+      const open = layout.getAttribute('data-side') !== 'open';
+      layout.setAttribute('data-side', open ? 'open' : 'closed');
+      button.setAttribute('aria-expanded', String(open));
     });
   }
 
@@ -216,7 +311,7 @@
       const words = p.hidden && p.status === 'public' ? WORDS.status_hidden : WORDS['status_' + p.status] || '';
       const li = el(doc, 'li', { 'data-post-id': String(p.id) }, el(doc, 'strong', {}, String(p.title == null ? '' : p.title)), ' ', el(doc, 'span', { class: 'form-note' }, WORDS['tag_' + p.kind] + ': ' + words));
       if (p.status === 'public' || p.status === 'waiting_review') {
-        const b = el(doc, 'button', { type: 'button', class: 'recipe-tap' }, WORDS.take_down);
+        const b = el(doc, 'button', { type: 'button', class: 'button small' }, WORDS.take_down);
         b.addEventListener('click', async () => {
           try {
             const w = await client.rpc('my_community_post_withdraw', { p_id: p.id });
@@ -283,19 +378,25 @@
     const win = opts.window;
     const doc = opts.document, page = doc.querySelector('[data-community-page]');
     const ctx = { doc, client: opts.client, rules: win.ryagramCommunityRules, report: win.ryagramCommunityReport, log: opts.log || (() => {}),
-      search: opts.search || '', win: opts.win, save: opts.save, fetchJson: opts.fetchJson };
+      search: opts.search || '', hash: opts.hash || '', win: opts.win, save: opts.save, fetchJson: opts.fetchJson,
+      now: opts.now || (() => Date.now()), storage: (win.ryagramConfig && win.ryagramConfig.supabaseUrl) || '', origin: opts.origin || '',
+      share: opts.share || (async () => { throw new Error('no way to share'); }) };
     const kind = page && page.getAttribute('data-community-page');
-    if (kind === 'feed') return runFeed(ctx);
+    if (kind === 'feed') { wireSide(doc); return runFeed(ctx); }
     if (kind === 'profile') return runProfile(ctx);
     if (kind === 'post') { wirePost(ctx); return runPost(ctx); }
   }
 
-  const api = { WORDS, start, cardFor, makeClient, fileName };
+  const api = { WORDS, start, cardFor, makeClient, fileName, thumbUrl, OWN_THUMBS };
   window.ryagramCommunityV1 = Object.freeze(api);
 
   if (typeof document !== 'undefined' && !window.RYAGRAM_COMMUNITY_V1_MANUAL) {
     start({
-      window, document, client: makeClient(window), search: window.location.search, win: window, log: (...a) => console.error(...a),
+      window, document, client: makeClient(window), search: window.location.search, hash: window.location.hash, origin: window.location.origin, win: window,
+      share: async (url, title) => {                                                 // the device's share sheet where there is one, else the link is copied
+        if (navigator.share) { await navigator.share({ url, title }); return 'shared'; }
+        await navigator.clipboard.writeText(url); return 'copied';
+      }, log: (...a) => console.error(...a),
       fetchJson: async u => { const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); },
       save: (name, text) => {
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));

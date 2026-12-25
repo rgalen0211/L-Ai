@@ -48,10 +48,10 @@ export function loadAdmin(root = ROOT) {
 }
 
 // The REAL assets/app-data.js over a stand-in supabase client (only rpc is used by these screens)
-export function loadData(rpc, root = ROOT) {
+export function loadData(rpc, root = ROOT, invoke = async () => ({ data: { stored: true }, error: null })) {
   const win = {};
   vm.runInNewContext(fs.readFileSync(new URL('assets/app-data.js', root), 'utf8'), { window: win, console });
-  return win.ryagramData({ rpc, auth: { getSession: async () => ({ data: { session: null } }) } });
+  return win.ryagramData({ rpc, functions: { invoke }, auth: { getSession: async () => ({ data: { session: null } }) } });
 }
 
 export const COMMUNITY = JSON.parse(read('community-source/community.json'));

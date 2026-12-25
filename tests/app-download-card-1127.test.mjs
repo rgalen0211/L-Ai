@@ -115,7 +115,7 @@ test('THE SETUP\'S WORDS: the six steps verbatim from CONNECT\'s plan section 6;
     'If anyone else, anywhere else, ever asks you to press Run anyway for a different file, say no.',
     'Windows 11 has a feature called Smart App Control. If it is on, Windows may refuse to open the setup at all and show no Run anyway button. We do not ask you to turn a security feature off. If you see that message, write to us at the address on the Help page and we will help you another way.',
     'The setup puts Ryagram in a folder you choose (it suggests a D: drive if you have one), adds one Start-menu entry, and adds an entry to Windows\' list of installed apps. You can remove it from there at any time; the setup asks whether to keep your films.',
-    'The first time you open Ryagram it shows a short code. You approve the code on uselai.com while signed in there. No password is typed into the app. It then offers to download the listening model (about 464 MB, once).'
+    'The first time you open Ryagram it shows a short code. You approve the code on ryagram.com while signed in there. No password is typed into the app. It then offers to download the listening model (about 464 MB, once).'
   ];
   steps.kids.forEach((li, i) => assert.equal(text(li), want[i], 'step ' + (i + 1)));
   assert.ok(t.includes('More info') && t.includes('Run anyway'));
@@ -186,5 +186,5 @@ test('THE COMPILATIONS PAGE: a link "Get the Ryagram app" when the account may p
 
 test('WIRING: the Compilations page is handed the card\'s own access question; the stamps changed; the 44px rule is the house .button', () => {
   assert.ok(read('assets/app-library.js').includes('appAccess: () => deviceUi().appAccess()'));
-  assert.match(read('app/index.html'), /app-device\.js\?v=20261204wy1/);
+  assert.match(read('app/index.html'), /app-device\.js\?v=20261223br1/);
 });
