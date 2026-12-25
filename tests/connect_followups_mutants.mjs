@@ -15,7 +15,7 @@ const INTAKE = D + 'intake.ts', TOOLS = D + 'tools.ts', FIELDS = D + 'view_field
 const noHang = (r) => { if (r.error || r.signal) { console.log(`A RUN DID NOT FINISH (nothing proved): ${r.error?.message ?? r.signal}`); process.exit(2); } return r; };
 
 const MUTANTS = [
-  ['a stopped sheet is reported with nothing about waiting', TOOLS, 'if (j.state === "editorial_action_required") text +=', 'if (false) text +='],
+  ['a stopped sheet is reported with nothing about waiting', TOOLS, 'if (j.state === STOPPED) {', 'if (false) {'],
   ['the words tell the AI to change the story itself', TOOLS, 'and change the story or make another sheet only when they ask.', 'then change the story with set_story and make a new contact sheet.'],
   ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by one of Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
   ['the preview refusal does not wait for the person', TOOLS, 'job_status on that sheet says why. ${WAIT_FOR_PERSON}`', 'job_status on that sheet says why.`'],
@@ -35,7 +35,7 @@ const MUTANTS = [
   ['years before 2002 still build a map at the last step', INTAKE, 'if (told?.when.outside === "map") return mapYears(told.when);', ''],
   ['years before 2002 still build a map at the picture step', INTAKE, 'if (when.outside === "map") return mapYears(when);', ''],
   ['years before 2002 are not noticed', INTAKE, 'if (w.floor !== null && to < w.floor) {', 'if (false) {'],
-  ['an order to fix the story is added to the job report', TOOLS, '"Ryagram did not say which check it was. "}${WAIT_FOR_PERSON}`;', '"Ryagram did not say which check it was. "}${WAIT_FOR_PERSON} Adjust the story and try again.`;'],
+  ['an order to fix the story is added to the job report', TOOLS, 'Nothing new was started."} ${WAIT_FOR_PERSON}`;', 'Nothing new was started."} ${WAIT_FOR_PERSON} Adjust the story and try again.`;'],
   ['an order to fix the story is added to the preview refusal', TOOLS, 'job_status on that sheet says why. ${WAIT_FOR_PERSON}`', 'job_status on that sheet says why. Edit the story and run it again. ${WAIT_FOR_PERSON}`'],
   ['an order to fix the story is added to the third-failure refusal', TOOLS, 'A changed story starts fresh, and the Ryagram app shows the same project.`', 'Correct the story and save it again.`'],
   ['the reason for the stop loses its fence', TOOLS, '${untrusted("job-error", j.error_detail.slice(0, 1500))}', '${j.error_detail.slice(0, 1500)}'],

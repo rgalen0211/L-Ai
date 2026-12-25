@@ -18,6 +18,7 @@ import { makeHelpTools } from "./help_tools.ts";
 import { makeCommunityTools } from "./community_tools.ts";
 import { COMMUNITY_WORDS } from "./community_words.ts";
 import { homeView } from "./home_panel.ts";
+import { canonical, changesMade, explainStop, STOPPED, unansweredStop } from "./stopped.ts";
 import { LIMITS, type ChecklistItem, type CompilationRequest, type Data, type GeoRow, type LocalNode, type SeriesRequest, type ToolCtx, type ToolDef, type ToolResult } from "./types.ts";
 
 const UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -313,8 +314,11 @@ function storyNotes(story: unknown): string {
 
 const setStory: ToolDef = {
   name: "set_story", title: "Save the story", scope: "write", readOnly: false, destructive: true, idempotent: true,
-  description: "Checks a story against Ryagram's rules and saves it as the project's working version only if every check passes. Otherwise nothing is saved and every failed check is listed in plain words. Saving a story makes earlier sheets and previews out of date.",
-  inputSchema: obj({ project_id: uuid, story: { type: "object", description: "The whole story, as described by get_story_schema." } }, ["project_id", "story"]),
+  description: "Checks a story against Ryagram's rules and saves it as the project's working version only if every check passes. Otherwise nothing is saved and every failed check is listed in plain words. Saving a story makes earlier sheets and previews out of date. "
+    + "While one of Ryagram's checks has stopped the sheet or preview of the saved story, a CHANGED story is saved only with person_chose.",
+  inputSchema: obj({ project_id: uuid, story: { type: "object", description: "The whole story, as described by get_story_schema." },
+    person_chose: { type: "string", minLength: 2, maxLength: 200, description: "Needed only after a check stopped the saved story: what the person chose, in their own words, after being told what stopped it and what they can choose." } },
+    ["project_id", "story"]),
   async run(a, ctx) {
     const pv = await projectVersion(ctx, String(a.project_id));
     if (!pv) return NOT_YOURS("project");
@@ -333,6 +337,15 @@ const setStory: ToolDef = {
         data: { ok: false, saved: false, error_count: n, not_listed: chk.more, suppressed: chk.suppressed, errors: chk.errors, failed_checks: chk.plain },
       };
     }
+    // CONNECT 12-24 (Ryan): a story one of the checks stopped is never changed to get around it unless the person chose that
+    const stop = unansweredStop(pv.view);
+    const changedAfterStop = stop !== null && canonical(a.story) !== canonical(pv.view.version.story_spec);
+    if (changedAfterStop && !(typeof a.person_chose === "string" && a.person_chose.trim().length >= 2)) {
+      const x = explainStop(stop!.error_detail, pv.view.version.story_spec);
+      return refuse(`The story was NOT saved: one of Ryagram's checks stopped the saved story (job ${stop!.id}), and this would change it. ${x.words}${x.checks_ran && !x.checks.length ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} When they have chosen, send set_story again with person_chose saying what they chose.`,
+        "sheet_stopped", { data: { saved: false, job_id: stop!.id, failed_checks: x.checks, what_failed: x.what, choices: x.choices, waiting_for_person: true } });
+    }
+    const changes = changedAfterStop ? changesMade(pv.view.version.story_spec, a.story) : [];
     let versionId = pv.versionId;
     let number = pv.view.version.number;
     let note = "";
@@ -344,8 +357,8 @@ const setStory: ToolDef = {
     const saved = await ctx.data.saveStory(versionId, a.story);
     const vw = chosenViews(a.story);
     const fieldsNote = usesViewFields(a.story) && !VIEW_FIELDS_ON_WORKER ? ` ${NOT_ON_WORKER_YET}` : "";
-    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}${storyNotes(a.story)}`,
-      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}) });
+    return ok(`Saved as r${number}. All checks Ryagram can run here passed.${note}${pv.view.jobs.length ? " Earlier sheets and previews no longer match." : ""} Next: make_contact_sheet (it also runs the full correctness checks).${vw.text ? ` ${vw.text}` : ""}${fieldsNote}${storyNotes(a.story)}${changes.length ? ` A check had stopped the story this replaces. What changed: ${changes.join("; ")}. Tell the person exactly that.` : ""}`,
+      { saved: true, version_id: versionId, version_number: number, story_sha256: saved.story_sha256, views: vw.views, ...(fieldsNote ? { view_fields_on_worker: false } : {}), ...(changes.length ? { changed_after_stop: true, changes } : {}) });
   },
 };
 
@@ -891,7 +904,7 @@ const FAILED_JOB = new Set(["failed", "editorial_action_required"]);
 export const WAIT_FOR_PERSON = "Ryagram waits for the person here: tell them what stopped it in plain words, and change the story or make another sheet only when they ask.";
 
 async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnType<Data["getVersion"]>>, jobType: "contact_sheet" | "preview",
-                        params: Record<string, unknown>, label: string): Promise<ToolResult> {
+                        params: Record<string, unknown>, label: string, tryAgain = false): Promise<ToolResult> {
   const sha = view.version.story_sha256;
   const same = view.jobs.filter((j) => j.job_type === jobType && j.story_sha256 === sha &&
     JSON.stringify((j as { params?: unknown }).params ?? params) === JSON.stringify(params));
@@ -901,6 +914,13 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
   if (done) return ok(`${label} for this exact story is already done (job ${done.id}). Use get_film_link to see it.`, { job_id: done.id, state: "complete", started: false });
   if (view.version.state === "queued" || !(view.version.story_spec && (view.version.story_spec as { schema?: number }).schema === 1)) {
     return refuse("This project has no saved story yet. Use set_story first.", "no_story");
+  }
+  // the same story that a check stopped is not queued again on its own: it is explained, and the person decides (a changed story is set_story's to guard)
+  const stop = unansweredStop(view);
+  if (stop && !tryAgain) {
+    const x = explainStop(stop.error_detail, view.version.story_spec);
+    return refuse(`NOTHING was started: one of Ryagram's checks stopped this story (job ${stop.id}), and running it unchanged is likely to stop again. ${x.words}${x.checks_ran && !x.checks.length ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} If they ask for this same story to run again, send try_again true.`,
+      "sheet_stopped", { data: { started: false, sheet_job_id: stop.id, failed_checks: x.checks, what_failed: x.what, choices: x.choices, waiting_for_person: true } });
   }
   // PUNCH P3 (BUILDER 32): a preview waits for a FINISHED contact sheet of this exact story. The sheet runs the same
   // correctness checks, and a preview those checks stop still counts against the free previews (free_previews_used
@@ -945,28 +965,31 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
     { job_id: job.id, state: job.state, started: true, credits_held: 0, ...w.data });
 }
 
+const TRY_AGAIN = { type: "boolean", description: "True only when the person asked to run the same story again after a check stopped it." };
+
 const contactSheet: ToolDef = {
   name: "make_contact_sheet", title: "Make a contact sheet", scope: "render_free", readOnly: false, ladder: true,
-  description: "Queues a contact sheet: still frames of the saved story, which also runs Ryagram's full correctness checks. Free. A connection cannot spend credits, so if one would cost any it is refused and the person starts it in the Ryagram app. Asking twice never queues a second one.",
-  inputSchema: obj({ project_id: uuid, periods: { type: "array", items: { type: "string", pattern: "^[0-9]{4}$" }, minItems: 3, maxItems: 5 } }, ["project_id"]),
+  description: "Queues a contact sheet: still frames of the saved story, which also runs Ryagram's full correctness checks. Free. A connection cannot spend credits, so if one would cost any it is refused and the person starts it in the Ryagram app. Asking twice never queues a second one. "
+    + "A story that one of the checks stopped is not queued again unless try_again is true.",
+  inputSchema: obj({ project_id: uuid, periods: { type: "array", items: { type: "string", pattern: "^[0-9]{4}$" }, minItems: 3, maxItems: 5 }, try_again: TRY_AGAIN }, ["project_id"]),
   async run(a, ctx) {
     const pv = await projectVersion(ctx, String(a.project_id));
     if (!pv) return NOT_YOURS("project");
-    return startJob(ctx, pv.versionId, pv.view, "contact_sheet", Array.isArray(a.periods) ? { periods: a.periods } : {}, "The contact sheet");
+    return startJob(ctx, pv.versionId, pv.view, "contact_sheet", Array.isArray(a.periods) ? { periods: a.periods } : {}, "The contact sheet", a.try_again === true);
   },
 };
 
 const preview: ToolDef = {
   name: "make_preview", title: "Make a preview", scope: "render_free", readOnly: false, ladder: true,
   description: "Queues a preview clip of at most 10 seconds of the saved story, once the contact sheet of that same story is finished (before that it is refused and nothing starts). The first few per project are free; after that a preview costs credits, and a connection cannot spend credits, so it is refused and the person starts it in the Ryagram app. Asking twice never queues a second one.",
-  inputSchema: obj({ project_id: uuid, start_seconds: { type: "number", minimum: 0, maximum: 36000 }, end_seconds: { type: "number", minimum: 0.1, maximum: 36010 } }, ["project_id"]),
+  inputSchema: obj({ project_id: uuid, start_seconds: { type: "number", minimum: 0, maximum: 36000 }, end_seconds: { type: "number", minimum: 0.1, maximum: 36010 }, try_again: TRY_AGAIN }, ["project_id"]),
   async run(a, ctx) {
     const s = a.start_seconds == null ? 0 : Number(a.start_seconds);
     const e = a.end_seconds == null ? s + 10 : Number(a.end_seconds);
     if (!(s >= 0 && e > s && e - s <= 10)) return refuse("A preview window is at most 10 seconds, with the start before the end.", "args");
     const pv = await projectVersion(ctx, String(a.project_id));
     if (!pv) return NOT_YOURS("project");
-    return startJob(ctx, pv.versionId, pv.view, "preview", { window_s: [s, e] }, "The preview");
+    return startJob(ctx, pv.versionId, pv.view, "preview", { window_s: [s, e] }, "The preview", a.try_again === true);
   },
 };
 
@@ -1081,11 +1104,19 @@ const jobStatus: ToolDef = {
     const adv = waitAdvice(j.state, rendering, !!local, step?.data.time_left_s != null);
     if (adv) text += adv.text;
     if (j.error_detail) text += `\nWhat Ryagram said:\n${untrusted("job-error", j.error_detail.slice(0, 1500))}`;
-    if (j.state === "editorial_action_required") text += `\nNothing in the story was changed and nothing new was started. ${j.error_detail ? "" : "Ryagram did not say which check it was. "}${WAIT_FOR_PERSON}`;
+    // a check stopped it: what failed and what the person can choose, from the story that was stopped (if it is still the saved one)
+    let stopped: Record<string, unknown> = {};
+    if (j.state === STOPPED) {
+      const v = await ctx.data.getVersion(j.version_id).catch(() => null);
+      const same = !!v && v.version.story_sha256 === j.story_sha256;
+      const x = explainStop(j.error_detail, same ? v!.version.story_spec : null);
+      text += `\n${j.error_detail ? "" : "Ryagram did not say which check it was. "}${x.words}\n${same ? "Nothing in the story was changed and nothing new was started." : "The saved story has changed since this one was stopped. Nothing new was started."} ${WAIT_FOR_PERSON}`;
+      stopped = { checks_ran: x.checks_ran, failed_checks: x.checks, what_failed: x.what, choices: x.choices, story_changed_since: !same, waiting_for_person: true };
+    }
     if (j.state === "complete") text += " Use get_film_link to open the results.";
     if (j.state === "complete" && j.job_type === "contact_sheet") text += " When the person is happy with the sheet, call make_preview: there is nothing to price or confirm first.";
     return ok(text, { job_id: j.id, job_type: j.job_type, state: j.state, progress: j.progress ?? null, queue_position: local ? null : (j.queue_position ?? null), error_code: j.error_code,
-      ...(step ? step.data : {}), ...(adv ? adv.data : {}), ...(j.run_on === "owner_local" ? { run_on: "owner_local", waiting_for: waiting ? "your_computer" : null, last_seen_at: j.node?.last_seen_at ?? null } : {}) });
+      ...(step ? step.data : {}), ...(adv ? adv.data : {}), ...stopped, ...(j.run_on === "owner_local" ? { run_on: "owner_local", waiting_for: waiting ? "your_computer" : null, last_seen_at: j.node?.last_seen_at ?? null } : {}) });
   },
 };
 

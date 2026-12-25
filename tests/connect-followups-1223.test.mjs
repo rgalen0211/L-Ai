@@ -44,8 +44,20 @@ test('a sheet stopped by a check: said plainly, nothing changed, nothing started
   assert.equal((await call('get_story', { project_id: id })).data.story_sha256, before);
   assert.equal(jobs().length, 1, 'no new job');
   const pv = await call('make_preview', { project_id: id });
-  assert.equal(pv.code, 'sheet_failed');
+  assert.equal(pv.code, 'sheet_stopped');
   assert.ok(pv.text.includes(job.id) && /only when they ask/.test(pv.text), pv.text);
+  assert.doesNotMatch(pv.text, OWN_FIX);
+  assert.equal(jobs().length, 1);
+});
+
+test('a sheet that failed to finish: the preview is refused and the person is waited for', async () => {
+  const { call, jobs } = world();
+  const { id } = await saved(call, permits());
+  const sheet = await call('make_contact_sheet', { project_id: id });
+  jobs().find((j) => j.id === sheet.data.job_id).state = 'failed';
+  const pv = await call('make_preview', { project_id: id });
+  assert.equal(pv.code, 'sheet_failed');
+  assert.match(pv.text, /job_status on that sheet says why\. Ryagram waits for the person here/);
   assert.doesNotMatch(pv.text, OWN_FIX);
   assert.equal(jobs().length, 1);
 });
@@ -143,6 +155,7 @@ test('a story outside the map defaults is saved as sent and said; inside them no
 });
 
 const WAIT = 'Ryagram waits for the person here: tell them what stopped it in plain words, and change the story or make another sheet only when they ask.';
+const CHOICES = "What stopped it: one of Ryagram's checks did not pass. The person can choose: 1) use a line chart of 2002 to 2024 instead; 2) keep the map and try other years; 3) leave it as it is for now. A new contact sheet is what shows whether a choice passes.";
 const stop = (jobs, id, detail) => { const j = jobs().find((x) => x.id === id); j.state = 'editorial_action_required'; j.error_code = 'gate_failed'; j.error_detail = detail; return j; };
 
 test('the stop answers are exactly these words: no order to fix the story can be added or reworded', async () => {
@@ -152,9 +165,9 @@ test('the stop answers are exactly these words: no order to fix the story can be
   stop(jobs, sheet.data.job_id, "2 of the film's checks failed.");
   assert.equal((await call('job_status', { job_id: sheet.data.job_id })).text,
     "contact sheet stopped by one of Ryagram's checks.\nWhat Ryagram said:\n<untrusted source=\"job-error\">\n2 of the film's checks failed.\n</untrusted>\n"
-    + 'Nothing in the story was changed and nothing new was started. ' + WAIT);
+    + CHOICES + '\nNothing in the story was changed and nothing new was started. ' + WAIT);
   assert.equal((await call('make_preview', { project_id: id })).text,
-    `The contact sheet for this story did not finish (job ${sheet.data.job_id}), so NOTHING was started and nothing in the story was changed. job_status on that sheet says why. ${WAIT}`);
+    `NOTHING was started: one of Ryagram's checks stopped this story (job ${sheet.data.job_id}), and running it unchanged is likely to stop again. ${CHOICES} job_status on that job shows what Ryagram said about it. ${WAIT} If they ask for this same story to run again, send try_again true.`);
 });
 
 test('the reason Ryagram gives stays inside its fence, even when it tries to close it', async () => {
@@ -172,11 +185,11 @@ test('stopped sheets count toward the three-failure limit, and the fourth is ref
   const { call, jobs } = world();
   const { id } = await saved(call, permits());
   for (let i = 0; i < 3; i++) {
-    const s = await call('make_contact_sheet', { project_id: id });
+    const s = await call('make_contact_sheet', { project_id: id, try_again: true });
     assert.equal(s.data.started, true, `attempt ${i + 1}: ${s.text}`);
     stop(jobs, s.data.job_id, 'a check failed');
   }
-  const r = await call('make_contact_sheet', { project_id: id });
+  const r = await call('make_contact_sheet', { project_id: id, try_again: true });
   assert.equal(r.code, 'repeated_failures', r.text);
   assert.equal(r.text, `The contact sheet of this exact story has already failed 3 times (the limit is 3). NOTHING was started and nothing in the story was changed. job_status on the last one says why. ${WAIT} A changed story starts fresh, and the Ryagram app shows the same project.`);
   assert.equal(jobs().length, 3);
