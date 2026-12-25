@@ -124,7 +124,7 @@ test('no public page links to a picture before it has been reviewed (only /help/
 
 test('the setup page has its own small stylesheet, stamped, and the rules GEO asked for are in it', () => {
   const page = fs.readFileSync(path.join(root, 'help', 'setup', 'index.html'), 'utf8');
-  assert.match(page, /href="\/assets\/help-setup\.css\?v=20261206hs1"/);
+  assert.match(page, /href="\/assets\/help-setup\.css\?v=20261225hs2"/);
   const css = fs.readFileSync(path.join(root, 'assets', 'help-setup.css'), 'utf8');
   assert.match(css, /\.help-entry\{[^}]*margin-top:1\.75rem/);       // entries do not run together
   assert.match(css, /\.help-stop\{[^}]*border-left:4px solid/);       // the safety stop stands out

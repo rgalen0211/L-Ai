@@ -85,10 +85,10 @@ def page(src, img_dir=None):
 <link rel="stylesheet" href="/assets/workflow-audit.css?v=20261023a">
 <link rel="stylesheet" href="/assets/help.css?v=20261118a">
 <link rel="icon" href="/favicon.ico?v=20261205lg" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/ryagram-32.png?v=20261205lg"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png?v=20261205lg"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/assets/ryagram-look.css?v=20261126w1">
-<link rel="stylesheet" href="/assets/help-setup.css?v=20261206hs1">
+<link rel="stylesheet" href="/assets/help-setup.css?v=20261225hs2">
 </head>
 <body class="ryagram-look">
-<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
+<header><div class="container nav"><a class="brand" href="/ryagram/" aria-label="Ryagram"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark" aria-hidden="true">Ryagram</span></a></div></header>
 <main class="container help-main" id="main">
   <p><a class="help-tap" href="/help/">{e(WORDS["back"])}</a></p>
   <h1>{e(WORDS["title"])}</h1>

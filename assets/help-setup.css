@@ -4,3 +4,6 @@ body.ryagram-look .help-entry h3{margin-top:0}
 body.ryagram-look .help-stop{border-left:4px solid var(--warning,#f0c05a);padding-left:.75rem}
 body.ryagram-look .help-tap{display:inline-block;padding:11px 2px;min-height:44px;box-sizing:border-box}
 body.ryagram-look .help-shot img{max-width:100%;height:auto;border:1px solid var(--line,#3a3a44);border-radius:8px}
+
+/* the logo beside the word: this page does not load ryagram-look.css, so the mark is drawn here */
+.brand-mark{display:inline-block;width:32px;height:32px;align-self:center;vertical-align:middle;background:url(/assets/icons/ryagram-64.png?v=20261205lg) center/contain no-repeat}
