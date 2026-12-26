@@ -18,7 +18,7 @@ import { makeHelpTools } from "./help_tools.ts";
 import { makeCommunityTools } from "./community_tools.ts";
 import { COMMUNITY_WORDS } from "./community_words.ts";
 import { homeView } from "./home_panel.ts";
-import { canonical, changesMade, explainStop, STOPPED, unansweredStop } from "./stopped.ts";
+import { machineFault, canonical, changesMade, explainStop, STOPPED, unansweredStop } from "./stopped.ts";
 import { LIMITS, type ChecklistItem, type CompilationRequest, type Data, type GeoRow, type LocalNode, type SeriesRequest, type ToolCtx, type ToolDef, type ToolResult } from "./types.ts";
 
 const UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -342,7 +342,7 @@ const setStory: ToolDef = {
     const changedAfterStop = stop !== null && canonical(a.story) !== canonical(pv.view.version.story_spec);
     if (changedAfterStop && !(typeof a.person_chose === "string" && a.person_chose.trim().length >= 2)) {
       const x = explainStop(stop!.error_detail, pv.view.version.story_spec);
-      return refuse(`The story was NOT saved: one of Ryagram's checks stopped the saved story (job ${stop!.id}), and this would change it. ${x.words}${x.checks_ran && !x.checks.length ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} When they have chosen, send set_story again with person_chose saying what they chose.`,
+      return refuse(`The story was NOT saved: Ryagram's checks stopped the saved story (job ${stop!.id}), and this would change it. ${x.words}${x.in_job ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} When they have chosen, send set_story again with person_chose saying what they chose.`,
         "sheet_stopped", { data: { saved: false, job_id: stop!.id, failed_checks: x.checks, what_failed: x.what, choices: x.choices, waiting_for_person: true } });
     }
     const changes = changedAfterStop ? changesMade(pv.view.version.story_spec, a.story) : [];
@@ -919,7 +919,7 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
   const stop = unansweredStop(view);
   if (stop && !tryAgain) {
     const x = explainStop(stop.error_detail, view.version.story_spec);
-    return refuse(`NOTHING was started: one of Ryagram's checks stopped this story (job ${stop.id}), and running it unchanged is likely to stop again. ${x.words}${x.checks_ran && !x.checks.length ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} If they ask for this same story to run again, send try_again true.`,
+    return refuse(`NOTHING was started: Ryagram's checks stopped this story (job ${stop.id}), and running it unchanged is likely to stop again. ${x.words}${x.in_job ? " job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} If they ask for this same story to run again, send try_again true.`,
       "sheet_stopped", { data: { started: false, sheet_job_id: stop.id, failed_checks: x.checks, what_failed: x.what, choices: x.choices, waiting_for_person: true } });
   }
   // PUNCH P3 (BUILDER 32): a preview waits for a FINISHED contact sheet of this exact story. The sheet runs the same
@@ -942,8 +942,14 @@ async function startJob(ctx: ToolCtx, versionId: string, view: Awaited<ReturnTyp
     }
   }
   // NEXT-CONNECT 169: the same story that has already failed this many times will fail again; stop asking and say what to do (a changed story has another hash, so it starts fresh)
-  const failedBefore = view.jobs.filter((j) => j.job_type === jobType && j.story_sha256 === sha && FAILED_JOB.has(j.state)).length;
+  const failures = view.jobs.filter((j) => j.job_type === jobType && j.story_sha256 === sha && FAILED_JOB.has(j.state));
+  const failedBefore = failures.length;
   if (failedBefore >= LIMITS.failedJobsPerStory) {
+    // every one of them a render machine fault: the story is not to blame, so no change to it is suggested
+    if (failures.every((j) => machineFault(j.error_detail))) {
+      return refuse(`${label} of this exact story has already failed ${failedBefore} times (the limit is ${LIMITS.failedJobsPerStory}). NOTHING was started and nothing in the story was changed. The checks did not run on the render machine, so the story is not at fault and does not need changing. Tell the person; it can be tried later from the Ryagram app, which shows the same project.`,
+        "repeated_failures", { data: { started: false, failed_attempts: failedBefore, limit: LIMITS.failedJobsPerStory } });
+    }
     return refuse(`${label} of this exact story has already failed ${failedBefore} times (the limit is ${LIMITS.failedJobsPerStory}). NOTHING was started and nothing in the story was changed. job_status on the last one says why. ${WAIT_FOR_PERSON} A changed story starts fresh, and the Ryagram app shows the same project.`,
       "repeated_failures", { data: { started: false, failed_attempts: failedBefore, limit: LIMITS.failedJobsPerStory } });
   }
@@ -1009,7 +1015,7 @@ const fullRender: ToolDef = {
 
 const PLAIN: Record<string, string> = {
   queued: "waiting in the queue", claimed: "picked up by the render machine", running: "rendering", validating: "being checked",
-  uploading: "being uploaded", complete: "finished", failed: "failed", editorial_action_required: "stopped by one of Ryagram's checks",
+  uploading: "being uploaded", complete: "finished", failed: "failed", editorial_action_required: "stopped by Ryagram's checks",
   cancelled: "cancelled",
 };
 
@@ -1110,7 +1116,7 @@ const jobStatus: ToolDef = {
       const v = await ctx.data.getVersion(j.version_id).catch(() => null);
       const same = !!v && v.version.story_sha256 === j.story_sha256;
       const x = explainStop(j.error_detail, same ? v!.version.story_spec : null);
-      text += `\n${j.error_detail ? "" : "Ryagram did not say which check it was. "}${x.words}\n${same ? "Nothing in the story was changed and nothing new was started." : "The saved story has changed since this one was stopped. Nothing new was started."} ${WAIT_FOR_PERSON}`;
+      text += `\n${x.words}\n${same ? "Nothing in the story was changed and nothing new was started." : "The saved story has changed since this one was stopped. Nothing new was started."} ${WAIT_FOR_PERSON}`;
       stopped = { checks_ran: x.checks_ran, failed_checks: x.checks, what_failed: x.what, choices: x.choices, story_changed_since: !same, waiting_for_person: true };
     }
     if (j.state === "complete") text += " Use get_film_link to open the results.";

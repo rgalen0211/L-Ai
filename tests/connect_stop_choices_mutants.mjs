@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.mut-stop');
 const D = 'supabase/functions/connect-core/';
-const STOPPED = D + 'stopped.ts', TOOLS = D + 'tools.ts', FAKE = D + 'fake.ts';
+const STOPPED = D + 'stopped.ts', WORDS = 'supabase/functions/connect-core/check_sentences.ts', TOOLS = D + 'tools.ts', FAKE = D + 'fake.ts';
 
 // a run that was killed for hanging proves nothing: the whole runner stops
 const noHang = (r) => { if (r.error || r.signal) { console.log(`A RUN DID NOT FINISH (nothing proved): ${r.error?.message ?? r.signal}`); process.exit(2); } return r; };
@@ -29,7 +29,7 @@ const MUTANTS = [
   ['job_status explains from a story that has since changed', TOOLS, 'explainStop(j.error_detail, same ? v!.version.story_spec : null)', 'explainStop(j.error_detail, v!.version.story_spec)'],
   ['job_status calls a changed story unchanged', TOOLS, 'const same = !!v && v.version.story_sha256 === j.story_sha256;', 'const same = !!v;'],
   ['job_status carries no choices', TOOLS, '...stopped,', ''],
-  ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by one of Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
+  ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
   ['the stopped job keeps moving', FAKE, ' || j.state === "editorial_action_required") return;', ') return;'],
   ['checks that did not run are blamed on the story', STOPPED, 'if (DID_NOT_RUN.test(String(detail ?? ""))) {', 'if (false) {'],
   ['checks that did not run guard the story', STOPPED, '&& !DID_NOT_RUN.test(j.error_detail ?? "")', ''],
@@ -37,22 +37,33 @@ const MUTANTS = [
   ['a stopped preview does not guard', STOPPED, ' || j.job_type === "preview")', ')'],
   ['another story\'s stop guards this one', STOPPED, ' && j.story_sha256 === sha\n', '\n'],
   ['the underscored spelling is not read', STOPPED, '.toLowerCase().replace(/_/g, " ");', '.toLowerCase();'],
-  ['the years that can\'t be told apart are not said', STOPPED, 'const what = early && known.includes("legend_separability")', 'const what = false'],
+  ['the years that can\'t be told apart are not said', STOPPED, '(early && s === legend ? ', '(false ? '],
   ['starting at the template year is not offered', STOPPED, 'if (early) choices.push(', 'if (false) choices.push('],
   ['a line chart is not offered', STOPPED, 'if (map) choices.push(', 'if (false) choices.push('],
   ['a line chart is offered for a line chart', STOPPED, 'if (map) choices.push(', 'choices.push('],
   ['leaving the insets off is not offered', STOPPED, 'choices.push("leave off the Alaska and Hawaii insets");', ';'],
-  ['dropping the dots is offered for any check', STOPPED, ' && known.some((id) => CHECK_WORDS[id] === DOTS)', ''],
+  ['dropping the dots is offered for any check', STOPPED, ' && known.some((id) => DOT_CHECKS.has(id))', ''],
   ['leaving it alone is not offered', STOPPED, 'choices.push("leave it as it is for now");', ''],
-  ['the detail\'s own words are repeated', STOPPED, 'said.push("another check did not pass as well");', 'said.push(String(detail));'],
+  ['the detail\'s own words are repeated', STOPPED, 'if (said.length && unnamed) said.push(', 'if (said.length && unnamed) said.push(String(detail), '],
   ['reordered keys count as a change', STOPPED, 'Object.keys(v as object).sort()', 'Object.keys(v as object)'],
   ['the change is not named', STOPPED, 'if (of(a[i]) !== of(b[i])) out.push(', 'if (false) out.push('],
   // CC2's two findings (12-24)
-  ['the worker\'s new sentences are not read', STOPPED, '...(CHECK_SENTENCES[id] ?? []).map((t) => t.toLowerCase())', ''],
-  ['one new sentence is wrong', STOPPED, '"two entries in the map\'s key look the same colour"', '"two entries in the key look the same colour"'],
-  ['the Alaska overlap line is not read', STOPPED, '"Alaska\'s inset box overlaps the key or other words on the picture", ', ''],
+  ['the worker\'s new sentences are not read', STOPPED, '...sentences.map((s) => ({ name: s.toLowerCase(), id, sentence: s })), ', ''],
+  ['one new sentence is wrong', WORDS, '"two entries in the map\'s key look the same colour"', '"two entries in the key look the same colour"'],
+  ['the Alaska overlap line is not read', WORDS, ', "Alaska\'s inset box overlaps the key or other words on the picture"', ''],
+  ['an older worker\'s check ids are not read', STOPPED, ', { name: spaced(id), id, sentence: sentences[0] }', ''],
   ['a second check with no words is not noticed', STOPPED, '.replace(/[;,\\s]/g, "") !== ""', '.length < 0'],
   ['semicolons count as another check', STOPPED, '.replace(/[;,\\s]/g, "")', '.replace(/[,\\s]/g, "")'],
+  ['the count of unnamed checks is dropped', STOPPED, 'more = Number(n); ', ''],
+  ['two more reads as one', STOPPED, 'unnamed === 1 ? ', 'unnamed >= 1 ? '],
+  ['a line naming nothing is not said to', STOPPED, 'silent ? "Ryagram did not say which check it was" : ', ''],
+  ['the pointer is given for a line that names nothing', STOPPED, 'in_job: !known.length && !silent,', 'in_job: !known.length,'],
+  ['the pointer is never given', TOOLS, 'job_status on that job shows what Ryagram said about it." : ""} ${WAIT_FOR_PERSON} If they', '" : ""} ${WAIT_FOR_PERSON} If they'],
+  ['the setting the web refuses is offered a rerun', STOPPED, 'if (OVERRIDE.test(String(detail ?? ""))) {', 'if (false) {'],
+  ['machine faults suggest a changed story', TOOLS, 'if (failures.every((j) => machineFault(j.error_detail))) {', 'if (false) {'],
+  ['one machine fault excuses a story that fails', TOOLS, 'failures.every((j) => machineFault', 'failures.some((j) => machineFault'],
+  ['a refused setting counts as a machine fault', STOPPED, '/did not run/i.test(', '/did not run|local-only override/i.test('],
+  ['the permits years are said over every check', STOPPED, '(early && s === legend ? ', '(early ? '],
   ['a rerun under way lifts the stop', STOPPED, '&& (j.state === "complete" || (j.state === STOPPED && !DID_NOT_RUN.test(j.error_detail ?? ""))));', '&& !["failed", "cancelled"].includes(j.state));'],
   ['a failed rerun lifts the stop', STOPPED, 'j.state === "complete" || (j.state === STOPPED', 'j.state === "complete" || j.state === "failed" || (j.state === STOPPED'],
   ['only the newest job is looked at', STOPPED, '\n    && (j.state === "complete" || (j.state === STOPPED && !DID_NOT_RUN.test(j.error_detail ?? ""))));', ');'],
@@ -64,7 +75,7 @@ function fresh() {
   for (const d of ['supabase', 'tests', 'assets']) fs.cpSync(path.join(root, d), path.join(scratch, d), { recursive: true });
   fs.copyFileSync(path.join(root, 'package.json'), path.join(scratch, 'package.json'));
 }
-const run = (cwd) => noHang(spawnSync(process.execPath, ['--test', 'tests/connect-stop-choices-1224.test.mjs'], { cwd, encoding: 'utf8', timeout: 180000 }));
+const run = (cwd) => noHang(spawnSync(process.execPath, ['--test', 'tests/connect-stop-choices-1224.test.mjs'], { cwd, encoding: 'utf8', timeout: 180000, env: { ...process.env, RYAGRAM_ENGINE_VIEWS: '' } }));
 
 let missed = 0, total = 0;
 fresh();

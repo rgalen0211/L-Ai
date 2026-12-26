@@ -35,7 +35,7 @@ test('a sheet stopped by a check: said plainly, nothing changed, nothing started
   job.state = 'editorial_action_required'; job.error_code = 'gate_failed'; job.error_detail = "2 of the film's checks failed: legend separability; universe.";
   const before = (await call('get_story', { project_id: id })).data.story_sha256;
   const r = await call('job_status', { job_id: job.id });
-  assert.match(r.text, /contact sheet stopped by one of Ryagram's checks\./);
+  assert.match(r.text, /contact sheet stopped by Ryagram's checks\./);
   assert.match(r.text, /2 of the film's checks failed/, 'what stopped it is passed on');
   assert.match(r.text, /Nothing in the story was changed and nothing new was started\./);
   assert.match(r.text, /Ryagram waits for the person here: tell them what stopped it in plain words, and change the story or make another sheet only when they ask\./);
@@ -155,7 +155,7 @@ test('a story outside the map defaults is saved as sent and said; inside them no
 });
 
 const WAIT = 'Ryagram waits for the person here: tell them what stopped it in plain words, and change the story or make another sheet only when they ask.';
-const CHOICES = "What stopped it: one of Ryagram's checks did not pass. The person can choose: 1) use a line chart of 2002 to 2024 instead; 2) keep the map and try other years; 3) leave it as it is for now. A new contact sheet is what shows whether a choice passes.";
+const CHOICES = "What stopped it: Ryagram did not say which check it was. The person can choose: 1) use a line chart of 2002 to 2024 instead; 2) keep the map and try other years; 3) leave it as it is for now. A new contact sheet is what shows whether a choice passes.";
 const stop = (jobs, id, detail) => { const j = jobs().find((x) => x.id === id); j.state = 'editorial_action_required'; j.error_code = 'gate_failed'; j.error_detail = detail; return j; };
 
 test('the stop answers are exactly these words: no order to fix the story can be added or reworded', async () => {
@@ -164,10 +164,13 @@ test('the stop answers are exactly these words: no order to fix the story can be
   const sheet = await call('make_contact_sheet', { project_id: id });
   stop(jobs, sheet.data.job_id, "2 of the film's checks failed.");
   assert.equal((await call('job_status', { job_id: sheet.data.job_id })).text,
-    "contact sheet stopped by one of Ryagram's checks.\nWhat Ryagram said:\n<untrusted source=\"job-error\">\n2 of the film's checks failed.\n</untrusted>\n"
+    "contact sheet stopped by Ryagram's checks.\nWhat Ryagram said:\n<untrusted source=\"job-error\">\n2 of the film's checks failed.\n</untrusted>\n"
     + CHOICES + '\nNothing in the story was changed and nothing new was started. ' + WAIT);
   assert.equal((await call('make_preview', { project_id: id })).text,
-    `NOTHING was started: one of Ryagram's checks stopped this story (job ${sheet.data.job_id}), and running it unchanged is likely to stop again. ${CHOICES} job_status on that job shows what Ryagram said about it. ${WAIT} If they ask for this same story to run again, send try_again true.`);
+    `NOTHING was started: Ryagram's checks stopped this story (job ${sheet.data.job_id}), and running it unchanged is likely to stop again. ${CHOICES} ${WAIT} If they ask for this same story to run again, send try_again true.`);
+  // a line the connector cannot read: it says one did not pass, and points at the job
+  stop(jobs, sheet.data.job_id, "1 of the film's checks failed: something new.");
+  assert.match((await call('make_preview', { project_id: id })).text, /What stopped it: one of Ryagram's checks did not pass\. .* job_status on that job shows what Ryagram said about it\. Ryagram waits/);
 });
 
 test('the reason Ryagram gives stays inside its fence, even when it tries to close it', async () => {

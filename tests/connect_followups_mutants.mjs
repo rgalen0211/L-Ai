@@ -17,9 +17,9 @@ const noHang = (r) => { if (r.error || r.signal) { console.log(`A RUN DID NOT FI
 const MUTANTS = [
   ['a stopped sheet is reported with nothing about waiting', TOOLS, 'if (j.state === STOPPED) {', 'if (false) {'],
   ['the words tell the AI to change the story itself', TOOLS, 'and change the story or make another sheet only when they ask.', 'then change the story with set_story and make a new contact sheet.'],
-  ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by one of Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
+  ['the state label asks for a story change', TOOLS, 'editorial_action_required: "stopped by Ryagram\'s checks",', 'editorial_action_required: "stopped because a correctness check needs a change to the story",'],
   ['the preview refusal does not wait for the person', TOOLS, 'job_status on that sheet says why. ${WAIT_FOR_PERSON}`', 'job_status on that sheet says why.`'],
-  ['a missing reason is passed over', TOOLS, '"Ryagram did not say which check it was. "', '""'],
+  ['a missing reason is passed over', D + 'stopped.ts', 'silent ? "Ryagram did not say which check it was" : ', ''],
   ['the listed clips keep their insets', FIELDS, 'if (insetsOffFor(id)) {', 'if (false) {'],
   ['county permits drop off the insets-off list', SHARED, '["bps_county_permits", "easterlin', '["easterlin'],
   ['county business sets drop off the insets-off list', SHARED, 'datasetId.startsWith("cbp_") || ', ''],
