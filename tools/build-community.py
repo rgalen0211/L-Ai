@@ -128,7 +128,7 @@ def community_csp(post=False):
 COMMUNITY_CSP = community_csp()
 COMMUNITY_CSS = '<link rel="stylesheet" href="/assets/recipes.css?v=20261225pl1">\n'
 COMMUNITY_SCRIPTS = (f'<script src="/assets/ryagram-config.js?v=20261208cfg1"></script>\n<script src="{SUPA_JS}" integrity="{SUPA_SRI}" crossorigin="anonymous"></script>\n'
-                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261225pl1"></script>\n<script src="/assets/community-v1.js?v=20261224fd1"></script>\n')
+                     '<script src="/assets/community-rules.js?v=20261221cr1"></script>\n<script src="/assets/community-report.js?v=20261225pl1"></script>\n<script src="/assets/community-v1.js?v=20261224fu1"></script>\n')
 OG_IMG = 'https://ryagram.com/assets/ryagram-og.jpg'
 OG_ALT = 'The Ryagram logo beside a film frame: the Interstate Highway System drawn on a map of the United States.'
 CSS_LINK = '<link rel="stylesheet" href="/assets/recipes.css?v=20261225pl1">\n'

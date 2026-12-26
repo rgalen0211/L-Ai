@@ -22,7 +22,7 @@ body.ryagram-look .report-form .choice:has(input:checked){border-color:var(--acc
 body.ryagram-look .report-form .choice input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--accent)}
 body.ryagram-look .report-form textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;margin:.35rem 0 0}
 body.ryagram-look .report-form label[for]{display:block;font-size:.85rem}
-body.ryagram-look .report-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px 0 0}
+body.ryagram-look .report-actions{position:sticky;bottom:0;padding:8px 0;background:var(--paper);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px 0 0}
 body.ryagram-look .report-form .report-actions button{min-height:44px;margin:0}
 body.ryagram-look .report-status{min-height:1.4em;margin:8px 0 0;overflow-wrap:anywhere}
 body.ryagram-look .draft-banner{margin:0 0 1.25rem;padding:.6rem .8rem;border:1px solid var(--line,#3a3a44);border-radius:6px;font-weight:600}
@@ -91,7 +91,9 @@ body.ryagram-look .community-body .form-note{margin:0 0 6px;font-size:.8rem}
 body.ryagram-look .community-video-holder{position:relative;width:100%;margin-bottom:8px;aspect-ratio:16/9;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--dark)}
 body.ryagram-look .community-thumb{display:block;width:100%;height:100%;object-fit:cover}
 body.ryagram-look .community-video-holder .community-video{max-width:none;height:100%;border-radius:0}
-body.ryagram-look .community-video-holder .community-play{position:absolute;left:14px;bottom:14px;margin:0}
+body.ryagram-look .community-video-holder .community-thumb{cursor:pointer}
+body.ryagram-look .community-body>.community-play{margin:0 0 8px}
+body.ryagram-look .community-post{scroll-margin-top:84px}
 body.ryagram-look .community-recipe{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center;margin-bottom:8px;padding:16px 18px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius-sm);background:var(--soft)}
 body.ryagram-look .community-body .community-steps{margin:0;font-size:.85rem;color:var(--muted)}
 body.ryagram-look .community-steps span{display:inline-block;margin:3px 0;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:8px;color:var(--ink)}

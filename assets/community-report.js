@@ -152,7 +152,10 @@
         const closed = () => open.setAttribute('aria-expanded', 'false');
         const shut = () => { closeDialog(built.dialog); closed(); };
         built.cancel.addEventListener('click', shut);
-        built.dialog.addEventListener('click', ev => { if (ev.target === built.dialog) shut(); });      // outside the box: the dialog itself has no padding
+        // outside the box: the dialog itself has no padding. A drag that starts inside and is let go outside also "clicks" the dialog, so the press is remembered
+        let outside = false;
+        built.dialog.addEventListener('pointerdown', ev => { outside = ev.target === built.dialog; });
+        built.dialog.addEventListener('click', ev => { if (outside && ev.target === built.dialog) shut(); outside = false; });
         built.dialog.addEventListener('close', closed);                                                  // Escape
       }
       openDialog(built.dialog); open.setAttribute('aria-expanded', 'true');

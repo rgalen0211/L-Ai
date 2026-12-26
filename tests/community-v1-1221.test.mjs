@@ -50,7 +50,7 @@ async function open(kind, who, o = {}) {
   vm.runInNewContext(v1Js, { window: win, URLSearchParams, encodeURIComponent });
   const client = o.client !== undefined ? o.client : clientFor(who, calls, o);
   const pageWin = { document: { title: '' } };
-  const run = () => win.ryagramCommunityV1.start({ window: win, document: doc, client, search: o.search || '', win: pageWin, log: (...a) => logs.push(a.join(' ')), save: (n, t) => saved.push([n, t]),
+  const run = () => win.ryagramCommunityV1.start({ window: win, document: doc, client, search: o.search || '', hash: o.hash || '', win: pageWin, log: (...a) => logs.push(a.join(' ')), save: (n, t) => saved.push([n, t]),
     fetchJson: async u => { if (o.listsFail) throw new Error('offline'); return J(LISTS[u]); } });
   await run();
   return { doc, calls, logs, saved, win, rules: win.ryagramCommunityRules, V: win.ryagramCommunityV1, pageWin, rerun: run, q: s => doc.querySelector(s), qa: s => doc.querySelectorAll(s) };
@@ -168,7 +168,9 @@ test(`[${MODE}] CARDS: a film links to its public film page; a video is a button
   const [film, video, recipe] = c.qa('[data-community-kind]');
   assert.equal(film.querySelector('a.recipe-tap').getAttribute('href'), '/film/?s=rise-of-the-interstate'); assert.equal(film.querySelector('a.recipe-tap').textContent, 'Watch the film');
   assert.equal(video.querySelectorAll('iframe').length, 0, 'nothing from YouTube before a click'); assert.ok(video.querySelectorAll('p').map(p => p.textContent).includes('Credit: Made by Ryagram.'));
+  assert.equal(video.querySelector('div.community-video-holder').querySelectorAll('button').length, 0, 'the button is under the picture, never on it');
   await video.querySelector('button.community-play').dispatch('click');
+  assert.equal(video.querySelectorAll('button.community-play').length, 0);
   const fr = video.querySelectorAll('iframe'); assert.equal(fr.length, 1); assert.equal(fr[0].getAttribute('src'), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0');
   await recipe.querySelector('button.recipe-use').dispatch('click');
   assert.deepEqual(c.calls.filter(x => x.name === 'community_recipe').map(x => J(x.args)), [{ p_id: 'pHHHHHHHHHHHHHHHHHHHHHH' }]);
@@ -388,13 +390,26 @@ test(`[${MODE}] FEED FILTERS: each kind asks the server for that kind; an empty 
   assert.equal(c.qa('p.report-row').length, 7, 'every drawn card has its report line');
 });
 
-test(`[${MODE}] PICTURES: the five videos posted before the server kept them use this site's copies, which are here; a later video uses our storage; neither is YouTube`, () => {
+test(`[${MODE}] PICTURES: every video picture is asked of our own function (which serves it only while the post is shown); no picture is a file of the site, and none is YouTube`, async () => {
   const win = { RYAGRAM_COMMUNITY_V1_MANUAL: true };
   vm.runInNewContext(v1Js, { window: win, console });
-  const { thumbUrl, OWN_THUMBS } = win.ryagramCommunityV1;
-  assert.deepEqual([...OWN_THUMBS].sort(), ['-HleR4Xtgjc', '6Vgfp4WzHh4', 'UC4j77KYVQ8', 'dHZNQs4udVY', 'h32_9Gd8cOg']);
-  for (const id of OWN_THUMBS) { const u = thumbUrl(id, 'https://x.supabase.co'); assert.equal(u, `/assets/community-thumbs/${id}.jpg`); assert.ok(fs.statSync(new URL('.' + u, root)).size > 10000, id); }
-  assert.equal(thumbUrl('Ab3_dEfGhIj', 'https://x.supabase.co'), 'https://x.supabase.co/storage/v1/object/public/community-thumbs/Ab3_dEfGhIj.jpg');
+  const { thumbUrl } = win.ryagramCommunityV1;
+  for (const id of ['dHZNQs4udVY', 'Ab3_dEfGhIj']) assert.equal(thumbUrl(id, 'https://x.supabase.co'), 'https://x.supabase.co/functions/v1/community-thumb?id=' + id);
   assert.equal(thumbUrl('Ab3_dEfGhIj', ''), null);
+  assert.ok(!fs.existsSync(new URL('./assets/community-thumbs/', root)), 'a committed picture could not be taken back');
   for (const p of [pages.feed, pages.profile]) assert.match(p, /img-src 'self' https:\/\/jxtkfishqfxuptwjzczz\.supabase\.co;/);
+});
+
+test(`[${MODE}] SHARED LINK to a post older than the first page: the feed is read on until it is there, in order, and it is scrolled to`, async () => {
+  await server.seed([...recipes, ...videos(36)]); await server.spread();
+  const all = (await server.call('anon', 'community_feed', { p_kind: null, p_before: null, p_limit: 100 })).data;
+  const old = all[all.length - 1].id;
+  const c = await open('feed', 'anon', { hash: '#' + old });
+  assert.equal(cardIds(c).length, 41); assert.deepEqual(cardIds(c), all.map(p => p.id));
+  assert.equal(c.calls.filter(x => x.name === 'community_feed').length, 2); assert.ok(!shown(c.q('[data-community-more]'))); assert.ok(!shown(c.q('[data-community-note]')));
+  assert.equal(c.qa('p.report-row').length, 41);
+  const near = await open('feed', 'anon', { hash: '#' + all[2].id });
+  assert.equal(near.calls.filter(x => x.name === 'community_feed').length, 1, 'a post on the first page needs no second call');
+  const gone = await open('feed', 'anon', { hash: '#pZZZZZZZZZZZZZZZZZZZZZZ' });
+  assert.equal(gone.q('[data-community-note]').textContent, 'That post is not here any more.'); assert.ok(shown(gone.q('[data-community-note]')));
 });

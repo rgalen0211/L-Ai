@@ -247,7 +247,10 @@ test(`[${MODE}] the dialog: named, closed by Cancel and by a click outside, not 
   await cancel().dispatch('click'); assert.ok(shut(), 'Cancel closes it');
   await opener.dispatch('click'); assert.equal(dialog.getAttribute('open'), ''); assert.equal(f.form.querySelector('textarea').value, 'kept'); assert.equal(f.card.querySelectorAll('dialog').length, 1);
   for (const fn of dialog.listeners.click) await fn({ target: f.form }); assert.equal(dialog.getAttribute('open'), '', 'a click inside leaves it open');
-  await dialog.dispatch('click'); assert.ok(shut(), 'a click outside closes it');
+  await dialog.dispatch('click'); assert.equal(dialog.getAttribute('open'), '', 'a click whose press was not seen outside leaves it open');
+  for (const fn of dialog.listeners.pointerdown) await fn({ target: f.form }); await dialog.dispatch('click');
+  assert.equal(dialog.getAttribute('open'), '', 'a drag from inside, let go outside, leaves it open');
+  await dialog.dispatch('pointerdown'); await dialog.dispatch('click'); assert.ok(shut(), 'a click outside closes it');
   await opener.dispatch('click'); await f.form.dispatch('submit');
   assert.equal(cancel().textContent, 'Close'); assert.equal(cancel().getAttribute('hidden'), null);
   await cancel().dispatch('click'); assert.ok(shut());
