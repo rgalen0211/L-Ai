@@ -1303,6 +1303,58 @@ class LiveFiles(core.Base):
             c.execute("drop owned by supabase_admin")
             c.execute("drop role if exists supabase_admin")
 
+    def test_pg_net_tables_residual_is_exactly_two_tables_by_schema_name_and_owner(self):
+        # Ryan's Q55 extension (2026-12-23): net._http_response and net.http_request_queue, owned by supabase_admin, show as 'look'. Anything else still says act.
+        RUNNER = "connect_runner: functions it can call"
+        TABLES = "ACCEPTED RESIDUAL (Ryan, Q55 extension, typed to CC1 2026-12-23): pg_net tables"
+        ACCEPTED = "ACCEPTED RESIDUAL, look (Ryan, Q55 extension, typed to CC1 2026-12-23): pg_net table in schema net, owned by supabase_admin"
+        NONE = "RELATION PRIVILEGE (must be none)"
+        health = lambda start: [(r[1], r[2]) for r in self.run_file("05_daily_health.sql")[1] if r[0].startswith(start)]
+        report = lambda: {r[1]: r[0] for r in self.run_file("04_runner_privilege_report.sql")[1] if "RELATION" in r[0] or "ACCEPTED RESIDUAL, look" in r[0] or "relation privilege" in r[0]}
+        BOTH = {"net._http_response": ACCEPTED, "net.http_request_queue": ACCEPTED}
+        c = self.db.as_(None).c
+        c.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'supabase_admin') then create role supabase_admin nologin; end if; end $$")
+        try:
+            self.assertEqual(health(TABLES), [("0", "ok")])                      # a project with no schema net
+            c.execute("create schema net authorization supabase_admin")
+            c.execute("grant usage on schema net to public")
+
+            def table(name, owner="supabase_admin"):
+                c.execute(f"create table {name} (id int)")
+                c.execute(f"alter table {name} owner to {owner}")
+                c.execute(f"grant select, insert, update, delete on {name} to public")
+
+            table("net._http_response")
+            table("net.http_request_queue")
+            self.assertEqual(health(RUNNER), [("0", "ok")])
+            self.assertEqual(health(TABLES), [("2", "look")])
+            self.assertEqual(report(), BOTH)
+            # a third table in net, one of the two names in another schema, and any public table: each still says act, and must be none in 04
+            for name in ("net.third", "net.http_response", "public._http_response", "public.http_request_queue", "public.any_table"):
+                table(name)
+                self.assertEqual(health(RUNNER), [("1", "act")], name)
+                self.assertEqual(health(TABLES), [("2", "look")], name)
+                self.assertEqual(report(), {**BOTH, name: NONE}, name)
+                c.execute(f"drop table {name}")
+            # one of the two, owned by anyone else, is not the accepted table
+            for name in ("net._http_response", "net.http_request_queue"):
+                c.execute(f"alter table {name} owner to current_user")
+                self.assertEqual(health(RUNNER), [("1", "act")], name)
+                self.assertEqual(health(TABLES), [("1", "look")], name)
+                self.assertEqual(report(), {**BOTH, name: NONE}, name)
+                c.execute(f"alter table {name} owner to supabase_admin")
+            # without PUBLIC's usage on net nothing is reachable: no residual, and 04 lists them as unreachable
+            c.execute("revoke usage on schema net from public")
+            self.assertEqual(health(RUNNER), [("0", "ok")])
+            self.assertEqual(health(TABLES), [("0", "ok")])
+            self.assertEqual(set(report().values()), {"relation privilege in a schema it cannot enter (platform default, unreachable)"})
+        finally:
+            c.execute("drop schema if exists net cascade")
+            for name in ("public._http_response", "public.http_request_queue", "public.any_table"):
+                c.execute(f"drop table if exists {name}")
+            c.execute("drop owned by supabase_admin")
+            c.execute("drop role if exists supabase_admin")
+
     def test_03c_net_owner_and_acl_report_reads_only_and_names_every_column(self):
         c = self.db.as_(None).c
         c.execute("set default_transaction_read_only = on")
