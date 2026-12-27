@@ -96,6 +96,7 @@
     const ourNonce = n => typeof n === 'string' && s.nonces.has(n) && Date.now() - s.nonces.get(n) <= NONCE_KEEP_MS;
     // SIGNED ROOM (11-27). Every join/guess/leave carries the next seq and this phone's signature; the numbers are kept in the seat as they are used, so a reload goes on above them.
     // After each send a signed leave is made ready, so a closing page (pagehide) can send it at once without waiting for the signature.
+    const shown = c => (typeof Room.showCode === 'function' ? Room.showCode(c) : c);          // Ryan 12-24: in two halves, as on the host's screen
     const seatNow = () => ({ code: s.code, pid: s.pid, name: s.name, jwk: s.pair.jwk, seq: s.seq, hostPub: s.hostPub, hostSeq: s.hostSeq });
     const nextSeq = () => { s.seq += 1; if (s.kept) writeSeat(seatNow()); return s.seq; };
     const prepareLeave = async () => {
@@ -252,7 +253,7 @@
           showErr(code, answer.problem || 'The host did not let you in.'); return code.input.focus();
         }
         s.welcomed = true; s.kept = true; writeSeat(seatNow()); banner.hidden = true; watch();        // the draft note collapses once in, so Send stays on a small screen (audit 16)
-        live.textContent = `You joined room ${s.code} as ${s.name}.`;
+        live.textContent = `You joined room ${shown(s.code)} as ${s.name}.`;
         lobby();
       };
       const form = el('form', { class: 'ph-form', novalidate: true, onsubmit: async ev => { ev.preventDefault(); await attempt(); } }, code.node, name.node, button);
@@ -260,7 +261,7 @@
       if (seat) { code.input.value = seat.code; name.input.value = seat.name; }
       if (keep) { code.input.value = keep.code || ''; name.input.value = keep.name || ''; }
       show([el('h2', { tabindex: '-1' }, 'Join a game'), note ? el('p', { class: 'ph-meta', role: 'status', id: 'ph-note' }, note) : null,
-        joinNote, seat ? el('p', { class: 'ph-meta', role: 'status', id: 'ph-rejoin' }, `You were in room ${seat.code} as ${seat.name}. Press Join the room to go back in with your score.`) : el('p', { class: 'ph-meta' }, 'The host starts a game on their screen and shows a room code.'),
+        joinNote, seat ? el('p', { class: 'ph-meta', role: 'status', id: 'ph-rejoin' }, `You were in room ${shown(seat.code)} as ${seat.name}. Press Join the room to go back in with your score.`) : el('p', { class: 'ph-meta' }, 'The host starts a game on their screen and shows a room code.'),
         el('p', { class: 'ph-meta ph-statement', id: 'ph-statement' }, WORDS.statement), form]);          // FACES 5 (phone): visible on the join screen, not in a tooltip
       return { submit: attempt };
     }
@@ -268,7 +269,7 @@
     function lobby(players) {
       if (s.phase === 'final') live.textContent = 'Back in the lobby. Wait for the host to start the next game.';          // GAMES 11-27 (WEB walk): Play again replaces the game-over line
       s.phase = 'lobby';
-      show([el('h2', { tabindex: '-1' }, `You are in room ${s.code}`), el('p', {}, `Your name: `, el('strong', {}, s.name)),
+      show([el('h2', { tabindex: '-1' }, `You are in room ${shown(s.code)}`), el('p', {}, `Your name: `, el('strong', {}, s.name)),
         el('p', { class: 'ph-meta', id: 'ph-lobby-game', 'aria-live': 'polite' }, 'The game: Guess the next line.'),
         el('p', { class: 'ph-meta', id: 'ph-lobby-players', 'aria-live': 'polite' }, players && players.length ? `Players: ${players.join(', ')}` : 'Waiting for the host to start.'),
         el('button', { type: 'button', class: 'ph-btn ph-ghost', onclick: async () => { await leave(); writeSeat(null); join('You left the room.'); } }, 'Leave the room')]);

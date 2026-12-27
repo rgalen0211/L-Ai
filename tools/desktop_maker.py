@@ -1547,7 +1547,8 @@ details.paste[open] summary::before,details.advanced[open] summary::before{trans
 details.paste[open],details.advanced[open]{padding-bottom:var(--s4)}
 details.paste[open] summary,details.advanced[open] summary{border-bottom:1px solid var(--line);margin-bottom:var(--s2)}
 
-@media (max-width:600px){main{padding:var(--s4) var(--s3) var(--s7)}.card,.logbox{padding:var(--s4)}.button{width:100%}.row .button,.actions .button{flex:1 1 auto}}
+#gn-lines{white-space:pre-wrap;overflow-wrap:anywhere}#gn-body summary{padding:10px 0;cursor:pointer}#gn-body>.button{margin:var(--s1) var(--s2) var(--s1) 0}
+@media (max-width:600px){#gn-body>.button{margin-right:0}main{padding:var(--s4) var(--s3) var(--s7)}.card,.logbox{padding:var(--s4)}.button{width:100%}.row .button,.actions .button{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:.01ms!important;scroll-behavior:auto!important}
   .spinner{animation:none;border-color:var(--accent);border-style:dotted}
