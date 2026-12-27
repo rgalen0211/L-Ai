@@ -22,9 +22,9 @@ test('THEME CHOICES: a 44 px row and a 22 px control, so a thumb finds them', ()
   assert.match(css, /\.pv-theme \.choice input\{width:22px;height:22px\}/);
 });
 
-test('CACHE: the page links the stylesheet with a new ?v=, and the service worker cache name and file list are untouched', () => {
+test('CACHE: the page links the stylesheet with a new ?v=, and the service worker cache name was moved on when its file list gained the logo', () => {
   const html = read('preview-demo/index.html');
   assert.match(html, /preview-demo\.css\?v=20261020a/);
   assert.doesNotMatch(html, /preview-demo\.css\?v=20261011a/);
-  assert.match(read('preview-demo/sw.js'), /const VERSION = 'ryagram-preview-demo-v1';/);
+  assert.match(read('preview-demo/sw.js'), /const VERSION = 'ryagram-preview-demo-v2';/);
 });

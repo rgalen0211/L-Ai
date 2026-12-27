@@ -130,3 +130,17 @@ test('EVERY OUTSIDE HOST IS ONE WE DECIDED ON (a new host fails until it is adde
   }
   for (const host of Object.keys(OUTSIDE)) if (host !== 'support.claude.com') assert.ok(seen.has(host), `${host} is in the allow-list but no page uses it any more: remove it`);
 });
+
+test('every Ryagram page header carries the logo mark beside the word, not the word alone', () => {
+  const root = new URL('../', import.meta.url), pages = [];
+  const walk = d => { for (const e of fs.readdirSync(new URL(d || './', root), { withFileTypes: true })) {
+    if (e.isDirectory() && !['node_modules', '.git', 'tools', 'tests', 'supabase'].includes(e.name)) walk(`${d}${e.name}/`);
+    else if (e.name === 'index.html') pages.push(d + e.name); } };
+  walk('');
+  let headers = 0;
+  for (const p of pages) for (const m of fs.readFileSync(new URL(p, root), 'utf8').matchAll(/<a class="brand"[^>]*aria-label="Ryagram"[^>]*>([\s\S]*?)<\/a>/g)) {
+    headers++;
+    assert.match(m[1], /class="brand-mark"|<img [^>]*ryagram-/, `${p}: the header shows the word without the logo`);
+  }
+  assert.ok(headers >= 15, String(headers));
+});

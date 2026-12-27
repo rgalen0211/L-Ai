@@ -16,6 +16,7 @@
     note_label: 'A note, if you want (up to 500 characters, with no link or address)',
     send: 'Send report',
     cancel: 'Cancel',
+    close: 'Close',
     sending: 'Sending...',
     region: 'Report this item',
     signed_out: 'Sign in to report',
@@ -92,12 +93,12 @@
       return { r, input, label: el(doc, 'label', { class: 'choice' }, input, ' ' + REASON_LABELS[r]) };
     });
     const note = el(doc, 'textarea', { id: 'report-note-' + id, rows: '3', autocomplete: 'off' });
-    const send = el(doc, 'button', { type: 'submit', class: 'button primary' }, WORDS.send);
-    const cancel = el(doc, 'button', { type: 'button', class: 'button' }, WORDS.cancel);
+    const send = el(doc, 'button', { type: 'submit', class: 'button primary small' }, WORDS.send);
+    const cancel = el(doc, 'button', { type: 'button', class: 'button small' }, WORDS.cancel);
     const form = el(doc, 'form', { class: 'report-form', novalidate: '', 'aria-label': WORDS.region },
       el(doc, 'fieldset', {}, el(doc, 'legend', {}, WORDS.legend), ...radios.map(x => x.label)),
       el(doc, 'div', {}, el(doc, 'label', { for: 'report-note-' + id }, WORDS.note_label), note),
-      el(doc, 'p', {}, send, ' ', cancel), status);
+      status, el(doc, 'p', { class: 'report-actions' }, send, ' ', cancel));
     let busy = false;
     form.addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -118,7 +119,7 @@
           if (checked.next === 'review_and_copyright_page') status.append(' ', el(doc, 'a', { href: COPYRIGHT_URL }, WORDS.copyright_next));
           form.setAttribute('data-sent', 'yes');
           for (const x of radios) x.input.setAttribute('disabled', '');
-          note.setAttribute('disabled', ''); send.setAttribute('hidden', ''); cancel.setAttribute('hidden', '');
+          note.setAttribute('disabled', ''); send.setAttribute('hidden', ''); cancel.textContent = WORDS.close;
           card.setAttribute('data-reported', 'yes');
           return;
         }
@@ -128,21 +129,36 @@
       }
       busy = false; send.removeAttribute('disabled'); send.textContent = WORDS.send;
     });
-    return { form, cancel, status };
+    // a dialog over the page: Cancel, Escape and a click outside it close it; what was chosen and typed is still there when it is opened again
+    const dialog = el(doc, 'dialog', { class: 'report-dialog', 'aria-labelledby': 'report-title-' + id }, el(doc, 'h2', { id: 'report-title-' + id }, WORDS.region), form);
+    return { dialog, form, cancel, status };
   }
+
+  const openDialog = d => { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); };
+  const closeDialog = d => { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); };
 
   async function addReportRow(doc, card, client, rules, log) {
     const kind = card.getAttribute('data-community-kind'), id = card.getAttribute('id');
     if (!KINDS.includes(kind) || !id) return;
     if (!(await signedIn(client))) { card.append(signedOutRow(doc)); return; }
-    const open = el(doc, 'button', { type: 'button', class: 'button small report-open', 'aria-expanded': 'false' }, WORDS.open);
+    const open = el(doc, 'button', { type: 'button', class: 'community-act report-open', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' }, WORDS.open);
     const row = el(doc, 'p', { class: 'report-row', 'data-report': 'signed-in' }, open);
     card.append(row);
     let built = null;
     open.addEventListener('click', async () => {
       if (!(await signedIn(client))) { row.remove(); card.append(signedOutRow(doc)); return; }      // signed out in another tab since the page loaded
-      if (!built) { built = buildForm(doc, card, kind, id, client, rules, log); card.append(built.form); built.cancel.addEventListener('click', () => { built.form.setAttribute('hidden', ''); open.setAttribute('aria-expanded', 'false'); open.removeAttribute('hidden'); }); }
-      built.form.removeAttribute('hidden'); open.setAttribute('aria-expanded', 'true'); open.setAttribute('hidden', '');
+      if (!built) {
+        built = buildForm(doc, card, kind, id, client, rules, log); card.append(built.dialog);
+        const closed = () => open.setAttribute('aria-expanded', 'false');
+        const shut = () => { closeDialog(built.dialog); closed(); };
+        built.cancel.addEventListener('click', shut);
+        // outside the box: the dialog itself has no padding. A drag that starts inside and is let go outside also "clicks" the dialog, so the press is remembered
+        let outside = false;
+        built.dialog.addEventListener('pointerdown', ev => { outside = ev.target === built.dialog; });
+        built.dialog.addEventListener('click', ev => { if (outside && ev.target === built.dialog) shut(); outside = false; });
+        built.dialog.addEventListener('close', closed);                                                  // Escape
+      }
+      openDialog(built.dialog); open.setAttribute('aria-expanded', 'true');
     });
   }
 

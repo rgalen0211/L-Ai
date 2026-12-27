@@ -145,6 +145,8 @@ def main():
             with page.expect_download() as d:
                 page.locator("button.recipe-use").first.click()
             check(d.value.suggested_filename.endswith(".json"), f"{w} feed: 'Use this recipe' downloads a .json file ({d.value.suggested_filename})")
+            pic, btn = page.locator("div.community-video-holder").first.bounding_box(), page.locator("button.community-play").first.bounding_box()
+            check(btn["y"] >= pic["y"] + pic["height"], f"{w} feed: the Play button is under the picture, not on it")
             page.locator("button.community-play").click()
             page.wait_for_timeout(300)
             src = page.locator("iframe.community-video").get_attribute("src")

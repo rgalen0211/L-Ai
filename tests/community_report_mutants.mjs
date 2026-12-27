@@ -29,6 +29,17 @@ const mutants = [
   ['the note is sent as an empty string, not null', "p_note: text || null", "p_note: text"],
   ['the signed-out line drops the copyright notice link', "el(doc, 'a', { class: 'recipe-tap', href: COPYRIGHT_URL }, WORDS.copyright_link));\n  }\n\n  // ---", "'');\n  }\n\n  // ---"],
 ];
+mutants.push(
+  ['the dialog is never opened', 'openDialog(built.dialog); open', 'open'],
+  ['the dialog is not a modal one', 'if (typeof d.showModal === \'function\') d.showModal(); else', 'if (false) d.showModal(); else'],
+  ['Cancel does nothing', "built.cancel.addEventListener('click', shut);", ''],
+  ['a click outside does nothing', "if (outside && ev.target === built.dialog) shut();", ''],
+  ['any click inside closes it', "if (outside && ev.target === built.dialog) shut();", 'shut();'],
+  ['a drag let go outside closes it', "if (outside && ev.target === built.dialog) shut();", 'if (ev.target === built.dialog) shut();'],
+  ['Escape is not noticed', "built.dialog.addEventListener('close', closed);", ''],
+  ['after sending, the button still says Cancel', 'cancel.textContent = WORDS.close;', ''],
+  ['the dialog has no name', "'aria-labelledby': 'report-title-' + id }", '}'],
+);
 const runTest = file => {
   const r = spawnSync(process.execPath, ['--test', 'tests/community-report-1221.test.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, RYAGRAM_REPORT_JS: file, COMMUNITY_PG_BRIDGE: '' }, timeout: 180000 });
   const out = r.stdout + r.stderr;

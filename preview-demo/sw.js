@@ -7,7 +7,7 @@
 //     there (so a new deploy shows up on the next visit), except the bundle, which is the same file until the cache name below is changed.
 //   * Anything else (other sites, other paths, anything but GET): untouched.
 // To ship a changed bundle or file list, change VERSION: the old copy is deleted when the new worker activates.
-const VERSION = 'ryagram-preview-demo-v1';
+const VERSION = 'ryagram-preview-demo-v2';
 const PAGE = '/preview-demo/';
 const BUNDLE = '/preview-demo/interstate.bundle.zip';
 const PRECACHE = [
@@ -16,6 +16,7 @@ const PRECACHE = [
   '/assets/workflow-audit.css',
   '/assets/app.css',
   '/assets/preview/preview-demo.css',
+  '/assets/icons/ryagram-64.png',
   '/assets/preview/scene-draw.min.js',
   '/assets/preview/preview-zip.js',
   '/assets/preview/preview-core.js',

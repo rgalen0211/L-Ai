@@ -15,6 +15,7 @@
     official: 'Ryagram',
     votes: 'votes', soon: 'soon', vote_label: 'Vote, coming soon', comments: 'Comments', share: 'Share', copied: 'Link copied', share_failed: 'Copy this link: ',
     empty: 'Nothing here yet.', empty_film: 'No films posted yet. Sharing your own is coming soon.', filter_failed: 'These posts could not be loaded. Try again later.',
+    link_gone: 'That post is not here any more.',
     now: 'just now', ago: ' ago', minute: 'minute', hour: 'hour', day: 'day',
     step_videos: 'Your videos', step_recipe: 'This recipe', step_film: 'Your film',
     tag_recipe: 'Recipe', tag_film: 'Film', tag_video: 'Video',
@@ -46,7 +47,7 @@
     status_hidden: 'Hidden while a person looks at a report',
     load_failed: 'Your posts could not be loaded. Try again later.',
   });
-  const LIMIT = 30;
+  const LIMIT = 30, LINK_PAGE = 100, LINK_PAGES = 20;          // a shared link is looked for this far back
   const ID = /^p[A-Za-z0-9_-]{22}$/, HANDLE = /^[a-z0-9][a-z0-9-]{2,29}$/, YT = /^[A-Za-z0-9_-]{11}$/;
   const MAX_RECIPE_BYTES = 256 * 1024;                            // read no more than this much of a chosen file; the rules' own 64 KB limit is applied to the recipe itself
   const LISTS = ['/community-rules/preview-sources.json', '/community-rules/blocked-names.json'];
@@ -68,10 +69,9 @@
   }
 
   // ------------------------------------------------------------------------------------------------------------------ a card
-  // The five videos posted before the server kept pictures: their copies are in this site. Any later one is in our own storage, put there by the community-thumb function
-  // when the admin adds the video. Either way the picture comes from us: nothing is asked of YouTube until Play is pressed.
-  const OWN_THUMBS = Object.freeze(['dHZNQs4udVY', '-HleR4Xtgjc', '6Vgfp4WzHh4', 'h32_9Gd8cOg', 'UC4j77KYVQ8']);
-  const thumbUrl = (id, storage) => (OWN_THUMBS.includes(id) ? '/assets/community-thumbs/' + id + '.jpg' : storage ? storage + '/storage/v1/object/public/community-thumbs/' + id + '.jpg' : null);
+  // A video's picture is our own copy, handed out by the community-thumb function only while a post that the public can see uses that video (hidden or taken down: no
+  // picture). Nothing is asked of YouTube until Play is pressed.
+  const thumbUrl = (id, server) => (server ? server + '/functions/v1/community-thumb?id=' + id : null);
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // The real time the server says the post was made: "3 hours ago" for under 30 days, else the date. No time the server did not send is ever written.
@@ -137,7 +137,8 @@
     } else if (p.kind === 'film') {
       if (typeof p.film_slug === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(p.film_slug)) body.append(el(doc, 'p', {}, el(doc, 'a', { class: 'recipe-tap', href: '/film/?s=' + encodeURIComponent(p.film_slug) }, WORDS.watch)));
     } else if (YT.test(String(p.youtube_id))) {
-      // The player is not loaded until it is clicked: no frame and nothing from YouTube before that. The picture is our own copy; without one the button stands alone.
+      // The player is not loaded until it is clicked: no frame and nothing from YouTube before that. The picture is our own copy; without one the box is plain.
+      // The button stands UNDER the picture, so it never covers the words on it; the picture itself plays too.
       const holder = el(doc, 'div', { class: 'community-video-holder' });
       const src = thumbUrl(p.youtube_id, ctx.storage);
       if (src) {
@@ -146,13 +147,14 @@
         holder.append(img);
       }
       const play = el(doc, 'button', { type: 'button', class: 'button primary community-play' }, WORDS.play);
-      play.addEventListener('click', () => {
+      const start = () => {
         const frame = el(doc, 'iframe', { class: 'community-video', src: 'https://www.youtube-nocookie.com/embed/' + p.youtube_id + '?autoplay=1&rel=0', title: WORDS.play_label + String(p.title == null ? '' : p.title),
           allow: 'autoplay; encrypted-media; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' });
-        holder.textContent = ''; holder.append(frame);
-      });
-      holder.append(play);
-      body.append(holder);
+        holder.textContent = ''; holder.append(frame); play.remove();
+      };
+      play.addEventListener('click', start);
+      if (src) holder.addEventListener('click', () => { if (play.parentNode) start(); });
+      body.append(holder, play);
     }
     if (p.licence) body.append(el(doc, 'p', { class: 'form-note' }, WORDS.licence + String(p.licence)));
     if (p.kind === 'video' && p.credit) body.append(el(doc, 'p', { class: 'form-note' }, WORDS.credit + String(p.credit)));
@@ -182,8 +184,8 @@
       await ctx.report.run({ document: doc, client: ctx.client, rules: ctx.rules, log: ctx.log, root: stat || doc });
     };
     let kind = null, turn = 0;                                                       // turn: an answer to a filter the person has since left is dropped
-    const load = async before => {
-      const r = await ctx.client.rpc('community_feed', { p_kind: kind, p_before: before, p_limit: LIMIT });
+    const load = async (before, limit = LIMIT) => {
+      const r = await ctx.client.rpc('community_feed', { p_kind: kind, p_before: before, p_limit: limit });
       if (!r || r.error || !Array.isArray(r.data)) throw new Error((r && r.error && r.error.message) || 'the feed was not a list');
       return r.data;
     };
@@ -239,7 +241,30 @@
       busy = false;
     });
     const linked = String(ctx.hash || '').slice(1);
-    if (ID.test(linked)) { const c = cards.find(x => x.getAttribute('id') === linked); if (c && c.scrollIntoView) c.scrollIntoView(); }
+    if (!ID.test(linked)) return;
+    let found = cards.find(x => x.getAttribute('id') === linked);
+    // A post older than the first page: read on, in order, until it is there (then "Load more" carries on from that point).
+    if (!found && first.length >= LIMIT) {
+      busy = true;
+      const mine = turn;
+      try {
+        for (let page = 0; !found && page < LINK_PAGES && last && last.at; page++) {
+          const next = await load(last.at, LINK_PAGE);
+          if (mine !== turn) break;
+          const add = next.map(p => cardFor(doc, p, ctx)).filter(Boolean);
+          for (const c of add) feed.append(c);
+          await attachReports(doc, add, ctx);
+          if (next.length) last = next[next.length - 1];
+          show(more, next.length >= LINK_PAGE);
+          found = add.find(x => x.getAttribute('id') === linked);
+          if (next.length < LINK_PAGE) break;
+        }
+      } catch (e) { ctx.log('Community: the linked post could not be looked for.', e && e.message ? e.message : e); say(note, WORDS.more_failed); busy = false; return; }
+      busy = false;
+      if (mine !== turn) return;
+    }
+    if (!found) say(note, WORDS.link_gone);
+    else if (found.scrollIntoView) found.scrollIntoView();
   }
 
   // On a narrow screen the side column folds under one button. Without this script the column just stays in the page.
@@ -387,7 +412,7 @@
     if (kind === 'post') { wirePost(ctx); return runPost(ctx); }
   }
 
-  const api = { WORDS, start, cardFor, makeClient, fileName, thumbUrl, OWN_THUMBS };
+  const api = { WORDS, start, cardFor, makeClient, fileName, thumbUrl };
   window.ryagramCommunityV1 = Object.freeze(api);
 
   if (typeof document !== 'undefined' && !window.RYAGRAM_COMMUNITY_V1_MANUAL) {
